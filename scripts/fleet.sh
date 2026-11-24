@@ -117,6 +117,15 @@ scenario_up() {
             echo "        run scripts/the fetch script first (the renderer pin pins the renderer)" >&2
             return 1
         fi
+        # yard-door squat guard: the world's REP DIALS tcp/5556 (the previous renderer owns
+        # it), so a listener here BEFORE anything starts is a renderer
+        # squatting from a dead world - it would accept the world's dial
+        # with a deaf scene (measured: a silent stall mid-flight).
+        if ss -tln | grep -qE ':5556([[:space:]]|$)'; then
+            echo "[$STEM] tcp/5556 already has a listener: sweep the squatting renderer" >&2
+            echo "        (docker ps for a stray the previous renderer; pkill -9 -x the previous renderer.x86_64)" >&2
+            return 1
+        fi
     fi
 
     fleet_down
