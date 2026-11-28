@@ -97,6 +97,8 @@ NEW_KP = (25.0, 25.0, 25.0)
 DEFAULT_KP = (60.0, 50.0, 45.0)  # FCS_DEFAULT_KP in fcs_app.c
 
 ATS_NAME = "SC.ATS_TBL1"
+ATS_ENTRIES = 4  # composed entries: the past NOOP, ENABLE, SET_GAIN, the meaningless FC
+ATS_FIRES = ATS_ENTRIES - 1  # sc transmits three: the past entry is skipped, never sent
 GAP = 1.0  # s between rungs: one frame's worth of pipe drain, never a burst
 RUNG_WAIT = 25.0  # s for a rung's word: the table service breathes every 4.8 s (sch table)
 START_WAIT = 15.0  # s for sc's answer to START_ATS, which needs no service cycle at all
@@ -170,16 +172,28 @@ class FcsCounters:
 
 
 class ScHk:
-    """SC_HK_TLM command counters (the sequencer's own receipt ledger)."""
+    """SC_HK_TLM counters: the sequencer's own receipt ledger and its ATS ledger."""
 
     def __init__(self, pkt: bytes, model: Packet) -> None:
-        """Read the two counters off one housekeeping packet."""
+        """Read the counters off one housekeeping packet.
+
+        CmdCtr/CmdErrCtr judge what the GROUND asked for; AtsCmdCtr/AtsCmdErrCtr judge what
+        the SEQUENCER put on the bus on its own (sc_cmds.c increments AtsCmdCtr on every
+        successful CFE_SB_TransmitMsg of a stored entry, and never on a skipped one). The
+        second pair is the only beacon-side witness that the clock was actually strobing sc
+        - the link's own wake announcement fires once, before a ground client connects.
+        """
         self.cmd = model.wire_get(pkt, ".CmdCtr")
         self.err = model.wire_get(pkt, ".CmdErrCtr")
+        self.ats = model.wire_get(pkt, ".AtsCmdCtr")
+        self.ats_err = model.wire_get(pkt, ".AtsCmdErrCtr")
 
     def __str__(self) -> str:
         """One-line form for the bench's own report."""
-        return f"sc hk: CmdCtr={self.cmd} CmdErrCtr={self.err}"
+        return (
+            f"sc hk: CmdCtr={self.cmd} CmdErrCtr={self.err} "
+            f"AtsCmdCtr={self.ats} AtsCmdErrCtr={self.ats_err}"
+        )
 
 
 @dataclass
@@ -569,6 +583,19 @@ def _verify(
             f"{lad.starts} the bench sent); an error with no witness on EVS means the sequencer "
             "was unhappy on its own"
         )
+
+    # The sequencer's own ledger, and the beacon's only witness that the wake reached sc:
+    # sc_cmds.c increments AtsCmdCtr for every stored entry it puts on the bus and never for
+    # a skipped one. Four went up, three fired - the FC-200 entry among them, because sc's
+    # law is form and meaning is FCS's refusal below. The link announces its wake on the
+    # first frame, before any ground client connects, so the console carries that word (the
+    # rig greps for it) and these counters are what the wire can prove.
+    if sc_last.ats != ATS_FIRES:
+        return (
+            f"SC AtsCmdCtr {sc_last.ats}: expected {ATS_FIRES} ({ATS_ENTRIES} entries, 1 skipped)"
+        )
+    if sc_last.ats_err:
+        return f"SC AtsCmdErrCtr {sc_last.ats_err}: a stored entry failed to distribute"
 
     # Causality floor first: the fire cannot actuate before its own frame.
     if any(f <= T_ENABLE for f in log.torque_by_frame):

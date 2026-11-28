@@ -137,6 +137,22 @@ echo "--- mission console tail (SC/TBL/FCS lifecycle) ---"
 "$RUNTIME" logs "$CONTAINER" 2>&1 \
     | grep -E "SC |TBL |ATS|scheduled|FCS .*ENABLED|FCS .*DISABLED|control loop" | tail -16
 
+# The wake law, in the craft's own words. bsk_link announces the sequencer wake ONCE, on the
+# first frame edge - before any ground client connects - so the beacon never shows it and the
+# console is the only place it appears. Worth printing (flight one seated the wake on the
+# sensor frame, sc refused it at 8 bytes once a second, and the ATS froze while the beacon
+# looked healthy), but NOT worth a gate: runs seven and eight lost this once-per-boot INFO
+# line from the console while the schedule itself fired on time, so an EVS word that may not
+# survive a busy boot cannot be a pass condition. The durable witness is sc's own ledger on
+# the beacon - AtsCmdCtr counts the stored entries it transmitted, which is only possible if
+# something is strobing it - and sim/scheduled_flight.py fails the run on that number.
+wake_line="$("$RUNTIME" logs "$CONTAINER" 2>&1 | grep "sequencer woken" | tail -1 || true)"
+if [ -n "$wake_line" ]; then
+    echo "wake law announced at boot: ${wake_line##*BSK_LINK }"
+else
+    echo "wake not announced on the console this boot (the ATS ledger in the bench is the proof)"
+fi
+
 if [ "$rc" -eq 0 ]; then
     grep -E "trajectory" "$LOG" | tail -1
     echo "SCHEDULED ROUND TRIP OK"
