@@ -11,5 +11,6 @@
 #define CF_TCP_FRAME_ERR_EID         6 /* inbound segment refused (framing law)  */
 #define CF_TCP_REFUSE_INF_EID        7 /* second dialer refused: one peer per pipe */
 #define CF_TCP_PUBLISH_ERR_EID       8 /* inbound PDU rejected by the bus        */
+#define CF_TCP_PACE_INF_EID         10 /* socket paced: CF's pipe allowance spent */
 
 #endif /* CF_TCP_EVENTS_H */
