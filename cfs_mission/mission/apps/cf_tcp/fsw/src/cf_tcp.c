@@ -139,8 +139,9 @@ static int CF_TCP_BindListener(uint16 Port)
 static void CF_TCP_CloseClient(CF_TCP_Client_t *Client, const char *Why)
 {
     CFE_EVS_SendEvent(CF_TCP_CLIENT_LOST_INF_EID, CFE_EVS_EventType_INFORMATION,
-                      "cfdp link closed (%s): rx_pdus=%lu rx_bad=%lu", Why,
-                      (unsigned long)Client->RxPdus, (unsigned long)Client->RxDropCount);
+                      "cfdp link closed (%s): rx_pdus=%lu rx_bad=%lu throttled_ticks=%lu", Why,
+                      (unsigned long)Client->RxPdus, (unsigned long)Client->RxDropCount,
+                      (unsigned long)Client->RxThrottle);
     close(Client->Fd);
     memset(Client, 0, sizeof(*Client));
     Client->Fd  = -1;
@@ -223,38 +224,19 @@ static void CF_TCP_InjectPdu(const uint8 *Pdu, size_t PduLen)
 }
 
 /**
- * Drain the socket, rebuild whole segments, refuse what cannot be framed.
+ * Rebuild whole segments from what the buffer holds, refuse what cannot be framed.
  *
  * The stream id is checked but not yet load-bearing; the length limits are
  * the law: a declared length outside [id+1, id+PDU_MAX] cannot be trusted
  * to ever deliver a clean byte boundary, so the link resets on it.
+ *
+ * Eof says the peer sent its FIN and no more bytes are coming, which is what
+ * turns a half-segment from patience into a dead link.  Called after every
+ * read, so a burst larger than the buffer is ordinary: parse what is whole,
+ * keep the rest, read again.
  */
-static void CF_TCP_ServiceRx(CF_TCP_Client_t *Client)
+static void CF_TCP_DrainFrames(CF_TCP_Client_t *Client, bool Eof)
 {
-    bool Eof = false;
-
-    for (;;)
-    {
-        ssize_t Got = recv(Client->Fd, &Client->Rx[Client->RxLen],
-                           sizeof(Client->Rx) - Client->RxLen, 0);
-        if (Got > 0)
-        {
-            Client->RxLen += (uint32)Got;
-            continue;
-        }
-        Eof = Got == 0; /* FIN means the peer is gone; EAGAIN means quiet */
-        break;
-    }
-
-    if (Client->RxLen == 0)
-    {
-        if (Eof)
-        {
-            CF_TCP_CloseClient(Client, "peer closed");
-        }
-        return;
-    }
-
     for (;;)
     {
         uint32 LenField;
@@ -309,15 +291,111 @@ static void CF_TCP_ServiceRx(CF_TCP_Client_t *Client)
                 CF_TCP_CloseClient(Client, "stream id violation");
                 return;
             }
+            if (Client->RxInjected >= CF_TCP_INJECT_BUDGET)
+            {
+                /* This tick's allowance to CF's pipe is spent and a whole
+                 * segment is still in hand. Hold it: the segment stays in the
+                 * buffer, the socket stops being read, and TCP's own window is
+                 * what tells the ground engine to wait. Dropping it here is
+                 * what a bus-full looks like, and a bus-full is silent on this
+                 * app's side and fatal on CF's. */
+                if (!Client->RxThrottled)
+                {
+                    Client->RxThrottled = true;
+                    Client->RxThrottle++;
+                    if (Client->RxThrottle == 1 || Client->RxThrottle % 50 == 1)
+                    {
+                        /* Pacing is the app behaving as designed, so it is not
+                         * an error and it is not repeated every tick either:
+                         * one line to open a long spell, and the ledger at
+                         * link close carries the total. */
+                        CFE_EVS_SendEvent(CF_TCP_PACE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                                          "cfdp socket paced: %u segments to CF this tick, the "
+                                          "rest waits on the socket (tick %lu)",
+                                          (unsigned)CF_TCP_INJECT_BUDGET,
+                                          (unsigned long)Client->RxThrottle);
+                    }
+                }
+                return;
+            }
             CF_TCP_InjectPdu(&Body[CF_TCP_ID_BYTES], PduLen);
             Client->RxPdus++;
+            Client->RxInjected++;
 
             Client->RxLen -= CF_TCP_LEN_BYTES + LenField;
             if (Client->RxLen > 0)
             {
                 memmove(Client->Rx, &Client->Rx[CF_TCP_LEN_BYTES + LenField], Client->RxLen);
             }
+            else
+            {
+                Client->RxPartial = 0; /* nothing held: the framing witness is clean */
+            }
         }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Drain the socket into whole segments, one read at a time.
+ *
+ * The parse comes FIRST, before every read, because the buffer is exactly one
+ * maximum segment: a ground burst bigger than it is normal (a file upload is
+ * one metadata, then a run of file-data PDUs, then an EOF, back to back in
+ * milliseconds), and recv() asked for zero bytes answers 0 - the very value a
+ * FIN answers.  Reading straight into a packed buffer therefore invents a
+ * goodbye the peer never sent.  Measured 2026-11-28 on the first PUT spike: a
+ * 3229-byte upload filled the buffer, the false FIN closed the link with six
+ * frames still unread, and CF sat on an empty temp file until its own 30 s
+ * inactivity timer discarded the transaction.  A full buffer is patience, not
+ * a dead peer.
+ */
+static void CF_TCP_ServiceRx(CF_TCP_Client_t *Client)
+{
+    bool Eof = false;
+
+    Client->RxThrottled = false; /* this tick starts with its full allowance */
+    Client->RxInjected  = 0; /* ...and the budget is counted over the whole tick, not per read */
+
+    while (Client->Used)
+    {
+        ssize_t Got;
+        size_t  Space;
+
+        CF_TCP_DrainFrames(Client, Eof);
+        if (!Client->Used)
+        {
+            return; /* DrainFrames reset the link, and its own EVS line said why */
+        }
+        if (Client->RxThrottled)
+        {
+            return; /* CF's pipe allowance is spent: the rest waits for the next tick */
+        }
+        if (Eof)
+        {
+            return; /* the peer's FIN is spent: DrainFrames told the story of what it left */
+        }
+
+        Space = sizeof(Client->Rx) - Client->RxLen;
+        if (Space == 0)
+        {
+            /* A segment is still in flight in the buffer: nothing more can be
+             * parsed this tick, and nothing more should be read into it. */
+            return;
+        }
+
+        Got = recv(Client->Fd, &Client->Rx[Client->RxLen], Space, 0);
+        if (Got > 0)
+        {
+            Client->RxLen += (uint32)Got;
+            continue;
+        }
+        if (Got < 0)
+        {
+            return; /* EAGAIN: the socket is quiet, the next tick will read again */
+        }
+        Eof = true; /* FIN: one more pass parses what the peer left, then closes the link */
     }
 }
 
@@ -445,7 +523,13 @@ void CF_TCP_AppMain(void)
     {
         while (CFE_ES_RunLoop(&RunStatus))
         {
-            Status = CFE_SB_ReceiveBuffer(&BufPtr, CF_TCP_AppData.Pipe, CF_TCP_SB_TIMEOUT);
+            /* A tick that held segments back on the socket has more to give
+             * the moment CF's pipe has room, and the bus may well stay silent
+             * while that is true - so ask again soon instead of sleeping out
+             * the full quiet-link timeout on a still-full socket. */
+            Status = CFE_SB_ReceiveBuffer(
+                &BufPtr, CF_TCP_AppData.Pipe,
+                CF_TCP_AppData.Client[0].RxThrottled ? CF_TCP_SB_BUSY_TIMEOUT : CF_TCP_SB_TIMEOUT);
             if (Status == CFE_SUCCESS)
             {
                 CFE_MSG_GetSize(&BufPtr->Msg, &MsgSize);
