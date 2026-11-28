@@ -621,7 +621,7 @@ static void BSK_Link_WakeSequencer(void)
     if (BSK_LinkAppData.SeqWakeCount == 1)
     {
         CFE_EVS_SendEvent(BSK_LINK_WAKE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                          "sequencer woken on the sensor frame: mid 0x%04X, one wake per frame",
+                          "sequencer woken: sc's own 8-byte command on mid 0x%04X, one per frame",
                           (unsigned int)ORRERY_SC_WAKEUP_MID);
     }
 }
