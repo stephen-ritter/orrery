@@ -156,6 +156,7 @@ class Packet:
     description: str
     items: list[Item]
     function_codes: dict[str, int]  # command name -> FC, for FC dispatch
+    subtype_payloads: dict[str, list[Item]] = field(default_factory=dict)
 
     def byte_offset(self, leaf_suffix: str) -> int:
         """Byte offset of the first item whose name ends with ``leaf_suffix``."""
@@ -481,7 +482,11 @@ class Eds:
                 msgid = self.topic_to_msgid(direction, msgid)
                 ref = f"{pkg_name}/{data_type}"
                 items = self.leaf(ref, pkg_name)
-                fcs = {} if direction == "tlm" else self._function_codes(pkg_name, data_type)
+                fcs, sub_payloads = (
+                    ({}, {})
+                    if direction == "tlm"
+                    else self._function_codes(pkg_name, data_type, items)
+                )
                 out.append(
                     Packet(
                         target_app=pkg_name,
@@ -491,6 +496,7 @@ class Eds:
                         description=iface.get("shortDescription", ""),
                         items=items,
                         function_codes=fcs,
+                        subtype_payloads=sub_payloads,
                     )
                 )
         return out
@@ -519,8 +525,18 @@ class Eds:
         expanded = self.constants.expand(ref)
         return expanded if "/" in expanded else f"{pkg}/{expanded}"
 
-    def _function_codes(self, pkg_name: str, root_type: str) -> dict[str, int]:
-        """Containers constrained on Sec.FunctionCode under this command type."""
+    def _function_codes(
+        self, pkg_name: str, root_type: str, base_items: list[Item]
+    ) -> tuple[dict[str, int], dict[str, list[Item]]]:
+        """Containers constrained on Sec.FunctionCode under this command type.
+
+        Returns the FC map and, for each constrained subtype that carries a
+        payload (EDS containers like SC's StartAtsCmd: base CMD plus a
+        payload EntryList), the payload leaves past the base command items.
+        Flight dispatches with exact struct sizes (classic sc_dispatch, not
+        the EDS dispatcher), so a flat ground view of these commands lies:
+        the dictionary and the ATS composer need the subtype's real length.
+        """
         chain: set[str] = set()
         frontier = [(pkg_name, root_type)]
         while frontier:
@@ -534,6 +550,7 @@ class Eds:
                 base = entry[1].get("baseType", "")
                 frontier.append((entry[2], base))
         fcs: dict[str, int] = {}
+        payloads: dict[str, list[Item]] = {}
         for ref, (kind, elem, pkg) in self.types.items():
             if kind != "ContainerDataType" or pkg != pkg_name or ref in chain:
                 continue
@@ -542,10 +559,12 @@ class Eds:
                 continue
             constraint = _find_local(elem, "ConstraintSet/ValueConstraint")
             if constraint is not None and constraint.get("entry", "").endswith("FunctionCode"):
-                fcs[elem.get("name", ref)] = self.constants.expand_to_int(
-                    constraint.get("value", "0")
-                )
-        return fcs
+                name = elem.get("name", ref)
+                fcs[name] = self.constants.expand_to_int(constraint.get("value", "0"))
+                sub_items = self.leaf(ref, pkg_name)
+                if len(sub_items) > len(base_items):
+                    payloads[name] = sub_items[len(base_items) :]
+        return fcs, payloads
 
 
 class UnknownType(Exception):

@@ -1,0 +1,147 @@
+"""Composer refusals: the sps upload verdict, relocated to the ground.
+
+sps refused unknown (MsgId, Fc) and lying lengths at the uplink with EVS;
+SC refuses only form. The mission gatekeeper law ("the spacecraft should
+reject commands it doesn't understand") survives at fire time in the target
+apps - and before anything ships, the composer refuses here. These tests
+are that refusal bench: each is a sequence that must never reach a craft.
+"""
+
+from __future__ import annotations
+
+import struct
+from typing import cast
+
+import pytest
+
+from sim.ats_compose import (
+    ATS_BUFF_BYTES,
+    AtsComposeError,
+    AtsSequence,
+    build_command,
+    load_dictionary,
+)
+from sim.ground_probe import cfs_checksum
+
+
+@pytest.fixture(scope="module")
+def dictionary() -> tuple[dict, dict]:
+    """The live EDS command dictionary (rows by MsgId/Fc, packets by name)."""
+    return load_dictionary()
+
+
+def test_dictionary_covers_the_ladder(dictionary: tuple[dict, dict]) -> None:
+    """The Phase 5 ladder commands, each at its true subtype payload length."""
+    rows, _by_name = dictionary
+    assert rows[(0x18C8, 1)] == ("FCS_CMD.EnableCmd", 0)
+    assert rows[(0x18CA, 0)] == ("FCS_SET_GAIN", 24)
+    # SC control subcommands are judged at their SUBTYPE length: flight
+    # sc_dispatch validates exact struct sizes, and the EDS subtype carries
+    # AtsNum + padding - a flat 0 here would send the ground lying.
+    assert rows[(0x18A9, 2)] == ("SC_CMD.StartAtsCmd", 4)
+    assert rows[(0x18A9, 3)] == ("SC_CMD.StopAtsCmd", 0)
+
+
+def test_start_ats_packs_its_number(dictionary: tuple[dict, dict]) -> None:
+    """SC_CMD.StartAtsCmd packs AtsNum target-native, at the 12 B sc wants."""
+    rows, by_name = dictionary
+    image = build_command("SC_CMD.StartAtsCmd", {"AtsNum": 1}, rows=rows, by_name=by_name)
+    assert len(image) == 12  # the exact size sc_dispatch demands of SC_StartAtsCmd_t
+    assert image[:2] == (0x18A9).to_bytes(2, "big")
+    assert image[6] == 2  # SC_START_ATS_CC
+    assert image[8:10] == (1).to_bytes(2, "little")  # AtsNum, target-native
+    assert image[10:12] == b"\x00\x00"  # the struct's own padding
+    with pytest.raises(AtsComposeError, match="needs arguments"):
+        build_command("SC_CMD.StartAtsCmd", rows=rows, by_name=by_name)
+    with pytest.raises(AtsComposeError, match="missing argument"):
+        build_command("SC_CMD.StartAtsCmd", {}, rows=rows, by_name=by_name)
+
+
+def test_unknown_command_refused(dictionary: tuple[dict, dict]) -> None:
+    """A command the EDS does not describe cannot be built, near-names shown."""
+    rows, by_name = dictionary
+    with pytest.raises(AtsComposeError, match="unknown command"):
+        build_command("FCS_CMD.SelfDestructCmd", rows=rows, by_name=by_name)
+    with pytest.raises(AtsComposeError, match="unknown command"):
+        build_command("NOPE_CMD", rows=rows, by_name=by_name)
+
+
+def test_gain_pack_is_the_wire_law(dictionary: tuple[dict, dict]) -> None:
+    """SET_GAIN packs three little-endian doubles and the right checksum."""
+    rows, by_name = dictionary
+    gain = {"Kp_0": 1.5, "Kp_1": 0.25, "Kp_2": 20.0}
+    image = build_command("FCS_SET_GAIN", gain, rows=rows, by_name=by_name)
+    assert len(image) == 8 + 24
+    assert image[:2] == (0x18CA).to_bytes(2, "big")
+    assert image[6] == 0  # function code
+    assert image[7] == cfs_checksum(image[:7] + b"\x00" + image[8:])
+    assert image[8:] == struct.pack("<3d", 1.5, 0.25, 20.0)  # target-native, as FCS parses it
+
+
+def test_argument_lies_refused(dictionary: tuple[dict, dict]) -> None:
+    """Missing, extra, and non-numeric arguments never reach a wire image."""
+    rows, by_name = dictionary
+    with pytest.raises(AtsComposeError, match="missing argument"):
+        build_command("FCS_SET_GAIN", {"Kp_0": 1.0, "Kp_1": 2.0}, rows=rows, by_name=by_name)
+    with pytest.raises(AtsComposeError, match="not in the EDS"):
+        bad = {"Kp_0": 1.0, "Kp_1": 2.0, "Kp_2": 3.0, "Kp_9": 4.0}
+        build_command("FCS_SET_GAIN", bad, rows=rows, by_name=by_name)
+    with pytest.raises(AtsComposeError, match="takes no arguments"):
+        build_command("FCS_CMD.EnableCmd", {"Kp_0": 1.0}, rows=rows, by_name=by_name)
+    with pytest.raises(AtsComposeError, match="is not a float"):
+        build_command(
+            "FCS_SET_WHEEL_LIMIT", {"WheelLimit": cast("float", "fast")}, rows=rows, by_name=by_name
+        )
+
+
+def test_whole_second_law(dictionary: tuple[dict, dict]) -> None:
+    """ATS tags are u32 whole seconds, non-decreasing; the composer enforces it."""
+    rows, by_name = dictionary
+    seq = AtsSequence()
+    enable = build_command("FCS_CMD.EnableCmd", rows=rows, by_name=by_name)
+    seq.add(100, enable)
+    with pytest.raises(AtsComposeError, match="whole second"):
+        seq.add(cast("int", 100.5), enable)  # the ATS tag is u32 seconds; halves do not exist
+    with pytest.raises(AtsComposeError, match="u32"):
+        seq.add(2**32, enable)
+    with pytest.raises(AtsComposeError, match="u32"):
+        seq.add(-1, enable)
+    seq.add(100, enable)  # ties are legal: same-second FIFO, as SC walks it
+    seq.add(140, enable)
+    with pytest.raises(AtsComposeError, match="must not decrease"):
+        seq.add(139, enable)
+
+
+def test_image_is_a_cfe_table_file() -> None:
+    """The composed image is a real CFE table file: header, entries, terminator."""
+    seq = AtsSequence()
+    seq.add_command(40, "FCS_CMD.EnableCmd")
+    seq.add_command(70, "FCS_SET_GAIN", {"Kp_0": 2.0, "Kp_1": 0.5, "Kp_2": 30.0})
+    img = seq.image()
+
+    assert len(img) == 116 + ATS_BUFF_BYTES
+    magic, subtype, hlen = struct.unpack_from(">3I", img, 0)
+    assert (magic, subtype, hlen) == (0x63464531, 8, 64)  # 'cFE1', table image
+    reserved, offset, numbytes = struct.unpack_from(">3I", img, 64)
+    assert (reserved, offset, numbytes) == (0, 0, ATS_BUFF_BYTES)
+    assert img[76:87] == b"SC.ATS_TBL1"
+
+    # entry 1: cmd number 1, time 40, then the exact wire image
+    pad, num1, ms1, ls1 = struct.unpack_from("<4H", img, 116)
+    assert (pad, num1, (ms1 << 16) | ls1) == (0, 1, 40)
+    e1 = img[124 : 124 + 8]
+    assert e1[:2] == (0x18C8).to_bytes(2, "big") and e1[6] == 1
+    assert cfs_checksum(e1[:7] + b"\x00" + e1[8:]) == e1[7]
+
+    # entry 2 sits after entry 1's word-aligned image (hdr 8 + image 8)
+    off2 = 116 + 16
+    pad, num2, ms2, ls2 = struct.unpack_from("<4H", img, off2)
+    assert (pad, num2, (ms2 << 16) | ls2) == (0, 2, 70)
+    gain = img[off2 + 8 : off2 + 8 + 32]  # the full wire image, header first
+    assert gain[:2] == (0x18CA).to_bytes(2, "big") and gain[6] == 0
+    assert struct.unpack_from("<3d", gain, 8) == (2.0, 0.5, 30.0)  # payload past the header
+
+    # the walk terminator: zeros after the last entry, to buffer end
+    end = off2 + 8 + 32
+    tail = b"\x00" * (116 + ATS_BUFF_BYTES - end)
+    assert img[end : 116 + ATS_BUFF_BYTES] == tail
