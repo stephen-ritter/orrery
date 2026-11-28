@@ -55,18 +55,6 @@
 /** \brief OBC housekeeping request (scheduler) */
 #define OBC_HK_SEND_HK_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_OBC_HK_SEND_HK_TOPICID)
 
-/** \brief sps ground commands: NOOP / ENABLE / DISABLE / FLUSH */
-#define SPS_CMD_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_SPS_CMD_TOPICID)
-
-/** \brief time-tagged command upload with payload (ground only) */
-#define SPS_SCHEDULE_CMD_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_SPS_SCHEDULE_CMD_TOPICID)
-
-/** \brief sps housekeeping request (scheduler) */
-#define SPS_SEND_HK_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_SPS_SEND_HK_TOPICID)
-
-/** \brief sps housekeeping telemetry (sps -> beacon) */
-#define SPS_HK_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_SPS_HK_TLM_TOPICID)
-
 /* Camera payload (cam app): the command surface. SET_CONFIG is a
  * ground-only upload (its payload never reaches the sim by this MID; the app
  * re-emits the accepted command as BSK_LINK_CAM_CONFIG_TLM, the same relay
@@ -95,5 +83,11 @@
 /** \brief cFS TIME service commands (link uses SET_MET to slave MET to the
  * sim timecode) */
 #define ORRERY_TIME_CMD_MID (SAMPLE_CPU1_CMD_MID_BASE + ORRERY_TIME_CMD_TOPICID)
+
+/** \brief sequencer wake strobe (bsk_link -> sc, one per sensor frame)
+ *
+ * sc's own seat, upstream's number, sent by the link: see the wake law in
+ * orrery_topicids.h and BSK_Link_WakeSequencer. */
+#define ORRERY_SC_WAKEUP_MID (SAMPLE_CPU1_CMD_MID_BASE + ORRERY_SC_WAKEUP_TOPICID)
 
 #endif /* ORRERY_MSGIDS_H */

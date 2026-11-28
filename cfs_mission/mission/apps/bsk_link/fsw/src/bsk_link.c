@@ -565,6 +565,70 @@ static void BSK_Link_SyncMissionTime(void)
 /* -------------------------------------------------------------------------- */
 
 /**
+ * Strobe the stored-command sequencer: sc's own 8-byte wakeup, once per frame.
+ *
+ * WHY THE LINK SENDS IT. Upstream sc paced itself on a stock 1 Hz sch tick, a
+ * wall-clock heartbeat that knows nothing about the physics world. This
+ * mission's heartbeat is the sensor frame, so the frame is what has to wake
+ * the sequencer: an ATS tag of N is a promise about the frame whose timecode
+ * reads N, and a decision made on a timer beside the frame is a decision made
+ * on somebody else's clock. The wake therefore follows BSK_Link_SyncMissionTime
+ * in the same breath that publishes the frame, so the sequencer decides on a
+ * clock already set to this frame's physics time - the same ordering the clock
+ * bench measures for every other frame consumer.
+ *
+ * WHY IT IS A MESSAGE OF ITS OWN. sc checks its wakeup with
+ * SC_VerifyCmdLength(sizeof(SC_WakeupCmd_t)) - eight bytes, header and function
+ * code, no payload. The first ATS flight seated the wake on the sensor frame's
+ * MsgId instead, and measured the result: a 56-byte frame arrives, the length
+ * check refuses it, and the refusal is an EVS error and a tick of the command
+ * error counter EVERY SECOND while the ATS sits frozen. A wake the app
+ * refuses is not a wake. So the frame keeps its own MsgId and the wake is the
+ * envelope sc asked for, on the seat the mission EDS already mints for it
+ * (orrery_topicids.h carries the mirror law; an app does not read another
+ * app's headers).
+ *
+ * Silence on failure: one event on the first refused wake, then counting. A
+ * sequencer that stops being strobed stops executing the future, which must
+ * never be quiet - but at one frame per second neither can it flood the bus.
+ */
+static void BSK_Link_WakeSequencer(void)
+{
+    CFE_MSG_CommandHeader_t Wake;
+    CFE_Status_t            Status;
+
+    memset(&Wake, 0, sizeof(Wake));
+    if (CFE_MSG_Init(CFE_MSG_PTR(Wake), CFE_SB_ValueToMsgId(ORRERY_SC_WAKEUP_MID), sizeof(Wake)) !=
+        CFE_SUCCESS)
+    {
+        return; /* fixed mid and size: impossible, but never send half a command */
+    }
+
+    CFE_SB_TimeStampMsg(CFE_MSG_PTR(Wake));
+    Status = CFE_SB_TransmitMsg(CFE_MSG_PTR(Wake), true);
+    if (Status != CFE_SUCCESS)
+    {
+        if (BSK_LinkAppData.SeqWakeFail == 0)
+        {
+            CFE_EVS_SendEvent(BSK_LINK_WAKE_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "sequencer wake refused: 0x%08x", (unsigned int)Status);
+        }
+        BSK_LinkAppData.SeqWakeFail++;
+        return;
+    }
+
+    BSK_LinkAppData.SeqWakeCount++;
+    if (BSK_LinkAppData.SeqWakeCount == 1)
+    {
+        CFE_EVS_SendEvent(BSK_LINK_WAKE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                          "sequencer woken on the sensor frame: mid 0x%04X, one wake per frame",
+                          (unsigned int)ORRERY_SC_WAKEUP_MID);
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
  * Write one payload out the egress PUSH as a multipart frame [topic, payload].
  *
  * The bus payload is already the little-endian BSK_LINK wire layout (same
@@ -2309,6 +2373,11 @@ static void BSK_Link_DrainOneFrame(void)
          * the satellite senses - nothing the simulator knows can sneak in,
          * because only decoded link bytes are copied into the payload. */
         BSK_Link_PublishSensorFrame();
+
+        /* ...and the same edge strobes the sequencer, so a whole-second ATS tag
+         * is decided on the frame that owns it, on the clock just slaved to
+         * that frame. (Why this is its own 8-byte message: BSK_Link_WakeSequencer.) */
+        BSK_Link_WakeSequencer();
 
         /* EVS on the first frame and then once per N, so a 1 Hz feed does not
          * flood the event bus. Values here came out of the EDS decode. */

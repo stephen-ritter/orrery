@@ -32,13 +32,10 @@
 #define CFE_MISSION_OBC_HK_CMD_TOPICID 204
 #define CFE_MISSION_OBC_HK_SEND_HK_TOPICID 205
 
-/* Time-tagged command execution (sps app): the queue is fed on
- * SCHEDULE_CMD and evaluated on the sensor-frame strobe, so execution is
- * frame-quantized like a real major-frame schedule. */
-#define CFE_MISSION_SPS_HK_TLM_TOPICID 206
-#define CFE_MISSION_SPS_CMD_TOPICID 206
-#define CFE_MISSION_SPS_SCHEDULE_CMD_TOPICID 207
-#define CFE_MISSION_SPS_SEND_HK_TOPICID 208
+/* Time-tagged command execution moved to the pristine cFS SC (ATS tables,
+ * Phase 4). SPS's four IDs (TLM 206; CMD 206/207/208) are RETIRED, not
+ * recycled: a retired ID stays retired so a stale log or an old ground def
+ * can never be mistaken for live traffic. */
 
 /* Camera payload (cam app). SET_CONFIG rides its own topic on the
  * SetGainPkt law (payload-bearing commands lose arguments in the FC-subtype
@@ -67,5 +64,19 @@
  * TIME_CMD = TELECOMMAND_BASE_TOPICID + 5). The link slaves mission MET to
  * the sim timecode over this port. */
 #define ORRERY_TIME_CMD_TOPICID 5
+
+/* sc's wakeup port, block-relative (cfe-topicids.xml: SC_WAKEUP =
+ * TELECOMMAND_BASE_TOPICID + 171, upstream's own number). Mirrored here
+ * because the sender is the link, not sc: an app does not reach into another
+ * app's headers, so the published number is mirrored the same way the TIME
+ * port above is, and the ATS flight measures the pair agree (a wrong mirror
+ * wakes nothing and the sequence never fires).
+ *
+ * The wake is a real message, not a borrowed one. An earlier revision seated
+ * SC's wakeup on the sensor frame's MsgId; sc measures its wakeup struct at 8
+ * bytes and refused every 56-byte frame it was handed, once per second, so
+ * the ATS never advanced. The frame's contribution is the STROBE, sent after
+ * the clock is slaved - see bsk_link.c BSK_Link_WakeSequencer. */
+#define ORRERY_SC_WAKEUP_TOPICID 171
 
 #endif /* ORRERY_TOPICIDS_H */

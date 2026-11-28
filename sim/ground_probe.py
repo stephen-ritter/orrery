@@ -36,8 +36,25 @@ GS_TCP_STRAY_RX_EID = 8  # gs_tcp_events.h GS_TCP_STRAY_RX_ERR_EID
 
 
 def cfs_checksum(header_and_body_wo_checksum: bytes) -> int:
-    """CFE longitudinal checksum: sum to zero mod 256 across the command."""
-    return (-sum(header_and_body_wo_checksum)) & 0xFF
+    """The cFE command checksum: 0xFF XOR-folded over the packet, the byte that makes it 0.
+
+    Not the classic longitudinal sum. The pinned core computes
+    `chksum = 0xFF; for byte in packet: chksum ^= byte` (cfe_msg_sechdr_checksum.c) and a
+    stored image is valid when that fold lands on 0 - which is the same byte the law above
+    writes. The distinction was measured, not read: the first ATS flight carried
+    every composed entry with a sum-law checksum, and sc folded each one at the fire,
+    refused it - "ATS Command Failed Checksum: Command #4 Skipped" - and aborted the
+    sequence. Upstream's own staged image is the witness: SC_NOOP by SC (0x18A9) is
+    `18 a9 c0 00 00 01 00 8f`, and 0xFF^0x18^0xa9^0xc0^0x00^0x00^0x01^0x00 = 0x8f.
+
+    A stored image is the one command the craft judges on its own, later, without a
+    ground station in the loop - so this byte is not decoration, and the ground has to
+    compute the identical law or the sequencer silently refuses the mission's future.
+    """
+    chksum = 0xFF
+    for byte in header_and_body_wo_checksum:
+        chksum ^= byte
+    return chksum
 
 
 def build_cmd(msgid: int, funccode: int, payload: bytes = b"", seq: int = 0) -> bytes:

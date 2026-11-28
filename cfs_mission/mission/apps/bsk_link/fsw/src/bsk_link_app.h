@@ -243,6 +243,8 @@ typedef struct
     uint64 RefusedCapture;
     BskCamStorageTlm_t CamStorageTlm; /* the ledger as the bus sees it           */
     uint32 TimeSyncCount;      /* clock commands sent: STCF+MET slaved to the sim  */
+    uint32 SeqWakeCount;       /* sequencer wakes sent: one per sensor frame      */
+    uint32 SeqWakeFail;        /* wakes the bus refused (first one is an EVS)     */
     uint32 WorldFrameCounts[BSK_LINK_FRAME_ROWS];      /* per registry row      */
     uint32 WorldFramePublishFail[BSK_LINK_FRAME_ROWS]; /* rejected, reported once */
 

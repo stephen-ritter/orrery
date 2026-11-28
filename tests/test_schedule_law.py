@@ -45,6 +45,9 @@ CORE = "core"
 # sequence arc added sc's SEND_HK - and refuses it a wakeup row: sc's wake
 # is the bsk_link sensor frame (orrery_defs/config/sc_msgid_values.h), and
 # a timer row aimed at that MID would inject a bogus frame every second.
+# Phase 3 (2026-11-28) took SPS_SEND_HK out with the app: the timer no longer
+# asks a sequencer for housekeeping, because SC answers on its own row and
+# the ATS state the ground reads is SC_HK_TLM.
 LEDGER = {
     "CFE_ES_SEND_HK": CORE,
     "CFE_EVS_SEND_HK": CORE,
@@ -55,7 +58,6 @@ LEDGER = {
     "CF_WAKE_UP": "cf",
     "FCS_SEND_HK": "fcs",
     "OBC_HK_SEND_HK": "obc_hk",
-    "SPS_SEND_HK": "sps",
     "SC_SEND_HK": "sc",
 }
 

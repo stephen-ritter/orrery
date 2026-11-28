@@ -2,9 +2,12 @@
 # sc boot run: the revived sequencer boots, stores nothing, and answers ground.
 #
 # Same bones as check_clock.sh (mission up, ground client reads, trap cleans
-# up) but NO plant: sc's wake is the sensor frame, so with no sim flying the
-# sequencer simply waits - which is the honest half of the wake law. The
-# probe watches the beacon for sc's own boot story (initialized; the RTS
+# up) but NO plant: the link wakes sc once per sensor frame, so with no sim
+# flying the sequencer simply waits - which is the honest half of the wake law.
+# The probe watches the beacon for sc's own boot story (initialized; the RTS
+# load pass reporting every slot empty per the factory-ships-no-sequences
+# prune in cfs_mission/build.sh; the power-on autostart REFUSED), then
+# commands SC_NOOP and holds SC_HK_TLM's counters to that single receipt.
 # load pass reporting every slot empty per the factory-ships-no-sequences
 # prune in cfs_mission/build.sh; the power-on autostart REFUSED), then
 # commands SC_NOOP and holds SC_HK_TLM's counters to that single receipt.

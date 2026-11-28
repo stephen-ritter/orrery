@@ -1,13 +1,13 @@
 """Ground-side ATS composer: the heir of the sps command dictionary.
 
-sps judged every schedule at upload against the generated EDS dictionary;
-SC judges only FORM (entry sizes, time order, the checksum the table loader
-computes). The upload verdict the owner kept as mission law lives here, on
-the ground, before bytes ever aim at the craft: a sequence is composed
-against the SAME command_dictionary() that emits the flight dictionary, so a
-command the composer can pack is by construction one the EDS describes, and
-one the target app at fire time will at least recognize by MID and function
-code. Meaning - a gain vector that makes the loop spin - stays the target
+sps judged every schedule at upload against the generated EDS dictionary; SC judges
+FORM too, but later and on its own: the table loader checks entry sizes, its validator
+walks the entries at VALIDATE, and at the FIRE sc folds a checksum over every stored
+command before transmitting it. So the upload verdict the owner kept as mission law
+lives here, on the ground, before bytes ever aim at the craft: a sequence is composed
+against the SAME command_dictionary() that emits the flight dictionary, so a command the
+composer can pack is by construction one the EDS describes, and one whose header the
+craft will accept. Meaning - a gain vector that makes the loop spin - stays the target
 app's refusal, measured on the wire when it fires.
 
 The image is upstream's, byte for byte in shape (sc/fsw/tables/sc_ats1.c is
@@ -32,10 +32,13 @@ from codegen.eds2cosmos import build_eds, command_dictionary, mission_packets
 from codegen.eds_model import Leaf, Packet, Padding
 from sim.ground_probe import CFS, MISSION_DEFS
 
-# table limits, upstream defaults on this mission (nothing overrides them)
+# table limits, from the mission's own EDS config (orrery_defs/eds/config.xml)
 SC_MAX_ATS_CMDS = 1000
-ATS_BUFF_BYTES = 8000 * 4  # SC_ATS_BUFF_SIZE 8000 words
-ATS_HDR_BYTES = 8  # SC_AtsEntryHeader_t
+# SC_ATS_BUFF_SIZE counts uint16s, so the buffer is 8000 * 2 bytes - and the
+# registered size is what a LOAD's NumBytes must equal, so this number is not
+# a guess: upstream's staged sc_ats1.tbl is 16116 B = 116 header + 16000 data.
+ATS_BUFF_BYTES = 8000 * 2
+ATS_HDR_BYTES = 8  # SC_AtsEntryHeader_t: pad, CmdNumber, TimeTag_MS, TimeTag_LS
 
 # CFE table image header, measured from the fleet's own table files
 _CFE_MAGIC = 0x63464531  # 'cFE1'
@@ -50,6 +53,23 @@ _IMAGE_HDR_BYTES = 116  # FS header(64) + Reserved + Offset + NumBytes + Name(40
 
 class AtsComposeError(Exception):
     """A sequence the ground refuses to build. Nothing ships to the craft."""
+
+
+def cfe_fold(image: bytes) -> int:
+    """The cFE checksum fold: 0xFF XOR every byte; a good image folds to 0.
+
+    This is what the craft runs over a stored command at the fire
+    (CFE_MSG_ComputeCheckSum, called by CFE_MSG_ValidateChecksum from
+    SC_StartAtsCmd's path), and it is why the composer checks it rather than trusting
+    whoever built the bytes: a failed fold is not a warning, it is that command skipped
+    AND the whole sequence aborted ("ATS Command Failed Checksum", then "ATS A
+    Aborted" - measured on the second ATS flight, where the ground had stamped the
+    classic sum and this core folds XOR).
+    """
+    fold = 0xFF
+    for byte in image:
+        fold ^= byte
+    return fold
 
 
 def load_dictionary() -> tuple[dict[tuple[int, int], tuple[str, int]], dict[str, Packet]]:
@@ -203,13 +223,29 @@ class AtsSequence:
     table_name: str = "SC.ATS_TBL1"
 
     def add(self, time_s: int, image: bytes) -> None:
-        """Append (absolute SCT second, wire image); the time law is checked here."""
+        """Append (absolute SCT second, wire image); the time law is checked here.
+
+        The image is checked as a WIRE image, not as a suggestion: sc folds a checksum
+        over each stored command at the fire, and a failed fold skips that command and
+        aborts the whole ATS - so a byte sequence that does not carry the craft's own
+        checksum never leaves the ground. The deliberate lies this bench flies are about
+        MEANING (an unknown function code, a gain that spins the loop), which is the
+        target app's refusal to make; corrupting an image is nobody's law and the
+        composer says so.
+        """
         if not isinstance(time_s, int) or isinstance(time_s, bool):
             raise AtsComposeError(
                 f"time tag {time_s!r} is not a whole second - SC tags are u32 seconds"
             )
         if not 0 <= time_s < 2**32:
             raise AtsComposeError(f"time tag {time_s} does not fit SC_AbsTimeTag_t (u32 seconds)")
+        if len(image) < 8:
+            raise AtsComposeError(f"entry image is {len(image)} B: shorter than a command header")
+        if cfe_fold(image) != 0:
+            raise AtsComposeError(
+                "entry image fails the cFE checksum fold "
+                f"(0x{cfe_fold(image):02x}, must be 0): sc would skip it and abort the ATS"
+            )
         if self.entries and time_s < self.entries[-1][0]:
             last = self.entries[-1][0]
             raise AtsComposeError(

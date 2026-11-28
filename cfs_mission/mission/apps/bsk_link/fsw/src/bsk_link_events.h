@@ -35,5 +35,7 @@
 #define BSK_LINK_STORE_ACKWRN_INF_EID    28 /* ack-pending overflow: proof         */
                                             /* capacity, not transfer capacity     */
 #define BSK_LINK_BURN_INF_EID            29 /* burn frame forwarded to the sim     */
+#define BSK_LINK_WAKE_INF_EID            30 /* sequencer strobed on the frame edge  */
+#define BSK_LINK_WAKE_ERR_EID            31 /* sequencer wake refused by the bus     */
 
 #endif /* BSK_LINK_EVENTS_H */

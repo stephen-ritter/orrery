@@ -2,7 +2,7 @@
  *
  * Topic IDs of the registered observability parts, at
  * CFE_MISSION/TELEMETRY_BASE_TOPICID + offset. The hand-written
- * orrery_topicids.h includes this file; app topics (fcs, obc_hk, sps,
+ * orrery_topicids.h includes this file; app topics (fcs, obc_hk,
  * the link control frames) stay hand-written because apps are not
  * parts. Landing a part = one registry row + re-run, never an edit.
  */

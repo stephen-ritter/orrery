@@ -115,21 +115,11 @@ stack = 65536
 when = "baseline"
 eds_packages = ["OBC"]
 
-[[app]]
-name = "sps"
-class = "CFE_APP"
-entry = "SPS_AppMain"
-short = "SPS"
-priority = 67
-stack = 65536
-when = "baseline"
-eds_packages = ["SPS"]
-
 # --- the payload authorities: woken by declaration ---------------------------
 #
-# cam sits between sps and cf_tcp in boot order for a mundane reason: that
-# is where the yard has always booted it, and a declared flight's table must
-# stay byte-equivalent in MEANING to the table that earned the digests.
+# cam sits where the yard has always booted it (priority 68, ahead of
+# cf_tcp), and a declared flight's table must stay byte-equivalent in MEANING
+# to the table that earned the digests.
 # Its entailments: the store's request path answers through CF and the PDU
 # bridge - ask for the manifest without them and the promise is a lie, so
 # the door says so at boot time, not at request time.
@@ -181,9 +171,18 @@ eds_packages = ["CF"]
 # returns with its bundle EDS package (the ground dictionary grows SC's own
 # packets). It boots LAST, the way the prebaked era booted it: the executor
 # of stored commands comes up only after every organ it will command is
-# listening. The wake law is mission-authored: SC_WAKEUP_MID seats on the
-# sensor frame (orrery_defs/config/sc_msgid_values.h), one wake per sim
-# second, so whole-second ATS tags fire on frame boundaries.
+# listening. The wake law is mission-authored: the link sends SC its own 8-byte
+# wakeup once per frame, right after slaving the clock to that frame's timecode
+# (bsk_link.c BSK_Link_WakeSequencer), so whole-second ATS tags fire on frame
+# boundaries. SC's seats stay upstream's - the flight measures why a borrowed
+# seat fails: sc measures its wakeup struct and refuses a frame that is not one.
+#
+# And the clause now runs the other way: with SC flying, sps was retired the
+# same total way (2026-11-28, Phase 3) - the row leaves the registry, its EDS
+# package leaves the defs, its MIDs go unclaimed and unrecycled. The purge's
+# "SPS is the stored-command service" line above stands as what the audit
+# believed that day; the service moved, and it moved to pristine upstream
+# code this mission does not patch.
 [[app]]
 name = "sc"
 class = "CFE_APP"

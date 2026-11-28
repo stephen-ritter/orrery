@@ -28,8 +28,9 @@
 #   landed            a landed registry row exists and the circuit flies
 #   barrier           crosses as the barrier tick itself; never a row
 #   catalog-unlanded  schema + builder exist, no row, no wire yet
-#   command-path      not knowledge: it actuates, so it lands through fcs/sps
-#                     and never earns a MsgId of its own
+#   command-path      not knowledge: it actuates, so it lands through fcs
+#                     (scheduled aboard by sc's ATS) and never earns a MsgId
+#                     of its own
 #   refused           a decision with a reason, not a gap
 
 # --- sensors ----------------------------------------------------------------

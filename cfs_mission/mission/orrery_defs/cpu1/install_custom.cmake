@@ -5,7 +5,7 @@ if (${SIMULATION} MATCHES "^native")
 endif()
 
 # The schedule table names the CF engine's MsgIds (registry/apps.toml: the
-# timer speaks to the core, cf, fcs, obc_hk, sps). The 2026-11-27 prebaked
+# timer speaks to the core, cf, fcs, obc_hk). The 2026-11-27 prebaked
 # purge retired the other twelve include feeds - their apps left the build,
 # so their msgid headers left the search path with them - along with the
 # to_lab subscription table, the SBN define, and the alternate/fixture
