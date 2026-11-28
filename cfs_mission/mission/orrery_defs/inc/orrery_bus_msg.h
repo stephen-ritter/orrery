@@ -170,7 +170,7 @@ typedef struct
 /* CF accepts its TX_FILE command with the payload in TARGET-NATIVE order
  * (measured: a big-endian dest_id arrives byte-swapped and CF happily
  * "starts" a transfer to entity 385875968). */
-#define CF_TX_FILE_CC 2 /* pinned by the generated sps_cmd_table: CF_CMD.TxFileCmd */
+#define CF_TX_FILE_CC 2 /* pinned by cf.xml's TxFileCmd subtype (cFS/apps/cf/eds) */
 
 typedef struct
 {
@@ -481,54 +481,6 @@ typedef struct
     ObcHk_Payload_t           Payload;
 } ObcHkTlm_t;
 
-/* Time-tagged command execution (sps app). The schedule envelope is a
- * complete command image - target MsgId + function code + verbatim payload
- * bytes - so anything the EDS dictionary knows is schedulable. */
-typedef struct
-{
-    double ExecTimeS;   /* execute on the first sensor frame with time >= T [s] */
-    uint16 CmdMsgId;    /* command to execute (validated against the EDS table) */
-    uint8  CmdFc;       /* its function code                                    */
-    uint8  CmdDataLen;  /* payload bytes carried in CmdData                     */
-    double CmdData[6];  /* command payload verbatim (unused slots zero)         */
-} __attribute__((packed)) SpsSchedule_Payload_t;
-
-typedef struct
-{
-    CFE_MSG_CommandHeader_t CommandHeader;
-    SpsSchedule_Payload_t   Payload;
-} SpsScheduleCmd_t;
-
-/* sps housekeeping: queue state, lifetime counters, firing evidence.
- * Field order mirrors SPS/HkTlm_Payload including the EDS alignment pad. */
-typedef struct
-{
-    uint8  CommandCounter;
-    uint8  CommandErrorCounter;
-    uint8  Enabled; /* 0 armed-but-frozen, 1 evaluating on frames */
-    uint8  Unused;
-    uint32 QueueCount;
-    uint32 QueuePeak;
-    uint32 ScheduledTotal;
-    uint32 FiredTotal;
-    uint32 RejectedUnknownTotal; /* MsgId/Fc not in the command dictionary */
-    uint32 RejectedFullTotal;    /* queue at capacity                      */
-    uint32 RejectedParamTotal;   /* bad length or self-schedule            */
-    uint32 LateFiredTotal;       /* T already passed at upload             */
-    uint32 FramesEvaluated;
-    uint32 LastFiredMsgId;
-    uint8  AlignPad[4];
-    double LastExecTimeS;    /* requested T of the most recent firing   */
-    double LastFiredSimTimeS; /* sim time of the frame that carried it   */
-    double LastFrameSimTimeS; /* sim time of the latest evaluated frame  */
-} __attribute__((packed)) SpsHkTlm_Payload_t;
-
-typedef struct
-{
-    CFE_MSG_TelemetryHeader_t TelemetryHeader;
-    SpsHkTlm_Payload_t        Payload;
-} SpsHkTlm_t;
-
 /* Compile-time wire contract: payload sizes exactly as codegen emits them in
  * the COSMOS defs (sensor/torque 40 B payloads, fcs hk 120 B with its pads). */
 _Static_assert(sizeof(BskSensorFrame_Payload_t) == 40, "SensorFrame payload drift vs bsk_link.xml");
@@ -540,8 +492,6 @@ _Static_assert(sizeof(FcsSetGain_Payload_t) == 24, "SetGain payload drift vs fcs
 _Static_assert(sizeof(FcsSetWheelLimit_Payload_t) == 8, "SetWheelLimit payload drift vs fcs.xml");
 _Static_assert(sizeof(FcsHkTlm_Payload_t) == 184, "FCS HK payload drift vs fcs.xml");
 _Static_assert(sizeof(ObcHk_Payload_t) == 88, "OBC HK payload drift vs obc.xml");
-_Static_assert(sizeof(SpsSchedule_Payload_t) == 60, "Schedule payload drift vs sps.xml");
-_Static_assert(sizeof(SpsHkTlm_Payload_t) == 72, "SPS HK payload drift vs sps.xml");
 _Static_assert(sizeof(CamSetConfig_Payload_t) == 16, "SetConfig payload drift vs cam.xml");
 _Static_assert(sizeof(CamHkTlm_Payload_t) == 48, "CAM HK payload drift vs cam.xml");
 _Static_assert(sizeof(BskCamConfig_Payload_t) == 48, "CamConfig payload drift vs bsk_link.xml");

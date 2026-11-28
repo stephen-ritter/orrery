@@ -63,21 +63,18 @@ for pair in $targets; do
                 uv run python -m codegen.eds2cosmos \
                     --cfs cfs_mission/cFS \
                     --mission-defs cfs_mission/mission/orrery_defs/eds \
-                    --out-c cfs_mission/mission/apps/gs_tcp/fsw/src/rs_mid_table.h \
-                    --out-cmd-c cfs_mission/mission/apps/sps/fsw/src/sps_cmd_table.h
+                    --out-c cfs_mission/mission/apps/gs_tcp/fsw/src/rs_mid_table.h
             fi
             ;;
     esac
 done
 
 echo "regen complete: $targets"
-# The two C headers are flight software: if they changed, the binaries in
-# mission/build are stale (a beacon that never streams a new packet, or a
-# dictionary missing a new command, is a full acceptance run lost to a build
-# order). Say it in the script's own voice.
+# The C header is flight software: if it changed, the binaries in mission/build
+# are stale (a beacon that never streams a new packet is a full acceptance run
+# lost to a build order). Say it in the script's own voice.
 if git -C "$REPO" status --short \
-        cfs_mission/mission/apps/gs_tcp/fsw/src/rs_mid_table.h \
-        cfs_mission/mission/apps/sps/fsw/src/sps_cmd_table.h 2>/dev/null | grep -q .; then
+        cfs_mission/mission/apps/gs_tcp/fsw/src/rs_mid_table.h 2>/dev/null | grep -q .; then
     echo "NOTE: C tables changed on disk - REBUILD THE MISSION before flying:"
     echo "      docker run --rm -v \"\$PWD:/work\" --user \"\$(id -u):\$(id -g)\" -e HOME=/tmp \\"
     echo "        orrery-cfs:dev bash -c 'cd /work && cfs_mission/build.sh all'"

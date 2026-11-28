@@ -19,6 +19,7 @@ from sim.ats_compose import (
     AtsComposeError,
     AtsSequence,
     build_command,
+    cfe_fold,
     load_dictionary,
 )
 from sim.ground_probe import cfs_checksum
@@ -55,6 +56,36 @@ def test_start_ats_packs_its_number(dictionary: tuple[dict, dict]) -> None:
         build_command("SC_CMD.StartAtsCmd", rows=rows, by_name=by_name)
     with pytest.raises(AtsComposeError, match="missing argument"):
         build_command("SC_CMD.StartAtsCmd", {}, rows=rows, by_name=by_name)
+
+
+def test_the_checksum_is_the_crafts_law(dictionary: tuple[dict, dict]) -> None:
+    """The stored-image checksum, pinned against the craft's own bytes.
+
+    A ground that computes its own checksum law is a ground that computes nothing: the
+    law belongs to the flight code, and a stored ATS command is the one packet the craft
+    judges by it on its own, later. The witness is upstream's own staged sample - the
+    SC NOOP by SC in sc_ats1.tbl is `18 a9 c0 00 00 01 00 8f`, folded by
+    CFE_MSG_ComputeCheckSum (0xFF XOR over the packet; valid when the fold lands on 0).
+    The second ATS flight measured the alternative: the ground stamped the classic
+    longitudinal sum (0x7e for these bytes), sc folded it at the fire, and answered
+    "ATS Command Failed Checksum: Command #4 Skipped" then "ATS A Aborted".
+    """
+    upstream = bytes.fromhex("18a9c0000001008f")
+    assert cfs_checksum(upstream[:7] + b"\x00" + upstream[8:]) == upstream[7] == 0x8F
+    assert cfe_fold(upstream) == 0  # what CFE_MSG_ValidateChecksum asks for
+    assert cfe_fold(upstream[:7] + bytes([0x7E])) != 0  # the classic sum: refused
+
+    # and the composer will not build a sequence the craft would abort
+    rows, by_name = dictionary
+    enable = build_command("FCS_CMD.EnableCmd", rows=rows, by_name=by_name)
+    assert cfe_fold(enable) == 0
+    tampered = enable[:7] + bytes([enable[7] ^ 0xFF]) + enable[8:]
+    seq = AtsSequence()
+    with pytest.raises(AtsComposeError, match="checksum fold"):
+        seq.add(40, tampered)
+    with pytest.raises(AtsComposeError, match="shorter than a command header"):
+        seq.add(40, b"\x18\xc8")
+    seq.add(40, enable)  # the honest image is accepted, unchanged
 
 
 def test_unknown_command_refused(dictionary: tuple[dict, dict]) -> None:
@@ -118,6 +149,11 @@ def test_image_is_a_cfe_table_file() -> None:
     seq.add_command(40, "FCS_CMD.EnableCmd")
     seq.add_command(70, "FCS_SET_GAIN", {"Kp_0": 2.0, "Kp_1": 0.5, "Kp_2": 30.0})
     img = seq.image()
+
+    # The flight registers SC_ATS_BUFF_SIZE32 * 4 bytes, and a LOAD's NumBytes
+    # must equal that exactly - so the number is pinned, not derived. Measured
+    # against upstream's own staged image: exe/cpu1/cf/sc_ats1.tbl is 16116 B.
+    assert ATS_BUFF_BYTES == 16000
 
     assert len(img) == 116 + ATS_BUFF_BYTES
     magic, subtype, hlen = struct.unpack_from(">3I", img, 0)

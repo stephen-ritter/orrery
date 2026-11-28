@@ -6,7 +6,7 @@ import pytest
 
 from codegen.eds2cosmos import (
     build_eds,
-    emit_c_cmd_table,
+    command_dictionary,
     emit_c_table,
     emit_cosmos,
     mission_packets,
@@ -184,9 +184,9 @@ def test_cfdp_down_payload_is_a_real_packet(packets: list[Packet]) -> None:
 
     144 B: two 64-character path strings and three pad bytes, no more. The
     fields were once declared ``BASE_TYPES/uint8`` with an ``arraySize`` the
-    model silently ignored, and both the COSMOS def and the SPS router table
-    shrank to the resulting 8-byte lie - ground requests flew only because
-    the SPS length check was generous.
+    model silently ignored, and both the COSMOS def and the command
+    dictionary shrank to the resulting 8-byte lie - ground requests flew
+    only because the length check of the day was generous.
     """
     pkt = _pkt(packets, "FCS_CFDP_DOWN")
     assert pkt.total_bytes() == 144
@@ -211,21 +211,22 @@ def test_strings_reach_the_ground_as_text(packets: list[Packet]) -> None:
     assert "SRC_FILENAME 512 BLOCK" not in tlm_text
 
 
-def test_sps_router_knows_the_request_length(packets: list[Packet]) -> None:
-    """The onboard SPS forward table carries the same 136-byte payload law."""
-    table = emit_c_cmd_table(packets, "088b2fa")
-    assert '{0x18D6, 0, 136, "FCS_CFDP_DOWN"}' in table
+def test_dictionary_knows_the_request_length(packets: list[Packet]) -> None:
+    """The command dictionary carries the same 136-byte payload law."""
+    rows = command_dictionary(packets)
+    assert rows[(0x18D6, 0)] == ("FCS_CFDP_DOWN", 136)
 
 
 def test_the_retired_inventory_command_stays_retired(packets: list[Packet]) -> None:
-    """FC 1 is gone from every surface: EDS, ground defs, and the SPS table.
+    """FC 1 is gone from every surface: EDS, ground defs, command dictionary.
 
     The store publishes /cf/manifest.txt itself - boot census and every
     mutation - so the command that once opened the ledger must not creep
     back through an edited golden or a revived EDS block: a ground that can
-    send what the craft refuses is a trap, and an SPS row scheduling that
-    refusal is the same trap with a timer. NOOP and SNAP keep their numbers
-    (FC 1 stays unclaimed); SNAP's identity is scripts and muscle memory.
+    send what the craft refuses is a trap, and a stored sequence scheduling
+    that refusal is the same trap with a timer. NOOP and SNAP keep their
+    numbers (FC 1 stays unclaimed); SNAP's identity is scripts and muscle
+    memory.
     """
     pkt = _pkt(packets, "CAM_CMD")
     assert pkt.msgid == 0x18D2
@@ -233,10 +234,10 @@ def test_the_retired_inventory_command_stays_retired(packets: list[Packet]) -> N
     assert "ManifestCmd" not in cmd_text
     assert 'STATE "NoopCmd" 0' in cmd_text
     assert 'STATE "SnapCmd" 2' in cmd_text
-    table = emit_c_cmd_table(packets, "088b2fa")
-    assert "ManifestCmd" not in table
-    assert "{0x18D2, 1, 0," not in table
-    assert "{0x18D2, 2, 0," in table
+    rows = command_dictionary(packets)
+    assert "ManifestCmd" not in {name for name, _ in rows.values()}
+    assert (0x18D2, 1) not in rows
+    assert (0x18D2, 2) in rows
 
 
 def test_vendor_repair_reports_a_fixed_upstream(tmp_path: Path) -> None:
@@ -267,40 +268,57 @@ def test_c_table_telemetry_only(packets: list[Packet]) -> None:
     assert not any(line.lstrip().startswith("{0x18") for line in text.splitlines())
 
 
-def test_cmd_table_is_the_sps_dictionary(packets: list[Packet]) -> None:
+def test_command_dictionary_is_the_schedulable_law(packets: list[Packet]) -> None:
     """The schedule dictionary: one row per schedulable (MsgId, Fc).
 
-    sps validates schedules against the EDS, so the table covers exactly
-    the commands the ground can send, with sizes from the same model that
-    emits the COSMOS cmd defs.
+    The ground composer refuses ATS entries against these rows, so the table
+    covers exactly the commands the ground can send, with sizes from the same
+    model that emits the COSMOS cmd defs.
 
-    Scheduled execution rests on this table being the truth: an unknown schedule
-    is REFUSED at the uplink (EVS + HK counter), and an accepted one must
-    fire as a message its target app accepts at dispatch - which is only
-    guaranteed if the stored payload length equals the wire size the EDS
+    Stored execution rests on this table being the truth: an unknown entry is
+    REFUSED on the ground before a byte ships, and an accepted one must fire
+    as a message its target app accepts at dispatch - which is only
+    guaranteed if the packed payload length equals the wire size the EDS
     defines for that (MsgId, Fc).
     """
-    text = emit_c_cmd_table(packets, "088b2fa")
+    rows = command_dictionary(packets)
     # FC-dispatch packets contribute one row per declared subtype...
-    assert '{0x18C8, 1, 0, "FCS_CMD.EnableCmd"}' in text
-    assert '{0x18C8, 2, 0, "FCS_CMD.DisableCmd"}' in text
-    assert '{0x18C8, 3, 0, "FCS_CMD.BurnStopCmd"}' in text
+    assert rows[(0x18C8, 1)] == ("FCS_CMD.EnableCmd", 0)
+    assert rows[(0x18C8, 2)] == ("FCS_CMD.DisableCmd", 0)
+    assert rows[(0x18C8, 3)] == ("FCS_CMD.BurnStopCmd", 0)
     # ...payload-bearing packets one row at FC 0 with their real payload
     # size (24 B: what fcs's own _Static_assert pins for FcsSetGain).
-    assert '{0x18CA, 0, 24, "FCS_SET_GAIN"}' in text
+    assert rows[(0x18CA, 0)] == ("FCS_SET_GAIN", 24)
     # the Rung 1 burn ask: 40 B payload (force, duration, 3-axis), pinned the
     # same way - what fcs will check its length against.
-    assert '{0x18D7, 0, 40, "FCS_BURN"}' in text
-    # the scheduler's own port is in the dictionary (the SCHEDULE row exists -
-    # flight refuses SELF-schedules at runtime, the dictionary stays complete)
-    assert '{0x18CF, 0, 60, "SPS_SCHEDULE"}' in text
-    assert '{0x18D0, 0, 0, "SPS_SEND_HK"}' in text
+    assert rows[(0x18D7, 0)] == ("FCS_BURN", 40)
+    # FC-dispatched subtypes pack at their OWN size, the law flight's exact
+    # struct-length check enforces (sc_dispatch, CFE_EDS_ENABLED=false).
+    assert rows[(0x18A9, 2)] == ("SC_CMD.StartAtsCmd", 4)
+
     n_cmd = sum(1 for p in packets if p.direction == "cmd")
-    n_rows = len([line for line in text.splitlines() if line.lstrip().startswith("{0x")])
-    assert n_rows >= n_cmd  # every packet contributes at least one row
+    assert len(rows) >= n_cmd  # every packet contributes at least one row
+    names = {name for name, _ in rows.values()}
     # telemetry never enters a command dictionary
-    assert "FCS_HK_TLM" not in text
-    assert not any(line.lstrip().startswith("{0x08") for line in text.splitlines())
+    assert "FCS_HK_TLM" not in names
+    # and the retired sequencer stays out of it: sps left the EDS source set,
+    # so a schedule can name no sps packet - the tripwire for its Phase 3 exit.
+    assert not [name for name in names if name.startswith("SPS")]
+
+
+def test_the_retired_sequencer_leaves_every_surface(packets: list[Packet]) -> None:
+    """SPS is retired the total way (2026-11-28, Phase 3).
+
+    Its packets must be absent from the model, the ground defs and the beacon
+    table; its MIDs go unclaimed and unrecycled (orrery_topicids.h says the
+    law). A sequencer that still appears in the dictionary is a sequencer an
+    operator can address and no craft will answer.
+    """
+    assert not [p.name for p in packets if p.name.startswith("SPS")]
+    cmd_text, tlm_text = emit_cosmos(mission_packets(packets))
+    assert "SPS" not in cmd_text and "SPS" not in tlm_text
+    beacon = emit_c_table(mission_packets(packets), "088b2fa")
+    assert "SPS" not in beacon
 
 
 def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
@@ -310,7 +328,8 @@ def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
     registry, the build, and the EDS source set (registry/apps.toml tells
     the audit story). Their packets must not creep back through a
     regenerated golden or a re-added bundle eds/ directory: not in the
-    model, not in the defs, not in either C table. MIDs and event IDs leave
+    model, not in the defs, not in the command dictionary or the beacon
+    table. MIDs and event IDs leave
     unclaimed - this is what keeps them unclaimed.
 
     sc is the exception the purge itself wrote: "the row comes back and git
@@ -324,7 +343,7 @@ def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
     assert not [p.name for p in packets if p.name.startswith(retired)]
     assert not [p.name for p in packets if p.name.startswith(("TO_LAB_", "SAMPLE_"))]
     cmd_text, tlm_text = emit_cosmos(mission_packets(packets))
-    table = emit_c_cmd_table(packets, "088b2fa")
+    names = {name for name, _ in command_dictionary(packets).values()}
     for name in (
         "HK_HK_TLM",
         "HK_CMD",
@@ -341,7 +360,7 @@ def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
     ):
         assert name not in cmd_text, name
         assert name not in tlm_text, name
-        assert name not in table, name
+        assert name not in names, name
 
 
 def test_sc_revival_is_on_the_wire(packets: list[Packet]) -> None:
@@ -350,10 +369,10 @@ def test_sc_revival_is_on_the_wire(packets: list[Packet]) -> None:
     The mirror of the purge tripwire above. The HK lands on the mission map
     (TM+170 = 0x08AA) and the beacon table carries it, because a sequencer
     the ground cannot read is a sequencer the ground cannot fly. The command
-    side (SC_CMD on TC+169, SEND_HK TC+170) is present for the same reason;
-    SC_WAKEUP's nominal TC+171 seat is inert by law - the firmware wake is
-    the sensor frame (orrery_defs/config/sc_msgid_values.h), and the ground
-    has never woken a sequencer anyway.
+    side (SC_CMD on TC+169, SEND_HK TC+170) is present for the same reason.
+    SC_WAKEUP (TC+171) keeps upstream's seat and is never sent by the ground -
+    the link strobes it once per sensor frame, which is the law the ATS flight
+    measures (test_the_wake_is_scs_own_message_not_the_frame).
     """
     byname = {p.name: p for p in packets}
     assert byname["SC_HK_TLM"].msgid == 0x08AA
@@ -362,22 +381,6 @@ def test_sc_revival_is_on_the_wire(packets: list[Packet]) -> None:
     beacon = emit_c_table(mission_packets(packets), "088b2fa")
     assert "SC_HK_TLM" in tlm_text and '{0x08AA, "SC_HK_TLM"}' in beacon
     assert "SC_CMD" in cmd_text
-
-
-def test_schedule_envelope_wire(packets: list[Packet]) -> None:
-    """Wire contract for SPS_SCHEDULE: 68 B total.
-
-    8-byte command header + the 60 B envelope (T, MsgId, Fc, length, 48 B
-    verbatim payload), pinned against the C struct's _Static_assert (60 B)
-    in orrery_bus_msg.h by arithmetic here.
-    """
-    sched = _pkt(packets, "SPS_SCHEDULE")
-    assert sched.total_bytes() == 68
-    assert sched.byte_offset(".ExecTimeS") == 8
-    assert sched.byte_offset(".CmdMsgId") == 16
-    assert sched.byte_offset(".CmdFc") == 18
-    assert sched.byte_offset(".CmdDataLen") == 19
-    assert sched.byte_offset(".CmdData_0") == 20
 
 
 def test_custom_app_packets(packets: list[Packet]) -> None:
@@ -482,7 +485,7 @@ def test_topicids_header_mirrors_xml() -> None:
     xml_topics = {
         f"{pkg}_{topic}": int(value)
         for pkg, topic, value in re.findall(
-            r'Define name="(BSK_LINK|FCS|OBC|SPS|CAM)_(\w+)_TOPICID"'
+            r'Define name="(BSK_LINK|FCS|OBC|CAM)_(\w+)_TOPICID"'
             r'\s+value="\$\{CFE_MISSION/\w+\} \+ (\d+)"',
             xml,
         )
@@ -500,7 +503,10 @@ def test_topicids_header_mirrors_xml() -> None:
         assert c_topics.get(name) == value, (
             f"topic {name}: XML {value} != C header {c_topics.get(name)}"
         )
-    assert len(xml_topics) == len(c_topics) == 29  # 20 apps + 5 parts + ledger + CFDP + burn pair
+    assert len(xml_topics) == len(c_topics) == 25  # apps + parts + ledger + CFDP + burn pair
+    # sps's four topics left BOTH sides (Phase 3) and stay out: a retired ID
+    # is not a free ID, so neither the XML nor the C mirror may hand it out.
+    assert not [n for n in c_topics if n.startswith("SPS")]
 
 
 def test_time_cmd_mid_derives_from_topicids() -> None:
@@ -521,6 +527,51 @@ def test_time_cmd_mid_derives_from_topicids() -> None:
     )
     mid_line = "ORRERY_TIME_CMD_MID (SAMPLE_CPU1_CMD_MID_BASE + ORRERY_TIME_CMD_TOPICID)"
     assert mid_line in msgids
+
+
+def test_the_wake_is_scs_own_message_not_the_frame() -> None:
+    """The wake law, pinned where it is measurable: the seat, and who sends it.
+
+    Measured on the first ATS flight: SC_WAKEUP_MID had been seated on the sensor
+    frame's MsgId on the theory that a frame arrival IS a wake. sc measures its wakeup
+    struct (SC_VerifyCmdLength, 8 bytes), refused every 56-byte frame as "Invalid msg
+    length" once per second, and the ATS sat frozen. A wake the app refuses is not a
+    wake - so the mission's claim on the wake is the SENDER and the EDGE, never the
+    number: sc keeps upstream's seat (TC+171, the number the mission XML already
+    mints) and the link sends exactly that message once per frame, after slaving the
+    clock. Four surfaces, one law: the XML seat, the C mirror, the empty override
+    seam, and the sender.
+    """
+    import re
+
+    xml = (MISSION_DEFS / "cfe-topicids.xml").read_text()
+    seat = re.search(
+        r'Define name="SC_WAKEUP_TOPICID"\s+value="\$\{CFE_MISSION/'
+        r"TELECOMMAND_BASE_TOPICID} \+ (\d+)\"",
+        xml,
+    )
+    assert seat and int(seat.group(1)) == 171, "sc's wake seat is upstream's TC+171"
+
+    topicids = (REPO / "cfs_mission/mission/orrery_defs/inc/orrery_topicids.h").read_text()
+    assert re.search(r"#define ORRERY_SC_WAKEUP_TOPICID 171\b", topicids), (
+        "the link mirrors sc's wake port; a wrong mirror wakes nothing"
+    )
+    msgids = (REPO / "cfs_mission/mission/orrery_defs/inc/orrery_msgids.h").read_text()
+    wake_mid = "ORRERY_SC_WAKEUP_MID (SAMPLE_CPU1_CMD_MID_BASE + ORRERY_SC_WAKEUP_TOPICID)"
+    assert wake_mid in msgids
+
+    # the seam stays empty: the borrowed-frame seat is what flight one measured broken
+    seam = (REPO / "cfs_mission/mission/orrery_defs/config/sc_msgid_values.h").read_text()
+    assert "BSK_LINK_SENSOR_FRAME_TLM_MID" not in seam
+    assert (
+        "#define SC_ORRERY_CMD_MID_WAKEUP  "
+        "CFE_PLATFORM_CMD_TOPICID_TO_MIDV(CFE_MISSION_SC_WAKEUP_TOPICID)" in seam
+    )
+
+    # and the sender is the link, on the frame edge
+    link = (REPO / "cfs_mission/mission/apps/bsk_link/fsw/src/bsk_link.c").read_text()
+    assert "BSK_Link_WakeSequencer();" in link
+    assert "CFE_SB_ValueToMsgId(ORRERY_SC_WAKEUP_MID)" in link
 
 
 def test_beacon_table_streams_the_control_loop(packets: list[Packet]) -> None:

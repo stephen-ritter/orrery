@@ -26,7 +26,6 @@ from codegen.eds2cosmos import (
     TRUTH_PKG,
     _cfs_sha,
     build_eds,
-    emit_c_cmd_table,
     emit_c_table,
     emit_cosmos,
     emit_cosmos_truth,
@@ -39,7 +38,6 @@ CFS = REPO / "cfs_mission" / "cFS"
 MISSION_DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs" / "eds"
 TARGETS = REPO / "cosmos_plugin" / "targets"
 C_TABLE = REPO / "cfs_mission/mission/apps/gs_tcp/fsw/src/rs_mid_table.h"
-CMD_TABLE = REPO / "cfs_mission/mission/apps/sps/fsw/src/sps_cmd_table.h"
 INC = REPO / "cfs_mission/mission/orrery_defs/inc"
 
 FLIGHT_TARGETS = ("SAT_CHIEF", "SAT_DEPUTY")
@@ -100,16 +98,14 @@ def test_truth_defs_are_their_own_golden(eds: Eds) -> None:
 
 
 def test_the_c_tables_are_theirs_too(eds: Eds) -> None:
-    """The beacon table and the command dictionary are flight software: same rule.
+    """The beacon table is flight software: same rule.
 
-    A stale table means a packet the ground never sees, or a command the
-    dictionary refuses at upload - each of which costs a whole acceptance run to
-    discover the slow way.
+    A stale table means a packet the ground never sees, which costs a whole
+    acceptance run to discover the slow way.
     """
     emitted = mission_packets(eds.packets())
     sha = _cfs_sha(CFS)
     assert C_TABLE.read_text(encoding="utf-8") == emit_c_table(emitted, sha)
-    assert CMD_TABLE.read_text(encoding="utf-8") == emit_c_cmd_table(emitted, sha)
 
 
 def test_emitting_twice_gives_the_same_bytes(packets: list[Packet]) -> None:
@@ -127,7 +123,7 @@ def test_no_generated_artifact_records_a_clock() -> None:
     coin flip instead of a fact.
     """
     generated = [path for target in (*FLIGHT_TARGETS, *TRUTH_TARGETS) for path in _defs(target)]
-    generated += [C_TABLE, CMD_TABLE, *sorted(INC.glob("*.h"))]
+    generated += [C_TABLE, *sorted(INC.glob("*.h"))]
     stamped = [
         str(path.relative_to(REPO)) for path in generated if CLOCK.search(path.read_text("utf-8"))
     ]

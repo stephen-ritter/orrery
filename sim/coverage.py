@@ -366,7 +366,7 @@ def render_doc(text: str, cov: Coverage) -> str:
         "| `landed` | a landed row in `registry/parts.toml`, and the circuit flies |",
         "| `barrier` | crosses as the sim's own tick; deliberately never a row |",
         "| `catalog-unlanded` | bskforge builds it, we have no row and no wire yet |",
-        "| `command-path` | it actuates, so it lands through `fcs`/`sps`, not a MsgId |",
+        "| `command-path` | it actuates, so it lands through `fcs`/`sc`, not a MsgId |",
         "| `refused` | a decision with a reason, not a gap |",
         "| `banned` (sections) | refused at load, by profile rather than by omission |",
         "",

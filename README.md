@@ -66,9 +66,12 @@ at a tick boundary and prints its trajectory digest.
 **Closed-loop flight software.** Attitude control with a supervisor that
 detects faults, refuses invalid commands, and recovers on a live bus. Burn
 requests are validated before execution — malformed asks and overlapping burns
-are rejected before anything reaches the simulation. Stored sequences (`sps`)
-hold commands with execution times and run them aboard on the simulation
-clock, with no further ground contact.
+are rejected before anything reaches the simulation. Stored sequences (`sc`,
+pristine upstream) hold complete command images with whole-second execution
+tags and run them aboard on the simulation clock, with no further ground
+contact: the ground composes the table against the EDS dictionary, the craft
+refuses a malformed one before it can fly, and a tag already in the past is
+skipped rather than executed.
 
 **Fuel-limited thrust authority.** Thrusters allocate force per control tick,
 and a tick the hardware cannot fully deliver is counted and visible in truth.
@@ -204,7 +207,7 @@ and the honest account of what remains hand-authored and why.
 | Path | What |
 | --- | --- |
 | `sim/` | the Basilisk plants and the shared lockstep rig: `forge_scenario.py` builds plants from `scenarios/*.toml` (`twin_ops.toml` the fleet, `chief.toml` the operations plant, `burn.toml` / `fuel.toml` / `hohmann.toml` the authority benches), `lockstep.py` the barrier/clock/link gate, `truth_gateway.py` the per-vehicle truth server |
-| `cfs_mission/` | cFS mission layer — our apps (`fcs`, `bsk_link`, `gs_tcp`, `sps`, …) and defs, grafted onto the core at configure time; the core is fetched to `cfs_mission/cfs.lock`'s pin, never vendored |
+| `cfs_mission/` | cFS mission layer — our apps (`fcs`, `bsk_link`, `gs_tcp`, …), the mission-defs, and the config seams that let pristine upstream apps (`sc`, `cf`, `sch_lab`) fly unpatched; grafted onto the core at configure time, which is fetched to `cfs_mission/cfs.lock`'s pin, never vendored |
 | `registry/` | `parts.toml` — the component registry; `coverage.toml` — the ledger of what is supported, refused, and unwired |
 | `docs/` | `adding_a_scenario.md`, `adding_a_sensor.md`, `adding_a_spacecraft.md` — the three ways to extend; `data_provenance.md` — the truth/knowledge boundary; `coverage.md` — generated from the ledger |
 | `edslink/` + `codegen/` | the mission EDS compiled to a runtime schema, and the generators that derive COSMOS defs, bus tables, and every identity surface a registered part claims from it |

@@ -91,7 +91,13 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         is the nominal TC seat; the firmware wake is the sensor frame
 #         (orrery_defs/config/sc_msgid_values.h), which the ground never
 #         sends.
-GEM_VERSION=0.1.18
+# 0.1.19: sps retires - SPS_CMD/SPS_HK_TLM leave the dictionary (retired IDs
+#         stay holes, never recycled), and the wake law is corrected by
+#         measurement: the sensor frame made SC refuse its wakeup once a
+#         second at 8 B, so bsk_link now sends SC's OWN message on the 0.1.18
+#         seat above (0x18AB). The defs now describe what flies: the station
+#         can wake the sequencer with the packet the craft sends.
+GEM_VERSION=0.1.19
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \

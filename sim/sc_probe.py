@@ -1,9 +1,10 @@
 """Stored-command revival acceptance: a booted sequencer that stores nothing.
 
 Requires the running mission (gs_tcp :5050/:5051) - and deliberately no
-plant. The wake law seats sc's wakeup on the bsk_link sensor frame, so with
-no sim flying there are no frames and no wakes: what this bench holds the
-revived app to is the boot contract and the ground interface.
+plant. The wake law puts sc's heartbeat on the bsk_link sensor frame - the link
+sends sc its own wakeup once per frame - so with no sim flying there are no
+frames and no wakes: what this bench holds the revived app to is the boot
+contract and the ground interface.
 
 The boot half of the law (initialized; every RTS slot empty per the
 factory-ships-no-sequences prune; the power-on autostart REFUSED) happens

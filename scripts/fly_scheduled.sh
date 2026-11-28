@@ -3,9 +3,14 @@
 #
 # Same rig as fly_world.sh (paced lockstep, chief operations plant), with
 # the closed-loop acceptance replaced by sim/scheduled_flight.py: the ground
-# uploads schedules anchored to ABSOLUTE sim frames (FCS ENABLE at T=40,
-# SET_GAIN at T=70, a late entry, three refusals), then watches the beacon
-# prove the queue fired on the first frame >= T and nothing moved before it.
+# COMPOSES one ATS table (sim/ats_compose) with entries anchored to ABSOLUTE
+# sim seconds - a NOOP already in the past (SKIPPED), FCS ENABLE at T=60,
+# SET_GAIN at T=95, a well-formed FCS command whose function code means
+# nothing (refused by FCS at the fire) - stages it where the craft reads /cf,
+# and walks CFE_TBL LOAD/VALIDATE/ACTIVATE up the bus before SC START_ATS.
+# A deliberately malformed table is offered FIRST and must be refused by SC's
+# own validator, never activated. Then the beacon proves nothing moved before
+# its fire and the two effects kept their 35-second distance.
 # The digest is therefore a function of the sim timeline alone - run this
 # script twice and the trajectory sha256 must be identical, which is the schedule's
 # determinism exit ("schedules make the future reproducible, not racy").
@@ -21,7 +26,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bash "$REPO/scripts/firmware.sh" check
 RUNTIME="${RUNTIME:-docker}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
-SIM_DURATION="${SIM_DURATION:-100}"
+SIM_DURATION="${SIM_DURATION:-150}"
 LOG="${LOG:-/tmp/opencode/scheduled_scenario_forge.log}"
 
 # One vehicle on the legacy port block (same convention as fly_world.sh).
@@ -69,18 +74,18 @@ CONTAINER="$("$RUNTIME" run -d --network host --user "$(id -u):$(id -g)" -e HOME
     -v "$REPO:/work" orrery-cfs:dev \
     bash -c "cd /work/cfs_mission/mission/build/exe/cpu1 && ./container-start")"
 
-echo "--- waiting for gs_tcp + fcs + sps (max ${BOOT_TIMEOUT}s) ---"
+echo "--- waiting for gs_tcp + fcs + sc (max ${BOOT_TIMEOUT}s) ---"
 SECONDS=0
 while [ "$SECONDS" -lt "$BOOT_TIMEOUT" ]; do
     LOGS="$("$RUNTIME" logs "$CONTAINER" 2>&1 || true)"
     if grep -q "gs_tcp downlink :$BEACON uplink :$UPLINK" <<<"$LOGS" \
         && grep -q "FCS App Initialized" <<<"$LOGS" \
-        && grep -q "SPS App Initialized" <<<"$LOGS"; then
+        && grep -q "SC Initialized" <<<"$LOGS"; then
         break
     fi
-    if grep -qE "(GS_TCP|FCS|BSK_LINK|SPS).*(fail|DEAD)|Could not load file|ES Load Module Error" <<<"$LOGS"; then
+    if grep -qE "(GS_TCP|FCS|BSK_LINK|SC).*(fail|DEAD)|Could not load file|ES Load Module Error" <<<"$LOGS"; then
         echo "SCHEDULED ROUND TRIP FAILED (app init error)"
-        grep -E "GS_TCP|FCS|BSK_LINK|SPS|LoadModule|Could not load|EVS Port1.*66/1/ES" <<<"$LOGS" | tail -12
+        grep -E "GS_TCP|FCS|BSK_LINK|SC|LoadModule|Could not load|EVS Port1.*66/1/ES" <<<"$LOGS" | tail -12
         exit 1
     fi
     sleep 1
@@ -88,14 +93,14 @@ done
 
 LOGS="$("$RUNTIME" logs "$CONTAINER" 2>&1 || true)"
 if ! grep -q "gs_tcp downlink :$BEACON uplink :$UPLINK" <<<"$LOGS" \
-    || ! grep -q "SPS App Initialized" <<<"$LOGS"; then
+    || ! grep -q "SC Initialized" <<<"$LOGS"; then
     echo "SCHEDULED ROUND TRIP FAILED (boot markers not seen within ${BOOT_TIMEOUT}s)"
-    grep -E "GS_TCP|FCS|BSK_LINK|SPS|Could not load" <<<"$LOGS" | tail -12
+    grep -E "GS_TCP|FCS|BSK_LINK|SC|Could not load" <<<"$LOGS" | tail -12
     exit 1
 fi
 
 echo "--- app console ---"
-"$RUNTIME" logs "$CONTAINER" 2>&1 | grep -E "GS_TCP|FCS |BSK_LINK|SPS " | head -10
+"$RUNTIME" logs "$CONTAINER" 2>&1 | grep -E "GS_TCP|FCS |BSK_LINK|SC " | head -10
 
 echo "--- basilisk scenario (lockstep, paced, ${SIM_DURATION} sim-s, $SCENARIO) ---"
 uv run python -m sim.forge_scenario --duration "$SIM_DURATION" --zmq --pace --scenario "$SCENARIO" \
@@ -128,8 +133,9 @@ if [ "$sim_rc" -eq 2 ]; then
 fi
 if [ "$rc" -eq 0 ] && [ "$sim_rc" -ne 0 ]; then rc="$sim_rc"; fi
 
-echo "--- mission console tail (SPS/FCS lifecycle) ---"
-"$RUNTIME" logs "$CONTAINER" 2>&1 | grep -E "SPS |scheduled|schedule refused|FCS .*ENABLED|FCS .*DISABLED|control loop" | tail -16
+echo "--- mission console tail (SC/TBL/FCS lifecycle) ---"
+"$RUNTIME" logs "$CONTAINER" 2>&1 \
+    | grep -E "SC |TBL |ATS|scheduled|FCS .*ENABLED|FCS .*DISABLED|control loop" | tail -16
 
 if [ "$rc" -eq 0 ]; then
     grep -E "trajectory" "$LOG" | tail -1

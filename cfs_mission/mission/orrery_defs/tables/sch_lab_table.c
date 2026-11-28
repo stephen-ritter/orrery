@@ -43,11 +43,13 @@
 **
 ** 2026-11-28 sequence arc: sc returns (registry/apps.toml), and it gets a
 ** SEND_HK poll but deliberately NO wakeup row. Upstream sc counted a stock
-** 1 Hz sch tick; this mission seats SC_WAKEUP_MID on the bsk_link sensor
-** frame (orrery_defs/config/sc_msgid_values.h) - one wake per sim second,
-** frame-quantized like the ATS tags it evaluates - and the frame is the
-** link's packet, not the timer's. A schedule row aimed at that MID would
-** inject a bogus frame onto the bus once per second.
+** 1 Hz sch tick; this mission's heartbeat is the bsk_link sensor frame, and the
+** link sends sc its own 8-byte wakeup on every frame edge, right after slaving
+** the clock to that frame's timecode (bsk_link.c BSK_Link_WakeSequencer) - one
+** wake per sim second, frame-quantized like the ATS tags it evaluates. A
+** schedule row aimed at TC+171 would wake the sequencer twice: once on physics
+** time, once on the timer's wall time, and a sequencer that decides on two
+** clocks decides on neither.
 */
 
 /* clang-format: off */
@@ -64,7 +66,6 @@ SCH_LAB_ScheduleTable_t SCH_TBL_Structure =
         {CFE_SB_MSGID_WRAP_VALUE(CF_WAKE_UP_MID),         1,  0}, /* every 0.1 seconds (example of 10 Hz packet) */
         {CFE_SB_MSGID_WRAP_VALUE(FCS_SEND_HK_MID),         78, 0}, /* every 7.8 seconds */
         {CFE_SB_MSGID_WRAP_VALUE(OBC_HK_SEND_HK_MID),      10, 0}, /* OBC HK every 1.0 second */
-        {CFE_SB_MSGID_WRAP_VALUE(SPS_SEND_HK_MID),         80, 0}, /* sps queue state every 8.0 s */
         {CFE_SB_MSGID_WRAP_VALUE(SC_SEND_HK_MID),          62, 0}, /* sc ATS/RTS state every 6.2 s (no wakeup row: the sensor frame wakes sc) */
     }
 };

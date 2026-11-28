@@ -19,7 +19,6 @@ function (generate_cfs_startup_script CFS_INSTALL_DIR)
     set (LINE_bsk_link     "CFE_APP, bsk_link,     BSK_LINK_AppMain,   BSK_LINK,     55,   131072, 0x0, 0;\n")
     set (LINE_fcs          "CFE_APP, fcs,          FCS_AppMain,        FCS,          65,   65536,  0x0, 0;\n")
     set (LINE_obc_hk       "CFE_APP, obc_hk,       OBC_HK_AppMain,     OBC_HK,       66,   65536,  0x0, 0;\n")
-    set (LINE_sps          "CFE_APP, sps,          SPS_AppMain,        SPS,          67,   65536,  0x0, 0;\n")
     set (LINE_cam          "CFE_APP, cam,          CAM_AppMain,        CAM,          68,   65536,  0x0, 0;\n")
     set (LINE_cf_tcp       "CFE_APP, cf_tcp,       CF_TCP_AppMain,     CF_TCP,       69,   65536,  0x0, 0;\n")
     set (LINE_gs_tcp       "CFE_APP, gs_tcp,       GS_TCP_AppMain,     GS_TCP,       60,   65536,  0x0, 0;\n")
@@ -30,7 +29,7 @@ function (generate_cfs_startup_script CFS_INSTALL_DIR)
     # sc last, the way the prebaked era booted it: the ATS executor comes up
     # only after every organ it will command is listening (2026-11-28 revival,
     # registry/apps.toml).
-    foreach (APP sch_lab bsk_link fcs obc_hk sps cam cf_tcp gs_tcp cf sc)
+    foreach (APP sch_lab bsk_link fcs obc_hk cam cf_tcp gs_tcp cf sc)
         # the tail's idiom: IN_LIST wants policy CMP0057, which this install
         # scope never promised
         list (FIND ARGN ${APP} SHOULD_START)

@@ -12,7 +12,7 @@ firmware:
 
 A part joins the airgap fleet by landing its registry row and re-running
 this generator: zero C edits, zero hand-edited identity lines. App topics
-(fcs, obc_hk, sps, the link control frames) are NOT parts and stay
+(fcs, obc_hk, the link control frames) are NOT parts and stay
 hand-written; the generated region and headers sit beside them.
 
 The C side (bsk_link.c) resolves each container against the linked EDS
@@ -146,7 +146,7 @@ def emit_part_topicids(parts: list[Part]) -> str:
         " *\n"
         " * Topic IDs of the registered observability parts, at\n"
         " * CFE_MISSION/TELEMETRY_BASE_TOPICID + offset. The hand-written\n"
-        " * orrery_topicids.h includes this file; app topics (fcs, obc_hk, sps,\n"
+        " * orrery_topicids.h includes this file; app topics (fcs, obc_hk,\n"
         " * the link control frames) stay hand-written because apps are not\n"
         " * parts. Landing a part = one registry row + re-run, never an edit.\n"
         " */\n"
