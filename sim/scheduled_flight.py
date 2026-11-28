@@ -4,8 +4,9 @@ Full-loop, mission-in-the-loop, LOCKSTEP (same rig as the closed loop): the sim 
 clock at 1 Hz, so "sim time T" is an observable the ground can check against the beacon
 itself. The sequencer is the pristine cFS SC - the mission's sps app retired when the ATS
 path landed - and the future rides up as ONE table image: composed on the ground against
-the EDS command dictionary (sim/ats_compose), staged where the craft reads /cf, loaded
-over the bus with CFE_TBL LOAD/VALIDATE/ACTIVATE, and started with SC START_ATS.
+the EDS command dictionary (sim/ats_compose), PUT into the craft's /cf over
+CFDP (sim/cf_put, verdict and byte count included), loaded over the bus with
+CFE_TBL LOAD/VALIDATE/ACTIVATE, and started with SC START_ATS.
 Proven, in order:
 
 1. the ground refuses FIRST: unknown names and argument lies never become bytes -
@@ -78,15 +79,18 @@ from __future__ import annotations
 import argparse
 import math
 import struct
+import tempfile
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from codegen.eds2cosmos import build_eds
 from codegen.eds_model import Packet
+from sim import cf_put
 from sim.ats_compose import ATS_BUFF_BYTES, AtsSequence
 from sim.fcs_probe import FrameLog
 from sim.fleet import ports
-from sim.ground_probe import CFS, MISSION_DEFS, REPO, GroundClient, build_cmd
+from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 
 T_NOOP = 1  # long past when the ATS starts: the SKIPPED entry
 T_ENABLE = 60  # sim second the scheduled FCS ENABLE is due at
@@ -102,10 +106,11 @@ ATS_FIRES = ATS_ENTRIES - 1  # sc transmits three: the past entry is skipped, ne
 GAP = 1.0  # s between rungs: one frame's worth of pipe drain, never a burst
 RUNG_WAIT = 25.0  # s for a rung's word: the table service breathes every 4.8 s (sch table)
 START_WAIT = 15.0  # s for sc's answer to START_ATS, which needs no service cycle at all
-# the craft's /cf, mounted rather than airgapped: PSP maps the CF virtual directory to
-# ./cf and the core runs with that directory as its cwd, so a host-side write is a
-# /cf file the moment the craft reads one. (CFDP-PUT is the next rung, its own step.)
-CF_DIR = REPO / "cfs_mission/mission/build/exe/cpu1/cf"
+# The images cross an airgap, not a bind mount. CFDP-PUT (sim/cf_put) carries each
+# image INTO the craft's /cf and returns the craft's own verdict - engine condition,
+# file and delivery codes, and the byte count the engine says it moved - before the
+# table service is offered anything. The retired channel was a host-side write onto
+# PSP's ./cf mapping: instant, silent, and unable to say the file had arrived.
 GOOD_FILE = "sc_ats_fly.tbl"
 BAD_FILE = "sc_ats_broken.tbl"
 
@@ -249,7 +254,7 @@ LADDER: dict[str, Rung] = {
             "load-bad",
             ("Successful load into working buffer",),
             "verdict",
-            "the malformed image never reached the craft's /cf, or the table service refused it",
+            "the table service said nothing about an image whose arrival CFDP already proved",
             "already in progress",
         ),
         Rung(
@@ -421,9 +426,11 @@ def main(argv: list[str] | None = None) -> int:
 
             now = time.monotonic()
             if lad.stage == "idle" and log.sensor_count >= 3:
-                # Compose the future and stage it where the craft reads /cf, then offer
-                # the malformed image first: the craft's validator, not the ground's, is
-                # the one this bench holds to account.
+                # Compose the future, carry BOTH images into the craft over CFDP,
+                # then offer the malformed one first: the craft's validator, not the
+                # ground's, is the one this bench holds to account. Each PUT is a
+                # verdict before it is a fact - a rung that waits on the craft's
+                # words should not be built on a file write nobody confirmed.
                 seq = AtsSequence()
                 seq.add_command(T_NOOP, "FCS_CMD.NoopCmd")  # past at START: skipped
                 seq.add_command(T_ENABLE, "FCS_CMD.EnableCmd")
@@ -431,13 +438,27 @@ def main(argv: list[str] | None = None) -> int:
                 seq.add_command(T_GAIN, "FCS_SET_GAIN", gains)
                 seq.add(T_BOGUS, build_cmd(fcs_cmd.msgid, BOGUS_FC))  # raw: the deliberate lie
 
-                CF_DIR.mkdir(parents=True, exist_ok=True)
-                (CF_DIR / BAD_FILE).write_bytes(bad_ats_image())
-                (CF_DIR / GOOD_FILE).write_bytes(
-                    seq.image(description="orrery scheduled flight ATS")
+                images = (
+                    (BAD_FILE, bad_ats_image()),
+                    (GOOD_FILE, seq.image(description="orrery scheduled flight ATS")),
                 )
+                try:
+                    token = cf_put.login()
+                    with tempfile.TemporaryDirectory(prefix="ats_uplink_") as ground:
+                        for name, data in images:
+                            src = Path(ground) / name
+                            src.write_bytes(data)
+                            verdict = cf_put.put(src, f"/cf/{name}", token=token)
+                            print(
+                                f"{name}: CFDP txn {verdict.get('transaction_id')} landed "
+                                f"{len(data)} bytes ({verdict.get('condition_code')}/"
+                                f"{verdict.get('file_status')}/{verdict.get('delivery_code')})"
+                            )
+                except (cf_put.CfPutError, cf_put.CraftRefused) as held:
+                    reason = f"the airgap held: {held}"
+                    break
                 print(
-                    f"ATS composed and staged in /cf at sim t~{log.max_frame}: "
+                    f"ATS uplinked into /cf at sim t~{log.max_frame}: "
                     f"T={T_NOOP} (past -> skip), {T_ENABLE}, {T_GAIN}, {T_BOGUS} (bogus FC); "
                     "malformed table offered first"
                 )
@@ -507,8 +528,8 @@ def main(argv: list[str] | None = None) -> int:
                 break
     finally:
         client.close()
-        for staged in (CF_DIR / GOOD_FILE, CF_DIR / BAD_FILE):
-            staged.unlink(missing_ok=True)  # the craft has its copy; the tree stays clean
+        # No host staging to sweep: the ground's copies lived in a tempdir and the
+        # craft's copies are where CFDP put them - the airgap keeps both ends honest.
 
     if not ok:
         print(
