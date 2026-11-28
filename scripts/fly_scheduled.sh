@@ -6,8 +6,9 @@
 # COMPOSES one ATS table (sim/ats_compose) with entries anchored to ABSOLUTE
 # sim seconds - a NOOP already in the past (SKIPPED), FCS ENABLE at T=60,
 # SET_GAIN at T=95, a well-formed FCS command whose function code means
-# nothing (refused by FCS at the fire) - stages it where the craft reads /cf,
-# and walks CFE_TBL LOAD/VALIDATE/ACTIVATE up the bus before SC START_ATS.
+# nothing (refused by FCS at the fire) - PUTs both images into the craft's
+# /cf over CFDP (sim/cf_put, the upload gate's law), then walks CFE_TBL
+# LOAD/VALIDATE/ACTIVATE up the bus before SC START_ATS.
 # A deliberately malformed table is offered FIRST and must be refused by SC's
 # own validator, never activated. Then the beacon proves nothing moved before
 # its fire and the two effects kept their 35-second distance.
