@@ -1,0 +1,261 @@
+"""Ground-side ATS composer: the heir of the sps command dictionary.
+
+sps judged every schedule at upload against the generated EDS dictionary;
+SC judges only FORM (entry sizes, time order, the checksum the table loader
+computes). The upload verdict the owner kept as mission law lives here, on
+the ground, before bytes ever aim at the craft: a sequence is composed
+against the SAME command_dictionary() that emits the flight dictionary, so a
+command the composer can pack is by construction one the EDS describes, and
+one the target app at fire time will at least recognize by MID and function
+code. Meaning - a gain vector that makes the loop spin - stays the target
+app's refusal, measured on the wire when it fires.
+
+The image is upstream's, byte for byte in shape (sc/fsw/tables/sc_ats1.c is
+the law text): a CFE table file (FS header + table header, big-endian, the
+fields measured from the fleet's own sch_lab_table.tbl) carrying ATS entries
+of [Pad u16, CmdNumber u16, TimeTag_MS u16, TimeTag_LS u16] (target-native
+little-endian) followed by the complete wire command image - CCSDS primary,
+FC, checksum, payload - the same bytes ground_probe.build_cmd puts on the
+TC socket and the target app parses.
+
+Times are absolute SCT whole seconds. The Phase 0 clock law makes SCT equal
+sim seconds on this testbed (STCF pinned 0, MET set to the frame timecode),
+so a composed tag of N fires on the frame whose timecode reads N.
+"""
+
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass, field
+
+from codegen.eds2cosmos import build_eds, command_dictionary, mission_packets
+from codegen.eds_model import Leaf, Packet, Padding
+from sim.ground_probe import CFS, MISSION_DEFS
+
+# table limits, upstream defaults on this mission (nothing overrides them)
+SC_MAX_ATS_CMDS = 1000
+ATS_BUFF_BYTES = 8000 * 4  # SC_ATS_BUFF_SIZE 8000 words
+ATS_HDR_BYTES = 8  # SC_AtsEntryHeader_t
+
+# CFE table image header, measured from the fleet's own table files
+_CFE_MAGIC = 0x63464531  # 'cFE1'
+_CFE_SUBTYPE_TBL = 8
+_CFE_HDR_LEN = 64
+_CFE_SPACECRAFT_ID = 66  # the 'B' of this mission, as elf2cfetbl stamps it
+_CFE_PROCESSOR_ID = 1
+_DESC_BYTES = 32
+_TBL_NAME_BYTES = 40
+_IMAGE_HDR_BYTES = 116  # FS header(64) + Reserved + Offset + NumBytes + Name(40)
+
+
+class AtsComposeError(Exception):
+    """A sequence the ground refuses to build. Nothing ships to the craft."""
+
+
+def load_dictionary() -> tuple[dict[tuple[int, int], tuple[str, int]], dict[str, Packet]]:
+    """(dictionary rows, command packets by name) from the live EDS.
+
+    The identical input chain the flight dictionary is emitted from
+    (eds2cosmos main), so ground and flight dictionaries cannot drift:
+    the same call that builds a command validates the composer's right
+    to build it.
+    """
+    packets = mission_packets(build_eds(CFS, MISSION_DEFS).packets())
+    rows = command_dictionary(packets)
+    by_name: dict[str, Packet] = {}
+    for pkt in packets:
+        if pkt.direction == "cmd":
+            by_name.setdefault(pkt.name, pkt)
+    return rows, by_name
+
+
+def _payload_leaves(packet: Packet) -> list[Leaf | Padding]:
+    """Payload items of a command packet: everything past the checksum."""
+    idx = next(
+        k
+        for k, item in enumerate(packet.items)
+        if isinstance(item, Leaf) and item.name.endswith("Checksum")
+    )
+    return packet.items[idx + 1 :]
+
+
+def _pack_items(
+    items: list[Leaf | Padding], name: str, args: dict[str, float | int] | None
+) -> bytes:
+    """Encode payload items in EDS order: kwargs per leaf, padding zeroed.
+
+    Padding (both shapes the EDS uses - PaddingEntry and a leaf named
+    "Padding") carries no meaning to refuse or to lie with; it is the
+    struct's own slack and ships zeroed, exactly as the C initializers in
+    upstream's sample tables leave it.
+    """
+    if not items:
+        if args:
+            raise AtsComposeError(f"{name} takes no arguments, got {sorted(args)}")
+        return b""
+    if args is None:
+        missing = [i.name.rsplit(".", 1)[-1] for i in items if not _is_padding(i)]
+        raise AtsComposeError(f"{name} needs arguments {missing}")
+    args = dict(args)
+    out = bytearray()
+    for item in items:
+        key = item.name.rsplit(".", 1)[-1]
+        if _is_padding(item):
+            if item.bits % 8:
+                raise AtsComposeError(f"{name}: {key} padding is not byte aligned")
+            out += b"\x00" * (item.bits // 8)
+            continue
+        if key not in args:
+            raise AtsComposeError(f"{name}: missing argument {key!r}")
+        if not isinstance(item, Leaf):  # padding was handled above; only leaves encode
+            raise AtsComposeError(f"{name}: {key} is not an encodable leaf")
+        out += _encode_leaf(item, args.pop(key))
+    if args:
+        raise AtsComposeError(f"{name}: arguments not in the EDS: {sorted(args)}")
+    return bytes(out)
+
+
+def _is_padding(item: Leaf | Padding) -> bool:
+    """True for a Padding item or a leaf the EDS names "Padding" (struct slack)."""
+    return isinstance(item, Padding) or item.name.rsplit(".", 1)[-1] == "Padding"
+
+
+def _encode_leaf(leaf: Leaf, value: float | int | bool) -> bytes:
+    """Encode one leaf value target-native, refusing values the width cannot hold."""
+    suffix = leaf.name.rsplit(".", 1)[-1]
+    if leaf.cbase == "float":
+        fmt = {32: "f", 64: "d"}.get(leaf.bits)
+        if fmt is None:
+            raise AtsComposeError(f"{suffix}: unsupported float width {leaf.bits} bits")
+        endian = ">" if leaf.big_endian else "<"
+        try:
+            return struct.pack(endian + fmt, value)
+        except (TypeError, struct.error) as exc:
+            raise AtsComposeError(f"{suffix}: {value!r} is not a float") from exc
+    if leaf.cbase in ("uint", "int"):
+        if leaf.bits % 8 or not isinstance(value, int) or isinstance(value, bool):
+            raise AtsComposeError(f"{suffix}: needs an integer, got {value!r}")
+        nbytes = leaf.bits // 8
+        try:
+            endian = "little" if not leaf.big_endian else "big"
+            return value.to_bytes(nbytes, endian, signed=leaf.cbase == "int")
+        except OverflowError as exc:
+            raise AtsComposeError(f"{suffix}: {value} does not fit in {leaf.bits} bits") from exc
+    raise AtsComposeError(f"{suffix}: payload type {leaf.cbase} not schedulable from the ground")
+
+
+def build_command(
+    name: str,
+    args: dict[str, float | int] | None = None,
+    *,
+    seq: int = 0,
+    rows: dict[tuple[int, int], tuple[str, int]] | None = None,
+    by_name: dict[str, Packet] | None = None,
+) -> bytes:
+    """Complete wire image (header, FC, checksum, payload) of one named command.
+
+    Names are dictionary names: "FCS_CMD.EnableCmd" for FC-dispatched
+    packets, "FCS_SET_GAIN" for payload packets. Refusals are the sps
+    upload law relocated: unknown name, or an argument set that does not
+    pack to the dictionary's exact payload length.
+    """
+    if rows is None or by_name is None:
+        rows, by_name = load_dictionary()
+
+    # dictionary name -> (msgid, fc): exact for FC-dispatch ("PKT.Sub"), or
+    # the whole packet at FC 0 when a name IS a packet.
+    hit = [(mid, fc) for (mid, fc), (dname, _n) in rows.items() if dname == name]
+    if not hit:
+        token = name.upper().split("_")[-1]
+        near = sorted(d for (_m, _f), (d, _n) in rows.items() if token in d.upper())[:6]
+        hint = f" (near: {near})" if near else ""
+        raise AtsComposeError(f"unknown command {name!r}; the dictionary knows none of that{hint}")
+    msgid, fc = hit[0]
+    want = rows[hit[0]][1]
+
+    packet = by_name.get(name)
+    if packet is not None:  # a packet is its own command (FC 0, or a bare send)
+        items = _payload_leaves(packet)
+    else:  # FC-dispatch subtype: the parent carries it in subtype_payloads
+        parent, _, subtype = name.partition(".")
+        packet = by_name[parent]
+        items = packet.subtype_payloads.get(subtype, [])
+
+    payload = _pack_items(items, name, args)
+    if len(payload) != want:
+        raise AtsComposeError(f"{name}: packed {len(payload)} B, the dictionary demands {want} B")
+    if (8 + len(payload)) % 4:
+        raise AtsComposeError(
+            f"{name}: image {8 + len(payload)} B is not word-aligned; ATS entries cannot carry it"
+        )
+
+    # imported here: the composer must not drag the socket client to import
+    from sim.ground_probe import build_cmd
+
+    return build_cmd(msgid, fc, payload, seq=seq)
+
+
+@dataclass
+class AtsSequence:
+    """An ordered ATS ladder: (absolute SCT second, wire image) per entry."""
+
+    entries: list[tuple[int, bytes]] = field(default_factory=list)
+    table_name: str = "SC.ATS_TBL1"
+
+    def add(self, time_s: int, image: bytes) -> None:
+        """Append (absolute SCT second, wire image); the time law is checked here."""
+        if not isinstance(time_s, int) or isinstance(time_s, bool):
+            raise AtsComposeError(
+                f"time tag {time_s!r} is not a whole second - SC tags are u32 seconds"
+            )
+        if not 0 <= time_s < 2**32:
+            raise AtsComposeError(f"time tag {time_s} does not fit SC_AbsTimeTag_t (u32 seconds)")
+        if self.entries and time_s < self.entries[-1][0]:
+            last = self.entries[-1][0]
+            raise AtsComposeError(
+                f"times must not decrease: {last} then {time_s} (SC rejects the whole table)"
+            )
+        if len(self.entries) >= SC_MAX_ATS_CMDS:
+            raise AtsComposeError(f"ATS is full at {SC_MAX_ATS_CMDS} commands")
+        self.entries.append((time_s, image))
+
+    def add_command(
+        self, time_s: int, name: str, args: dict[str, float | int] | None = None, *, seq: int = 0
+    ) -> None:
+        """Compose the named command at time_s and append it (composer-checked)."""
+        self.add(time_s, build_command(name, args, seq=seq))
+
+    def image(self, description: str = "orrery ground-composed ATS") -> bytes:
+        """CFE table file for this sequence, padded to the full ATS buffer."""
+        body = bytearray()
+        for num, (time_s, packet) in enumerate(self.entries, start=1):
+            if len(packet) % 4:
+                raise AtsComposeError(f"entry {num}: image not word-aligned")
+            body += struct.pack("<4H", 0, num, time_s >> 16, time_s & 0xFFFF)
+            body += packet
+            body += b"\x00" * (-len(packet) % 4)
+        if len(body) > ATS_BUFF_BYTES:
+            raise AtsComposeError(
+                f"sequence is {len(body)} B, the ATS buffer holds {ATS_BUFF_BYTES} B"
+            )
+        if len(body) > ATS_BUFF_BYTES - ATS_HDR_BYTES:
+            raise AtsComposeError("sequence leaves no room for the terminating entry")
+        body += b"\x00" * (ATS_BUFF_BYTES - len(body))
+
+        desc = description.encode()[:_DESC_BYTES].ljust(_DESC_BYTES, b"\x00")
+        name = self.table_name.encode()[:_TBL_NAME_BYTES].ljust(_TBL_NAME_BYTES, b"\x00")
+        head = struct.pack(
+            ">8I",
+            _CFE_MAGIC,
+            _CFE_SUBTYPE_TBL,
+            _CFE_HDR_LEN,
+            _CFE_SPACECRAFT_ID,
+            _CFE_PROCESSOR_ID,
+            0,  # ApplicationID
+            0,  # TimeSeconds
+            0,  # TimeSubSeconds
+        )
+        head += desc
+        assert len(head) == _CFE_HDR_LEN, "FS header drifted from the measured image"
+        tbl = struct.pack(">3I", 0, 0, ATS_BUFF_BYTES) + name
+        return head + tbl + body
