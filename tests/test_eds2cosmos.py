@@ -395,6 +395,7 @@ def test_custom_app_packets(packets: list[Packet]) -> None:
     assert _pkt(packets, "BSK_LINK_TORQUE_COMMAND_TLM").msgid == 0x08C9
     assert _pkt(packets, "FCS_HK_TLM").msgid == 0x08CA
     assert _pkt(packets, "BSK_LINK_STEP_ACK_TLM").msgid == 0x08CB
+    assert _pkt(packets, "BSK_LINK_FIT_STATE_TLM").msgid == 0x08D9
     assert _pkt(packets, "FCS_CMD").msgid == 0x18C8
     assert _pkt(packets, "FCS_SEND_HK").msgid == 0x18C9
     assert _pkt(packets, "FCS_SET_GAIN").msgid == 0x18CA
@@ -462,6 +463,7 @@ def test_bus_struct_header_matches_model(packets: list[Packet]) -> None:
         "BSK_LINK_ONBOARD_STATE_TLM": pinned["BskOnboardState_Payload_t"],
         "BSK_LINK_TORQUE_COMMAND_TLM": pinned["BskTorqueCmd_Payload_t"],
         "BSK_LINK_STEP_ACK_TLM": pinned["BskStepAck_Payload_t"],
+        "BSK_LINK_FIT_STATE_TLM": pinned["BskFitState_Payload_t"],
         "BSK_LINK_BURN_COMMAND_TLM": pinned["BskBurnCmd_Payload_t"],
         "FCS_HK_TLM": pinned["FcsHkTlm_Payload_t"],
         "OBC_HK_TLM": pinned["ObcHk_Payload_t"],
@@ -503,7 +505,9 @@ def test_topicids_header_mirrors_xml() -> None:
         assert c_topics.get(name) == value, (
             f"topic {name}: XML {value} != C header {c_topics.get(name)}"
         )
-    assert len(xml_topics) == len(c_topics) == 26  # apps + parts + ledger + CFDP + burn + fuel
+    # one fit report topic (bsk_link -> obc_hk) joins apps + parts + ledger
+    # + CFDP + burn + fuel
+    assert len(xml_topics) == len(c_topics) == 27
     # sps's four topics left BOTH sides (Phase 3) and stay out: a retired ID
     # is not a free ID, so neither the XML nor the C mirror may hand it out.
     assert not [n for n in c_topics if n.startswith("SPS")]
@@ -603,6 +607,27 @@ def test_step_ack_never_reaches_ground(packets: list[Packet]) -> None:
     _, tlm_text = emit_cosmos(kept)
     assert "STEP_ACK" not in tlm_text
     assert "STEP_ACK" not in emit_c_table(kept, "088b2fa")
+
+
+def test_fit_report_never_reaches_ground(packets: list[Packet]) -> None:
+    """The fit report is bus-internal by exclusion, twice over.
+
+    Same law as the step ack: ``BSK_LINK_FIT_STATE_TLM`` (0x08D9) is a real
+    bus packet - bsk_link re-announces it every tick for obc_hk to mirror -
+    and absent from the ground defs and the beacon. The operator's surface
+    is OBC_HK's mirror; a second copy beside the flight verdict would be a
+    second number to grade.
+    """
+    from codegen.eds2cosmos import BEACON_EXCLUSIONS, mission_packets
+
+    fit = _pkt(packets, "BSK_LINK_FIT_STATE_TLM")  # on the bus: real and pinned
+    assert "BSK_LINK_FIT_STATE_TLM" in BEACON_EXCLUSIONS
+    kept = mission_packets(packets)
+    assert not any(p.name == "BSK_LINK_FIT_STATE_TLM" for p in kept)
+    _, tlm_text = emit_cosmos(kept)
+    assert "FIT_STATE" not in tlm_text
+    assert "FIT_STATE" not in emit_c_table(kept, "088b2fa")
+    assert fit.msgid == 0x08D9
 
 
 def test_target_is_an_input_not_a_fork(eds: Eds) -> None:

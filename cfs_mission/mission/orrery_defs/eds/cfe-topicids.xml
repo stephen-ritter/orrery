@@ -189,6 +189,13 @@
     <Define name="FCS_BURN_TOPICID"                   value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 215" />
     <Define name="FCS_HK_TLM_TOPICID"                 value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 202" />
     <Define name="BSK_LINK_STEP_ACK_TLM_TOPICID"      value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 203" />
+    <!-- Fit report: bsk_link's standing verdict/presence state for
+         obc_hk to mirror. Bus-internal like the step ack, so it is
+         BEACON-EXCLUDED in codegen/eds2cosmos: the topic exists so the SB
+         has an identity for it, and the missing ground def is the tripwire.
+         TM+217: 216 is the fuel part row, and retired IDs (206) stay
+         retired. -->
+    <Define name="BSK_LINK_FIT_STATE_TLM_TOPICID"     value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 217" />
     <Define name="OBC_HK_TLM_TOPICID"                 value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 205" />
     <Define name="OBC_HK_CMD_TOPICID"                 value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 204" />
     <Define name="OBC_HK_SEND_HK_TOPICID"             value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 205" />

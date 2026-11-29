@@ -92,7 +92,7 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
     # test pins the LAYOUT, identity is compared at boot between the baked-in
     # digest and the world's own.
     "FitManifest": (
-        "<dQII4I",
+        "<dQII4IQ",
         {
             "SimTimeS": 8.5,
             "Frame": 17,
@@ -102,6 +102,26 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
             "DeclaredIds1": 0x0,
             "DeclaredIds2": 0x0,
             "DeclaredIds3": 0x0,
+            "DeclaredTypes": 0x2A,
+        },
+    ),
+    # The craft's standing fit report: bsk_link writes this with the
+    # hand-written C twin (BskFitState_Payload_t, 52 B), so the EDS layout
+    # needs its own witness here - the u8 verdict + 3-byte pad is the same
+    # explicit-pad idiom as StepAck's.
+    "FitState": (
+        "<dQB3x6IQ",
+        {
+            "SimTimeS": 9.5,
+            "Frame": 19,
+            "Verdict": 1,
+            "DeclaredBits": 0x27,
+            "StreamedBits": 0x27,
+            "SilentBits": 0x0,
+            "DeniedBits": 0x0,
+            "BuiltHash": 0x12345678,
+            "WorldHash": 0x12345678,
+            "DeclaredTypes": 0x2A,
         },
     ),
     # The camera's confirmed view is packed by the sim through

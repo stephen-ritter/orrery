@@ -18,12 +18,48 @@ OBC_HK_AppData_t OBC_HK_AppData;
 
 /* -------------------------------------------------------------------------- */
 
+/** One source's age in world frames against the watermark (sentinel if
+ *  the source has never been seen; clamped one short of the sentinel). */
+static uint32 OBC_HK_Age(uint64 Watermark, uint64 Last)
+{
+    uint64 Age;
+
+    if (Last == 0)
+    {
+        return 0xFFFFFFFFu;
+    }
+    Age = (Watermark > Last) ? (Watermark - Last) : 0u;
+    return (Age > 0xFFFFFFFEull) ? 0xFFFFFFFEu : (uint32)Age;
+}
+
+/* -------------------------------------------------------------------------- */
+
 static void OBC_HK_SendHk(void)
 {
-    /* The payload struct IS the image: every handler filled it as traffic
-     * arrived, so a report is a stamp and a send - nothing to assemble,
-     * nothing to drift. MissionClockS belongs to the frame handler: the
-     * reading must come from a frame's wake, not from this send. */
+    /* Staleness ages first: the whole set is measured against one
+     * newest-known frame, so the SHAPE of the numbers is the diagnosis.
+     * One age climbing = that instrument's stream. All ages frozen while
+     * this packet keeps flowing = the world itself went silent, the
+     * frozen-mirror reading promoted to onboard state. The payload struct
+     * IS the image: every handler filled it as traffic arrived, so a report
+     * is an age, a stamp and a send - nothing else to assemble, nothing to
+     * drift. MissionClockS belongs to the frame handler: the reading must
+     * come from a frame's wake, not from this send. */
+    uint64 Watermark = OBC_HK_AppData.LastFrameSensor;
+
+    if (OBC_HK_AppData.LastFrameOnboard > Watermark)
+    {
+        Watermark = OBC_HK_AppData.LastFrameOnboard;
+    }
+    if (OBC_HK_AppData.LastFrameFit > Watermark)
+    {
+        Watermark = OBC_HK_AppData.LastFrameFit;
+    }
+    OBC_HK_AppData.HkTlm.Payload.AgeSensorTicks  = OBC_HK_Age(Watermark, OBC_HK_AppData.LastFrameSensor);
+    OBC_HK_AppData.HkTlm.Payload.AgeOnboardTicks = OBC_HK_Age(Watermark, OBC_HK_AppData.LastFrameOnboard);
+    OBC_HK_AppData.HkTlm.Payload.AgeFitTicks     = OBC_HK_Age(Watermark, OBC_HK_AppData.LastFrameFit);
+    OBC_HK_AppData.HkTlm.Payload.AgeMaxFrame     = (uint32)Watermark;
+
     CFE_SB_TimeStampMsg(CFE_MSG_PTR(OBC_HK_AppData.HkTlm.TelemetryHeader));
     CFE_SB_TransmitMsg(CFE_MSG_PTR(OBC_HK_AppData.HkTlm.TelemetryHeader), true);
 }
@@ -102,6 +138,7 @@ static int32 OBC_HK_AppInit(void)
         {BSK_LINK_SENSOR_FRAME_TLM_MID, "sensor frame"},
         {BSK_LINK_ONBOARD_STATE_TLM_MID, "onboard state"},
         {BSK_LINK_TORQUE_COMMAND_TLM_MID, "torque command"},
+        {BSK_LINK_FIT_STATE_TLM_MID, "fit report"},
         {FCS_HK_TLM_MID, "fcs housekeeping"},
         {OBC_HK_CMD_MID, "commands"},
         {OBC_HK_SEND_HK_MID, "housekeeping request"},
@@ -121,8 +158,19 @@ static int32 OBC_HK_AppInit(void)
     CFE_MSG_Init(CFE_MSG_PTR(OBC_HK_AppData.HkTlm.TelemetryHeader), CFE_SB_ValueToMsgId(OBC_HK_TLM_MID),
                  sizeof(OBC_HK_AppData.HkTlm));
 
+    /* Presence is UNKNOWN until the first fit report says otherwise: an
+     * UNFITTED zero with no report behind it would be exactly the
+     * zero-fills-absence lie this rung exists to kill. */
+    OBC_HK_AppData.HkTlm.Payload.FittedCamera           = 255;
+    OBC_HK_AppData.HkTlm.Payload.FittedCoarseSunSensor  = 255;
+    OBC_HK_AppData.HkTlm.Payload.FittedFuelTank         = 255;
+    OBC_HK_AppData.HkTlm.Payload.FittedGpsReceiver      = 255;
+    OBC_HK_AppData.HkTlm.Payload.FittedMagnetometer     = 255;
+    OBC_HK_AppData.HkTlm.Payload.FittedReactionWheels   = 255;
+    OBC_HK_AppData.HkTlm.Payload.FittedStarTracker      = 255;
+
     CFE_EVS_SendEvent(OBC_HK_INIT_INF_EID, CFE_EVS_EventType_INFORMATION,
-                      "OBC HK App Initialized. Version %u.%u.%u, listening on 4 MsgIds", OBC_HK_APP_VERSION,
+                      "OBC HK App Initialized. Version %u.%u.%u, listening on 7 MsgIds", OBC_HK_APP_VERSION,
                       OBC_HK_APP_REV_MAJOR, OBC_HK_APP_REV_MINOR);
 
     return CFE_SUCCESS;
@@ -161,6 +209,7 @@ void OBC_HK_AppMain(void)
                         const BskSensorFrameTlm_t *Frame = (const BskSensorFrameTlm_t *)BufPtr;
                         OBC_HK_AppData.SensorFramesSeen++;
                         OBC_HK_AppData.LastSensorSimTimeS              = Frame->Payload.SimTimeS;
+                        OBC_HK_AppData.LastFrameSensor                 = Frame->Payload.Frame;
                         OBC_HK_AppData.HkTlm.Payload.SensorFramesSeen  = OBC_HK_AppData.SensorFramesSeen;
                         OBC_HK_AppData.HkTlm.Payload.LastSensorSimTimeS = OBC_HK_AppData.LastSensorSimTimeS;
                         /* Wake-time clock: the mission clock as an observer
@@ -192,6 +241,7 @@ void OBC_HK_AppMain(void)
 
                         OBC_HK_AppData.OnboardFramesSeen++;
                         OBC_HK_AppData.LastOnboardSimTimeS = State->Payload.SimTimeS;
+                        OBC_HK_AppData.LastFrameOnboard    = State->Payload.Frame;
                         for (uint8 Axis = 0; Axis < 3; ++Axis)
                         {
                             OBC_HK_AppData.WheelSpeeds[Axis] = State->Payload.WheelSpeeds[Axis];
@@ -224,6 +274,56 @@ void OBC_HK_AppMain(void)
                     {
                         OBC_HK_AppData.TorquePacketsSeen++;
                         OBC_HK_AppData.HkTlm.Payload.TorquePacketsSeen = OBC_HK_AppData.TorquePacketsSeen;
+                    }
+                    else
+                    {
+                        OBC_HK_AppData.BadLenCount++;
+                    }
+                    break;
+
+                case BSK_LINK_FIT_STATE_TLM_MID:
+                    /* The fit report, mirrored - masks, hashes, the
+                     * verdict, and one byte of hardware presence per catalog
+                     * type. Bit order comes from the generated header, never
+                     * from a hand-kept list here. Mirrored, not judged: this
+                     * app states what the link reports, and if the link goes
+                     * silent these fields freeze - which is itself the
+                     * reading (AgeFitTicks climbs beside them). */
+                    if (Size == sizeof(BskFitStateTlm_t))
+                    {
+                        const BskFitStateTlm_t *Fit = (const BskFitStateTlm_t *)BufPtr;
+                        uint64                  Types = Fit->Payload.DeclaredTypes;
+
+                        OBC_HK_AppData.LastFrameFit                 = Fit->Payload.Frame;
+                        OBC_HK_AppData.HkTlm.Payload.FitVerdict     = Fit->Payload.Verdict;
+                        OBC_HK_AppData.HkTlm.Payload.FitDeclaredBits = Fit->Payload.DeclaredBits;
+                        OBC_HK_AppData.HkTlm.Payload.FitStreamedBits = Fit->Payload.StreamedBits;
+                        OBC_HK_AppData.HkTlm.Payload.FitSilentBits   = Fit->Payload.SilentBits;
+                        OBC_HK_AppData.HkTlm.Payload.FitDeniedBits   = Fit->Payload.DeniedBits;
+                        OBC_HK_AppData.HkTlm.Payload.FitBuiltHash    = Fit->Payload.BuiltHash;
+                        OBC_HK_AppData.HkTlm.Payload.FitWorldHash    = Fit->Payload.WorldHash;
+                        /* Presence is only a fact once the world has SPOKEN:
+                         * before the first manifest, decoding a zero mask would
+                         * call every instrument UNFITTED on no evidence - the
+                         * zero-filled absence this rung exists to kill. Until
+                         * then the bytes stay UNKNOWN, and the operator reads
+                         * "not yet known", which is the truth. */
+                        if (Fit->Payload.Verdict != 0)
+                        {
+                            OBC_HK_AppData.HkTlm.Payload.FittedCamera = (uint8)((Types >> BSK_FIT_TYPE_CAMERA) & 1u);
+                            OBC_HK_AppData.HkTlm.Payload.FittedCoarseSunSensor =
+                                (uint8)((Types >> BSK_FIT_TYPE_COARSE_SUN_SENSOR) & 1u);
+                            OBC_HK_AppData.HkTlm.Payload.FittedFuelTank =
+                                (uint8)((Types >> BSK_FIT_TYPE_FUEL_TANK) & 1u);
+                            OBC_HK_AppData.HkTlm.Payload.FittedGpsReceiver =
+                                (uint8)((Types >> BSK_FIT_TYPE_GPS_RECEIVER) & 1u);
+                            OBC_HK_AppData.HkTlm.Payload.FittedMagnetometer =
+                                (uint8)((Types >> BSK_FIT_TYPE_MAGNETOMETER) & 1u);
+                            OBC_HK_AppData.HkTlm.Payload.FittedReactionWheels =
+                                (uint8)((Types >> BSK_FIT_TYPE_REACTION_WHEELS) & 1u);
+                            OBC_HK_AppData.HkTlm.Payload.FittedStarTracker =
+                                (uint8)((Types >> BSK_FIT_TYPE_STAR_TRACKER) & 1u);
+                        }
                     }
                     else
                     {

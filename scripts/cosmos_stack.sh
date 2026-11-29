@@ -102,7 +102,14 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         SC_START_ATS; FUNCCODE pinned as STATE+default). The stored-ATS
 #         ceremony can now be spoken with plain cmd() from Script Runner;
 #         the ATS image itself still crosses by CFDP, never by command.
-GEM_VERSION=0.1.21
+# 0.1.22: OBC_HK grows the fit report and the ages (88 -> 140 B): the verdict,
+#         the four masks, one Fitted byte per catalog hardware type (FITTED/
+#         UNFITTED/UNKNOWN - UNKNOWN until the world's manifest has been
+#         heard) and per-source staleness ages in world frames against one
+#         shared watermark. BSK_LINK_FIT_STATE_TLM is bus-internal like the
+#         step ack (the operator reads the mirror, never a second copy of
+#         the verdict).
+GEM_VERSION=0.1.22
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \

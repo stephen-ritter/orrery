@@ -27,6 +27,9 @@
 /** \brief lockstep step ack (fcs -> bsk_link -> sim; bus-internal, never beacon) */
 #define BSK_LINK_STEP_ACK_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_BSK_LINK_STEP_ACK_TLM_TOPICID)
 
+/** \brief fit report (bsk_link -> obc_hk; bus-internal, never beacon) */
+#define BSK_LINK_FIT_STATE_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_BSK_LINK_FIT_STATE_TLM_TOPICID)
+
 /** \brief fcs ground commands: NOOP / ENABLE / DISABLE / BURNSTOP */
 #define FCS_CMD_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_FCS_CMD_TOPICID)
 

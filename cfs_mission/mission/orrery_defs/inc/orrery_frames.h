@@ -23,7 +23,7 @@
  * FitManifest; a mismatch means one side is stale, which no size check
  * can see (a stale binary is perfectly self-consistent). Rebuild:
  * uv run python -m codegen.emit_frames, then cfs_mission/build.sh. */
-#define BSK_LINK_FIT_REGISTRY_HASH 0xdfd98952u
+#define BSK_LINK_FIT_REGISTRY_HASH 0x2786b702u
 
 typedef struct
 {

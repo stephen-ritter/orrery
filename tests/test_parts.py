@@ -364,3 +364,79 @@ def test_instance_field_is_a_real_container_entry(part: Part) -> None:
     assert part.instance_field in names, (
         f"{part.name}: {part.instance_field} is not an entry of {part.eds_container}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Hardware presence. The type mask's bit order is a wire contract
+# exactly like the frame table's row order: generated from the catalog,
+# baked into C by codegen, and pinned here against literal transcriptions.
+# Nobody hand-keeps an order anywhere - that is what makes "unfitted" a
+# fact the screens can print instead of a guess they would have to lie for.
+
+
+def test_presence_type_order_is_the_pinned_vocabulary() -> None:
+    """The sorted catalog union, spelled out.
+
+    A rename or a new type shifts bits, the digest moves, and this literal
+    list fails first - before any stale binary mislabels presence afield.
+    """
+    from sim.parts import fit_type_list
+
+    assert fit_type_list(PARTS) == [
+        "camera",
+        "coarseSunSensor",
+        "fuel_tank",
+        "gpsReceiver",
+        "magnetometer",
+        "reactionWheels",
+        "starTracker",
+    ]
+
+
+def test_generated_presence_header_spells_every_type() -> None:
+    """orrery_fit_types.h must carry each type's bit.
+
+    The expectations are transcribed independently here, so generator and
+    test share only the registry.
+    """
+    header = (MISSION_DEFS / "inc" / "orrery_fit_types.h").read_text()
+    expected = {
+        "BSK_FIT_TYPE_CAMERA": 0,
+        "BSK_FIT_TYPE_COARSE_SUN_SENSOR": 1,
+        "BSK_FIT_TYPE_FUEL_TANK": 2,
+        "BSK_FIT_TYPE_GPS_RECEIVER": 3,
+        "BSK_FIT_TYPE_MAGNETOMETER": 4,
+        "BSK_FIT_TYPE_REACTION_WHEELS": 5,
+        "BSK_FIT_TYPE_STAR_TRACKER": 6,
+        "BSK_LINK_FIT_TYPE_COUNT": 7,
+    }
+    for macro, bit in expected.items():
+        assert re.search(rf"#define {macro} {bit}\n", header), f"{macro} != {bit}"
+
+
+def test_obc_hk_presence_entries_follow_the_type_list() -> None:
+    """Every catalog type owns exactly one OBC HK presence byte, in order.
+
+    In the EDS image AND in the C mirror: a type landing without its row (or
+    a hand-edit reordering them) fails here, not on a screen later.
+    """
+    from sim.parts import fit_type_list, hk_fit_entry
+
+    expected = [hk_fit_entry(t) for t in fit_type_list()] + ["FittedPad"]
+    xml = (EDS_DIR / "obc.xml").read_text()
+    assert re.findall(r'<Entry name="(Fitted[A-Za-z0-9]+)"', xml) == expected
+    mirror = (MISSION_DEFS / "inc" / "orrery_bus_msg.h").read_text()
+    assert re.findall(r"\buint8\s+(Fitted[A-Za-z0-9]+);", mirror) == expected
+
+
+def test_declared_types_mask_is_catalog_order_and_blind_to_uncataloged_types() -> None:
+    """Declared presence is a mask over the generated order.
+
+    Physics the catalog does not name gets no bit (and no row to lie about).
+    """
+    from sim.parts import declared_types_mask, fit_type_list
+
+    order = fit_type_list(PARTS)
+    mask = declared_types_mask(["magnetometer", "camera", "plantImu"], PARTS)
+    assert mask == (1 << order.index("camera")) | (1 << order.index("magnetometer"))
+    assert declared_types_mask([], PARTS) == 0

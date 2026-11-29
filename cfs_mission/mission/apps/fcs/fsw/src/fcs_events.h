@@ -27,5 +27,6 @@
 #define FCS_BURN_TLM_ERR_EID    20 /* burn frame publish rejected (reported 1x)*/
 #define FCS_BURNSTOP_INF_EID    21 /* BURNSTOP accepted: quota closed by ground*/
 #define FCS_BURN_DONE_INF_EID   22 /* quota elapsed: burn closed by duration   */
+#define FCS_SENSOR_STALL_ERR_EID 23 /* rate feed silent past the watchdog: ENABLED->SAFE */
 
 #endif /* FCS_EVENTS_H */

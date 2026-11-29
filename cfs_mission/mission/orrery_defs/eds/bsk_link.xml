@@ -353,6 +353,58 @@
           <Entry name="DeclaredIds1" type="uint32" shortDescription="instance ids claimed, id-row slot 1; zero is no row in this slot" />
           <Entry name="DeclaredIds2" type="uint32" shortDescription="instance ids claimed, id-row slot 2; zero is no row in this slot" />
           <Entry name="DeclaredIds3" type="uint32" shortDescription="instance ids claimed, id-row slot 3; zero is no row in this slot" />
+          <!-- Hardware presence: bit i is the i-th catalog hardware
+               type in sorted registry order (sim/parts.py fit_type_list).
+               The row mask above claims FRAMES; a bundle row claims one
+               frame for four instruments, so deleting one magnetometer
+               changes no bit the boot handshake can see. This mask is the
+               answer to "what is on this bird" at instrument granularity -
+               declared by the world, which is the only authority on its
+               own hardware, and deliberately NOT judged against the bus:
+               an absent instrument leaves no stream to disagree with, and
+               the craft mirrors the declaration as fact, not verdict.
+               The type list rides the registry digest, so a stale binary
+               mis-decoding presence says so at boot like any layout drift. -->
+          <Entry name="DeclaredTypes" type="uint64" shortDescription="hardware types fitted, bitmask over the generated type list" />
+        </EntryList>
+      </ContainerDataType>
+
+      <!-- Link STATE frame, not a part and not the handshake itself: the
+           craft's own fit report, re-announced every tick so the verdict is
+           standing telemetry inside the spacecraft instead of a syslog line
+           only the bench greps. bsk_link is the only app that knows the three
+           views; obc_hk - the passive mirror - can only mirror what crosses
+           the bus, so the fit crosses the bus. Like StepAck this is
+           bus-internal and BEACON-EXCLUDED by codegen/eds2cosmos (no ground
+           def either): the operator's one honest surface is what OBC_HK
+           mirrors, never a second copy beside it. Verdict bytes here are
+           bsk_link's state at the last manifest, not a fresh judgement:
+           knowledge rides beside the trajectory, never inside it. -->
+      <ContainerDataType name="FitState" shortDescription="Craft fit report: verdict, masks, hashes, presence (bus-internal)">
+        <EntryList>
+          <Entry name="SimTimeS" type="float64" shortDescription="sim time of the tick that carried it [s]" />
+          <Entry name="Frame" type="uint64" shortDescription="sim frame counter (age is measured in these)" />
+          <Entry name="Verdict" type="uint8" shortDescription="last fit verdict">
+            <Constraints>
+              <EnumeratedValueConstraint>
+                <EnumerationList>
+                  <Enumeration label="NO_MANIFEST" value="0" />
+                  <Enumeration label="MATCHED" value="1" />
+                  <Enumeration label="SILENT" value="2" />
+                  <Enumeration label="DENIED" value="3" />
+                  <Enumeration label="STALE" value="4" />
+                </EnumerationList>
+              </EnumeratedValueConstraint>
+            </Constraints>
+          </Entry>
+          <PaddingEntry sizeInBits="24" shortDescription="64-bit alignment padding" />
+          <Entry name="DeclaredBits" type="uint32" shortDescription="frame rows the world declares" />
+          <Entry name="StreamedBits" type="uint32" shortDescription="frame rows the bus actually streamed" />
+          <Entry name="SilentBits" type="uint32" shortDescription="claimed and never streamed (absence, named)" />
+          <Entry name="DeniedBits" type="uint32" shortDescription="streamed and denied by the manifest (alarm)" />
+          <Entry name="BuiltHash" type="uint32" shortDescription="registry digest this firmware was BUILT with" />
+          <Entry name="WorldHash" type="uint32" shortDescription="registry digest the WORLD started with (0 = no manifest)" />
+          <Entry name="DeclaredTypes" type="uint64" shortDescription="hardware presence as the world declared it (type mask)" />
         </EntryList>
       </ContainerDataType>
 
@@ -404,6 +456,12 @@
       <ContainerDataType name="StepAckTlm" baseType="CFE_HDR/TelemetryHeader">
         <EntryList>
           <Entry name="Payload" type="StepAck" />
+        </EntryList>
+      </ContainerDataType>
+
+      <ContainerDataType name="FitStateTlm" baseType="CFE_HDR/TelemetryHeader">
+        <EntryList>
+          <Entry name="Payload" type="FitState" />
         </EntryList>
       </ContainerDataType>
 
@@ -526,6 +584,11 @@
               <GenericTypeMap name="TelemetryDataType" type="BurnCommandTlm" />
             </GenericTypeMapSet>
           </Interface>
+          <Interface name="FIT_STATE_TLM" shortDescription="Software bus fit report from bsk_link for obc_hk (never ground)" type="CFE_SB/Telemetry">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TelemetryDataType" type="FitStateTlm" />
+            </GenericTypeMapSet>
+          </Interface>
         </RequiredInterfaceSet>
         <Implementation>
           <VariableSet>
@@ -541,6 +604,7 @@
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="CamConfigTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_CAM_CONFIG_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="CamStorageTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_CAM_STORAGE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="BurnCommandTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_BURN_COMMAND_TLM_TOPICID}" />
+            <Variable type="BASE_TYPES/uint16" readOnly="true" name="FitStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_FIT_STATE_TLM_TOPICID}" />
           </VariableSet>
           <ParameterMapSet>
             <ParameterMap interface="SENSOR_FRAME_TLM" parameter="TopicId" variableRef="SensorFrameTlmTopicId" />
@@ -555,6 +619,7 @@
             <ParameterMap interface="CAM_CONFIG_TLM" parameter="TopicId" variableRef="CamConfigTlmTopicId" />
             <ParameterMap interface="CAM_STORAGE_TLM" parameter="TopicId" variableRef="CamStorageTlmTopicId" />
             <ParameterMap interface="BURN_COMMAND_TLM" parameter="TopicId" variableRef="BurnCommandTlmTopicId" />
+            <ParameterMap interface="FIT_STATE_TLM" parameter="TopicId" variableRef="FitStateTlmTopicId" />
           </ParameterMapSet>
         </Implementation>
       </Component>

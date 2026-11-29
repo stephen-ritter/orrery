@@ -35,6 +35,14 @@ FIT_BIT_CAPACITY = 32
 # the boot - the same law as the fit bits, one tier down.
 FIT_ID_SLOT_CAPACITY = 4
 
+# Hardware presence rides a uint64 over ``fit_type_list`` order:
+# row-bit masks answer "which FRAMES does this bird claim", but a bundle
+# row answers it for four instruments at once - a deleted magnetometer
+# leaves the bundle bit set and every row verdict unchanged. Presence is
+# therefore declared per HARDWARE TYPE, at the granularity the TOML (and
+# the operator) actually speaks. Types outgrowing the mask fail the loader.
+FIT_TYPE_CAPACITY = 64
+
 
 @dataclass(frozen=True)
 class Exhibit:
@@ -172,6 +180,12 @@ def _validate_instance_fields(parts: list[Part], path: str | Path) -> None:
     cap = FIT_ID_SLOT_CAPACITY
     if len(id_rows(parts)) > cap:
         raise ValueError(f"{path}: id rows exceed the manifest's {cap} slots")
+    types = fit_type_list(parts)
+    if len(types) > FIT_TYPE_CAPACITY:
+        raise ValueError(
+            f"{path}: {len(types)} hardware types exceed the manifest's "
+            f"{FIT_TYPE_CAPACITY}-bit presence mask"
+        )
 
 
 def _validate_mounts_laws(parts: list[Part], path: str | Path) -> None:
@@ -283,6 +297,56 @@ def id_rows(parts: list[Part]) -> list[Part]:
     return [p for p in frame_rows(parts) if p.instance_field]
 
 
+def fit_type_list(parts: list[Part] | None = None) -> list[str]:
+    """The hardware types a presence mask can speak, in mask-bit order.
+
+    The union of every registry row's ``bskforge_types`` - the catalog's
+    own vocabulary, sorted so the order is a fact about the names, not an
+    accident of file order. A type no row names (the plant IMU whose
+    reading rides the barrier frame, command-path thrusters) has no bit:
+    the wire does not carry it, so presence is not the registry's to
+    count - the same scoping law the mounts table keeps. Sorted order means
+    inserting a name shifts the bits of every type that sorts after it, and
+    that shift is why the digest covers the list: a stale binary decodes
+    the mask wrong, and the digest says so at boot instead of mislabelling
+    presence in silence.
+    """
+    rows = load_registry() if parts is None else parts
+    return sorted({t for row in rows for t in row.bskforge_types})
+
+
+def hk_fit_entry(type_name: str) -> str:
+    """The OBC HK entry naming one hardware type's fitted state.
+
+    The name rule lives here, once: ``Fitted`` + the type re-cased at its
+    underscore boundaries with internal capitals kept (``fuel_tank`` ->
+    FittedFuelTank, ``gpsReceiver`` -> FittedGpsReceiver). ``obc.xml`` is hand-authored in
+    ``fit_type_list`` order like every other hand-written surface, and the
+    test gate pins this derivation against the EDS entry list - a type
+    landing without its HK row fails there, not on a screen six months on.
+    """
+    return "Fitted" + "".join(word[:1].upper() + word[1:] for word in type_name.split("_"))
+
+
+def declared_types_mask(
+    bskforge_types: Iterable[str],
+    rows: list[Part] | None = None,
+) -> int:
+    """What hardware a vehicle DECLARES, as a mask over ``fit_type_list``.
+
+    A declared type gets its bit; a type outside the catalog gets nothing
+    (physics the wire does not name has no presence row - and no row to
+    lie about). This is the world's honest statement of its own hardware,
+    one tier below the manifest's row-claims: the row mask answers "which
+    frames do I claim" and cannot see one instrument vanish inside a
+    bundle, the type mask answers "what is on this bird", which is what
+    the operator's screen was promised.
+    """
+    order = fit_type_list(rows)
+    declared = set(bskforge_types)
+    return sum(1 << bit for bit, name in enumerate(order) if name in declared)
+
+
 def fit_bit(name: str) -> int:
     """The single bit a part occupies in a fit mask (``frame_rows`` order)."""
     names = [row.name for row in frame_rows(load_registry())]
@@ -373,17 +437,27 @@ def registry_digest(parts: list[Part]) -> str:
     the catalog says so at boot instead of mis-decoding the new frame.
     """
     payload = "\n".join(
-        "|".join(
-            (
-                row.name,
-                row.zmq_topic,
-                row.eds_container,
-                str(row.container_bytes),
-                str(row.topic_offset),
-                row.mid_name,
-                str(row.evs_info_id),
-            )
+        (
+            *(
+                "|".join(
+                    (
+                        row.name,
+                        row.zmq_topic,
+                        row.eds_container,
+                        str(row.container_bytes),
+                        str(row.topic_offset),
+                        row.mid_name,
+                        str(row.evs_info_id),
+                    )
+                )
+                for row in frame_rows(parts)
+            ),
+            # The presence vocabulary: the type mask's bit order is a
+            # wire contract exactly like the frame rows' order, so a type
+            # landing (or a rename shifting the sort) must demand a rebuild
+            # like any container change - a stale binary would otherwise
+            # decode presence with yesterday's mask and say so with a lie.
+            "types|" + ",".join(fit_type_list(parts)),
         )
-        for row in frame_rows(parts)
     )
     return hashlib.sha256(payload.encode()).hexdigest()[:8]

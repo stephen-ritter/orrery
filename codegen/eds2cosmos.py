@@ -271,6 +271,9 @@ MODEL_DRIFT_EXCLUSIONS = {
 # wrong" but "there must be no def".
 BEACON_EXCLUSIONS = {
     "BSK_LINK_STEP_ACK_TLM": "lockstep barrier ack (fcs -> bsk_link -> sim): bus-internal",
+    "BSK_LINK_FIT_STATE_TLM": (
+        "fit report (bsk_link -> obc_hk): bus-internal, the operator reads OBC_HK's mirror"
+    ),
 }
 
 

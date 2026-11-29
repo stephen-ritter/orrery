@@ -60,6 +60,12 @@
 #define CFE_MISSION_FCS_BURN_TOPICID 215
 #define CFE_MISSION_BSK_LINK_BURN_COMMAND_TLM_TOPICID 215
 
+/* The fit report: bsk_link's standing verdict/presence state, published
+ * for obc_hk to mirror. Bus-internal like the step ack (beacon- and
+ * defs-excluded by codegen); the operator's surface is OBC_HK, never a
+ * second ground copy of the handshake (TM+217, see cfe-topicids.xml). */
+#define CFE_MISSION_BSK_LINK_FIT_STATE_TLM_TOPICID 217
+
 /* cFS TIME service command port, block-relative (cfe-topicids.xml:
  * TIME_CMD = TELECOMMAND_BASE_TOPICID + 5). The link slaves mission MET to
  * the sim timecode over this port. */

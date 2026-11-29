@@ -25,8 +25,53 @@ FCS_AppData_t FCS_AppData;
 
 /* -------------------------------------------------------------------------- */
 
+/**
+ * The rate-feed watchdog, then the housekeeping report.
+ *
+ * Silence is the one fact a silent feed cannot report: the control law
+ * wakes ON the frames, so if they stop, so does every witness inside the
+ * stream. This wake - the scheduler's 7.8 s beat, independent of the judged
+ * feed - is therefore the watchman. It judges the frame watermark (world
+ * time, not OS time: the stall is a fact about the link, not the host), and
+ * after FCS_SENSOR_STALL_BEATS wakes without movement, a live ENABLED law
+ * latches SAFE. The trip guards the RESUME as much as the gap: torque must
+ * not restart mid-stride on a gyro belief that silently skipped an unknown
+ * interval - the same reasoning that latches SAFE against hot wheels. While
+ * no frame has EVER been seen there is no judgement to make (a craft booted
+ * before its world is healthy, not stalled), and a DISABLED law is already
+ * inert: the trip belongs to the armed law only.
+ */
 static void FCS_SendHk(void)
 {
+    if (FCS_AppData.SensorFramesReceived != 0)
+    {
+        if (FCS_AppData.LastFrameNumber == FCS_AppData.StallLastFrame)
+        {
+            FCS_AppData.SensorSilenceBeats++;
+        }
+        else
+        {
+            FCS_AppData.StallLastFrame       = FCS_AppData.LastFrameNumber;
+            FCS_AppData.SensorSilenceBeats   = 0;
+        }
+        if (FCS_AppData.SensorSilenceBeats >= FCS_SENSOR_STALL_BEATS && FCS_AppData.Mode == FCS_MODE_ENABLED)
+        {
+            FCS_AppData.Mode               = FCS_MODE_SAFE;
+            FCS_AppData.ModeTrips++;
+            FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_SAFE;
+            CFE_EVS_SendEvent(FCS_SENSOR_STALL_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "rate feed stalled: frame %llu unchanged for %u housekeeping beats: "
+                              "ENABLED->SAFE, torque stopped, ground recovery required",
+                              (unsigned long long)FCS_AppData.LastFrameNumber,
+                              (unsigned int)FCS_AppData.SensorSilenceBeats);
+        }
+    }
+    else
+    {
+        /* No frame ever seen: no verdict, and the watermark tracks nothing. */
+        FCS_AppData.StallLastFrame = FCS_AppData.LastFrameNumber;
+    }
+
     CFE_SB_TimeStampMsg(CFE_MSG_PTR(FCS_AppData.HkTlm.TelemetryHeader));
     CFE_SB_TransmitMsg(CFE_MSG_PTR(FCS_AppData.HkTlm.TelemetryHeader), true);
 }
@@ -244,6 +289,10 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
         FCS_AppData.TorqueCommandsIssued = 0;
         FCS_AppData.HkTlm.Payload.SensorFramesReceived = 0;
         FCS_AppData.HkTlm.Payload.TorqueCommandsIssued = 0;
+        /* The watchdog's memory belongs to the dead session too: its
+         * watermark would compare a live frame against a dead one. */
+        FCS_AppData.StallLastFrame     = Sensor->Frame;
+        FCS_AppData.SensorSilenceBeats = 0;
         if (FCS_AppData.BurnActive)
         {
             /* A burn cannot straddle two worlds: its clock is the old
@@ -608,6 +657,12 @@ static void FCS_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
             FCS_AppData.HkTlm.Payload.CommandCounter++;
             FCS_AppData.Mode               = FCS_MODE_ENABLED;
             FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_ENABLED;
+            /* The stall clock starts over at ground's order, not where the
+             * silence left it: ENABLE into a feed that is STILL silent
+             * re-trips in two beats, which is the honest answer, not a race
+             * with the watchdog. */
+            FCS_AppData.StallLastFrame     = FCS_AppData.LastFrameNumber;
+            FCS_AppData.SensorSilenceBeats = 0;
             CFE_EVS_SendEvent(FCS_ENABLE_INF_EID, CFE_EVS_EventType_INFORMATION,
                               "control loop ENABLED: torque = -Kp * omega, Kp=%+.3g %+.3g %+.3g", FCS_AppData.Kp[0],
                               FCS_AppData.Kp[1], FCS_AppData.Kp[2]);
