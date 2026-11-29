@@ -109,7 +109,11 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         shared watermark. BSK_LINK_FIT_STATE_TLM is bus-internal like the
 #         step ack (the operator reads the mirror, never a second copy of
 #         the verdict).
-GEM_VERSION=0.1.22
+# 0.1.23: the fit screen arrives on both SAT targets (fit_report.txt): the
+#         mirrored verdict, the four masks, one row per catalog hardware
+#         type and the staleness ages - the operator's surface for the
+#         standing fit report, hand-written like every other screen.
+GEM_VERSION=0.1.23
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \
