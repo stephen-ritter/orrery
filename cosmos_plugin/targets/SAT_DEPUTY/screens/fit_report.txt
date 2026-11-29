@@ -1,0 +1,53 @@
+# deputy fit report - the craft's own statement of what it is flying.
+# Hand-written operator UI; screens are not wire definitions, the
+# generated-defs rule governs cmd/tlm. Provenance (docs/data_provenance.md):
+# every row is OBC_HK_TLM (0x08CD) as the satellite composed it - the fit
+# verdict, masks and presence mirrored from the link's standing report
+# (0x08D9, bus-internal by design: there is no ground copy of the verdict to
+# grade beside this one). Numbers decode: verdict 0 no-manifest 1 matched
+# 2 silent 3 denied 4 stale; presence 0 unfitted 1 fitted 255 unknown (no
+# manifest heard yet - absence declared, never guessed).
+
+SCREEN AUTO AUTO 1.0
+
+  LABELLINE "deputy - the fit the satellite lives under (mirrored, never re-judged)"
+
+  HORIZONTALBOX
+    TBOX "Handshake (three views, one verdict)"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FIT_VERDICT "verdict 0none 1match 2silent 3denied 4stale"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FIT_BUILT_HASH "registry digest this firmware was BUILT with"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FIT_WORLD_HASH "registry digest the WORLD runs (equal = one catalog)"
+    END
+    TBOX "Frame-row masks (bit = registry row)"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FIT_DECLARED_BITS "rows the world declares"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FIT_STREAMED_BITS "rows the bus streamed"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FIT_SILENT_BITS "claimed, never streamed (absence, named)"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FIT_DENIED_BITS "streamed, never claimed (alarm)"
+    END
+  END
+
+  HORIZONTALBOX
+    TBOX "Hardware presence (finer than any row: a bundle row claims one frame for four instruments)"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FITTED_CAMERA "camera"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FITTED_COARSE_SUN_SENSOR "coarse sun sensor"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FITTED_FUEL_TANK "fuel tank"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FITTED_GPS_RECEIVER "GNSS receiver"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FITTED_MAGNETOMETER "magnetometer"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FITTED_REACTION_WHEELS "reaction wheels"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM FITTED_STAR_TRACKER "star tracker"
+    END
+    TBOX "Staleness (world frames on one shared watermark)"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_SENSOR_TICKS "rate feed: ticks since last frame"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_ONBOARD_TICKS "onboard bundle: ticks since last frame"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_FIT_TICKS "fit report: ticks since last re-announcement"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_MAX_FRAME "the frame the ages were measured against"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM MISSION_CLOCK_S "mission clock (HK keeps flowing = craft alive)"
+    END
+  END
+
+  LABELLINE "one age climbing = that instrument's stream; ages frozen while this packet"
+  LABELLINE "keeps flowing = the WORLD is silent and the craft still reports it - the"
+  LABELLINE "frozen-mirror reading, onboard. Mag reading 0 T is NOT absence: read the"
+  LABELLINE "presence byte, which the world itself declares."
+
+END

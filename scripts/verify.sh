@@ -85,6 +85,7 @@ GATES=(
     "live|clock|the mission clock is the sensor feed's: wake-time skew under half a tick at BOTH paces|bash scripts/check_clock.sh|"
     "live|sc-boot|the revived sequencer boots, stores nothing, refuses the phantom, answers ground|bash scripts/check_sc.sh|"
     "live|fit-handshake|the four boot verdicts: matched, silent, denied, abort|bash scripts/check_fit_handshake.sh|"
+    "live|fit-report|the standing fit report: presence bytes the rows cannot see, ages that read the world's silence|bash scripts/check_fit_report.sh|"
     "live|cam-command|a commanded eye lands on both views while the digests refuse to move|bash scripts/check_cam_command.sh|"
     "live|cam-record|image files cross the airgap byte-identical while physics refuses to move|bash scripts/check_cam_record.sh|"
     "live|cam-downlink|the ground names a file from the manifest and receives it byte-identical; the link heals without a bounce|bash scripts/check_cam_downlink.sh|ground"
