@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -181,6 +182,54 @@ def _def_digest_view(pkt: Packet) -> str:
     return json.dumps(view, sort_keys=True, default=str)
 
 
+def _fc_packet_name(pkt_name: str, fc_name: str) -> str:
+    """Dispatch commands get dictionary names of their own.
+
+    SC_CMD.StartAtsCmd is SC_START_ATS, CFE_TBL_CMD.LoadCmd is CFE_TBL_LOAD.
+    """
+    base = pkt_name[:-4] if pkt_name.endswith("_CMD") else pkt_name
+    snake = (
+        re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "_", fc_name)
+        .upper()
+        .removesuffix("_CMD")
+    )
+    return f"{base}_{snake}"
+
+
+def _emit_subtype_lines(pkt: Packet, fc_name: str, target: str = TARGET) -> list[str]:
+    """Emit one COMMAND packet per dispatched function code.
+
+    The parent's header, FUNCCODE pinned to this code as both STATE and
+    default, and the union payload this code actually carries. cFS hides those
+    payloads behind a union the flat def cannot hold - which is a reason to
+    give each FC its own packet, never a reason to make operators hand-pack
+    bytes.
+    """
+    leaves = pkt.subtype_payloads[fc_name]
+    fc = pkt.function_codes[fc_name]
+    name = _fc_packet_name(pkt.name, fc_name)
+    mid_note = f"CCSDS packet ID (=MsgId 0x{pkt.msgid:04X})"
+    lines = [
+        f'COMMAND {target} {name} BIG_ENDIAN "{pkt.description} - {fc_name}"',
+        f'  APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 {pkt.msgid} "{mid_note}"',
+    ]
+    seen = {"PKTID", "FUNCCODE"}
+    for item in pkt.items[3:]:
+        leaf_name = item.name.rsplit(".", 1)[-1]
+        if leaf_name == "FunctionCode":
+            dflt_desc = f"dispatch function code ({fc_name})"
+            lines.append(f'  APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 {fc} "{dflt_desc}"')
+            lines.append(f'      STATE "{fc_name}" {fc}')
+            continue
+        emitted = _emit_item(item, seen, True)
+        if leaf_name == "SeqFlag":
+            emitted.insert(1, "      DEFAULT_VALUE 1")  # unsegmented
+        lines.extend(emitted)
+    for item in leaves:
+        lines.extend(_emit_item(item, seen, True))
+    return lines
+
+
 def emit_cosmos(packets: list[Packet], target: str = TARGET) -> tuple[str, str]:
     """Return (cmd_defs_text, tlm_defs_text); target is the COSMOS target name.
 
@@ -195,6 +244,10 @@ def emit_cosmos(packets: list[Packet], target: str = TARGET) -> tuple[str, str]:
     for pkt in sorted(packets, key=lambda p: (p.target_app, p.name)):
         lines = _emit_packet_lines(pkt, target)
         (cmd_chunks if pkt.direction == "cmd" else tlm_chunks).append("\n".join(lines))
+        if pkt.direction == "cmd":
+            for fc_name in sorted(pkt.subtype_payloads):
+                if pkt.subtype_payloads[fc_name]:
+                    cmd_chunks.append("\n".join(_emit_subtype_lines(pkt, fc_name, target)))
     return "\n\n".join(cmd_chunks) + "\n", "\n\n".join(tlm_chunks) + "\n"
 
 
