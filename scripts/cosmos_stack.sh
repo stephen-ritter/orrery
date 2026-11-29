@@ -97,7 +97,12 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         second at 8 B, so bsk_link now sends SC's OWN message on the 0.1.18
 #         seat above (0x18AB). The defs now describe what flies: the station
 #         can wake the sequencer with the packet the craft sends.
-GEM_VERSION=0.1.19
+# 0.1.20: the union door opens - codegen promotes FC-dispatched subtype
+#         payloads into dictionary commands (CFE_TBL_LOAD/VALIDATE/ACTIVATE,
+#         SC_START_ATS; FUNCCODE pinned as STATE+default). The stored-ATS
+#         ceremony can now be spoken with plain cmd() from Script Runner;
+#         the ATS image itself still crosses by CFDP, never by command.
+GEM_VERSION=0.1.20
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \
