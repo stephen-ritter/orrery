@@ -7,11 +7,14 @@
 # Unpaced, lockstep still owns causality (the world advances only on acks,
 # the check trips on a stale frame exactly as paced) and runs ~2x wall:
 # expect roughly 25-30 minutes for the whole transfer, the longest bench
-# row by design. The client is sim/hohmann_probe.py: prograde leg -> MEASURE
-# the raised apoapsis and catch the radial-velocity flip on the truth stream
-# -> circularize at the detected apoapsis -> confirmation coast holds r ->
-# an over-priced third ask the surviving fuel cannot buy meets the dry door
-# while the claim ledger keeps rising.
+# row by design. The client is sim/hohmann_ats.py: the WHOLE transfer is
+# computed on the ground (rocket equation, vis-viva, half the transfer
+# period), composed as ONE ATS whose three legs carry absolute sim-second
+# tags, PUT into the craft over CFDP, and started once - then the ground
+# only watches: predicted vs measured apoapsis on the truth stream, the
+# eccentricity collapse, the fuel books, and the over-priced third leg the
+# table already carries meeting the dry door. Nothing is decided mid-flight:
+# the schedule was physics before it was a table (owner ruling, Rung B).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +28,7 @@ SIM_DURATION="${SIM_DURATION:-inf}"  # perpetual: the BENCH is the verdict (detu
                                      # loop never ENABLEs; the probe is the judge)
 SIM_MODULE="${SIM_MODULE:-sim.forge_scenario}"
 SIM_ARGS="${SIM_ARGS:---scenario sim/scenarios/hohmann.toml}"
-LOG="${LOG:-/tmp/opencode/hohmann_probe_scenario.log}"
+LOG="${LOG:-/tmp/opencode/hohmann_ats_scenario.log}"
 
 INSTANCE=0
 BEACON=$((5050 + 2 * INSTANCE))
@@ -88,7 +91,7 @@ sleep 3
 
 echo "--- hohmann acceptance ground client ---"
 rc=0
-uv run python -m sim.hohmann_probe --instance "$INSTANCE" || rc=$?
+uv run python -m sim.hohmann_ats --instance "$INSTANCE" || rc=$?
 
 sim_rc=0
 # Like the burn bench: the run mutates the plant on purpose (it burns it DRY),

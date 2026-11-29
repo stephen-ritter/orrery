@@ -31,7 +31,7 @@ from bskforge import load_scenario
 from codegen.eds_sources import CFS
 from sim import forge_scenario as fz
 from sim.eds_link import BurnCommand, _lib, available, entry
-from sim.hohmann_probe import eccentricity, radial_rate
+from sim.hohmann_ats import eccentricity, radial_rate
 
 pytestmark = [
     pytest.mark.skipif(not CFS.is_dir(), reason="cFS is not fetched: run scripts/fetch_cfs.sh"),
