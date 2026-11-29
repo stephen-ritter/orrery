@@ -48,6 +48,19 @@ such device announces the channel off — nothing is zero-filled — and a vehic
 that fits one without declaring its sigma stops the check, because a bound of
 nothing grades a tautology.
 
+The **tank row is the degenerate exhibit**: one ledger seen on two wires, not two
+opinions of one quantity. The stored-ATS acceptance makes the wire a declared
+choice — `HOHMANN_VERDICTS=truth` (default) judges from the ground stream;
+`HOHMANN_VERDICTS=bus` judges apoapsis, the radial fall near the tag, the
+burn-tag pairing and the dry-end tank from **operator-visible packets alone**:
+r/v from the quiet GNSS opinion, the tank from `FUEL_STATE` sampled, `BurnId`
+from the craft's own `LAST_BURN_ID` claim row. A bus flight then publishes the
+pair itself — a closing verdict demands the two fuel ledgers agree to the last
+bit, because where the bus samples rather than opines, any delta is a sampling
+bug, never a story. The applied-impulse ledger has no bus row by owner
+decision: on the bus path it is *quoted* from the bench, never graded — exactly
+the operator's honest position.
+
 A **fourth kind** crosses the link and never reaches the bus:
 `BSK_LINK/FitManifest`, the world's declared part fit plus the digest of the
 registry it was started with. It rides the sensor socket once per tick and
