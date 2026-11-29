@@ -81,7 +81,7 @@ GATES=(
     "live|modes|the supervisor trips, refuses, and recovers on a live bus|bash scripts/check_modes.sh|"
     "live|burn|the quota door, the per-tick stream, both ledgers on a live bus|bash scripts/check_burn.sh|"
     "live|fuel|the tank sells and the world withholds: EXACT-zero dry, starved ticks, an unbroken claim|bash scripts/check_fuel.sh|"
-    "live|hohmann|fuel BUDGETS a transfer: measured apoapsis, circularized orbit, a stranded thin-tank ask|bash scripts/check_hohmann.sh|"
+    "live|hohmann|a ground-computed transfer flies as ONE stored ATS: predicted apoapsis, circularized orbit, a stranded thin-tank ask|bash scripts/check_hohmann.sh|"
     "live|clock|the mission clock is the sensor feed's: wake-time skew under half a tick at BOTH paces|bash scripts/check_clock.sh|"
     "live|sc-boot|the revived sequencer boots, stores nothing, refuses the phantom, answers ground|bash scripts/check_sc.sh|"
     "live|fit-handshake|the four boot verdicts: matched, silent, denied, abort|bash scripts/check_fit_handshake.sh|"
