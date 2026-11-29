@@ -22,14 +22,21 @@ set -euo pipefail
 
 COSMOS_HOME="${COSMOS_HOME:-$HOME/Projects/cosmos}"
 ACL="$COSMOS_HOME/openc3-redis/users.acl"
-NEEDLE='~*__openc3cmd__* ~*__openc3tlm__* ~*__interfaces__* ~*__routers__* ~*__targets ~*__stash* ~DEFAULT__USER__CFDP* ~*__COMMAND__* ~*__TELEMETRY__* ~*__DECOM__* ~*__DECOMCMD__* ~*__COMMANDCNTS__* ~*CMD* ~*ACKCMD*'
+# The pattern list as MEASURED on the 2026-11-29 bus-verdict flight (run 72
+# flew every API on it, zero NOPERM): get_tlm_values reads {scope}__tlm__* and
+# {scope}__override__* (CvtModel._get_overrides); connect_interface reads
+# {scope}__openc3_interfaces - one ~*__openc3* covers that whole family
+# (interface_status, routers, plugin_status, and the openc3cmd streams too);
+# CFDP transactions ride DEFAULT__USER__CFDP*; Script Runner's own bookkeeping
+# wants script-locks/breakpoints/log_messages and the anycable channels.
+NEEDLE='~*__tlm__* ~*__override__* ~*__openc3* ~*__openc3tlm__* ~*__targets ~*__stash* ~DEFAULT__USER__CFDP* ~*__COMMAND__* ~*__TELEMETRY__* ~*__DECOM__* ~*__DECOMCMD__* ~*__COMMANDCNTS__* ~*CMD* ~*ACKCMD* ~*script-locks ~*script-breakpoints ~*openc3_log_messages &__anycable__ &_action_cable_internal &script-api:*'
 
 if [ ! -f "$ACL" ]; then
     echo "cosmos_bench_acl: no ACL file at $ACL - nothing to amend" >&2
     exit 1
 fi
 
-if grep -qF -- '~*__openc3cmd__*' "$ACL"; then
+if grep -qF -- '~*__openc3* ' "$ACL"; then
     echo "cosmos_bench_acl: bench law already in $ACL"
     exit 0
 fi
