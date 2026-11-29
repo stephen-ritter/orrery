@@ -66,9 +66,9 @@ G0 = 9.80665  # m/s^2 - standard gravity, the Isp conversion the rocket equation
 ISP_S = 100.0  # s - the factory Isp the burn era measured the tank against
 BUS_KG = 150.0  # kg - sim/scenarios/hohmann.toml [spacecraft.hub]
 TANK_KG = 5.5  # kg - the same file's declared tank
-R1 = 7.0e6  # m - born at [7.0e6, 0, 0] ...
+R_PARK = 7.0e6  # m - born at [7.0e6, 0, 0] ...
 V1 = 7546.1  # m/s ... with [0, 7546.1, 0]: circular to 0.05 m/s, asserted below
-V_CIRC = math.sqrt(MU / R1)  # m/s
+V_CIRC = math.sqrt(MU / R_PARK)  # m/s
 
 # the three legs, unchanged from the closed-loop era's MEASURED prices:
 BURN1_N, BURN1_S = 50.0, 36.0  # N, s - prograde: raises apoapsis ~42.7 km
@@ -151,8 +151,8 @@ def plan() -> dict[str, float]:
     dv1 = ISP_S * G0 * math.log(m0 / (m0 - burn1_kg))  # m/s
     m1 = m0 - burn1_kg
     v_p = V_CIRC + dv1  # m/s at the periapsis the prograde leg leaves the craft at
-    a_t = 1.0 / (2.0 / R1 - v_p * v_p / MU)  # m - transfer semi-major axis, vis-viva
-    e_t = 1.0 - R1 / a_t  # the burn point is the new periapsis: r_p = a(1 - e)
+    a_t = 1.0 / (2.0 / R_PARK - v_p * v_p / MU)  # m - transfer semi-major axis, vis-viva
+    e_t = 1.0 - R_PARK / a_t  # the burn point is the new periapsis: r_p = a(1 - e)
     r_a = a_t * (1.0 + e_t)  # m - the apoapsis the plan predicts
     t_coast = math.pi * math.sqrt(a_t**3 / MU)  # s - periapsis to apoapsis, half a period
     dv2 = ISP_S * G0 * math.log(m1 / (m1 - burn2_kg))  # m/s - printed for the arithmetic ledger
