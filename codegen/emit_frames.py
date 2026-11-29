@@ -5,6 +5,7 @@ registry/parts.toml is the source. Every LANDED row whose consumer is
 firmware:
 
   - ``orrery_frames.h``      the world-frame table for the generic consumer
+  - ``orrery_fit_types.h``   hardware presence bit numbers (the type mask)
   - ``orrery_part_topicids.h``  mission topic IDs (flight-C mirror)
   - ``orrery_part_msgids.h``    SB MsgIds derived from those topics
   - ``cfe-topicids.xml``        the <Define> region between the GENERATED
@@ -25,11 +26,20 @@ boot, not merely at commit time.
 
 from __future__ import annotations
 
-from sim.parts import FIT_ID_SLOT_CAPACITY, REPO, Part, id_rows, load_registry, registry_digest
+from sim.parts import (
+    FIT_ID_SLOT_CAPACITY,
+    REPO,
+    Part,
+    fit_type_list,
+    id_rows,
+    load_registry,
+    registry_digest,
+)
 from sim.parts import frame_rows as registry_frame_rows
 
 DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs"
 OUT = DEFS / "inc" / "orrery_frames.h"
+OUT_FIT_TYPES = DEFS / "inc" / "orrery_fit_types.h"
 OUT_TOPICIDS = DEFS / "inc" / "orrery_part_topicids.h"
 OUT_MSGIDS = DEFS / "inc" / "orrery_part_msgids.h"
 TOPICIDS_XML = DEFS / "eds" / "cfe-topicids.xml"
@@ -96,6 +106,48 @@ def table_row(part: Part, slot: int) -> str:
         f'      "{part.evs_label}",\n'
         f"      /* id */ {ident} }},"
     )
+
+
+def emit_fit_types(parts: list[Part]) -> str:
+    """Presence bit numbers for the type mask, from the one rule.
+
+    ``sim/parts.fit_type_list`` order IS the mask's bit order - the same
+    contract style as the frame table: the manifest carries the bit
+    numbers, ``obc_hk`` reads them by these macros, and the OBC HK entry
+    list is pinned against the same list by a test. Nobody hand-keeps an
+    order; adding a type re-runs this generator and rebuilds, and the
+    digest (which covers the type vocabulary) turns any skipped rebuild
+    into a boot-time FIT ABORT instead of a silently mislabelled presence.
+    A header of its own, so a housekeeping app that only reads bit numbers
+    does not drag the frame table into its image.
+    """
+    types = fit_type_list(parts)
+    lines = [
+        f"/* {_GENERATED}\n"
+        " *\n"
+        " * Hardware presence bits: bit order = sim/parts.py\n"
+        " * fit_type_list (sorted catalog union of registry bskforge_types).\n"
+        " * The manifest's DeclaredTypes mask indexes these; obc_hk mirrors\n"
+        " * one byte per type into OBC_HK. The list rides the registry digest\n"
+        " * (orrery_frames.h), so firmware and world cannot disagree quietly.\n"
+        " */\n"
+        "#ifndef ORRERY_FIT_TYPES_H\n"
+        "#define ORRERY_FIT_TYPES_H\n\n"
+    ]
+    seen: dict[str, str] = {}
+    for bit, name in enumerate(types):
+        spelled = "".join(f"_{c}" if c.isupper() and i else c for i, c in enumerate(name))
+        macro = ("BSK_FIT_TYPE_" + spelled).upper()
+        if macro in seen:
+            raise ValueError(
+                f"presence macros collide: {seen[macro]} and {name} both spell {macro}"
+            )
+        seen[macro] = name
+        lines.append(f"/* type: {name} */\n")
+        lines.append(f"#define {macro} {bit}\n\n")
+    lines.append(f"#define BSK_LINK_FIT_TYPE_COUNT {len(types)}\n\n")
+    lines.append("#endif /* ORRERY_FIT_TYPES_H */\n")
+    return "".join(lines)
 
 
 def emit_frames_header(parts: list[Part]) -> str:
@@ -209,11 +261,12 @@ def main() -> int:
     """Write every registry-derived surface where the build will find it."""
     parts = load_registry()
     OUT.write_text(emit_frames_header(parts))
+    OUT_FIT_TYPES.write_text(emit_fit_types(parts))
     OUT_TOPICIDS.write_text(emit_part_topicids(parts))
     OUT_MSGIDS.write_text(emit_part_msgids(parts))
     TOPICIDS_XML.write_text(render_topicids_xml(TOPICIDS_XML.read_text(), parts))
     rows = len(frame_rows(parts))
-    for path in (OUT, OUT_TOPICIDS, OUT_MSGIDS, TOPICIDS_XML):
+    for path in (OUT, OUT_FIT_TYPES, OUT_TOPICIDS, OUT_MSGIDS, TOPICIDS_XML):
         print(f"{rows} part rows -> {path.relative_to(REPO)}")
     return 0
 

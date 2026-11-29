@@ -296,6 +296,49 @@ static void BSK_Link_PublishSensorFrame(void)
 /* -------------------------------------------------------------------------- */
 
 /**
+ * Re-announce the craft's fit state on the bus.
+ *
+ * The handshake verdict used to be a syslog line: true, single-use, and
+ * grepable by exactly one audience (the bench). obc_hk - the passive mirror
+ * that owns the beacon's housekeeping surface - may only mirror bus traffic,
+ * so for the fit to reach an operator screen the fit must cross the bus.
+ * This packet is that crossing: a RESTATEMENT of state the last manifest
+ * produced, never a re-judgement, published every tick beside the sensor
+ * frame so the report itself can age. Like StepAck it is bus-internal and
+ * beacon-excluded twice over (no RS row, no ground def): the operator's one
+ * honest surface is OBC_HK's mirror, not a second copy beside it. Knowledge
+ * rides beside the trajectory - never gates, never acks, touches no law.
+ */
+static void BSK_Link_PublishFitState(void)
+{
+    BSK_LinkAppData_t *App    = &BSK_LinkAppData;
+    CFE_Status_t       Status;
+
+    App->FitStateTlm.Payload.SimTimeS      = App->LastSimTimeS;
+    App->FitStateTlm.Payload.Frame         = App->LastFrame;
+    App->FitStateTlm.Payload.Verdict       = App->FitVerdict;
+    App->FitStateTlm.Payload.DeclaredBits  = App->FitDeclaredBits;
+    App->FitStateTlm.Payload.StreamedBits  = App->FitStreamingBits;
+    App->FitStateTlm.Payload.SilentBits    = App->FitSilentBits;
+    App->FitStateTlm.Payload.DeniedBits    = App->FitDeniedBits;
+    App->FitStateTlm.Payload.BuiltHash     = BSK_LINK_FIT_REGISTRY_HASH;
+    App->FitStateTlm.Payload.WorldHash     = App->FitFrameCount ? App->FitDeclaredHash : 0u;
+    App->FitStateTlm.Payload.DeclaredTypes = App->FitDeclaredTypes;
+
+    CFE_SB_TimeStampMsg(CFE_MSG_PTR(App->FitStateTlm.TelemetryHeader));
+    Status = CFE_SB_TransmitMsg(CFE_MSG_PTR(App->FitStateTlm.TelemetryHeader), true);
+    if (Status != CFE_SUCCESS)
+    {
+        /* Counted, not evented: a link that cannot announce its own state is
+         * visible on the ground as OBC_HK's frozen fit report - the same
+         * frozen-mirror diagnosis every other silent producer gets. */
+        App->FitStatePublishFail++;
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
  * Validate one member of a world frame, descending through composites.
  *
  * Scalars must LOAD (a corrupt buffer fails right here); arrays refuse an
@@ -1156,6 +1199,20 @@ static bool BSK_Link_DecodeFitFrame(const void *Payload, size_t Size)
             return false;
         }
         BSK_LinkAppData.FitDeclaredIds[Slot] = (uint32)Mask;
+    }
+    {
+        /* Hardware presence. Read as a scalar double like the frame
+         * counter above (same precision headroom: the catalog caps its type
+         * count far below 2^53, and the loader refuses a list that grows
+         * past the mask). bsk_link STORES and FORWARDS this - it is the
+         * world's word on its own hardware, judged by no one onboard. */
+        double Types = 0.0;
+        if (BSK_Link_ReadScalar(&Frame, "DeclaredTypes", &Types) == EDSLIB_BASICTYPE_NONE)
+        {
+            BSK_Link_ReportDecodeFailure("DeclaredTypes", Size, BSK_LinkFitFrameSize);
+            return false;
+        }
+        BSK_LinkAppData.FitDeclaredTypes = (uint64)Types;
     }
 
     BSK_LinkAppData.FitDeclaredBits = (uint32)Bits;
@@ -2374,6 +2431,11 @@ static void BSK_Link_DrainOneFrame(void)
          * because only decoded link bytes are copied into the payload. */
         BSK_Link_PublishSensorFrame();
 
+        /* The fit report crosses the bus beside the frame: obc_hk's
+         * mirror, and through it the operator screen, re-read the craft's
+         * fit every tick. Restatement only - no verdict is decided here. */
+        BSK_Link_PublishFitState();
+
         /* ...and the same edge strobes the sequencer, so a whole-second ATS tag
          * is decided on the frame that owns it, on the clock just slaved to
          * that frame. (Why this is its own 8-byte message: BSK_Link_WakeSequencer.) */
@@ -2471,6 +2533,8 @@ static int32 BSK_Link_AppInit(void)
      * error, loudly, not a silent drop. */
     CFE_MSG_Init(CFE_MSG_PTR(BSK_LinkAppData.SensorFrameTlm.TelemetryHeader),
                  CFE_SB_ValueToMsgId(BSK_LINK_SENSOR_FRAME_TLM_MID), sizeof(BSK_LinkAppData.SensorFrameTlm));
+    CFE_MSG_Init(CFE_MSG_PTR(BSK_LinkAppData.FitStateTlm.TelemetryHeader),
+                 CFE_SB_ValueToMsgId(BSK_LINK_FIT_STATE_TLM_MID), sizeof(BSK_LinkAppData.FitStateTlm));
     CFE_MSG_Init(CFE_MSG_PTR(BSK_LinkAppData.CamStorageTlm.TelemetryHeader),
                  CFE_SB_ValueToMsgId(BSK_LINK_CAM_STORAGE_TLM_MID), sizeof(BSK_LinkAppData.CamStorageTlm));
     /* The store's home, and the idle seat of a fd that is only

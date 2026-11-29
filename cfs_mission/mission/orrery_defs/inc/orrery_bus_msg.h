@@ -88,6 +88,32 @@ typedef struct
     BskStepAck_Payload_t      Payload;
 } BskStepAckTlm_t;
 
+/* BSK_LINK/FitState: the craft's standing fit report. bsk_link
+ * re-announces its handshake state every tick so obc_hk - which may only
+ * mirror the bus - can carry the fit to the beacon. A restatement, never a
+ * re-judgement: the bytes are the state the last manifest produced, and the
+ * frame never gates, never acks, touches no law. */
+typedef struct
+{
+    double   SimTimeS;      /* sim time of the tick that carried it [s]   */
+    uint64   Frame;         /* sim frame counter (ages measure in these)  */
+    uint8    Verdict;       /* BSK_Link_FitVerdict_t (0..4)               */
+    uint8    AlignPad[3];   /* explicit EDS pad, not a compiler pad       */
+    uint32   DeclaredBits;  /* frame rows the world declares              */
+    uint32   StreamedBits;  /* frame rows the bus actually streamed       */
+    uint32   SilentBits;    /* claimed and never streamed (absence)       */
+    uint32   DeniedBits;    /* streamed and denied (alarm)                */
+    uint32   BuiltHash;     /* registry digest this firmware was BUILT with */
+    uint32   WorldHash;     /* registry digest the WORLD started with     */
+    uint64   DeclaredTypes; /* hardware presence mask (fit_type_list order) */
+} __attribute__((packed)) BskFitState_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_TelemetryHeader_t TelemetryHeader;
+    BskFitState_Payload_t     Payload;
+} BskFitStateTlm_t;
+
 typedef struct
 {
     CFE_MSG_TelemetryHeader_t TelemetryHeader;
@@ -493,6 +519,42 @@ typedef struct
     double MagFieldNormT;     /* |B| from the magnetometer [T]               */
     double MissionClockS;     /* CFE_TIME read in a sensor frame's wake: the
                                * wake-time skew a frame consumer inherits [s] */
+    /* Fit report: mirrored from BSK_LINK/FitState, never derived.
+     * The masks say which FRAMES the world declares and which the bus
+     * streamed; the Fitted* bytes say which HARDWARE the world declares -
+     * finer than the bundle bit, so "mag: unfitted" is a readable fact
+     * rather than a missing bundle nobody dares delete. UNKNOWN means the
+     * report has not been seen yet (absence declared, never guessed). */
+    uint8  FitVerdict;      /* 0 no-manifest, 1 matched, 2 silent, 3 denied, 4 stale */
+    uint8  FitPad0[3];        /* explicit EDS pad before the masks          */
+    uint32 FitDeclaredBits;   /* frame rows the world declares              */
+    uint32 FitStreamedBits;   /* frame rows the bus streamed                */
+    uint32 FitSilentBits;     /* claimed and never streamed (absence, named)*/
+    uint32 FitDeniedBits;     /* streamed and denied (alarm)                */
+    uint32 FitBuiltHash;      /* registry digest the firmware was built with*/
+    uint32 FitWorldHash;      /* registry digest the world runs             */
+    /* Presence bytes, in sim/parts.py fit_type_list order (sorted). The
+     * ORDER is the contract and the test gate pins these names against it;
+     * 0 UNFITTED, 1 FITTED, 255 UNKNOWN (no fit report heard yet). */
+    uint8  FittedCamera;
+    uint8  FittedCoarseSunSensor;
+    uint8  FittedFuelTank;
+    uint8  FittedGpsReceiver;
+    uint8  FittedMagnetometer;
+    uint8  FittedReactionWheels;
+    uint8  FittedStarTracker;
+    uint8  FittedPad;         /* explicit EDS pad before the ages           */
+    /* Per-source staleness age, in whole world frames: newest known
+     * frame minus the source's own last frame, computed on the 1 Hz HK wake
+     * - a heartbeat independent of the sources it judges, because a silent
+     * feed cannot report its own silence. The whole set shares one clock
+     * (AgeMaxFrame): all ages frozen while HK keeps flowing means the WORLD
+     * is silent, not one instrument - the frozen-mirror diagnosis, now
+     * onboard. A source never seen ages as the sentinel 0xFFFFFFFF. */
+    uint32 AgeSensorTicks;
+    uint32 AgeOnboardTicks;
+    uint32 AgeFitTicks;
+    uint32 AgeMaxFrame;       /* the frame the ages were measured against   */
 } __attribute__((packed)) ObcHk_Payload_t;
 
 typedef struct
@@ -509,10 +571,11 @@ _Static_assert(sizeof(BskNavState_Payload_t) == 64, "NavState payload drift vs b
 _Static_assert(sizeof(BskFuelState_Payload_t) == 48, "FuelState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskTorqueCmd_Payload_t) == 40, "TorqueCommand payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskStepAck_Payload_t) == 24, "StepAck payload drift vs bsk_link.xml");
+_Static_assert(sizeof(BskFitState_Payload_t) == 52, "FitState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(FcsSetGain_Payload_t) == 24, "SetGain payload drift vs fcs.xml");
 _Static_assert(sizeof(FcsSetWheelLimit_Payload_t) == 8, "SetWheelLimit payload drift vs fcs.xml");
 _Static_assert(sizeof(FcsHkTlm_Payload_t) == 184, "FCS HK payload drift vs fcs.xml");
-_Static_assert(sizeof(ObcHk_Payload_t) == 88, "OBC HK payload drift vs obc.xml");
+_Static_assert(sizeof(ObcHk_Payload_t) == 140, "OBC HK payload drift vs obc.xml");
 _Static_assert(sizeof(CamSetConfig_Payload_t) == 16, "SetConfig payload drift vs cam.xml");
 _Static_assert(sizeof(CamHkTlm_Payload_t) == 48, "CAM HK payload drift vs cam.xml");
 _Static_assert(sizeof(BskCamConfig_Payload_t) == 48, "CamConfig payload drift vs bsk_link.xml");

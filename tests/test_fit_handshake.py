@@ -111,6 +111,16 @@ def test_digest_moves_with_wire_semantics_only(tmp_path: Path) -> None:
         ),
         ("size", _registry_text("container_bytes = 64", "container_bytes = 72")),
         ("evs voice", _registry_text("evs_info_id = 15", "evs_info_id = 19")),
+        # presence vocabulary: the type mask's bit order is wire
+        # semantics, so naming a new hardware type must demand a rebuild -
+        # stale firmware would decode every bit past the insertion wrong
+        (
+            "presence types",
+            _registry_text(
+                '"coarseSunSensor", "magnetometer"]',
+                '"coarseSunSensor", "magnetometer", "dustDetector"]',
+            ),
+        ),
     ):
         assert registry_digest(_write_registry(tmp_path, changed)) != registry_digest(base), label
 
@@ -199,7 +209,7 @@ def test_handshake_never_reaches_the_ground() -> None:
     assert 'ContainerDataType name="FitManifest"' in eds
     block = eds.split('ContainerDataType name="FitManifest"', 1)[1]
     block = block.split("</ContainerDataType>", 1)[0]
-    for field in ("SimTimeS", "Frame", "DeclaredBits", "RegistryHash"):
+    for field in ("SimTimeS", "Frame", "DeclaredBits", "RegistryHash", "DeclaredTypes"):
         assert f'name="{field}"' in block
     for slot in range(4):
         assert f'name="DeclaredIds{slot}"' in block
@@ -224,14 +234,20 @@ def test_the_handshake_round_trips_through_the_mission_schema() -> None:
     """
     from sim.eds_link import decode_fit_manifest, encode_fit_manifest
 
-    packed = bytes(encode_fit_manifest(12.5, 7, 0b101, "f0b0bfb6", [0b1, 0, 0, 0]))
-    assert len(packed) == 40
+    packed = bytes(encode_fit_manifest(12.5, 7, 0b101, "f0b0bfb6", [0b1, 0, 0, 0], 0x2A))
+    assert len(packed) == 48
     frame = decode_fit_manifest(packed)
     assert frame.sim_time_s == 12.5
     assert frame.frame == 7
     assert frame.declared_bits == 0b101
     assert frame.registry_hash == "f0b0bfb6"
     assert frame.declared_ids == (0b1, 0, 0, 0)
+    # hardware presence: a 64-bit mask that must survive the 32-bit
+    # fields around it - a truncation here would silently unbolt every
+    # instrument past the 32nd catalog type
+    assert frame.declared_types == 0x2A
+    wide = decode_fit_manifest(bytes(encode_fit_manifest(1.0, 2, 0, "f0b0bfb6", [], 1 << 40)))
+    assert wide.declared_types == 1 << 40
 
     # an honest one-eye claim: slot 0 (camstate) carries id 1 and nothing else
     honest = decode_fit_manifest(bytes(encode_fit_manifest(1.0, 2, 0b1, "f0b0bfb6", [0b1])))
@@ -251,3 +267,43 @@ def test_the_handshake_is_not_a_part() -> None:
     assert TOPIC_FIT == b"FIT"
     assert TOPIC_FIT.decode() not in OBSERVER_TOPICS
     assert all(row.zmq_topic != TOPIC_FIT.decode() for row in ROWS)
+
+
+def test_the_fit_report_is_bus_internal_like_the_barrier_ack() -> None:
+    """The craft's standing fit report: real on the bus, invisible to ground.
+
+    ``BSK_LINK/FitState`` exists so ``obc_hk`` - which may only mirror bus
+    traffic - can carry the fit to the operator's one honest surface. Like
+    the step ack it is BEACON-EXCLUDED by codegen: a second ground copy of
+    the handshake verdict would be a second number to grade, and the
+    handshake rung already settled which one is authoritative. The plugin tripwire is the
+    same one the manifest obeys: regeneration that leaks the def shows up
+    as an UNKNOWN packet, never as a quiet decode.
+    """
+    from codegen.eds2cosmos import BEACON_EXCLUSIONS
+
+    eds = BSK_LINK_EDS.read_text()
+    assert 'ContainerDataType name="FitState"' in eds
+    assert 'Interface name="FIT_STATE_TLM"' in eds
+    assert "BSK_LINK_FIT_STATE_TLM_TOPICID" in TOPICIDS_XML.read_text()
+    assert "BSK_LINK_FIT_STATE_TLM" in BEACON_EXCLUSIONS
+    leaked = [
+        path
+        for path in PLUGIN.rglob("*")
+        if path.is_file() and "FitState" in path.read_text(errors="ignore")
+    ]
+    assert leaked == [], f"fit report leaked into the ground defs: {leaked}"
+
+
+def test_the_fit_report_crosses_the_bus_once_per_tick() -> None:
+    """bsk_link re-announces every sensor tick; obc_hk subscribes and mirrors.
+
+    The ages only mean something if the report itself flows: a verdict that
+    stops being re-announced is indistinguishable from an app that died, and
+    the whole point of standing telemetry is that silence has a shape.
+    """
+    bsk = (REPO / "cfs_mission/mission/apps/bsk_link/fsw/src/bsk_link.c").read_text()
+    assert "BSK_Link_PublishFitState();" in bsk
+    hk_dir = REPO / "cfs_mission/mission/apps/obc_hk/fsw/src"
+    assert "BSK_LINK_FIT_STATE_TLM_MID" in (hk_dir / "obc_hk_app.c").read_text()
+    assert "orrery_fit_types.h" in (hk_dir / "obc_hk_app.h").read_text()

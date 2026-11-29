@@ -19,6 +19,7 @@
 
 #include "cfe.h"
 #include "orrery_bus_msg.h"
+#include "orrery_fit_types.h" /* presence bit numbers for the fit report (generated) */
 #include "orrery_msgids.h"
 
 /** Subscription pipe depth (1 Hz frames on several MsgIds + commands). */
@@ -50,6 +51,15 @@ typedef struct
     double MagFieldNormT;
     uint8  FcsMode;
     uint32 FcsTorquesIssued;
+
+    /* Frame watermarks per knowledge source: the ages the HK
+     * publishes are (newest watermark - this source's watermark), computed
+     * on the HK's own 1 Hz heartbeat, which is the one clock a silent feed
+     * cannot silence. 0 = never seen; the age is then the sentinel, because
+     * "no data yet" and "stale data" are different facts. */
+    uint64 LastFrameSensor;
+    uint64 LastFrameOnboard;
+    uint64 LastFrameFit;
 
     ObcHkTlm_t HkTlm;
 } OBC_HK_AppData_t;

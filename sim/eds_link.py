@@ -165,6 +165,13 @@ class FitManifest:
     # sim.parts.id_rows, and an all-zero slot claims no instance - either no
     # id row occupies it or nothing is fitted there
     declared_ids: tuple[int, ...] = (0, 0, 0, 0)
+    # hardware presence: bit i is sim.parts.fit_type_list()[i]. The
+    # row mask above says which FRAMES a vehicle claims; a bundle row claims
+    # one frame for four instruments, so only this finer mask can say that
+    # one magnetometer vanished inside it. Declared, never compared to
+    # presence-by-stream: an absent instrument still rides its bundle frame
+    # as silence, and pretending otherwise would zero-fill the very absence.
+    declared_types: int = 0
 
 
 def encode_fit_manifest(
@@ -173,6 +180,7 @@ def encode_fit_manifest(
     declared_bits: int,
     registry_hash: str,
     declared_ids: Iterable[int] = (),
+    declared_types: int = 0,
 ) -> Any:  # noqa: ANN401 - stub-less C extension
     """Build a packed ``BSK_LINK/FitManifest`` (the boot handshake).
 
@@ -196,6 +204,7 @@ def encode_fit_manifest(
     obj["RegistryHash"] = int(registry_hash, 16)
     for slot, mask in enumerate(ids):
         obj[f"DeclaredIds{slot}"] = int(mask)
+    obj["DeclaredTypes"] = int(declared_types)
     return lib.PackedObject(obj)
 
 
@@ -209,6 +218,7 @@ def decode_fit_manifest(payload: bytes) -> FitManifest:
         declared_bits=int(obj["DeclaredBits"]()),
         registry_hash=f"{int(obj['RegistryHash']()):08x}",
         declared_ids=tuple(int(obj[f"DeclaredIds{slot}"]()) for slot in range(4)),
+        declared_types=int(obj["DeclaredTypes"]()),
     )
 
 

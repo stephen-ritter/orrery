@@ -78,6 +78,18 @@
  * older is not evidence about THIS actuator state and must not trip the law. */
 #define FCS_ONBOARD_MAX_AGE 5
 
+/** Rate-feed stall bound, in housekeeping wakes. A silent sensor
+ * feed cannot report its own silence: the control law wakes ON the frames,
+ * so "no news" and "no world" are byte-identical from inside a frame-driven
+ * task. The watchdog therefore runs on the one heartbeat that survives
+ * silence - fcs's own scheduler tick - and judges frame numbers, not wall
+ * clock: FCS_SEND_HK every 7.8 s without a new sensor frame is the sentence.
+ * Two beats (~16 wall seconds) so a single late wake is jitter, not an
+ * event; on a lockstep world a genuinely stalled feed also stalls the gate,
+ * and what this trip exists for is the resume: the law does not silently
+ * restart on knowledge that skipped an unknown interval. */
+#define FCS_SENSOR_STALL_BEATS 2
+
 /**
  * Burn doors, Rung 1 (FCS_BURN quota). The firmware owns the DOORS, never
  * the plant: it cannot know this spacecraft's cluster rating, so the caps
@@ -137,6 +149,15 @@ typedef struct
     double OnboardWheelSpeeds[FCS_AXES];
     double OnboardSunCosine;
     uint32 ModeTrips; /* ENABLED -> SAFE transitions this boot */
+
+    /* Rate-feed watchdog: the frame watermark as of the last HK
+     * wake, and how many wakes have passed without it moving. Counted on
+     * the scheduler heartbeat because the judged feed cannot witness its
+     * own silence; tripped only from ENABLED (a disabled law is already
+     * inert - nothing armed to betray), and latched like every other trip:
+     * ground decides the resume, once frames are fresh again. */
+    uint64 StallLastFrame;
+    uint32 SensorSilenceBeats;
 
     /* Burn state (Rung 1): the open quota and the claim ledger. StartSimTimeS
      * is the newest sensor frame at acceptance - sim time is the only clock

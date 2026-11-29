@@ -113,6 +113,7 @@ from sim.lockstep import TRUTH_ENDPOINT as _TRUTH_ENDPOINT  # noqa: F401
 from sim.parts import (
     declared_id_masks,
     declared_mask,
+    declared_types_mask,
     frame_rows,
     id_rows,
     load_registry,
@@ -380,10 +381,17 @@ class ForgeBody:
         # is only ever declared through the manifest. Thrusters without a
         # declared tank leave the bit off: no frame, no claim, no alarm.
         tanks = any(getattr(e, "fuel_tank", None) is not None for e in sc_cfg.effectors)
+        # The wheels join as declared hardware too: a vehicle that commands
+        # reaction wheels OWNS them, and a presence byte that read UNFITTED
+        # while the law was torquing through them would be the zero-filled
+        # lie in the other direction. The row mask does not move - the
+        # bundle row was already claimed by the instruments that share it;
+        # this bit is what the operator's screen reads as hardware.
         self.fitted_types = (
             frozenset(str(sensor.type) for sensor in sc_cfg.sensors)
             | ({"camera"} if cams else frozenset())
             | ({"fuel_tank"} if tanks else frozenset())
+            | ({"reactionWheels"} if sc_cfg.reaction_wheels() is not None else frozenset())
         )
         # Instances, kept as manifest data like the fit: WHICH ids of a
         # hardware type this vehicle's TOML mounts. The handshake counts
@@ -1382,6 +1390,7 @@ class ForgeBody:
                 self.declared_fit(override),
                 digest or FIT_HASH,
                 declared_id_masks(self._instance_ids, declare_ids, FIT_ROWS),
+                declared_types=declared_types_mask(self.fitted_types, FIT_ROWS),
             )
         )
 

@@ -4,7 +4,8 @@
 #   scripts/get_cosmos.sh            clone the pinned checkout if none; else verify
 #   scripts/get_cosmos.sh --verify   a fraction of a second, writes nothing
 #   scripts/get_cosmos.sh --force    move OUR checkout back onto the pin (refuses a
-#                                    tree with local edits beyond .env)
+#                                    tree with local edits beyond .env and the
+#                                    bench ACL, both sanctioned local edits)
 #   scripts/get_cosmos.sh --print    what the pin says, and where it should live
 #
 # WHY a pin. COSMOS CE deploys from a checkout: openc3.sh SOURCES that checkout's
@@ -99,9 +100,14 @@ problems() {
     tag=$(image_tag_in_env)
     [ "$tag" = "$PIN_IMAGE" ] ||
         echo ".env carries OPENC3_TAG=${tag:-<unset>}, the pin wants $PIN_IMAGE - the stack would run images this checkout does not describe"
-    dirty=$("${GIT[@]}" -C "$COSMOS_HOME" status --porcelain 2>/dev/null | grep -v '^ M \.env$' | head -5)
+    # .env is this script's own edit; openc3-redis/users.acl is the bench ACL
+    # (scripts/cosmos_bench_acl.sh: the sanctioned additive keyset the pinned
+    # bootstrap otherwise enforces shut, killing every acceptance pilot).
+    # Everything else is someone's work and stays visible.
+    dirty=$("${GIT[@]}" -C "$COSMOS_HOME" status --porcelain 2>/dev/null \
+        | grep -vE '^ M (\.env|openc3-redis/users\.acl)$' | head -5)
     [ -z "$dirty" ] ||
-        echo "local edits beyond .env - this checkout is someone's work, --force will not move it:"$'\n'"$(sed 's/^/        /' <<<"$dirty")"
+        echo "local edits beyond .env and the bench ACL - this checkout is someone's work, --force will not move it:"$'\n'"$(sed 's/^/        /' <<<"$dirty")"
 }
 
 verify() {
@@ -157,8 +163,9 @@ fetch() {
          origin=${origin:-<none>}
          pin lineage: $( (echo "$PIN_REPO"; lock_array renames_from) | tr '\n' ' ')"
         local dirty
-        dirty=$("${GIT[@]}" -C "$COSMOS_HOME" status --porcelain 2>/dev/null | grep -v '^ M \.env$' | head -3)
-        [ -z "$dirty" ] || die "--force refuses: $COSMOS_HOME has local edits beyond .env"
+        dirty=$("${GIT[@]}" -C "$COSMOS_HOME" status --porcelain 2>/dev/null \
+            | grep -vE '^ M (\.env|openc3-redis/users\.acl)$' | head -3)
+        [ -z "$dirty" ] || die "--force refuses: $COSMOS_HOME has local edits beyond .env and the bench ACL"
         # Fetch opportunistically: a deployment box may be offline, or the
         # origin may be a recorded rename that no longer resolves. The commit
         # must exist LOCALLY either way - that is the fact checkout needs.

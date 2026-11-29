@@ -270,6 +270,12 @@ typedef struct
     uint32 FitIdBits;        /* id mask of the current id-level verdict        */
     bool   FitIdDenied;      /* the id-level verdict denies a stream           */
     uint32 FitDeclaredHash;  /* registry digest the world started with         */
+    uint64 FitDeclaredTypes; /* hardware presence mask; the world's
+                              * word on its own hardware. bsk_link forwards
+                              * it in FitState and judges NOTHING with it:
+                              * presence is declared, never streamed-against,
+                              * because an absent instrument leaves no stream
+                              * to disagree with. */
     uint8  FitVerdict;       /* BSK_Link_FitVerdict_t, for transitions only    */
     bool   FitAbort;         /* stale firmware: refuse to fly (see FitFrame)   */
     uint32 FitRefusedTicks;  /* barrier ticks refused because of that abort    */
@@ -288,6 +294,8 @@ typedef struct
      * padding),
      * so every bus consumer keeps casting the same struct. */
     BskSensorFrameTlm_t SensorFrameTlm;
+    BskFitStateTlm_t    FitStateTlm;   /* fit report for obc_hk (bus-internal)  */
+    uint32              FitStatePublishFail; /* rejected publishes (counted)    */
     BSK_Link_WorldFrameTlm_t WorldFrameTlm[BSK_LINK_FRAME_ROWS];
 } BSK_LinkAppData_t;
 
