@@ -105,12 +105,16 @@ from sim.cosmos_api import BASE, SCOPE, login, rpc
 ENTITY = int(os.environ.get("ORRERY_CF_ENTITY", "25"))
 #: The station's CFDP interface: the engine that dials the craft's ``cf_tcp``.
 INTERFACE = "CFDP_INT"
-#: Where a PUT's source bytes wait, and how the yard reaches them.
+#: Where a PUT's source bytes wait, and how the yard reaches them. The root is
+#: the engine's ``root_path`` (loaded as /DEFAULT/targets_modified/CFDP/tmp by
+#: scripts/cosmos_stack.sh): the ONE prefix Script Runner's bucket user may
+#: PutObject into, so a pilot staged from a script and a bench staged from here
+#: wait at the same door. Old law (/cfdp, pre 2026-11-28) was unwritable there.
 BUCKET = os.environ.get("ORRERY_BUCKET_CONTAINER", "cosmos-openc3-buckets-1")
-BUCKET_DIR = os.environ.get("ORRERY_BUCKET_DIR", "/data/config/cfdp")
+BUCKET_DIR = os.environ.get("ORRERY_BUCKET_DIR", "/data/config/DEFAULT/targets_modified/CFDP/tmp")
 RUNTIME = os.environ.get("ORRERY_RUNTIME", "docker")
 #: The engine-relative prefix a PUT source key starts with.
-STAGE_PREFIX = "cfdp"
+STAGE_PREFIX = "DEFAULT/targets_modified/CFDP/tmp"
 #: Volumes a ground PUT may aim at. Measured: the craft stores wherever OSAL mounts
 #: a file system (/ram accepted a file happily), so this list IS the policy.
 SANCTIONED_VOLUMES = ("/cf",)
