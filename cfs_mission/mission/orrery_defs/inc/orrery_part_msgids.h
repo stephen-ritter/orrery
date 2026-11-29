@@ -26,4 +26,7 @@
 /** \brief Camera device state (confirmed shutter, rate, captures, store outlet) (part "camstate") */
 #define BSK_LINK_CAM_STATE_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_BSK_LINK_CAM_STATE_TLM_TOPICID)
 
+/** \brief Fuel tank ledger (the thermodynamic books, on the bus) (part "fuel") */
+#define BSK_LINK_FUEL_STATE_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_BSK_LINK_FUEL_STATE_TLM_TOPICID)
+
 #endif /* ORRERY_PART_MSGIDS_H */

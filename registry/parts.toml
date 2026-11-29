@@ -260,3 +260,28 @@ instance_field = "CameraId"            # the handshake counts instances: every C
 #                                       says which eye it came from, so a verdict can name
 #                                       the eye that stalled. The opnav row stays
 #                                       single-eyed until its knowledge goes plural.
+
+[[part]]
+name = "fuel"
+display = "Fuel tank ledger (the thermodynamic books, on the bus)"
+landed = true                          # the circuit exists end to end
+bskforge_type = "fuel_tank"            # nested hardware block of a thruster set:
+#                                       [spacecraft.effectors.fuel_tank]. Presence is
+#                                       the plant's own wiring - a vehicle claims this
+#                                       row exactly when a tank message was built, so
+#                                       thrusters-without-tank declare nothing and the
+#                                       bus stays silent (absence, not zeros).
+plant_output = "fuelTankOutMsg"        # the tank's own message, one artifact
+zmq_topic = "FUELSTATE"
+eds_container = "BSK_LINK/FuelState"
+container_bytes = 48                   # SimTimeS + Frame + remaining + spent + starved + throttled
+topic_offset = 216                     # 204 ONBOARD, 207/208 NAV/ATT, 209 OPNAV, 211 CAMSTATE, 215 BURN
+topic_name = "BSK_LINK_FUEL_STATE_TLM_TOPICID"
+mid_name = "BSK_LINK_FUEL_STATE_TLM"
+evs_info = "BSK_LINK_FUEL_INF_EID"
+evs_info_id = 22                       # 14..16 frames, 17..19 the FIT verdict, 20/21 opnav/camstate
+evs_label = "fuel ledger"
+consumer = "bsk_link"                  # the generic consumer: zero C edits at landing
+subscribers = []                       # the craft stays fuel-blind by owner decision: no
+#                                       app reads the tank. The row exists so the OPERATOR
+#                                       can watch the books from downlink bytes alone.

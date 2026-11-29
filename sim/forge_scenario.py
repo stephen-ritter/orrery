@@ -182,6 +182,12 @@ def plant_observers(
         # beside what the pixels SAY. Same rig-side refusal if the row is
         # not landed - presence is only ever declared through the registry.
         observers[PART_ROWS["camstate"].zmq_topic] = lambda: body.cam_state_bytes(*clock())
+    if body.has_plant_fuel:
+        # FUEL-BUS: the world's tank books sampled onto the bus for the
+        # OPERATOR - the craft reads nothing (subscribers = []). Appended
+        # last: publish order is hashed into the digest ledger, so a new
+        # frame may only ever join the tail of the stream.
+        observers[PART_ROWS["fuel"].zmq_topic] = lambda: body.fuel_state_bytes(*clock())
     return observers
 
 
@@ -367,8 +373,17 @@ class ForgeBody:
         # would stream the OPNAV frame, and the fit vocabulary asks exactly
         # that question of every part.
         cams = [c for c in ctx.config.camera if c.parent == sc_cfg.name]
-        self.fitted_types = frozenset(str(sensor.type) for sensor in sc_cfg.sensors) | (
-            {"camera"} if cams else frozenset()
+        # The declared tank joins manifest hardware the same way the eye does:
+        # [spacecraft.effectors.fuel_tank] is hardware the TOML declares and
+        # the plant builds, so a vehicle with one must CLAIM the fuel row -
+        # the fit verdict reads an unclaimed stream as DENIED, and presence
+        # is only ever declared through the manifest. Thrusters without a
+        # declared tank leave the bit off: no frame, no claim, no alarm.
+        tanks = any(getattr(e, "fuel_tank", None) is not None for e in sc_cfg.effectors)
+        self.fitted_types = (
+            frozenset(str(sensor.type) for sensor in sc_cfg.sensors)
+            | ({"camera"} if cams else frozenset())
+            | ({"fuel_tank"} if tanks else frozenset())
         )
         # Instances, kept as manifest data like the fit: WHICH ids of a
         # hardware type this vehicle's TOML mounts. The handshake counts
@@ -670,6 +685,17 @@ class ForgeBody:
     def has_plant_nav(self) -> bool:
         """Whether the plant fitted the GNSS receiver that feeds NAVSTATE."""
         return self._gps_sub is not None
+
+    @property
+    def has_plant_fuel(self) -> bool:
+        """Whether the plant declared the fuel tank that feeds FUELSTATE.
+
+        The tell is the wiring itself: ``_fuel_out`` is set exactly when the
+        TOML declared ``[spacecraft.effectors.fuel_tank]``, so a thruster set
+        without a declared tank ships no fuel frame - absence declared,
+        never zero-filled.
+        """
+        return self._fuel_out is not None
 
     @property
     def has_plant_attitude(self) -> bool:
@@ -1079,6 +1105,31 @@ class ForgeBody:
         if float(msg.maxFuelMass) <= 0.0:
             return self._fuel_load0_kg
         return float(msg.fuelMass)
+
+    def fuel_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
+        """Pack one ``FuelState``: the tank's ledger, sampled not derived.
+
+        FUEL-BUS law: every field is exactly what ``truth()`` reports from
+        the same read - the stock through the unwritten-message quirk, the
+        spent pair through the same clamp, and the starved/throttled counts
+        from ``apply_burn``'s own consumed-side ledger. The bus and the truth
+        wire cannot disagree because neither re-derives anything; the exhibit
+        compares two independent samplings of one bookkeeping, and a nonzero
+        difference would be a bug in the sampling, not a story about the tank.
+        """
+        assert self._fuel_out is not None, "fuel_state_bytes without a fitted tank"
+        remaining = self._fuel_remaining()
+        return encode_container(
+            "BSK_LINK/FuelState",
+            {
+                "SimTimeS": float(sim_time_s),
+                "Frame": int(frame),
+                "FuelRemainingKg": remaining,
+                "FuelSpentKg": max(self._fuel_load0_kg - remaining, 0.0),
+                "TicksStarved": float(self._fuel_stats["starved"]),
+                "TicksThrottled": float(self._fuel_stats["throttled"]),
+            },
+        )
 
     def apply_burn(self, cmd: BurnCommand) -> None:
         """Spend one tick of a commanded burn's force quota (apply-ONCE).

@@ -123,6 +123,27 @@
         </EntryList>
       </ContainerDataType>
 
+      <!-- Basilisk -> cFS: the tank's thermodynamic ledger, sampled onto the bus.
+           The fuel rung left the craft fuel-blind by owner decision - no sensor, no
+           fuel claim, zero onboard knowledge - and this frame does not reverse that:
+           no onboard app subscribes. It is the WORLD sampling its own FuelTank
+           outmsg every tick (the same books truth() reads, sampled not derived) so
+           an operator can watch the tank from downlink bytes alone. The
+           books-not-open lesson rides the wire: a never-written outmsg is spoken as
+           NaN, and a zero never pretends to be stock. Starved/throttled are the
+           world's per-tick consumed-side counts - they ride the frame, never a
+           cFS-side counter. -->
+      <ContainerDataType name="FuelState" shortDescription="Fuel tank ledger for one sim instant (the world's books, sampled)">
+        <EntryList>
+          <Entry name="SimTimeS" type="float64" shortDescription="sim time [s]" />
+          <Entry name="Frame" type="uint64" shortDescription="sim frame counter" />
+          <Entry name="FuelRemainingKg" type="float64" shortDescription="tank mass now; NaN = books not open" />
+          <Entry name="FuelSpentKg" type="float64" shortDescription="declared load minus remaining, clamped at 0 [kg]" />
+          <Entry name="TicksStarved" type="float64" shortDescription="world ticks withheld for a dry tank" />
+          <Entry name="TicksThrottled" type="float64" shortDescription="world ticks squeezed to fit the tank" />
+        </EntryList>
+      </ContainerDataType>
+
       <!-- Basilisk -> cFS: the satellite's OPINION of its attitude (registered exit
            part). The star tracker's OWN message (Basilisk STSensorMsgPayload:
            quaternion in, nothing else) sampled off the fitted device with the
@@ -353,6 +374,11 @@
           <Entry name="Payload" type="NavState" />
         </EntryList>
       </ContainerDataType>
+      <ContainerDataType name="FuelStateTlm" baseType="CFE_HDR/TelemetryHeader">
+        <EntryList>
+          <Entry name="Payload" type="FuelState" />
+        </EntryList>
+      </ContainerDataType>
 
       <ContainerDataType name="AttitudeStateTlm" baseType="CFE_HDR/TelemetryHeader">
         <EntryList>
@@ -455,6 +481,11 @@
               <GenericTypeMap name="TelemetryDataType" type="NavStateTlm" />
             </GenericTypeMapSet>
           </Interface>
+          <Interface name="FUEL_STATE_TLM" shortDescription="Software bus ingested fuel tank ledger (world books, sampled; no onboard reader)" type="CFE_SB/Telemetry">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TelemetryDataType" type="FuelStateTlm" />
+            </GenericTypeMapSet>
+          </Interface>
           <Interface name="ATTITUDE_STATE_TLM" shortDescription="Software bus ingested star tracker attitude fix (opinion, never truth)" type="CFE_SB/Telemetry">
             <GenericTypeMapSet>
               <GenericTypeMap name="TelemetryDataType" type="AttitudeStateTlm" />
@@ -501,6 +532,7 @@
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="SensorFrameTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_SENSOR_FRAME_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="OnboardStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_ONBOARD_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="NavStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_NAV_STATE_TLM_TOPICID}" />
+            <Variable type="BASE_TYPES/uint16" readOnly="true" name="FuelStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_FUEL_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="AttitudeStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_ATTITUDE_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="OpNavStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_OPNAV_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="CamStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_CAM_STATE_TLM_TOPICID}" />
@@ -514,6 +546,7 @@
             <ParameterMap interface="SENSOR_FRAME_TLM" parameter="TopicId" variableRef="SensorFrameTlmTopicId" />
             <ParameterMap interface="ONBOARD_STATE_TLM" parameter="TopicId" variableRef="OnboardStateTlmTopicId" />
             <ParameterMap interface="NAV_STATE_TLM" parameter="TopicId" variableRef="NavStateTlmTopicId" />
+            <ParameterMap interface="FUEL_STATE_TLM" parameter="TopicId" variableRef="FuelStateTlmTopicId" />
             <ParameterMap interface="ATTITUDE_STATE_TLM" parameter="TopicId" variableRef="AttitudeStateTlmTopicId" />
             <ParameterMap interface="OPNAV_STATE_TLM" parameter="TopicId" variableRef="OpNavStateTlmTopicId" />
             <ParameterMap interface="CAM_STATE_TLM" parameter="TopicId" variableRef="CamStateTlmTopicId" />

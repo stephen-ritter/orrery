@@ -19,7 +19,7 @@ import argparse
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Union, get_args, get_origin
 
 REPO = Path(__file__).resolve().parent.parent
 COVERAGE = REPO / "registry" / "coverage.toml"
@@ -233,6 +233,35 @@ def schema_effector_types() -> set[str]:
     from bskforge.schema.effectors import EffectorConfig
 
     return _discriminator_names(EffectorConfig)
+
+
+def schema_hardware_blocks() -> set[str]:
+    """Hardware declared INSIDE an effector block: [spacecraft.effectors.fuel_tank].
+
+    A tank is hardware the forge builds - its config model lives in the
+    effector schema beside the devices it feeds - but a discriminator union
+    only names top-level device types. A catalog that could not name nested
+    blocks would push their presence back into hand-written code, the failure
+    mode the catalog seam exists to prevent (the CAM move for module sections
+    is the same). The rule is derived, not hand-kept: an optional field whose
+    type is another effector-schema model is a block - fuel_tank today,
+    whatever the schema grows tomorrow. Lists of devices are physics, not
+    blocks, and stay out.
+    """
+    from bskforge.schema import effectors as effector_schema
+    from bskforge.schema.effectors import EffectorConfig
+
+    blocks: set[str] = set()
+    for variant in get_args(get_args(EffectorConfig)[0]):
+        for name, member in variant.model_fields.items():
+            if get_origin(member.annotation) is not Union:
+                continue
+            for arg in get_args(member.annotation):
+                if getattr(arg, "__module__", "") == effector_schema.__name__ and hasattr(
+                    arg, "model_fields"
+                ):
+                    blocks.add(name)
+    return blocks
 
 
 def schema_disturbance_types() -> set[str]:

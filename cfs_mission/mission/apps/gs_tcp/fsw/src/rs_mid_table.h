@@ -44,8 +44,9 @@ static const RsMidEntry_t ORRERY_MID_TABLE[] = {
     {0x08D4, "BSK_LINK_CAM_CONFIG_TLM"},
     {0x08D5, "BSK_LINK_CAM_STORAGE_TLM"},
     {0x08D7, "BSK_LINK_BURN_COMMAND_TLM"},
+    {0x08D8, "BSK_LINK_FUEL_STATE_TLM"},
 };
 
-#define ORRERY_MID_COUNT 30
+#define ORRERY_MID_COUNT 31
 
 #endif /* RS_MID_TABLE_H */

@@ -13,7 +13,7 @@
 
 #include "cfe.h"
 #include "orrery_msgids.h"
-#define BSK_LINK_FRAME_ROWS 5
+#define BSK_LINK_FRAME_ROWS 6
 #define BSK_LINK_FRAME_MAX_PAYLOAD 128
 #define BSK_LINK_FIT_ID_SLOTS 4
 
@@ -23,7 +23,7 @@
  * FitManifest; a mismatch means one side is stale, which no size check
  * can see (a stale binary is perfectly self-consistent). Rebuild:
  * uv run python -m codegen.emit_frames, then cfs_mission/build.sh. */
-#define BSK_LINK_FIT_REGISTRY_HASH 0x6d3e496cu
+#define BSK_LINK_FIT_REGISTRY_HASH 0xdfd98952u
 
 typedef struct
 {
@@ -63,6 +63,11 @@ static const BskLink_WorldFrameDef_t BskLink_WorldFrames[BSK_LINK_FRAME_ROWS] = 
       /* evs */ 64, 21 /* BSK_LINK_CAM_STATE_INF_EID */,
       "CamState",
       /* id */ "CameraId", 0 },
+    /* name: fuel - Fuel tank ledger (the thermodynamic books, on the bus) */
+    { "FUELSTATE", "BSK_LINK/FuelState", BSK_LINK_FUEL_STATE_TLM_MID,
+      /* evs */ 48, 22 /* BSK_LINK_FUEL_INF_EID */,
+      "fuel ledger",
+      /* id */ NULL, -1 },
 };
 
 #endif /* ORRERY_FRAMES_H */

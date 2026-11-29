@@ -25,6 +25,7 @@ from sim.coverage import (
     schema_area_names,
     schema_disturbance_types,
     schema_effector_types,
+    schema_hardware_blocks,
     schema_sensor_types,
 )
 from sim.parts import load_registry
@@ -45,7 +46,12 @@ def test_every_schema_type_is_classified() -> None:
     quietly stale the day a type is renamed upstream: a classification for a part
     that no longer exists reads exactly like a gap we chose.
     """
-    schema = schema_sensor_types() | schema_effector_types() | schema_disturbance_types()
+    schema = (
+        schema_sensor_types()
+        | schema_effector_types()
+        | schema_disturbance_types()
+        | schema_hardware_blocks()  # nested blocks are schema hardware too
+    )
     ledger = {t.name for t in COVERAGE.types}
 
     missing = schema - ledger

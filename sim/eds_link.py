@@ -337,6 +337,32 @@ def decode_nav_state(payload: bytes) -> NavState:
 
 
 @dataclass(frozen=True)
+class FuelState:
+    """A decoded ``BSK_LINK/FuelState`` frame (the world's tank books, sampled)."""
+
+    sim_time_s: float
+    frame: int
+    fuel_remaining_kg: float
+    fuel_spent_kg: float
+    ticks_starved: float
+    ticks_throttled: float
+
+
+def decode_fuel_state(payload: bytes) -> FuelState:
+    """Decode the body of a ``BSK_LINK/FuelState`` frame."""
+    lib = _lib()
+    obj = entry("BSK_LINK/FuelState")(lib.PackedObject(payload))
+    return FuelState(
+        sim_time_s=obj["SimTimeS"](),
+        frame=obj["Frame"](),
+        fuel_remaining_kg=obj["FuelRemainingKg"](),
+        fuel_spent_kg=obj["FuelSpentKg"](),
+        ticks_starved=obj["TicksStarved"](),
+        ticks_throttled=obj["TicksThrottled"](),
+    )
+
+
+@dataclass(frozen=True)
 class OpNavState:
     """A decoded ``BSK_LINK/OpNavState`` frame (CAM: planet knowledge from pixels)."""
 
