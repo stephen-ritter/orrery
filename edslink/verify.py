@@ -59,6 +59,21 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
             "VBnN": (-0.3, 7.1, 0.2),
         },
     ),
+    # The fuel ledger (FUEL-BUS). 48 B is the C twin's contract
+    # (orrery_bus_msg.h) and the defs' item count (4 header + 6 payload).
+    # The tick counts are float64 on purpose: one LE-double layout, and a
+    # NaN stays a possible reading instead of a type accident.
+    "FuelState": (
+        "<dQ4d",
+        {
+            "SimTimeS": 6.75,
+            "Frame": 14,
+            "FuelRemainingKg": 0.049_999_997,
+            "FuelSpentKg": 3e-9,
+            "TicksStarved": 3.0,
+            "TicksThrottled": 2.0,
+        },
+    ),
     # The star tracker's own opinion, quaternion only. 48 B is
     # what the registry row declares and what the generic consumer checks at
     # boot; scalar-first is a convention pinned against the device elsewhere.

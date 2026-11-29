@@ -24,4 +24,7 @@
 /* part: camstate - Camera device state (confirmed shutter, rate, captures, store outlet) */
 #define CFE_MISSION_BSK_LINK_CAM_STATE_TLM_TOPICID 211
 
+/* part: fuel - Fuel tank ledger (the thermodynamic books, on the bus) */
+#define CFE_MISSION_BSK_LINK_FUEL_STATE_TLM_TOPICID 216
+
 #endif /* ORRERY_PART_TOPICIDS_H */

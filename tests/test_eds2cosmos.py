@@ -503,7 +503,7 @@ def test_topicids_header_mirrors_xml() -> None:
         assert c_topics.get(name) == value, (
             f"topic {name}: XML {value} != C header {c_topics.get(name)}"
         )
-    assert len(xml_topics) == len(c_topics) == 25  # apps + parts + ledger + CFDP + burn pair
+    assert len(xml_topics) == len(c_topics) == 26  # apps + parts + ledger + CFDP + burn + fuel
     # sps's four topics left BOTH sides (Phase 3) and stay out: a retired ID
     # is not a free ID, so neither the XML nor the C mirror may hand it out.
     assert not [n for n in c_topics if n.startswith("SPS")]

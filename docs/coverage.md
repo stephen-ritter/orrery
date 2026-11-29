@@ -26,7 +26,7 @@ hardware that is *not* a registry part. The page is generated from the ledger;
 
 <!-- BEGIN GENERATED (registry/coverage.toml via sim/coverage.py) -->
 
-**7 of 12 part types are supported on the bus** (6 landed, 1 as the barrier tick); **5 of 12 scenario sections are used**. Everything upstream builds; every gap below is ours. The counts are computed from `registry/coverage.toml`, and a hand-edit inside this region fails the coverage check.
+**8 of 13 part types are supported on the bus** (7 landed, 1 as the barrier tick); **5 of 12 scenario sections are used**. Everything upstream builds; every gap below is ours. The counts are computed from `registry/coverage.toml`, and a hand-edit inside this region fails the coverage check.
 
 ## Sensors
 
@@ -50,6 +50,7 @@ here: which kind of thing are you adding?").
 | `reactionWheels` | landed | COSMOS -> fcs law -> BSK_LINK/TorqueCommand -> the plant | — | — |
 | `mtb` | command-path | missing: no FSW dipole law and no command frame to the plant | `fsw-command` | the control-authority round |
 | `thrusters` | command-path | COSMOS/ground -> FCS_BURN quota -> fcs doors (nonsense and overlap refused) -> one BurnCommand per tick -> BSK_LINK/BURN egress -> thruster_alloc -> the world's fuel door (tank priced per tick: throttle, starve) -> force world-side; claims ride FCS_HK, applied AND fuel ride TRUTH (bench only) | `provider` | the control-authority round |
+| `fuel_tank` | landed | none by design: the tank drains through the burn door; nothing commands a tank | — | — |
 
 ## Disturbance models
 
@@ -90,6 +91,7 @@ which is exactly why they move every pinned trajectory.
 - **`reactionWheels`** — landed. The closed loop the project is built on: FSW computes, the world applies, the digest records. Every other effector wants this same shape.
 - **`mtb`** — command-path · owner: **the control-authority round**. The magnetometer already streams the field, so sensing is done; what is missing is the torque rod and the law that commands it. Momentum management is attitude *supervision*, which is the safe-mode study - declaring the effector before the law exists would give the fleet a coil nobody drives.
 - **`thrusters`** — command-path · owner: **the control-authority round**. The quota law flies since 2026-11-27: the ground commands {force, duration, axis}, the craft doors it and egresses one BurnCommand per tick (a silent craft stops thrusting by construction), the world allocates on-times group-wise against device caps and counts saturated ticks - claim 54.0 N s against applied 42.0 is the bench's published exhibit, not a discrepancy. Since the fuel rung (2026-11-28) the plant can declare a tank (bskforge fuel_tank): the world prices every tick's ask against the tank's native books, throttles what it cannot cover, and starves whole ticks at EXACT zero - while the craft, fuel-blind by design (no sensor, no fuel claim), keeps claiming what it was given. The fuel bench's published exhibit: claim 327 N s against applied 49.1, tank EXACTLY 0.0 kg, 55 starved ticks. The Hohmann rung (2026-11-28) made fuel the MISSION budget: the transfer is composed ground-side from plain FCS_BURN legs (no HOHMANN command exists, on purpose - primitives fly, procedures compose), leg 2 fires at the apoapsis MEASURED on the truth stream (radial-velocity flip; nothing predicted), and the verdict is the orbit itself - e 3.0e-3 to 1.44e-4, r held to 64 m over a 240 s confirmation coast. The over-priced third ask (12.24 kg against 1.93 surviving) bought ~38 ticks, throttled 2, starved 201: claim 15,500 N s against applied 5,395, tank to the exact-zero clamp - and the survivors' partial burn re-elliptized the orbit (e 3.3e-3 after), physics refusing to hide the shortfall. What keeps this row command-path is knowledge, not force: the world's applied ledger rides TRUTH, which is the bench's stream and never the bus. The path to landed is the one the camera walked - a forge-sampled BurnState (fuel rows included) forwarded by bsk_link, the provider hop.
+- **`fuel_tank`** — landed. FUEL-BUS (2026-11-29): the world samples its own FuelTank outmsg onto the bus every tick - the same read truth() reports, no re-derivation - so the operator watches the tank from downlink bytes alone. The craft stays fuel-blind by owner decision: subscribers = [], no app reads the ledger, and the firmware's knowledge boundary is exactly where the fuel rung left it. Books-not-open rides the wire: an unwritten outmsg means NaN, never a zero pretending to be stock. The thrusters row above stays command-path for what the craft CLAIMS; this row is what the world KNOWS - a different part, and the pair is the exhibit.
 - **`drag`** — refused · owner: **the per-configuration digest round**. Not refused on principle - refused on evidence. Drag decays every pinned trajectory, and the project's whole argument is a digest ledger that means something; until per-configuration baselines exist, adding atmospheric decay would trade the audit for realism. Revisit when digests are keyed to sha256(TOML + registry + app list).
 - **`solarRadiationPressure`** — refused · owner: **the per-configuration digest round**. Same ruling as drag, same reason: a real orbit-secularizing disturbance lands with per-configuration baselines, not before them.
 - **`gravityGradient`** — refused · owner: **the per-configuration digest round**. Gravity-gradient torque on an extended body would change the attitude trajectory the ledger pins - and unlike drag it is a TORQUE, so it lands in the control loop rather than beside it.
@@ -120,7 +122,7 @@ which is exactly why they move every pinned trajectory.
   missing hop from a fixed vocabulary and carries a reason; "eventually" is
   not a classification, and the offline checks say so.
 - **Upstream is not the constraint.** bskforge ships a builder for every one of
-  the 12 types listed here, so not one gap above is "Basilisk cannot".
+  the 13 types listed here, so not one gap above is "Basilisk cannot".
   That is why this ledger lives beside the parts registry: the parts exist,
   and what remains is what this project has decided not to wire yet.
 <!-- END GENERATED -->

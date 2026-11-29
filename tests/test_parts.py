@@ -21,6 +21,7 @@ from typing import get_args, get_origin
 
 import pytest
 
+from sim.coverage import schema_hardware_blocks
 from sim.parts import (
     Part,
     declared_id_masks,
@@ -134,6 +135,11 @@ def test_bskforge_types_exist_in_the_catalog() -> None:
     for name, field in ScenarioConfig.model_fields.items():
         if name != "spacecraft" and get_origin(field.annotation) is list:
             catalog.add(name)  # list-Sections are module sections; spacecraft is not hardware
+    # Nested hardware blocks ([spacecraft.effectors.fuel_tank]): the tank is
+    # hardware the forge builds inside a thruster set, and the catalog needs
+    # to say so - same reasoning as the CAM line above, rule shared with the
+    # coverage ledger so the two schema readings cannot drift apart.
+    catalog |= schema_hardware_blocks()
     claimed = {t for p in PARTS for t in p.bskforge_types}
     assert claimed <= catalog, f"registry names types the schema lacks: {claimed - catalog}"
 

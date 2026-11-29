@@ -48,6 +48,20 @@ typedef struct
     double   VBnN[3];         /* receiver velocity fix, inertial [m] */
 } __attribute__((packed)) BskNavState_Payload_t;
 
+/* BSK_LINK/FuelState: the tank's thermodynamic ledger, sampled onto the bus
+ * by the world. No onboard app reads it - the craft stays fuel-blind by owner
+ * decision; this row exists so the operator can watch the books from
+ * downlink bytes. Counts ride as double: the whole frame is LE doubles. */
+typedef struct
+{
+    double   SimTimeS;        /* sim time [s]                        */
+    uint64   Frame;           /* sim frame counter                   */
+    double   FuelRemainingKg; /* tank mass now; NaN = books not open */
+    double   FuelSpentKg;     /* declared load minus remaining [kg]  */
+    double   TicksStarved;    /* world ticks withheld for a dry tank */
+    double   TicksThrottled;  /* world ticks squeezed to fit the tank*/
+} __attribute__((packed)) BskFuelState_Payload_t;
+
 /* BSK_LINK/TorqueCommand: what the flight software commands. */
 typedef struct
 {
@@ -91,6 +105,12 @@ typedef struct
     CFE_MSG_TelemetryHeader_t    TelemetryHeader;
     BskNavState_Payload_t        Payload;
 } BskNavStateTlm_t;
+
+typedef struct
+{
+    CFE_MSG_TelemetryHeader_t    TelemetryHeader;
+    BskFuelState_Payload_t       Payload;
+} BskFuelStateTlm_t;
 
 typedef struct
 {
@@ -486,6 +506,7 @@ typedef struct
 _Static_assert(sizeof(BskSensorFrame_Payload_t) == 40, "SensorFrame payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskOnboardState_Payload_t) == 128, "OnboardState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskNavState_Payload_t) == 64, "NavState payload drift vs bsk_link.xml");
+_Static_assert(sizeof(BskFuelState_Payload_t) == 48, "FuelState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskTorqueCmd_Payload_t) == 40, "TorqueCommand payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskStepAck_Payload_t) == 24, "StepAck payload drift vs bsk_link.xml");
 _Static_assert(sizeof(FcsSetGain_Payload_t) == 24, "SetGain payload drift vs fcs.xml");
