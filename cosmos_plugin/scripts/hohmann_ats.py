@@ -12,6 +12,16 @@ sim/scenarios/hohmann.toml), COSMOS stack up with GS_TCP_INT and CFDP_INT
 connected. Run with a generous timeout: the mission is ~3,320 sim seconds
 and finishes in ~30 wall minutes at the measured 2x.
 
+Verdict source is a switch, not a fork: HOHMANN_VERDICTS=truth (default)
+judges from the ground stream, exactly as the bench always did;
+HOHMANN_VERDICTS=bus judges from OPERATOR-VISIBLE PACKETS ALONE - the quiet
+GNSS opinion for the orbit, BSK_LINK_FUEL_STATE_TLM for the tank, FCS HK for
+the craft's claims (FUEL-BUS's exit). The two ledgers' agreement is published
+as the two-sided exhibit; the applied-impulse ledger has no bus row by design,
+so on the bus path it is QUOTED from the bench, never proven - which is
+exactly the operator's honest position. The mode arrives as a run-time
+environment variable; no canonical byte changes between the two flights.
+
 The laws it inherits from the bench: the plant header (+Y-body near t=0 is
 inertial prograde, hence T1=60); the cFE fold (an entry that does not fold
 to 0 never leaves the ground); the file-name law (<= 19 chars); and MEASURED
@@ -20,6 +30,7 @@ measurement and this script's own ground prediction.
 """
 
 import math
+import os
 import struct
 import time
 
@@ -178,6 +189,48 @@ def tv() -> dict[str, float]:
     return {f: value for f, (value, _t) in zip(TRUTH_FIELDS, rows, strict=True)}
 
 
+# ----------------------------------------------------------------- verdict source ----
+# The two-wire law for this acceptance: TRUTH_FIELDS key -> (SAT packet, item).
+# The fuel rows ride the bus as sampled - the same books, not a second
+# opinion; r/v ride the GNSS opinion (15 m / 0.01 m/s), which is exactly what
+# an operator holds; BURN_ID becomes the craft's OWN claim row, LAST_BURN_ID -
+# a different provenance with the same verdict, and the wording says so.
+# BURN_IMPULSE_APPLIED_NS has NO bus row by owner decision (FUEL-BUS): the
+# bus path fills it with NaN and the exhibit refuses to grade it.
+VERDICTS = os.environ.get("HOHMANN_VERDICTS", "truth").strip().lower()
+
+BUS_FIELDS: tuple[tuple[str, str, str], ...] = (
+    ("SIM_TIME_S", "BSK_LINK_NAV_STATE_TLM", "SIM_TIME_S"),
+    ("FUEL_SPENT_KG", "BSK_LINK_FUEL_STATE_TLM", "FUEL_SPENT_KG"),
+    ("FUEL_REMAINING_KG", "BSK_LINK_FUEL_STATE_TLM", "FUEL_REMAINING_KG"),
+    ("FUEL_TICKS_STARVED", "BSK_LINK_FUEL_STATE_TLM", "TICKS_STARVED"),
+    ("FUEL_TICKS_THROTTLED", "BSK_LINK_FUEL_STATE_TLM", "TICKS_THROTTLED"),
+    ("BURN_ID", "FCS_HK_TLM", "LAST_BURN_ID"),
+    ("R_BN_N_0", "BSK_LINK_NAV_STATE_TLM", "RBN_N_0"),
+    ("R_BN_N_1", "BSK_LINK_NAV_STATE_TLM", "RBN_N_1"),
+    ("R_BN_N_2", "BSK_LINK_NAV_STATE_TLM", "RBN_N_2"),
+    ("V_BN_N_0", "BSK_LINK_NAV_STATE_TLM", "VBN_N_0"),
+    ("V_BN_N_1", "BSK_LINK_NAV_STATE_TLM", "VBN_N_1"),
+    ("V_BN_N_2", "BSK_LINK_NAV_STATE_TLM", "VBN_N_2"),
+)
+
+
+def bf() -> dict[str, float]:
+    """Whole bus frame in ONE batched call: operator-visible bytes only."""
+    rows = get_tlm_values([f"SAT_CHIEF__{pkt}__{item}__CONVERTED" for _k, pkt, item in BUS_FIELDS])
+    out = {k: value for (k, _p, _i), (value, _t) in zip(BUS_FIELDS, rows, strict=True)}
+    missing = [k for k, value in out.items() if value is None]
+    if missing:
+        raise RuntimeError(f"bus verdicts demand every row (none streamed for {missing})")
+    out["BURN_IMPULSE_APPLIED_NS"] = float("nan")  # bench-only ledger: see the exhibit
+    return out
+
+
+def frame() -> dict[str, float]:
+    """One coherent snapshot from the selected wire; same keys either way."""
+    return bf() if VERDICTS == "bus" else tv()
+
+
 def hk(packet: str, field: str) -> float:
     """One SAT_CHIEF housekeeping item, named the way the dictionary names it."""
     return tlm(f"SAT_CHIEF {packet} {field}")
@@ -208,10 +261,19 @@ def tbl_hk() -> dict[str, float | str]:
 
 
 # ------------------------------------------------------------------ fly ----
+# The verdict source is declared OUT LOUD before anything moves: a run must
+# never have to guess which wire judged it. An unparseable choice REFUSES -
+# a typo may not silently downgrade to the easy wire.
+assert VERDICTS in ("truth", "bus"), f"HOHMANN_VERDICTS must be 'truth' or 'bus', not {VERDICTS!r}"
+say(
+    f"verdict source: {VERDICTS} "
+    + ("(OPERATOR VISIBLE BYTES ONLY)" if VERDICTS == "bus" else "(ground stream)")
+)
+
 # Safety law first: the plan assumes the hohmann plant (born at r=7.0e6,
 # circular, young). A script run against any other world must refuse BEFORE
 # it uploads or arms anything - the ops fleet's tank is not the test's.
-guard = tv()
+guard = frame()
 r_now = math.sqrt(sum(guard[k] ** 2 for k in ("R_BN_N_0", "R_BN_N_1", "R_BN_N_2")))
 v_now = math.sqrt(sum(guard[k] ** 2 for k in ("V_BN_N_0", "V_BN_N_1", "V_BN_N_2")))
 birth_ok = (
@@ -317,7 +379,7 @@ while time.monotonic() - started < 90:
     wait(0.5)
 else:
     raise RuntimeError("SC never took the ATS")
-say(f"START_ATS away at sim t~{tv()['SIM_TIME_S']:.0f}; the ground is now a witness")
+say(f"START_ATS away at sim t~{frame()['SIM_TIME_S']:.0f}; the ground is now a witness")
 
 # 4. witness loop: sample the truth target until the mission is over.
 fails: list[str] = []
@@ -354,10 +416,10 @@ last_t: float | None = None
 samples = 0
 due_wall = time.monotonic() + 2400
 while True:
-    vals = tv()
+    vals = frame()
     t, spent = vals["SIM_TIME_S"], vals["FUEL_SPENT_KG"]
     if last_t is not None and t < last_t:
-        raise RuntimeError(f"truth stream went backwards: {last_t} then {t} (craft restarted?)")
+        raise RuntimeError(f"verdict stream went backwards: {last_t} then {t} (craft restarted?)")
     last_t = t
     samples += 1
     r = [vals["R_BN_N_0"], vals["R_BN_N_1"], vals["R_BN_N_2"]]
@@ -433,9 +495,10 @@ require(
     max(coast_es) < 3e-4 and e_after > 5e-4,
     f"eccentricity collapsed with nobody deciding: {e_after:.2e} -> {max(coast_es):.2e}",
 )
-end = tv()
+end = frame()
 fcs = {k: hk("FCS_HK_TLM", k) for k in ("BURN_STATE", "BURN_IMPULSE_CLAIMED")}
-require(end["BURN_ID"] == 3.0, f"the third leg rode the door: BurnId={end['BURN_ID']}")
+burn_src = " (the craft's own claim row)" if VERDICTS == "bus" else ""
+require(end["BURN_ID"] == 3.0, f"the third leg rode the door: BurnId={end['BURN_ID']}{burn_src}")
 require(
     fcs["BURN_STATE"] == 0,
     f"the burn door is closed at the end: burn_state={fcs['BURN_STATE']}",
@@ -444,12 +507,38 @@ require(
     end["FUEL_REMAINING_KG"] < 0.01,
     f"the tank gave everything: {end['FUEL_REMAINING_KG']:.3f} kg left",
 )
-require(
-    fcs["BURN_IMPULSE_CLAIMED"] >= 15000 > end["BURN_IMPULSE_APPLIED_NS"],
-    f"exhibit stands: {fcs['BURN_IMPULSE_CLAIMED']:.0f} N s claimed, "
-    f"{end['BURN_IMPULSE_APPLIED_NS']:.0f} applied, "
-    f"{end['FUEL_TICKS_STARVED']} starved / {end['FUEL_TICKS_THROTTLED']} throttled",
-)
+if VERDICTS == "bus":
+    # The bus proves what was CLAIMED, what the tank became, and how the
+    # world answered - starved/throttled are world-side counts riding the
+    # frame. Applied impulse has no bus row by FUEL-BUS decision: on this
+    # path it is QUOTED from the bench ledger, never graded. A bus run that
+    # graded it would be grading a number the operator cannot see.
+    quote = tv()  # the bench's eye: quoting is legal, grading on it is not
+    require(
+        fcs["BURN_IMPULSE_CLAIMED"] >= 15000
+        and end["FUEL_TICKS_STARVED"] > 150
+        and end["FUEL_TICKS_THROTTLED"] > 0,
+        f"exhibit stands on downlink bytes alone: {fcs['BURN_IMPULSE_CLAIMED']:.0f} N s claimed, "
+        f"{end['FUEL_TICKS_STARVED']:.0f} starved / {end['FUEL_TICKS_THROTTLED']:.0f} throttled "
+        f"(applied {quote['BURN_IMPULSE_APPLIED_NS']:.0f} N s QUOTED from the bench, "
+        f"not provable from the bus)",
+    )
+    # The two-sided exhibit, published BY the bus flight: the same books on
+    # both wires to the last bit. A nonzero delta here is a sampling bug,
+    # never a story about the tank - that is what "sampled, not derived" buys.
+    d_spent = abs(quote["FUEL_SPENT_KG"] - end["FUEL_SPENT_KG"])
+    require(
+        d_spent == 0.0 and quote["FUEL_REMAINING_KG"] == end["FUEL_REMAINING_KG"],
+        f"two wires, one ledger: bus {end['FUEL_SPENT_KG']:.6f} kg spent vs truth "
+        f"{quote['FUEL_SPENT_KG']:.6f} (delta {d_spent:.1e})",
+    )
+else:
+    require(
+        fcs["BURN_IMPULSE_CLAIMED"] >= 15000 > end["BURN_IMPULSE_APPLIED_NS"],
+        f"exhibit stands: {fcs['BURN_IMPULSE_CLAIMED']:.0f} N s claimed, "
+        f"{end['BURN_IMPULSE_APPLIED_NS']:.0f} applied, "
+        f"{end['FUEL_TICKS_STARVED']} starved / {end['FUEL_TICKS_THROTTLED']} throttled",
+    )
 
 if fails:
     say(f"HOHMANN ATS CHECK FAILED - {len(fails)} verdict(s) above")
