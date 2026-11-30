@@ -19,7 +19,7 @@
 # retune now enters on its stamped frame no matter when the bytes land.
 # The first stamped session flew A and B bit-identical at f6a85635 - the
 # remaining coin, if it ever flips again across sessions, lives in ENABLE's
-# arrival alone, and the answer then is to STAMP ENABLE (the D8 corollary),
+# arrival alone, and the answer then is to STAMP ENABLE (the frame-law rule),
 # not to widen this set. Collapse to one member when repeated stamped
 # sessions stop seeing both.
 #

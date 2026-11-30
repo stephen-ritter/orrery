@@ -36,6 +36,7 @@ def test_dictionary_covers_the_ladder(dictionary: tuple[dict, dict]) -> None:
     rows, _by_name = dictionary
     assert rows[(0x18C8, 1)] == ("FCS_CMD.EnableCmd", 0)
     assert rows[(0x18CA, 0)] == ("FCS_SET_GAIN", 32)  # Kp trio + frame stamp
+    assert rows[(0x18D8, 0)] == ("FCS_SET_AUTHORITY", 16)  # mode + pad + frame stamp
     # SC control subcommands are judged at their SUBTYPE length: flight
     # sc_dispatch validates exact struct sizes, and the EDS subtype carries
     # AtsNum + padding - a flat 0 here would send the ground lying.
@@ -111,6 +112,22 @@ def test_gain_pack_is_the_wire_law(dictionary: tuple[dict, dict]) -> None:
     assert image[6] == 0  # function code
     assert image[7] == cfs_checksum(image[:7] + b"\x00" + image[8:])
     assert image[8:] == struct.pack("<3dQ", 1.5, 0.25, 20.0, 0)  # target-native, as FCS parses it
+
+
+def test_authority_pack_is_the_wire_law(dictionary: tuple[dict, dict]) -> None:
+    """SET_AUTHORITY packs mode + zeroed pad + stamp, the C layout exactly.
+
+    A stored ceremony cannot know the frame the craft will fly when the row
+    fires, so the stamp defaults to 0 = on arrival - the legacy semantics,
+    kept honest: the row says what the bytes do.
+    """
+    rows, by_name = dictionary
+    image = build_command("FCS_SET_AUTHORITY", {"Mode": 1}, rows=rows, by_name=by_name)
+    assert len(image) == 8 + 16
+    assert image[:2] == (0x18D8).to_bytes(2, "big")
+    assert image[6] == 0  # a packet that is its own command
+    assert image[7] == cfs_checksum(image[:7] + b"\x00" + image[8:])
+    assert image[8:] == struct.pack("<B7xQ", 1, 0)  # mode, explicit pad, on-arrival stamp
 
 
 def test_argument_lies_refused(dictionary: tuple[dict, dict]) -> None:

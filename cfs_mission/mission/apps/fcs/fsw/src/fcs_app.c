@@ -60,6 +60,7 @@ static void FCS_SendHk(void)
             FCS_AppData.ModeTrips++;
             FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_SAFE;
             FCS_AppData.PendingValid       = 0; /* staged law dies with the armed authority */
+            FCS_AppData.PendingAuthValid   = 0; /* recovery from a trip is a fresh decision, never a scheduled one */
             CFE_EVS_SendEvent(FCS_SENSOR_STALL_ERR_EID, CFE_EVS_EventType_ERROR,
                               "rate feed stalled: frame %llu unchanged for %u housekeeping beats: "
                               "ENABLED->SAFE, torque stopped, ground recovery required",
@@ -257,6 +258,55 @@ static void FCS_StepAck(const BskSensorFrame_Payload_t *Sensor)
  * every applied torque to the knowledge that produced it and stale commands
  * are visible in data rather than assumed away.
  */
+/* --------------------------------------------------------------------------
+ * Mode entry, shared by the legacy FC path and the frame-stamped
+ * FCS_SET_AUTHORITY: whichever clock delivers the order, ONE code owns the
+ * law - the refusal, the stall-clock reset, the event. Returns false only
+ * for the SAFE refusal, which is a statement about the actuators, not a
+ * mode to cycle out of: while the freshest knowledge still shows a wheel at
+ * the limit, ENABLE is refused. Ground raises the limit or waits for
+ * momentum management - recovery is a decision, not a race with the
+ * supervisor. (A stale snapshot never refuses: absence of knowledge is not
+ * knowledge of a fault.)
+ * -------------------------------------------------------------------------- */
+
+static bool FCS_EnterEnabled(void)
+{
+    if (FCS_AppData.Mode == FCS_MODE_SAFE && FCS_OnboardFresh(FCS_AppData.LastFrameNumber) &&
+        FCS_WheelsAtLimit())
+    {
+        FCS_AppData.HkTlm.Payload.CommandErrorCounter++;
+        CFE_EVS_SendEvent(FCS_ENABLE_REJ_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "ENABLE refused in SAFE: wheel %+.1f rad/s still at limit %.1f; raise "
+                          "FCS_SET_WHEEL_LIMIT or manage momentum first",
+                          FCS_WorstWheelAbs(), FCS_AppData.WheelLimit);
+        return false;
+    }
+    FCS_AppData.HkTlm.Payload.CommandCounter++;
+    FCS_AppData.Mode               = FCS_MODE_ENABLED;
+    FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_ENABLED;
+    /* The stall clock starts over at ground's order, not where the
+     * silence left it: ENABLE into a feed that is STILL silent
+     * re-trips in two beats, which is the honest answer, not a race
+     * with the watchdog. */
+    FCS_AppData.StallLastFrame     = FCS_AppData.LastFrameNumber;
+    FCS_AppData.SensorSilenceBeats = 0;
+    CFE_EVS_SendEvent(FCS_ENABLE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                      "control loop ENABLED: torque = -Kp * omega, Kp=%+.3g %+.3g %+.3g", FCS_AppData.Kp[0],
+                      FCS_AppData.Kp[1], FCS_AppData.Kp[2]);
+    return true;
+}
+
+static void FCS_EnterDisabled(void)
+{
+    FCS_AppData.HkTlm.Payload.CommandCounter++;
+    FCS_AppData.Mode               = FCS_MODE_DISABLED;
+    FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_DISABLED;
+    FCS_AppData.PendingValid       = 0; /* staged laws belong to armed loops; recovery re-laws */
+    CFE_EVS_SendEvent(FCS_DISABLE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                      "control loop DISABLED: sensor frames still ingested, no torque commanded");
+}
+
 static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
 {
     BskTorqueCmdTlm_t Torque;
@@ -307,6 +357,40 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
     FCS_AppData.SensorFramesReceived++;
     FCS_AppData.LastSimTimeS = Sensor->SimTimeS;
 
+    /* Frame-stamped authority: the stamp, not the arrival, decides which
+     * frame's torque is the first to carry it. Applied before the supervisor
+     * check and the torque gate, so a law entering on this frame is supervised
+     * on this frame and actuates on it too. A staged ENABLE can still be
+     * REFUSED here: staging schedules a decision, it cannot pre-answer an
+     * actuator statement made in the meantime. */
+    if (FCS_AppData.PendingAuthValid && Sensor->Frame >= FCS_AppData.PendingAuthFrame)
+    {
+        uint8 ModeAtApply = FCS_AppData.PendingMode;
+        FCS_AppData.PendingAuthValid = 0; /* the law fires once, whichever way it lands */
+        if (ModeAtApply == (uint8)FCS_MODE_ENABLED)
+        {
+            if (FCS_EnterEnabled())
+            {
+                CFE_EVS_SendEvent(FCS_SET_AUTH_APPLY_INF_EID, CFE_EVS_EventType_INFORMATION,
+                                  "staged authority in force from frame %llu: ENABLED",
+                                  (unsigned long long)Sensor->Frame);
+            }
+            else
+            {
+                CFE_EVS_SendEvent(FCS_SET_AUTH_REJ_ERR_EID, CFE_EVS_EventType_ERROR,
+                                  "staged ENABLE refused at frame %llu: the refusal stands, ground decides again",
+                                  (unsigned long long)Sensor->Frame);
+            }
+        }
+        else
+        {
+            FCS_EnterDisabled();
+            CFE_EVS_SendEvent(FCS_SET_AUTH_APPLY_INF_EID, CFE_EVS_EventType_INFORMATION,
+                              "staged authority in force from frame %llu: DISABLED",
+                              (unsigned long long)Sensor->Frame);
+        }
+    }
+
     /* The frame stamp, not the arrival, is when a staged gain enters the
      * physics: torque computed from this frame onward carries the new law,
      * and torque before it provably carries the old one. */
@@ -331,6 +415,7 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
         FCS_AppData.ModeTrips++;
         FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_SAFE;
         FCS_AppData.PendingValid       = 0; /* staged law dies with the armed authority */
+        FCS_AppData.PendingAuthValid   = 0; /* recovery from a trip is a fresh decision, never a scheduled one */
         CFE_EVS_SendEvent(FCS_MODE_SAFE_ERR_EID, CFE_EVS_EventType_ERROR,
                           "wheel %+.1f rad/s at limit %.1f (t=%.1fs frame=%llu): ENABLED->SAFE, torque stopped, "
                           "ground recovery required",
@@ -463,6 +548,72 @@ static void FCS_HandleSetGain(const CFE_SB_Buffer_t *BufPtr)
 }
 
 /* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+
+static void FCS_HandleSetAuthority(const CFE_SB_Buffer_t *BufPtr)
+{
+    const FcsSetAuthorityCmd_t *Cmd = (const FcsSetAuthorityCmd_t *)BufPtr;
+    size_t                      Size;
+    uint8                       Mode;
+    uint64                      ApplyFrame;
+
+    CFE_MSG_GetSize(&BufPtr->Msg, &Size);
+    if (Size != sizeof(FcsSetAuthorityCmd_t))
+    {
+        FCS_AppData.HkTlm.Payload.CommandErrorCounter++;
+        CFE_EVS_SendEvent(FCS_CMD_ERR_EID, CFE_EVS_EventType_ERROR, "SET_AUTHORITY length %u, expected %u: ignored",
+                          (unsigned int)Size, (unsigned int)sizeof(FcsSetAuthorityCmd_t));
+        return;
+    }
+
+    /* FCS_CMD vocabulary, so ground has ONE name for the state it commands. */
+    Mode       = Cmd->Payload.Mode;
+    ApplyFrame = Cmd->Payload.ApplyFrame;
+    if (Mode != 1 && Mode != 2)
+    {
+        FCS_AppData.HkTlm.Payload.CommandErrorCounter++;
+        CFE_EVS_SendEvent(FCS_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "SET_AUTHORITY mode %u unknown: need 1 (ENABLE) or 2 (DISABLE): ignored",
+                          (unsigned int)Mode);
+        return;
+    }
+
+    if (ApplyFrame == 0 || ApplyFrame <= FCS_AppData.LastFrameNumber)
+    {
+        /* Immediate - or late, which is the same physics with a loud line:
+         * the stamp was kept, the arrival was not, so the frame lost its
+         * claim and the order acts on arrival. A closed-loop flight asserts
+         * this line is absent; the client sends with a frame of lead
+         * precisely so lateness stays a ground-side bug. */
+        if (ApplyFrame != 0)
+        {
+            CFE_EVS_SendEvent(FCS_SET_AUTH_LATE_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "SET_AUTHORITY apply frame %llu already past (last frame %llu): mode entered on arrival",
+                              (unsigned long long)ApplyFrame, (unsigned long long)FCS_AppData.LastFrameNumber);
+        }
+        FCS_AppData.PendingAuthValid = 0; /* last order wins over any earlier future one */
+        if (Mode == 1)
+        {
+            FCS_EnterEnabled();
+        }
+        else
+        {
+            FCS_EnterDisabled();
+        }
+        return;
+    }
+
+    /* Staged: the frame stamp, not the arrival, is when authority enters the
+     * physics. A later command restages (last law written wins); legacy
+     * immediate ENABLE/DISABLE override it, and a SAFE trip kills it - the
+     * full interlock table lives beside the fields in fcs_app.h. */
+    FCS_AppData.PendingMode      = (Mode == 1) ? (uint8)FCS_MODE_ENABLED : (uint8)FCS_MODE_DISABLED;
+    FCS_AppData.PendingAuthFrame = ApplyFrame;
+    FCS_AppData.PendingAuthValid = 1;
+    CFE_EVS_SendEvent(FCS_SET_AUTH_STAGED_INF_EID, CFE_EVS_EventType_INFORMATION, "authority staged: %s from frame %llu",
+                      (Mode == 1) ? "ENABLED" : "DISABLED", (unsigned long long)ApplyFrame);
+}
 
 static void FCS_HandleSetWheelLimit(const CFE_SB_Buffer_t *BufPtr)
 {
@@ -691,43 +842,16 @@ static void FCS_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
             break;
 
         case 1: /* ENABLE */
-            /* A SAFE latch is a statement about the actuators, not a mode to
-             * cycle out of: while the freshest knowledge still shows a wheel
-             * at the limit, ENABLE is refused. Ground raises the limit or
-             * waits for momentum management - recovery is a decision, not a
-             * race with the supervisor. (A stale snapshot never refuses:
-             * absence of knowledge is not knowledge of a fault.) */
-            if (FCS_AppData.Mode == FCS_MODE_SAFE && FCS_OnboardFresh(FCS_AppData.LastFrameNumber) &&
-                FCS_WheelsAtLimit())
-            {
-                FCS_AppData.HkTlm.Payload.CommandErrorCounter++;
-                CFE_EVS_SendEvent(FCS_ENABLE_REJ_ERR_EID, CFE_EVS_EventType_ERROR,
-                                  "ENABLE refused in SAFE: wheel %+.1f rad/s still at limit %.1f; raise "
-                                  "FCS_SET_WHEEL_LIMIT or manage momentum first",
-                                  FCS_WorstWheelAbs(), FCS_AppData.WheelLimit);
-                break;
-            }
-            FCS_AppData.HkTlm.Payload.CommandCounter++;
-            FCS_AppData.Mode               = FCS_MODE_ENABLED;
-            FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_ENABLED;
-            /* The stall clock starts over at ground's order, not where the
-             * silence left it: ENABLE into a feed that is STILL silent
-             * re-trips in two beats, which is the honest answer, not a race
-             * with the watchdog. */
-            FCS_AppData.StallLastFrame     = FCS_AppData.LastFrameNumber;
-            FCS_AppData.SensorSilenceBeats = 0;
-            CFE_EVS_SendEvent(FCS_ENABLE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                              "control loop ENABLED: torque = -Kp * omega, Kp=%+.3g %+.3g %+.3g", FCS_AppData.Kp[0],
-                              FCS_AppData.Kp[1], FCS_AppData.Kp[2]);
+            /* Last order wins: an immediate command overrides any staged
+             * authority law, whether this one is accepted or refused - the
+             * ground speaking now outranks the ground scheduled for later. */
+            FCS_AppData.PendingAuthValid = 0;
+            FCS_EnterEnabled();
             break;
 
         case 2: /* DISABLE */
-            FCS_AppData.HkTlm.Payload.CommandCounter++;
-            FCS_AppData.Mode               = FCS_MODE_DISABLED;
-            FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_DISABLED;
-            FCS_AppData.PendingValid       = 0; /* a staged law belongs to an armed loop; recovery re-laws */
-            CFE_EVS_SendEvent(FCS_DISABLE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                              "control loop DISABLED: sensor frames still ingested, no torque commanded");
+            FCS_AppData.PendingAuthValid = 0; /* same interlock: immediate overrides staged */
+            FCS_EnterDisabled();
             break;
 
         case 3: /* BURNSTOP */
@@ -796,6 +920,7 @@ static int32 FCS_AppInit(void)
         {FCS_CMD_MID, "commands"},
         {FCS_SET_GAIN_MID, "gain upload"},
         {FCS_SET_WHEEL_LIMIT_MID, "wheel limit upload"},
+        {FCS_SET_AUTHORITY_MID, "authority law"},
         {FCS_CFDP_DOWN_MID, "file downlink request"},
         {FCS_BURN_MID, "burn quota request"},
         {FCS_SEND_HK_MID, "housekeeping request"},
@@ -920,6 +1045,10 @@ void FCS_AppMain(void)
 
                 case FCS_SET_WHEEL_LIMIT_MID:
                     FCS_HandleSetWheelLimit(BufPtr);
+                    break;
+
+                case FCS_SET_AUTHORITY_MID:
+                    FCS_HandleSetAuthority(BufPtr);
                     break;
 
                 case FCS_CFDP_DOWN_MID:

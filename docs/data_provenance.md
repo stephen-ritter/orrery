@@ -98,7 +98,12 @@ carries its frame stamp (`ApplyFrame`; 0 or the legacy unstamped length keeps
 on-arrival semantics for stored ceremonies), fcs stages the law, and it enters
 the loop on the wake that processes a sensor frame at or past the stamp — a
 command that arrives early is merely early, and one that arrives late says so
-on the event bus. The fit report's silence is still by construction — a
+on the event bus. The same stamp then went on the loop's other switch
+(`FCS_SET_AUTHORITY`, the stamped sibling of the payloadless ENABLE/DISABLE):
+authority's frame, too, had been decided by the wake order. The law predicts
+its own cost — a stamped authority enters one frame earlier than the arrival
+did, so the fleet digests re-anchor once more, with the prediction on record
+before the first flight rather than reconstructed after it. The fit report's silence is still by construction — a
 re-announcement of unchanged knowledge carries no information, and the age
 semantics below make silence the normal reading, not a liveness gap. `obc_hk`, the
 passive mirror, is the only ground of the operator's screen (`fit_report.txt` on

@@ -25,6 +25,7 @@ so a composed tag of N fires on the frame whose timecode reads N.
 
 from __future__ import annotations
 
+import re
 import struct
 from dataclasses import dataclass, field
 
@@ -104,10 +105,10 @@ def _pack_items(
 ) -> bytes:
     """Encode payload items in EDS order: kwargs per leaf, padding zeroed.
 
-    Padding (both shapes the EDS uses - PaddingEntry and a leaf named
-    "Padding") carries no meaning to refuse or to lie with; it is the
-    struct's own slack and ships zeroed, exactly as the C initializers in
-    upstream's sample tables leave it.
+    Padding (all three shapes the EDS uses - a PaddingEntry, a leaf named
+    "Padding", and an explicit uint8 array named "Pad") carries no meaning
+    to refuse or to lie with; it is the struct's own slack and ships zeroed,
+    exactly as the C initializers in upstream's sample tables leave it.
     """
     if not items:
         if args:
@@ -129,9 +130,10 @@ def _pack_items(
     for item in items:
         key = item.name.rsplit(".", 1)[-1]
         if _is_padding(item):
-            if item.bits % 8:
+            bits = item.bits * getattr(item, "array_count", 1)
+            if bits % 8:
                 raise AtsComposeError(f"{name}: {key} padding is not byte aligned")
-            out += b"\x00" * (item.bits // 8)
+            out += b"\x00" * (bits // 8)
             continue
         if key not in args:
             raise AtsComposeError(f"{name}: missing argument {key!r}")
@@ -144,8 +146,19 @@ def _pack_items(
 
 
 def _is_padding(item: Leaf | Padding) -> bool:
-    """True for a Padding item or a leaf the EDS names "Padding" (struct slack)."""
-    return isinstance(item, Padding) or item.name.rsplit(".", 1)[-1] == "Padding"
+    """True for struct slack the EDS names either way.
+
+    A Padding item (PaddingEntry, whatever it is called), a leaf named
+    "Padding"/"Pad" (the named filler), or the indexed leaves a uint8 "Pad"
+    array expands into (Pad_0, Pad_1...).
+    """
+    if isinstance(item, Padding):
+        return True
+    key = item.name.rsplit(".", 1)[-1]
+    if key in {"Padding", "Pad"}:
+        return True
+    base = re.sub(r"_\d+$", "", key)
+    return base in {"Padding", "Pad"}
 
 
 def _encode_leaf(leaf: Leaf, value: float | int | bool) -> bytes:

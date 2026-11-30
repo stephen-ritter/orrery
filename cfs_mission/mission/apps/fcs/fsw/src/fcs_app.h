@@ -133,6 +133,24 @@ typedef struct
     uint64 PendingApplyFrame;
     uint8  PendingValid;
 
+    /* Staged authority law (frame-stamped ENABLE/DISABLE), same doctrine as
+     * the staged gain: the frame stamp, not the arrival, decides which
+     * frame's torque is the first to carry authority. Interlocks, stated
+     * once because four code paths touch these fields:
+     *   - a SAFE trip clears a staged law (both directions): the trip has
+     *     already stopped the loop, and recovery becomes a fresh ground
+     *     decision, never a scheduled one;
+     *   - a legacy immediate ENABLE/DISABLE overrides a staged law: last
+     *     ground order wins over the earlier future one, in either direction;
+     *   - a staged ENABLE is REFUSED at its apply frame if the legacy
+     *     refusal condition holds then (SAFE + fresh + wheel at limit):
+     *     staging cannot schedule past an actuator statement;
+     *   - ApplyFrame 0 means on arrival, the legacy semantics, for stored
+     *     ceremonies written before the stamp. */
+    uint8  PendingMode;      /* FCS_Mode_t the law will enter           */
+    uint64 PendingAuthFrame; /* the frame it enters on                  */
+    uint8  PendingAuthValid;
+
     uint32 CommandCounter;
     uint32 CommandErrorCounter;
     uint32 SensorFramesReceived;    uint32 SensorFramesBadLen;   /* counted, never fatal: link audit covers it */

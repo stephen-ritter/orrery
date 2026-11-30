@@ -36,10 +36,13 @@ SCENARIO="${1:-sim/scenarios/twin_ops.toml}"
 
 # The stage sequence advances on TELEMETRY COUNTS, so its ENABLE/SET_GAIN
 # frames repeat only if the client's whole run is frame-anchored: every
-# vehicle passes --start-frame, the client holds ENABLE until that ABSOLUTE
-# sim frame appears on its own beacon, pinning the entire count-driven
-# sequence to the same frames every flight. An anchor the client cannot
-# reach in time is a hard failure inside the client.
+# vehicle passes --start-frame, and BOTH law-changing commands ride that
+# ABSOLUTE frame on the wire - ENABLE goes up as a stamped FCS_SET_AUTHORITY
+# one frame early (authority enters on the stamped wake; a late or refused
+# entry FAILS the flight), SET_GAIN carries its own ApplyFrame stamp - so
+# the entire count-driven sequence is pinned to the same frames every flight
+# regardless of when the bytes land. An anchor the client cannot reach in
+# time is a hard failure inside the client.
 #
 # Amendment (2026-11-22) - vehicle 0 is anchored too, and the old
 # "chief's digest is the classic-cadence artifact and stays so" stance is
@@ -50,6 +53,12 @@ SCENARIO="${1:-sim/scenarios/twin_ops.toml}"
 # luck, not construction - the same disease the deputy caught, so the
 # same cure. Anchors now step by START_EVERY per vehicle so each client
 # joins BEFORE its own frame (they run sequentially).
+#
+# Amendment (2026-11-29) - the beacon-watch itself was still arrival-timed
+# physics: "hold until the beacon SHOWS frame N" let the FCS enter authority
+# on whichever pipe wake ran first, the coin the SET_GAIN hunt had just
+# named. ENABLE now rides the wire as a stamped FCS_SET_AUTHORITY, so this
+# script's --start-frame is no longer a watching instruction but a stamp.
 FIRST_START=60
 START_EVERY=70
 
