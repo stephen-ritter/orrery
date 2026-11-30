@@ -19,6 +19,13 @@
  * octet gives packet extent, so OpenC3 rides a length protocol. Clients may
  * come and go at any time; telemetry with no downlink peer is counted and
  * dropped.
+ *
+ * ONE message-aware exception lives here: the contact gate reads the VERDICT
+ * FIELD of BSK_LINK/ContactState (never any other packet's payload, and the
+ * relay stays byte-for-byte opaque) because a gate that could not see the
+ * horizon could not enforce it. The mirror in orrery_bus_msg.h is generated
+ * against the same EDS XML and pinned by _Static_assert, so the field this
+ * app reads cannot silently drift from what the ground defs decode.
  */
 
 #include "gs_tcp_app.h"
@@ -34,6 +41,10 @@
 
 #include "cfe.h"
 #include "gs_tcp_events.h"
+#include "orrery_bus_msg.h"
+#include "orrery_part_msgids.h"
+
+#include <stdio.h>
 
 GS_TCP_AppData_t GS_TCP_AppData;
 
@@ -43,6 +54,167 @@ static union
     CFE_SB_Buffer_t Buf;
     uint8           Bytes[CFE_MISSION_SB_MAX_SB_MSG_SIZE];
 } GS_TCP_TxScratch;
+
+/* -------------------------------------------------------------------------- */
+/*
+ * The contact gate (GROUND-LINK b): the airgap becomes one only if the bus
+ * ever says so.
+ *
+ * The WORLD computes the horizon (groundLocation) and samples the verdict
+ * onto the bus as CONTACTSTATE; this app ENFORCES it: out of contact the
+ * beacon stops flowing and uplink frames are refused, exactly like a radio
+ * out of range - silently, onboard. The craft's FSW never learns: nothing
+ * here touches the SB side, the mission keeps being told the verdict while
+ * the ground stops being able to hear or speak.
+ *
+ * Absence law: a vehicle that references no station never streams a verdict
+ * row, the gate never arms, and both sockets stay the always-on wire they
+ * have always been - the frozen yard is untouched by configuration absence.
+ *
+ * Bypass law (bench debugging, NEVER onboard): a plant-side flag file,
+ * re-read once per second, overrides the verdict - force-link keeps the
+ * packets flowing while the world's rows keep honestly saying LOS, which is
+ * exactly the picture debugging wants. Precedence is the most recent, most
+ * specific statement: flag file (when a path is configured and readable) >
+ * boot env ORRERY_LINK_GATE > enforce. A missing file falls through to the
+ * env; garbage in a present file is enforce - forgetting can only ever make
+ * the bench MORE honest.
+ */
+
+static bool GS_TCP_GateOpen(void)
+{
+    return !GS_TCP_AppData.ContactSeen || GS_TCP_AppData.VerdictVisible ||
+           GS_TCP_AppData.Bypass;
+}
+
+/*
+ * Read the bypass flag: 1 = force-link, 0 = enforce, and \p Absent is set
+ * when there is nothing to say (no path configured, or the file is gone) -
+ * the caller then falls back to the boot env. A present-but-unparsable file
+ * is NOT absence: it speaks, and it says enforce.
+ */
+static bool GS_TCP_ReadFlag(bool *Absent)
+{
+    FILE *File;
+    char  Line[96];
+    char  Token[32];
+
+    *Absent = true;
+    if (GS_TCP_AppData.FlagPath[0] == '\0')
+    {
+        return false;
+    }
+    File = fopen(GS_TCP_AppData.FlagPath, "r");
+    if (File == NULL)
+    {
+        return false; /* absent: the env gets its turn */
+    }
+    *Absent = false;
+    Token[0] = '\0';
+    if (fgets(Line, sizeof(Line), File) != NULL)
+    {
+        sscanf(Line, "%31s", Token);
+    }
+    fclose(File);
+    return (strcmp(Token, "force-link") == 0);
+}
+
+static void GS_TCP_SetBypass(bool Bypass, uint8 Source, const char *Why)
+{
+    if (Bypass == GS_TCP_AppData.Bypass &&
+        (Source == 0 || Source == GS_TCP_AppData.BypassSource))
+    {
+        return; /* no edge: silence is the normal reading */
+    }
+    GS_TCP_AppData.Bypass       = Bypass;
+    GS_TCP_AppData.BypassSource = (Source != 0) ? Source : GS_TCP_AppData.BypassSource;
+    if (!GS_TCP_GateOpen())
+    {
+        GS_TCP_AppData.LastBlackout = 0; /* released into dark: the cut re-forms */
+    }
+    CFE_EVS_SendEvent(GS_TCP_GATE_FLAG_EID, CFE_EVS_EventType_INFORMATION,
+                      "LINK GATE bypass %s (%s): %s", Bypass ? "ENGAGED" : "released",
+                      GS_TCP_AppData.BypassSource == 2 ? "flag file" : "boot env", Why);
+}
+
+/* Re-read the flag file, throttled to ~1 Hz (the flag is a human act; a
+ * per-packet stat() over ~30 pkts/s telemetry would buy nothing). */
+static void GS_TCP_ServiceGateFlag(void)
+{
+    time_t Now    = time(NULL);
+    bool   Absent = true;
+    bool   Force;
+
+    if (Now == GS_TCP_AppData.LastFlagCheck)
+    {
+        return;
+    }
+    GS_TCP_AppData.LastFlagCheck = Now;
+    Force                        = GS_TCP_ReadFlag(&Absent);
+    if (Absent)
+    {
+        return; /* file says nothing (or nothing is configured): whatever the */
+                /* boot env decided at init stands                              */
+    }
+    GS_TCP_SetBypass(Force, 2, Force ? "comms forced while the horizon may disagree"
+                                     : "back to the verdict");
+}
+
+/*
+ * Read one SB packet's verdict BEFORE deciding whether this packet (or any
+ * other) may cross to the ground. Ordering is the law: the row that announces
+ * LOS is itself swallowed - a real radio does not deliver the telegram saying
+ * "we just fell out of range", the ground learns by going quiet - while the
+ * row that announces AOS crosses first, because reacquisition announcing
+ * itself is exactly how reacquisition looks.
+ */
+static void GS_TCP_ServiceGateVerdict(const CFE_SB_Buffer_t *BufPtr, CFE_MSG_Size_t Size)
+{
+    const BskContactStateTlm_t *Row;
+    CFE_SB_MsgId_t              MsgId;
+    bool                        WasOpen;
+    bool                        NowOpen;
+
+    if (CFE_MSG_GetMsgId(&BufPtr->Msg, &MsgId) != CFE_SUCCESS ||
+        !CFE_SB_MsgId_Equal(MsgId, CFE_SB_ValueToMsgId(BSK_LINK_CONTACT_STATE_TLM_MID)))
+    {
+        return;
+    }
+    if (Size < sizeof(BskContactStateTlm_t))
+    {
+        return; /* a short row is a contract break, not a verdict */
+    }
+    Row = (const BskContactStateTlm_t *)BufPtr;
+
+    WasOpen            = GS_TCP_GateOpen();
+    GS_TCP_AppData.ContactRows++;
+    GS_TCP_AppData.VerdictVisible = (Row->Payload.Visible != 0);
+    if (!GS_TCP_AppData.ContactSeen)
+    {
+        GS_TCP_AppData.ContactSeen = true;
+        CFE_EVS_SendEvent(GS_TCP_GATE_OPEN_EID, CFE_EVS_EventType_INFORMATION,
+                          "LINK GATE armed: the bus now speaks of the horizon");
+    }
+    NowOpen = GS_TCP_GateOpen();
+    if (WasOpen && !NowOpen)
+    {
+        GS_TCP_AppData.BlackoutCount++;
+        GS_TCP_AppData.LastBlackout = 0; /* new blackout: re-arm the loud refusal */
+        CFE_EVS_SendEvent(GS_TCP_GATE_CUT_EID, CFE_EVS_EventType_INFORMATION,
+                          "LINK GATE OUT OF CONTACT: beacon silenced, uplink refused "
+                          "(el=%.2f deg, range=%.0f km, row=%lu)",
+                          Row->Payload.BestElevationDeg, Row->Payload.SlantRangeKm,
+                          (unsigned long)GS_TCP_AppData.ContactRows);
+    }
+    else if (!WasOpen && NowOpen)
+    {
+        CFE_EVS_SendEvent(GS_TCP_GATE_OPEN_EID, CFE_EVS_EventType_INFORMATION,
+                          "LINK GATE IN CONTACT: beacon and uplink restored (el=%.2f deg, "
+                          "blackouts=%lu)",
+                          Row->Payload.BestElevationDeg,
+                          (unsigned long)GS_TCP_AppData.BlackoutCount);
+    }
+}
 
 /* -------------------------------------------------------------------------- */
 
@@ -236,7 +408,28 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
         {
             return; /* wait for the rest */
         }
-        GS_TCP_InjectCommand(Client, Client->Partial, Total);
+        if (!GS_TCP_GateOpen())
+        {
+            /* Out of contact, commands do not arrive - and nothing says why:
+             * a real radio refuses no explanations, it just stops answering.
+             * The frame is consumed (the bytes did reach the ground station);
+             * the peer's own timeout is the news. The first refusal of each
+             * blackout is said LOUD on the console, where the yard reads it. */
+            GS_TCP_AppData.UplinkRefused++;
+            if (GS_TCP_AppData.LastBlackout == 0)
+            {
+                GS_TCP_AppData.LastBlackout = time(NULL);
+                CFE_EVS_SendEvent(GS_TCP_UPLINK_REFUSED_EID, CFE_EVS_EventType_INFORMATION,
+                                  "LINK GATE refused an uplink frame (msgid=%04X): out of "
+                                  "contact (refused=%lu)",
+                                  (unsigned int)((Client->Partial[0] << 8) | Client->Partial[1]),
+                                  (unsigned long)GS_TCP_AppData.UplinkRefused);
+            }
+        }
+        else
+        {
+            GS_TCP_InjectCommand(Client, Client->Partial, Total);
+        }
         Need = (size_t)Client->Backlog - Total;
         if (Need > 0)
         {
@@ -295,6 +488,8 @@ static void GS_TCP_AcquireClients(int ListenFd, GS_TCP_Client_t *Pool, const cha
 static void GS_TCP_ServiceTcp(void)
 {
     size_t Slot;
+
+    GS_TCP_ServiceGateFlag(); /* the bypass is a human act; ~1 Hz is plenty */
 
     GS_TCP_AcquireClients(GS_TCP_AppData.TlmListenFd, GS_TCP_AppData.TlmClients, "downlink",
                           &GS_TCP_AppData.TlmClientCount);
@@ -433,6 +628,20 @@ static int32 GS_TCP_AppInit(void)
     GS_TCP_AppData.TlmPort = GS_TCP_ResolvePort("ORRERY_TLM_PORT", GS_TCP_TLM_PORT);
     GS_TCP_AppData.CmdPort = GS_TCP_ResolvePort("ORRERY_CMD_PORT", GS_TCP_CMD_PORT);
 
+    /* Gate boot law: the env is the blunt door for a whole run; the flag
+     * file (if a path is configured) is live law from the next read on.
+     * Nothing here is scenario config: digests and baselines never see it. */
+    GS_TCP_AppData.Bypass = (getenv("ORRERY_LINK_GATE") != NULL &&
+                             strcmp(getenv("ORRERY_LINK_GATE"), "force-link") == 0);
+    GS_TCP_AppData.BypassSource = GS_TCP_AppData.Bypass ? 1 : 0;
+    {
+        const char *Flag = getenv("ORRERY_LINK_GATE_FILE");
+        if (Flag != NULL && Flag[0] != '\0')
+        {
+            strncpy(GS_TCP_AppData.FlagPath, Flag, sizeof(GS_TCP_AppData.FlagPath) - 1);
+        }
+    }
+
     GS_TCP_AppData.TlmListenFd = GS_TCP_BindListener(GS_TCP_AppData.TlmPort);
     GS_TCP_AppData.CmdListenFd = GS_TCP_BindListener(GS_TCP_AppData.CmdPort);
     if (GS_TCP_AppData.TlmListenFd < 0 || GS_TCP_AppData.CmdListenFd < 0)
@@ -443,9 +652,12 @@ static int32 GS_TCP_AppInit(void)
     CFE_ES_WaitForStartupSync(true);
 
     CFE_EVS_SendEvent(GS_TCP_INIT_INF_EID, CFE_EVS_EventType_INFORMATION,
-                      "gs_tcp downlink :%u uplink :%u, subscribed %lu/%u MsgIds from EDS table",
+                      "gs_tcp downlink :%u uplink :%u, subscribed %lu/%u MsgIds from EDS table; "
+                      "link gate: %s boot, flag file %s (arms only on a verdict row)",
                       (unsigned int)GS_TCP_AppData.TlmPort, (unsigned int)GS_TCP_AppData.CmdPort,
-                      (unsigned long)Subscribed, (unsigned int)ORRERY_MID_COUNT);
+                      (unsigned long)Subscribed, (unsigned int)ORRERY_MID_COUNT,
+                      GS_TCP_AppData.Bypass ? "FORCE-LINK" : "enforce",
+                      GS_TCP_AppData.FlagPath[0] != '\0' ? GS_TCP_AppData.FlagPath : "unset");
 
     return CFE_SUCCESS;
 }
@@ -471,7 +683,17 @@ void GS_TCP_AppMain(void)
                 if (PacketSize >= GS_TCP_PRIMARY_HDR &&
                     PacketSize <= CFE_MISSION_SB_MAX_SB_MSG_SIZE)
                 {
-                    GS_TCP_Broadcast((const uint8 *)&BufPtr->Msg, (size_t)PacketSize);
+                    /* verdict first (this row may decide its own fate), then
+                     * the gate: out of contact the beacon is simply dark. */
+                    GS_TCP_ServiceGateVerdict(BufPtr, PacketSize);
+                    if (GS_TCP_GateOpen())
+                    {
+                        GS_TCP_Broadcast((const uint8 *)&BufPtr->Msg, (size_t)PacketSize);
+                    }
+                    else
+                    {
+                        GS_TCP_AppData.GateDrops++;
+                    }
                 }
             }
 
@@ -479,11 +701,16 @@ void GS_TCP_AppMain(void)
         }
     }
 
-    CFE_ES_WriteToSysLog("GS_TCP exit: connects=%lu injected=%lu bad=%lu stray_beacon=%lu\n",
+    CFE_ES_WriteToSysLog("GS_TCP exit: connects=%lu injected=%lu bad=%lu stray_beacon=%lu "
+                         "gate[rows=%lu drops=%lu refused=%lu blackouts=%lu]\n",
                          (unsigned long)GS_TCP_AppData.ConnectCount,
                          (unsigned long)GS_TCP_AppData.RxTotalCount,
                          (unsigned long)GS_TCP_AppData.RxBadTotal,
-                         (unsigned long)GS_TCP_AppData.StrayDownlinkRxBytes);
+                         (unsigned long)GS_TCP_AppData.StrayDownlinkRxBytes,
+                         (unsigned long)GS_TCP_AppData.ContactRows,
+                         (unsigned long)GS_TCP_AppData.GateDrops,
+                         (unsigned long)GS_TCP_AppData.UplinkRefused,
+                         (unsigned long)GS_TCP_AppData.BlackoutCount);
 
     CFE_ES_ExitApp(RunStatus);
 }
