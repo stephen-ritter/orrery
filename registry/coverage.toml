@@ -276,6 +276,14 @@ why = """The vehicle manifest itself: every [[spacecraft]] block is a mission
 container, a truth target, and a slot in one world."""
 
 [[area]]
+name = "ground_station"
+status = "unused-with-reason"
+why = """The registry arrived with bskforge v0.10.0 and the contact rung is
+wiring it now: it flips to `used` when a fleet scenario names a station and
+the access bench has flown - declared before flown, the ledger is a map,
+not a wish."""
+
+[[area]]
 name = "comm_links"
 status = "unused-with-reason"
 why = """No inter-satellite link is modelled; the twins are graded as one world
