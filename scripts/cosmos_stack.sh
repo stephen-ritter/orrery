@@ -125,7 +125,14 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         TWO packets - the state frame (id 1) and the same verdict on the
 #         truth socket (id 2, topic-routed by the gateway) - which is what
 #         check_ground_access.sh grades field-for-field against each other.
-GEM_VERSION=0.1.25
+# 0.1.26: the door closes (GROUND-LINK b). Each TRUTH target gains
+#         GATE_STATE_TLM (id 3): the gateway's own state - force-linked?,
+#         who spoke last, the latest verdict, rows seen, frames suppressed.
+#         It flows ONLY while the wire is open, so "am I force-linked?" is a
+#         glance and the indicator's silence is the honest reading of
+#         enforce-out-of-contact. The sat-side defs are unchanged: the door
+#         cuts streams, it never invents packets.
+GEM_VERSION=0.1.26
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \

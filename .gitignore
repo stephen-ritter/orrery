@@ -50,3 +50,7 @@ ROADMAP.md
 .vizard-build/
 logs/
 .rate-dump
+
+# contact-gate flag files: plant equipment for a live yard, swept by
+# `fleet.sh down` - never tracked, never shipped, never a scenario fact
+state/
