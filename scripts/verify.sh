@@ -327,13 +327,21 @@ while IFS='|' read -r tier name proves cmd tag; do
 done < <(selected | tee "$LOG_DIR/gate-plan.txt")
 
 # The verdict may only count what the plan promised. A plan that ran short is
-# not success with fewer gates - it is the runner itself failing (a drained
-# stdin once turned three uneaten live gates into "ALL PASS").
+# not success with fewer gates. Two honest ways to run short, and the verdict
+# names which: a DECLARED stop (the first failure breaks the loop unless
+# --keep-going) is reported as such - it stopped, not vanished; a shortfall
+# with no declared stop is the runner itself failing (a drained stdin once
+# turned three uneaten live gates into "ALL PASS").
 PLANNED=$(grep -c . "$LOG_DIR/gate-plan.txt" 2>/dev/null || echo 0)
 if [ "$PLANNED" -ne "$RAN" ]; then
-    echo "verify.sh: the runner lost gates - plan had $PLANNED, $RAN ran."
-    echo "           planned:"
-    cut -d'|' -f2 "$LOG_DIR/gate-plan.txt" | sed 's/^/             /'
+    if [ -n "$STOPPED_AT" ]; then
+        echo "verify.sh: the ladder STOPPED at '$STOPPED_AT' with the plan short -"
+        echo "           plan had $PLANNED, $RAN ran, $((PLANNED - RAN)) gates never flew."
+    else
+        echo "verify.sh: the runner lost gates UNDECLARED - plan had $PLANNED, $RAN ran."
+        echo "           planned:"
+        cut -d'|' -f2 "$LOG_DIR/gate-plan.txt" | sed 's/^/             /'
+    fi
     echo "           the verdict above is INCOMPLETE, not green."
     exit 1
 fi
