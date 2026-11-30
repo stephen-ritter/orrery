@@ -121,10 +121,17 @@ static bool GS_TCP_ReadFlag(bool *Absent)
 
 static void GS_TCP_SetBypass(bool Bypass, uint8 Source, const char *Why)
 {
-    if (Bypass == GS_TCP_AppData.Bypass &&
-        (Source == 0 || Source == GS_TCP_AppData.BypassSource))
+    if (Bypass == GS_TCP_AppData.Bypass)
     {
-        return; /* no edge: silence is the normal reading */
+        /* No edge: silence is the normal reading. The speaker is still
+         * recorded - a file that AGREES with the boot env is nonetheless the
+         * live law, and the gate-state row should say so - but a file re-read
+         * every second must not re-announce a state that has not changed. */
+        if (Source != 0)
+        {
+            GS_TCP_AppData.BypassSource = Source;
+        }
+        return;
     }
     GS_TCP_AppData.Bypass       = Bypass;
     GS_TCP_AppData.BypassSource = (Source != 0) ? Source : GS_TCP_AppData.BypassSource;
@@ -652,11 +659,17 @@ static int32 GS_TCP_AppInit(void)
     CFE_ES_WaitForStartupSync(true);
 
     CFE_EVS_SendEvent(GS_TCP_INIT_INF_EID, CFE_EVS_EventType_INFORMATION,
-                      "gs_tcp downlink :%u uplink :%u, subscribed %lu/%u MsgIds from EDS table; "
-                      "link gate: %s boot, flag file %s (arms only on a verdict row)",
+                      "gs_tcp downlink :%u uplink :%u, subscribed %lu/%u MsgIds from EDS table",
                       (unsigned int)GS_TCP_AppData.TlmPort, (unsigned int)GS_TCP_AppData.CmdPort,
-                      (unsigned long)Subscribed, (unsigned int)ORRERY_MID_COUNT,
-                      GS_TCP_AppData.Bypass ? "FORCE-LINK" : "enforce",
+                      (unsigned long)Subscribed, (unsigned int)ORRERY_MID_COUNT);
+
+    /* The gate says its own sentence, on its own EID: EVS truncates event text
+     * (CFE_EVS_MAX_EVENT_TEXT_LEN), and a flag path squeezed onto the end of a
+     * long INIT line is exactly the part that gets cut. Short here means the
+     * law survives to the console. Arms only on a verdict row - the absence
+     * law - and the armed event says so when it happens. */
+    CFE_EVS_SendEvent(GS_TCP_GATE_BOOT_EID, CFE_EVS_EventType_INFORMATION,
+                      "LINK GATE boot: %s; flag %s", GS_TCP_AppData.Bypass ? "FORCE-LINK" : "enforce",
                       GS_TCP_AppData.FlagPath[0] != '\0' ? GS_TCP_AppData.FlagPath : "unset");
 
     return CFE_SUCCESS;
