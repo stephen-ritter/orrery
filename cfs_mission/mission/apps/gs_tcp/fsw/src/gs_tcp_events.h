@@ -13,5 +13,9 @@
 #define GS_TCP_CMD_INJECT_ERR_EID  6 /* received frame failed SB inject      */
 #define GS_TCP_NO_CLIENT_INF_EID   7 /* first telemetry byte with no peer    */
 #define GS_TCP_STRAY_RX_ERR_EID    8 /* command bytes seen on the beacon port*/
+#define GS_TCP_GATE_CUT_EID        9 /* verdict says LOS: the wire goes dark  */
+#define GS_TCP_GATE_OPEN_EID      10 /* verdict says AOS: the wire resumes    */
+#define GS_TCP_GATE_FLAG_EID      11 /* force-link bypass state changed       */
+#define GS_TCP_UPLINK_REFUSED_EID 12 /* command frame refused out of contact  */
 
 #endif /* GS_TCP_EVENTS_H */

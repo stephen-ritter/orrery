@@ -6,6 +6,7 @@
 #define GS_TCP_APP_H
 
 #include <stdbool.h>
+#include <time.h>
 
 #include "cfe.h"
 #include "rs_mid_table.h"
@@ -36,6 +37,10 @@
 
 /** CCSDS primary header length */
 #define GS_TCP_PRIMARY_HDR 6
+
+/** Max flag-file path length (env ORRERY_LINK_GATE_FILE; container-visible
+ *  path, e.g. /work/state/plants/<scenario>/<vehicle>/link_gate) */
+#define GS_TCP_FLAG_PATH_MAX 256
 
 /** \} */
 
@@ -71,6 +76,23 @@ typedef struct
     uint32   RxBadTotal;
     uint32   StrayDownlinkRxBytes; /* bytes written to the beacon port: ignored */
     uint32   DropNoClientCount;    /* telemetry dropped with no downlink peer  */
+
+    /* --- contact gate (GROUND-LINK b): the airgap becomes one only if the
+     * bus ever says so. A vehicle with no referenced station never publishes
+     * a CONTACTSTATE row, this state never arms, and both sockets stay the
+     * always-on wire they have always been - byte-identical absence. ------ */
+    bool     ContactSeen;    /* first verdict row armed the gate            */
+    bool     VerdictVisible; /* verdict of the latest row (meaningless pre-arm) */
+    bool     Bypass;         /* force-link: the debug door, see the flag law */
+    uint8    BypassSource;   /* 0=enforce default 1=boot env 2=flag file     */
+    char     FlagPath[GS_TCP_FLAG_PATH_MAX]; /* env ORRERY_LINK_GATE_FILE    */
+    time_t   LastFlagCheck;  /* throttle: the flag re-read runs at ~1 Hz     */
+    time_t   LastBlackout;   /* for the refused-uplink beat (one per window) */
+    uint32   ContactRows;    /* verdict rows read off the bus                 */
+    uint32   GateDrops;      /* telemetry packets silenced out of contact     */
+    uint32   UplinkRefused;  /* command frames refused out of contact         */
+    uint32   BlackoutCount;  /* edges into silence, this boot                 */
+
     GS_TCP_Client_t TlmClients[GS_TCP_MAX_CLIENTS];
     GS_TCP_Client_t CmdClients[GS_TCP_MAX_CLIENTS];
 } GS_TCP_AppData_t;
