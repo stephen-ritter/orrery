@@ -6,22 +6,22 @@
 #   anchored B   same pins, again                            known-good pair
 #
 # THE GATE: both anchored flights prove the loop (fcs_probe's assertions)
-# and land inside the known-good SET tracked in
-# tests/baselines/pair_anchored_digest.txt. A third value fails: that is
-# physics, and physics re-founds loudly or not at all.
+# and land on the one accepted value tracked in
+# tests/baselines/pair_anchored_digest.txt. A different value fails: that
+# is physics, and physics re-founds loudly or not at all.
 #
-# Why the set holds two values: HISTORY - half of it dead. When written,
-# both ENABLE and SET_GAIN were live ground commands applied on arrival, and
-# host scheduling decided whether the FCS entered one at the pin or one
-# frame later; measured across sessions, every anchored flight printed
-# 6380def8... (one side) or f6a85635... (the other), never a third. The
-# frame-stamp law (2026-11-29) KILLED the SET_GAIN half of that coin: the
-# retune now enters on its stamped frame no matter when the bytes land.
-# The first stamped session flew A and B bit-identical at f6a85635 - the
-# remaining coin, if it ever flips again across sessions, lives in ENABLE's
-# arrival alone, and the answer then is to STAMP ENABLE (the frame-law rule),
-# not to widen this set. Collapse to one member when repeated stamped
-# sessions stop seeing both.
+# Why the set was once TWO values, and is now ONE: history, fully dead.
+# When written, both ENABLE and SET_GAIN were live ground commands applied
+# on arrival, and host scheduling decided whether the FCS entered one at
+# the pin or one frame later; measured across sessions, every anchored
+# flight printed 6380def8... (one side) or f6a85635... (the other), never
+# a third. The frame-stamp law (2026-11-29) killed that coin in two moves
+# - SET_GAIN first, then ENABLE - and the first fully stamped session flew
+# A and B bit-identical at de3a905e..., which is now the set's only
+# member. What remains is not tolerance but a stamp-regression detector:
+# if this value ever splits across sessions again, some command that
+# changes a law is riding its arrival again - name it and stamp it; do
+# not widen the set.
 #
 # The witness is printed-not-gated: the classic wall-clock artifact,
 # declared not-anchored; its file is the warm-session expectation.
