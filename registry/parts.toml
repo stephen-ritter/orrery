@@ -285,3 +285,35 @@ consumer = "bsk_link"                  # the generic consumer: zero C edits at l
 subscribers = []                       # the craft stays fuel-blind by owner decision: no
 #                                       app reads the tank. The row exists so the OPERATOR
 #                                       can watch the books from downlink bytes alone.
+
+[[part]]
+name = "contact"
+display = "Ground access verdict (the horizon's opinion, on the bus)"
+landed = true                          # the circuit exists end to end
+#                                       NO bskforge_type: this row is INFRASTRUCTURE, not
+#                                       vehicle hardware. Stations are places on the planet
+#                                       ([[ground_station]] registry, referenced per vehicle);
+#                                       the world computes access and samples the union verdict
+#                                       onto the bus. No fit TYPE bit exists for it (it names no
+#                                       type), no mount law, no HK presence entry; the row-claim
+#                                       in the FIT manifest is a fact about this vehicle's DATA
+#                                       BUS (does this frame stream), claimed exactly when the
+#                                       vehicle references a station - never a claim that the
+#                                       craft knows anything about contact.
+plant_output = "accessOutMsg"          # Basilisk groundLocation: one AccessMsg per
+#                                       (station, vehicle) pair; the row carries their UNION.
+zmq_topic = "CONTACTSTATE"
+eds_container = "BSK_LINK/ContactState"
+container_bytes = 40                   # SimTimeS + Frame + Visible + BestElevationDeg + SlantRangeKm
+topic_offset = 218                     # 217 is the FitState handshake frame (an app frame, not a part)
+topic_name = "BSK_LINK_CONTACT_STATE_TLM_TOPICID"
+mid_name = "BSK_LINK_CONTACT_STATE_TLM"
+evs_info = "BSK_LINK_CONTACT_INF_EID"
+evs_info_id = 32                       # 23..28 serve the store ledger, 29-31 burn/wake: 32 is the next free voice
+evs_label = "access verdict"
+consumer = "bsk_link"                  # the generic consumer: zero C edits at landing
+subscribers = []                       # the craft learns NOTHING: no app reads the verdict,
+#                                       and during a real blackout a real radio knows nothing
+#                                       either. The row exists so the station's screens show
+#                                       what the bridge will one day enforce - truth and
+#                                       behavior agreeing from independent bytes.
