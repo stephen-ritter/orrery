@@ -8,15 +8,17 @@ and the generated defs were both written against, so it is pinned directly:
 from __future__ import annotations
 
 import struct
+from pathlib import Path
 
 from codegen.eds2cosmos import (
     TRUTH_CONTACT_PACKET_ID,
+    TRUTH_GATE_PACKET_ID,
     TRUTH_HEADER_BYTES,
     TRUTH_PACKET_ID,
 )
 from sim.fleet import truth_target
 from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT
-from sim.truth_gateway import PACKET_IDS, build_frame
+from sim.truth_gateway import PACKET_IDS, build_frame, gate_open, read_gate_flag
 
 TRUTH_PAYLOAD_BYTES = 176  # BSK_LINK/TruthState: 22 LE f64 (14 orbit + burn + fuel ledgers)
 CONTACT_PAYLOAD_BYTES = 40  # BSK_LINK/ContactState: 5 scalars (contact rung)
@@ -48,11 +50,50 @@ def test_contact_frame_shares_the_framing_and_brings_its_own_id() -> None:
 
 
 def test_truth_topics_map_exactly_to_the_def_packet_ids() -> None:
-    """The gateway stamps from the topic; the defs stamp from the same numbers."""
+    """The gateway stamps from the topic; the defs stamp from the same numbers.
+
+    Only TWO topics exist: id 3 (GATE_STATE_TLM) is the gateway's own packet,
+    generated here, never topic-routed - so it must NOT appear in this map.
+    """
     assert PACKET_IDS == {
         TOPIC_TRUTH: TRUTH_PACKET_ID,
         TOPIC_TRUTH_CONTACT: TRUTH_CONTACT_PACKET_ID,
     }
+    assert TRUTH_GATE_PACKET_ID == 3
+    assert TRUTH_GATE_PACKET_ID not in PACKET_IDS.values()
+
+
+class TestGateLaw:
+    """The door law the beacon gate runs in C, pinned here in Python."""
+
+    def test_unarmed_visible_or_bypassed_opens_and_nothing_else(self) -> None:
+        """Three doors open it - and only the verdict-plus-default closes it."""
+        assert gate_open(False, False, False)  # unarmed: always-on wire
+        assert gate_open(True, True, False)  # in contact
+        assert gate_open(True, False, True)  # force-linked against the verdict
+        assert not gate_open(True, False, False)  # the door, closed
+
+    def test_flag_precedence_absence_is_silence_and_garbage_is_enforce(
+        self, tmp_path: Path
+    ) -> None:
+        """A missing file falls through; a present file SPEAKS.
+
+        And garbage speaks 'enforce' - forgetting can only make the bench
+        more honest.
+        """
+        assert read_gate_flag("") == (False, False)  # no path configured
+        assert read_gate_flag(str(tmp_path / "absent")) == (False, False)  # absent
+        lit = tmp_path / "link_gate"
+        lit.write_text("force-link\nritters@bench 2026-11-30T12:00:00\n")
+        assert read_gate_flag(str(lit)) == (True, True)
+        lit.write_text("enforce\n")
+        assert read_gate_flag(str(lit)) == (False, True)
+        lit.write_text("banana\n")  # unparsable: present, and says enforce
+        assert read_gate_flag(str(lit)) == (False, True)
+        lit.write_text("")  # empty file: present, says nothing -> enforce
+        assert read_gate_flag(str(lit)) == (False, True)
+        lit.chmod(0)
+        assert read_gate_flag(str(lit)) == (False, False)  # unreadable: absence
 
 
 def test_truth_target_rule_is_stable_across_rename_input() -> None:

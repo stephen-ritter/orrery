@@ -1,5 +1,6 @@
 """Golden tests: eds2cosmos against the pinned cFS v7.0.1 checkout."""
 
+import struct
 from pathlib import Path
 
 import pytest
@@ -685,13 +686,46 @@ def test_target_is_an_input_not_a_fork(eds: Eds) -> None:
         assert swapped.splitlines() == expected
 
 
+def test_gate_state_writer_packs_the_eds_layout_field_for_field(eds: Eds) -> None:
+    """The gateway WRITES the GATE_STATE payload; the def comes from the EDS.
+
+    Decode the gateway's own bytes through the generated layout's byte
+    offsets - if the writer and the def ever disagree on one field's place,
+    this test is the alarm, not a frozen screen.
+    """
+    from sim.truth_gateway import pack_gate_state
+
+    items = [i for i in eds.leaf("BSK_LINK/GateState", "BSK_LINK") if isinstance(i, Leaf)]
+    assert len(items) == 6
+    blob = pack_gate_state(True, 2, False, 42.5, 111, 23)
+    assert len(blob) == 48
+    expected = {
+        "ForceLinked": 1,
+        "GateSource": 2,
+        "LastVisible": 0,
+        "VerdictSimTimeS": 42.5,
+        "RowsSeen": 111,
+        "FramesDropped": 23,
+    }
+    bit_off = 0
+    for item in items:
+        assert item.bits == 64, f"{item.name} is not an 8-byte scalar"
+        assert bit_off % 8 == 0
+        short = item.name.rsplit(".", 1)[-1]  # leaves carry the qualified name
+        fmt = "<d" if short == "VerdictSimTimeS" else "<Q"
+        got = struct.unpack_from(fmt, blob, bit_off // 8)[0]
+        assert got == expected[short], item.name
+        bit_off += item.bits
+    assert bit_off == 48 * 8  # the def's payload length is this loop's end
+
+
 def test_truth_defs_generated_from_the_bare_containers(eds: Eds) -> None:
     """Truth defs come from the bare containers, not a cFS packet.
 
-    TRUTH_STATE_TLM and CONTACT_STATE_TLM are generated from BSK_LINK's
-    headerless containers themselves - packets that (by the tripwire above)
-    can never appear in flight defs get their own ground-framed target,
-    tlm-only, one id per ZMQ topic.
+    TRUTH_STATE_TLM, CONTACT_STATE_TLM and GATE_STATE_TLM are generated from
+    BSK_LINK's headerless containers themselves - packets that (by the
+    tripwire above) can never appear in flight defs get their own
+    ground-framed target, tlm-only, one id per stream participant.
     """
     from codegen.eds2cosmos import _cosmos_name, emit_cosmos_truth
 
@@ -699,13 +733,16 @@ def test_truth_defs_generated_from_the_bare_containers(eds: Eds) -> None:
     assert len(items) == 22, "TruthState is 22 float64s (176 B: 14 orbit + burn + fuel)"
     contact_items = eds.leaf("BSK_LINK/ContactState", "BSK_LINK")
     assert len(contact_items) == 5, "ContactState is 5 scalars (40 B, contact rung)"
-    text = emit_cosmos_truth(items, target="TRUTH_CHIEF", contact_items=contact_items)
+    gate_items = eds.leaf("BSK_LINK/GateState", "BSK_LINK")
+    assert len(gate_items) == 6, "GateState is 6 scalars (48 B, the door's own row)"
+    text = emit_cosmos_truth(
+        items, target="TRUTH_CHIEF", contact_items=contact_items, gate_items=gate_items
+    )
     assert "APPEND_ID_ITEM PACKET_ID 8 UINT 1" in text
     assert "APPEND_ID_ITEM PACKET_ID 8 UINT 2" in text
+    assert "APPEND_ID_ITEM PACKET_ID 8 UINT 3" in text
     assert "APPEND_ITEM PACKET_LENGTH 16 UINT" in text
-    assert text.count("APPEND_ITEM") == 2 * 2 + 22 + 5  # per packet: reserved + length
-    for item in items:
-        assert f"APPEND_ITEM {_cosmos_name(item.name)}" in text
-    for item in contact_items:
+    assert text.count("APPEND_ITEM") == 3 * 2 + 22 + 5 + 6  # per packet: reserved + length
+    for item in items + contact_items + gate_items:
         assert f"APPEND_ITEM {_cosmos_name(item.name)}" in text
     assert "COMMAND" not in text  # absence-of-cmd-def is the tripwire
