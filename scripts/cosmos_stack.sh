@@ -118,6 +118,13 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         normal)" — the old "since last re-announcement" promised a beat the
 #         craft no longer sends, and an operator reading a frozen age should
 #         not have to know the seat law to know the craft is healthy.
+# 0.1.25: the contact rung joins the bus. SAT targets grow
+#         BSK_LINK_CONTACT_STATE_TLM (MsgId 0x08DA: visible, best-station
+#         elevation and slant range - the union verdict across the vehicle's
+#         referenced stations), and each TRUTH target's one file now carries
+#         TWO packets - the state frame (id 1) and the same verdict on the
+#         truth socket (id 2, topic-routed by the gateway) - which is what
+#         check_ground_access.sh grades field-for-field against each other.
 GEM_VERSION=0.1.25
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load

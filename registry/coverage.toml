@@ -277,11 +277,10 @@ container, a truth target, and a slot in one world."""
 
 [[area]]
 name = "ground_station"
-status = "unused-with-reason"
-why = """The registry arrived with bskforge v0.10.0 and the contact rung is
-wiring it now: it flips to `used` when a fleet scenario names a station and
-the access bench has flown - declared before flown, the ledger is a map,
-not a wish."""
+status = "used"
+why = """Flown: sim/scenarios/chief_contact.toml references a site and
+scripts/check_ground_access.sh grades the access verdict on both wires -
+declared before flown, then flown; the ledger is a map, not a wish."""
 
 [[area]]
 name = "comm_links"
