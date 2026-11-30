@@ -59,6 +59,7 @@ static void FCS_SendHk(void)
             FCS_AppData.Mode               = FCS_MODE_SAFE;
             FCS_AppData.ModeTrips++;
             FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_SAFE;
+            FCS_AppData.PendingValid       = 0; /* staged law dies with the armed authority */
             CFE_EVS_SendEvent(FCS_SENSOR_STALL_ERR_EID, CFE_EVS_EventType_ERROR,
                               "rate feed stalled: frame %llu unchanged for %u housekeeping beats: "
                               "ENABLED->SAFE, torque stopped, ground recovery required",
@@ -306,6 +307,20 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
     FCS_AppData.SensorFramesReceived++;
     FCS_AppData.LastSimTimeS = Sensor->SimTimeS;
 
+    /* The frame stamp, not the arrival, is when a staged gain enters the
+     * physics: torque computed from this frame onward carries the new law,
+     * and torque before it provably carries the old one. */
+    if (FCS_AppData.PendingValid && Sensor->Frame >= FCS_AppData.PendingApplyFrame)
+    {
+        memcpy(FCS_AppData.Kp, FCS_AppData.PendingKp, sizeof(FCS_AppData.Kp));
+        memcpy(FCS_AppData.HkTlm.Payload.Kp, FCS_AppData.Kp, sizeof(FCS_AppData.Kp));
+        FCS_AppData.PendingValid = 0;
+        CFE_EVS_SendEvent(FCS_SET_GAIN_APPLY_INF_EID, CFE_EVS_EventType_INFORMATION,
+                          "staged gain in force from frame %llu: Kp=%+.3g %+.3g %+.3g",
+                          (unsigned long long)Sensor->Frame, FCS_AppData.Kp[0], FCS_AppData.Kp[1],
+                          FCS_AppData.Kp[2]);
+    }
+
     /* Supervisor first: the frame that proves a wheel is at its
      * limit must not also receive torque from a law that pushed it there.
      * Tripping stops the law, not the ack below - the sim's gate and the
@@ -315,6 +330,7 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
         FCS_AppData.Mode               = FCS_MODE_SAFE;
         FCS_AppData.ModeTrips++;
         FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_SAFE;
+        FCS_AppData.PendingValid       = 0; /* staged law dies with the armed authority */
         CFE_EVS_SendEvent(FCS_MODE_SAFE_ERR_EID, CFE_EVS_EventType_ERROR,
                           "wheel %+.1f rad/s at limit %.1f (t=%.1fs frame=%llu): ENABLED->SAFE, torque stopped, "
                           "ground recovery required",
@@ -369,16 +385,26 @@ static void FCS_HandleSetGain(const CFE_SB_Buffer_t *BufPtr)
     const FcsSetGainCmd_t *Cmd = (const FcsSetGainCmd_t *)BufPtr;
     size_t                 Size;
     double                 Candidate[FCS_AXES];
+    uint64                 ApplyFrame = 0;
     bool                   Acceptable = true;
 
     CFE_MSG_GetSize(&BufPtr->Msg, &Size);
-    if (Size != sizeof(FcsSetGainCmd_t))
+    if (Size != sizeof(FcsSetGainCmd_t) && Size != sizeof(FcsSetGainCmd_t) - sizeof(uint64))
     {
         FCS_AppData.HkTlm.Payload.CommandErrorCounter++;
         CFE_EVS_SendEvent(FCS_CMD_ERR_EID, CFE_EVS_EventType_ERROR,
-                          "SET_GAIN length %u, expected %u: ignored", (unsigned int)Size,
-                          (unsigned int)sizeof(FcsSetGainCmd_t));
+                          "SET_GAIN length %u, expected %u (or legacy %u): ignored", (unsigned int)Size,
+                          (unsigned int)sizeof(FcsSetGainCmd_t),
+                          (unsigned int)(sizeof(FcsSetGainCmd_t) - sizeof(uint64)));
         return;
+    }
+
+    /* Two accepted forms: the stamped 32-byte payload (apply from frame N)
+     * and the legacy 24-byte one (apply on arrival) that predates the stamp
+     * and still serves operator tools. A 0 stamp means immediate by law. */
+    if (Size == sizeof(FcsSetGainCmd_t))
+    {
+        ApplyFrame = Cmd->Payload.ApplyFrame;
     }
 
     for (uint8 Axis = 0; Axis < FCS_AXES; ++Axis)
@@ -402,11 +428,38 @@ static void FCS_HandleSetGain(const CFE_SB_Buffer_t *BufPtr)
         return;
     }
 
-    memcpy(FCS_AppData.Kp, Candidate, sizeof(FCS_AppData.Kp));
-    memcpy(FCS_AppData.HkTlm.Payload.Kp, FCS_AppData.Kp, sizeof(FCS_AppData.Kp));
+    if (ApplyFrame == 0 || ApplyFrame <= FCS_AppData.LastFrameNumber)
+    {
+        memcpy(FCS_AppData.Kp, Candidate, sizeof(FCS_AppData.Kp));
+        memcpy(FCS_AppData.HkTlm.Payload.Kp, FCS_AppData.Kp, sizeof(FCS_AppData.Kp));
+        FCS_AppData.PendingValid = 0;
+        FCS_AppData.HkTlm.Payload.CommandCounter++;
+        if (ApplyFrame != 0)
+        {
+            /* The stamp was kept, the arrival was not: the law applies now,
+             * and loudly. A closed-loop flight asserts this line is absent -
+             * the client sends with a frame of lead precisely so lateness
+             * stays a ground-side bug instead of a silent digest move. */
+            CFE_EVS_SendEvent(FCS_SET_GAIN_LATE_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "SET_GAIN apply frame %llu already past (last frame %llu): gain applied on arrival",
+                              (unsigned long long)ApplyFrame, (unsigned long long)FCS_AppData.LastFrameNumber);
+        }
+        CFE_EVS_SendEvent(FCS_SET_GAIN_INF_EID, CFE_EVS_EventType_INFORMATION, "gain set: Kp=%+.3g %+.3g %+.3g",
+                          FCS_AppData.Kp[0], FCS_AppData.Kp[1], FCS_AppData.Kp[2]);
+        return;
+    }
+
+    /* Staged: the frame stamp, not the arrival, is when this gain enters the
+     * physics. FCS_ControlStep applies it on the wake that processes the
+     * stamped sensor frame. A later command simply restages: last law
+     * written wins, and every stage speaks on the event bus. */
+    memcpy(FCS_AppData.PendingKp, Candidate, sizeof(FCS_AppData.PendingKp));
+    FCS_AppData.PendingApplyFrame = ApplyFrame;
+    FCS_AppData.PendingValid      = 1;
     FCS_AppData.HkTlm.Payload.CommandCounter++;
-    CFE_EVS_SendEvent(FCS_SET_GAIN_INF_EID, CFE_EVS_EventType_INFORMATION, "gain set: Kp=%+.3g %+.3g %+.3g",
-                      FCS_AppData.Kp[0], FCS_AppData.Kp[1], FCS_AppData.Kp[2]);
+    CFE_EVS_SendEvent(FCS_SET_GAIN_INF_EID, CFE_EVS_EventType_INFORMATION,
+                      "gain staged: Kp=%+.3g %+.3g %+.3g applies from frame %llu", Candidate[0], Candidate[1],
+                      Candidate[2], (unsigned long long)ApplyFrame);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -672,6 +725,7 @@ static void FCS_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
             FCS_AppData.HkTlm.Payload.CommandCounter++;
             FCS_AppData.Mode               = FCS_MODE_DISABLED;
             FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_DISABLED;
+            FCS_AppData.PendingValid       = 0; /* a staged law belongs to an armed loop; recovery re-laws */
             CFE_EVS_SendEvent(FCS_DISABLE_INF_EID, CFE_EVS_EventType_INFORMATION,
                               "control loop DISABLED: sensor frames still ingested, no torque commanded");
             break;

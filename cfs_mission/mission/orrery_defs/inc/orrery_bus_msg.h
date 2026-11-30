@@ -88,11 +88,14 @@ typedef struct
     BskStepAck_Payload_t      Payload;
 } BskStepAckTlm_t;
 
-/* BSK_LINK/FitState: the craft's standing fit report. bsk_link
- * re-announces its handshake state every tick so obc_hk - which may only
- * mirror the bus - can carry the fit to the beacon. A restatement, never a
- * re-judgement: the bytes are the state the last manifest produced, and the
- * frame never gates, never acks, touches no law. */
+/* BSK_LINK/FitState: the craft's standing fit report. bsk_link announces
+ * its handshake state when the fit KNOWLEDGE changes - boot handshake and
+ * session events, then silence for a healthy session (measured: any
+ * cadence beside the physics eventually lands in the window the
+ * trajectory is assembled in) - so obc_hk, which may only mirror the bus,
+ * can carry the fit to the beacon on its own 1 Hz wake. A restatement,
+ * never a re-judgement: the bytes are the state the last manifest
+ * produced, and the frame never gates, never acks, touches no law. */
 typedef struct
 {
     double   SimTimeS;      /* sim time of the tick that carried it [s]   */
@@ -163,7 +166,8 @@ typedef struct
 
 typedef struct
 {
-    double Kp[3]; /* per-axis proportional gain [N m per rad/s] */
+    double   Kp[3];       /* per-axis proportional gain [N m per rad/s]   */
+    uint64   ApplyFrame;  /* apply from sensor frames >= this; 0 = on arrival */
 } __attribute__((packed)) FcsSetGain_Payload_t;
 
 typedef struct
@@ -572,7 +576,10 @@ _Static_assert(sizeof(BskFuelState_Payload_t) == 48, "FuelState payload drift vs
 _Static_assert(sizeof(BskTorqueCmd_Payload_t) == 40, "TorqueCommand payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskStepAck_Payload_t) == 24, "StepAck payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskFitState_Payload_t) == 52, "FitState payload drift vs bsk_link.xml");
-_Static_assert(sizeof(FcsSetGain_Payload_t) == 24, "SetGain payload drift vs fcs.xml");
+_Static_assert(sizeof(FcsSetGain_Payload_t) == 32, "SetGain payload drift vs fcs.xml");
+/* The 24-byte pre-stamp form stays legal on the wire (apply on arrival);
+ * see FCS_HandleSetGain for the two accepted lengths. */
+#define FCS_SET_GAIN_LEGACY_LEN 24
 _Static_assert(sizeof(FcsSetWheelLimit_Payload_t) == 8, "SetWheelLimit payload drift vs fcs.xml");
 _Static_assert(sizeof(FcsHkTlm_Payload_t) == 184, "FCS HK payload drift vs fcs.xml");
 _Static_assert(sizeof(ObcHk_Payload_t) == 140, "OBC HK payload drift vs obc.xml");

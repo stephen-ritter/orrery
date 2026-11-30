@@ -287,8 +287,9 @@ def test_command_dictionary_is_the_schedulable_law(packets: list[Packet]) -> Non
     assert rows[(0x18C8, 2)] == ("FCS_CMD.DisableCmd", 0)
     assert rows[(0x18C8, 3)] == ("FCS_CMD.BurnStopCmd", 0)
     # ...payload-bearing packets one row at FC 0 with their real payload
-    # size (24 B: what fcs's own _Static_assert pins for FcsSetGain).
-    assert rows[(0x18CA, 0)] == ("FCS_SET_GAIN", 24)
+    # size (32 B: what fcs's own _Static_assert pins for FcsSetGain - the
+    # Kp trio plus the frame stamp that ended arrival-order physics).
+    assert rows[(0x18CA, 0)] == ("FCS_SET_GAIN", 32)
     # the Rung 1 burn ask: 40 B payload (force, duration, 3-axis), pinned the
     # same way - what fcs will check its length against.
     assert rows[(0x18D7, 0)] == ("FCS_BURN", 40)
@@ -429,7 +430,11 @@ def test_set_gain_carries_its_payload(packets: list[Packet]) -> None:
     assert any(n.endswith(".Kp_0") for n in names)
     assert any(n.endswith(".Kp_1") for n in names)
     assert any(n.endswith(".Kp_2") for n in names)
-    assert gain.total_bytes() == 32  # 8 B command header + 24 B of doubles
+    # The frame stamp is part of the gain law: arrival once decided whether
+    # a retune landed in frame G or G+1, and the anchored twin measured both
+    # answers as different digests. The stamp makes the frame the clock.
+    assert any(n.endswith(".ApplyFrame") for n in names)
+    assert gain.total_bytes() == 40  # 8 B command header + 24 B Kp + 8 B stamp
     cmd_text, _ = emit_cosmos(packets)
     assert "APPEND_PARAMETER KP_0 64 FLOAT" in cmd_text
 
@@ -613,7 +618,8 @@ def test_fit_report_never_reaches_ground(packets: list[Packet]) -> None:
     """The fit report is bus-internal by exclusion, twice over.
 
     Same law as the step ack: ``BSK_LINK_FIT_STATE_TLM`` (0x08D9) is a real
-    bus packet - bsk_link re-announces it every tick for obc_hk to mirror -
+    bus packet - bsk_link announces it when the fit knowledge changes, for obc_hk
+    to mirror -
     and absent from the ground defs and the beacon. The operator's surface
     is OBC_HK's mirror; a second copy beside the flight verdict would be a
     second number to grade.

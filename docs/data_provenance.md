@@ -73,6 +73,50 @@ TopicId for the same reason truth has none: a telemetry identity would put a
 grade the wrong number. The absence is the tripwire, and a test pins it
 (`tests/test_fit_handshake.py`).
 
+The verdict's *successor* does reach the operator, but only through the craft's
+own chain: `BSK_LINK/FitState` (0x08D9) restates the handshake's state — verdict,
+the four masks, both digests, and a hardware-presence mask over the generated
+type list (`sim/parts.fit_type_list`, baked to C as `orrery_fit_types.h`) — when
+the fit KNOWLEDGE changes (boot handshake, session events) and not otherwise,
+bus-internal and BEACON-EXCLUDED exactly like the step ack. That cadence was
+pinned by a lesson told twice, and the second telling is the true one. A
+version that re-announced inside every sensor-frame wake moved the anchored
+chief digest on *every* flight, and a loop-bottom keepalive still moved it on
+some — all attributed, honestly at the time, to the publish. A build that
+published NOTHING moved the digest just as reliably, which cleared every
+publish; a control flight of the pre-wave firmware on the same world engine
+landed on the trusted digest again, which cleared the world; and a sample-wise
+diff of the two chief rate series put the first divergence on exactly one
+tick — the frame its anchored `SET_GAIN` was fired at. The mover was never the
+report: the gain command used to be *arrival-timed*, so whether a retune
+entered that frame's torque or the next frame's was decided by which pipe wake
+ran first, a coin that binary layout biases. New code in an unrelated app
+moved the layout, and the coin landed the other way. The cure is by
+construction, and it is the same doctrine this document keeps repeating:
+physics may depend on the FRAME, never on an arrival. `FCS_SET_GAIN` now
+carries its frame stamp (`ApplyFrame`; 0 or the legacy unstamped length keeps
+on-arrival semantics for stored ceremonies), fcs stages the law, and it enters
+the loop on the wake that processes a sensor frame at or past the stamp — a
+command that arrives early is merely early, and one that arrives late says so
+on the event bus. The fit report's silence is still by construction — a
+re-announcement of unchanged knowledge carries no information, and the age
+semantics below make silence the normal reading, not a liveness gap. `obc_hk`, the
+passive mirror, is the only ground of the operator's screen (`fit_report.txt` on
+each SAT target): OBC_HK carries the verdict, the masks, one `Fitted*` byte per
+hardware type — `UNKNOWN` until a manifest has actually been heard, because
+absence is declared and never guessed from a zero — and staleness ages measured
+on the HK wake against one shared frame watermark. Presence matters because a
+bundle row claims ONE frame for four instruments: a deleted magnetometer moves
+no row bit and no verdict, and its field-norm row goes on lying `0 T`; the
+presence byte, declared by the world about its own hardware, is the honest row.
+Ages read as a shape: one climbing is an instrument, all *source* ages frozen
+while `OBC_HK` keeps flowing is the world silent with the craft alive (the fit
+report's own age climbs uneventfully — its silence is health), and the armed
+control law has its own witness on the same silence (fcs's scheduler-beat
+watchdog, `ENABLED->SAFE`, latched, ground recovery). `scripts/check_fit_report.sh` flies
+all three reads live: the honest boot, the unfitted boot, and a `docker pause`
+of the world itself.
+
 ## The rules
 
 1. **The flight software never sees truth.** `TruthState` deliberately has
