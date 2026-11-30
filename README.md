@@ -131,18 +131,32 @@ model they are looking at, and the telemetry socket is outbound-only: inbound
 bytes are counted and refused over EVS, so a station wired to telemetry
 physically cannot inject. `docs/data_provenance.md` is the full account.
 
+**And the wire is not always on.** A vehicle that references a
+`[[ground_station]]` also inherits its horizon: `gs_tcp` reads the verdict row
+the world publishes and enforces it — out of contact the beacon carries nothing
+and uplink frames are refused, onboard-silent, exactly like a radio out of
+range, while the verdict rows keep telling the truth to anyone who can still
+hear them. The craft's FSW never learns it is dark. The bench bypass is a plant
+file, never a command (during a blackout the uplink IS the refused thing):
+`scripts/fleet.sh link-gate <vehicle|all> <enforce|force-link>`, re-read ~1 Hz,
+swept by `fleet.sh down`, and shown on the station as `GATE_STATE_TLM` on the
+truth target (`screens/link_gate.txt`). A vehicle that references no station is
+never armed and keeps the always-on wire, byte-for-byte the yard it always was.
+`scripts/check_contact.sh` flies the whole cycle — dark, AOS, LOS, bypass,
+release — unattended.
+
 One box, one wire plan; port numbers are vehicle slot 0 (`chief`), each block
 derived from its scenario position.
 
 | Port | Side | What |
 | --- | --- | --- |
-| `5050` | TCP (cFS → ground) | `gs_tcp` **telemetry**: CCSDS telemetry out only; inbound bytes are counted and refused via EVS |
-| `5051` | TCP (ground → cFS) | `gs_tcp` **command**: CCSDS commands in, never answered |
+| `5050` | TCP (cFS → ground) | `gs_tcp` **telemetry**: CCSDS telemetry out only; inbound bytes are counted and refused via EVS; dark while a referenced station says out-of-contact |
+| `5051` | TCP (ground → cFS) | `gs_tcp` **command**: CCSDS commands in, never answered; refused while out of contact (loud on the mission console, silent onboard) |
 | `5580` | ZMQ PUB (sim → cFS) | Basilisk sensor frames (EDS-encoded, onboard view: biased + noisy) |
 | `5581` | ZMQ PULL (cFS → sim) | effector commands into the plant (`bsk_link`): wheel torques, burn quotas, and whatever the actuator registry gains next |
 | `5590` | ZMQ PUB (sim → ground) | truth state → truth gateway → `TRUTH_<vehicle>`, never through cFS |
 | `5591` | ZMQ PUB (sim) | echo of the torque the effector actually applied, frame-matched (lockstep ground proof) |
-| `5150` | TCP (ground) | truth gateway server: COSMOS's truth interface dials in; telemetry-only, inbound refused |
+| `5150` | TCP (ground) | truth gateway server: COSMOS's truth interface dials in; telemetry-only, inbound refused; carries the state frame, the access verdict, and the gateway's own gate state - and goes dark on the same verdict |
 | `5556` | TCP (sim ↔ renderer) | the previous renderer scene interface: the pinned renderer dials the world, receives scene state, returns rendered camera views |
 | `2900` | HTTP | COSMOS CE web + JSON-RPC API |
 
