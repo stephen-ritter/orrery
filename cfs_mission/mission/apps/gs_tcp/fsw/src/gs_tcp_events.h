@@ -17,5 +17,6 @@
 #define GS_TCP_GATE_OPEN_EID      10 /* verdict says AOS: the wire resumes    */
 #define GS_TCP_GATE_FLAG_EID      11 /* force-link bypass state changed       */
 #define GS_TCP_UPLINK_REFUSED_EID 12 /* command frame refused out of contact  */
+#define GS_TCP_GATE_BOOT_EID      13 /* gate boot law: enforce/forced + flag  */
 
 #endif /* GS_TCP_EVENTS_H */
