@@ -176,8 +176,7 @@ yard_count() { docker ps --filter name=orrery- --format '{{.Names}}' 2>/dev/null
 # server: COSMOS answers JSON-RPC all day with no orrery gem loaded, and the
 # wrap would then die on an unknown target three minutes in.
 cosmos_answers() {
-    GROUND_WHY="$(uv run python -c '
-import sys
+    GROUND_WHY="$(uv run python -c 'import sys
 
 try:
     from sim.cosmos_api import login, rpc
@@ -189,7 +188,7 @@ except Exception as exc:  # noqa: BLE001 - "not ready" has many shapes, one mess
 missing = sorted({"SAT_CHIEF", "TRUTH_CHIEF"} - targets)
 if missing:
     sys.exit(f"loaded targets lack {missing} - the orrery gem is not loaded")
-' 2>&1)"
+' </dev/null 2>&1)"
     [ -z "$GROUND_WHY" ]
 }
 
@@ -245,7 +244,11 @@ run_gate() {
     printf '%-7s %-13s running    %s\n' "$tier" "$name" "$proves"
     start=$SECONDS
     # shellcheck disable=SC2086  # word splitting of TIMEOUT_BIN is the point
-    $TIMEOUT_BIN bash -c "$cmd" >"$log" 2>&1
+    # </dev/null is load-bearing: this runs inside `while read` over the gate
+    # plan, so a gate (or a tool it spawns) that reads stdin DRAINS the rest
+    # of the plan - three live gates went uneaten this way while the verdict
+    # cheerfully counted only what survived. Gates get no stdin. Ever.
+    $TIMEOUT_BIN bash -c "$cmd" </dev/null >"$log" 2>&1
     rc=$?
     dur=$((SECONDS - start))
     if [ "$rc" -eq 0 ]; then
@@ -285,7 +288,7 @@ while IFS='|' read -r tier name proves cmd tag; do
 
     if [ "$tier" = live ] && [ "$SWEPT" -eq 0 ]; then
         echo "--- sweeping the yard (digest checks must anchor against nothing) ---"
-        bash scripts/fleet.sh down >"$LOG_DIR/sweep.log" 2>&1 || true
+        bash scripts/fleet.sh down </dev/null >"$LOG_DIR/sweep.log" 2>&1 || true
         SWEPT=1
     fi
 
@@ -321,7 +324,19 @@ while IFS='|' read -r tier name proves cmd tag; do
         STOPPED_AT="$name"
         break
     fi
-done < <(selected)
+done < <(selected | tee "$LOG_DIR/gate-plan.txt")
+
+# The verdict may only count what the plan promised. A plan that ran short is
+# not success with fewer gates - it is the runner itself failing (a drained
+# stdin once turned three uneaten live gates into "ALL PASS").
+PLANNED=$(grep -c . "$LOG_DIR/gate-plan.txt" 2>/dev/null || echo 0)
+if [ "$PLANNED" -ne "$RAN" ]; then
+    echo "verify.sh: the runner lost gates - plan had $PLANNED, $RAN ran."
+    echo "           planned:"
+    cut -d'|' -f2 "$LOG_DIR/gate-plan.txt" | sed 's/^/             /'
+    echo "           the verdict above is INCOMPLETE, not green."
+    exit 1
+fi
 
 # --- verdict ----------------------------------------------------------------
 echo
