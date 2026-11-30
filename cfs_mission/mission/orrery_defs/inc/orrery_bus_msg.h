@@ -189,6 +189,28 @@ typedef struct
     FcsSetWheelLimit_Payload_t Payload;
 } FcsSetWheelLimitCmd_t;
 
+/* FCS_SET_AUTHORITY: "enter mode M from sensor frame >= ApplyFrame". The
+ * stamped sibling of the payloadless FC-dispatch ENABLE/DISABLE, and it
+ * exists for the same measured reason as SetGain: arrival order decided
+ * which frame's torque first carried authority - a coin binary layout
+ * biases (the frame, not the arrival, names when a law starts). Mode speaks
+ * the FCS_CMD vocabulary so ground has
+ * ONE name for the state; the legacy pair stays legal, on-arrival, for
+ * stored ceremonies written before the stamp. Packed with an explicit pad -
+ * this struct, not compiler padding, defines the wire. */
+typedef struct
+{
+    uint8  Mode;        /* 1 = ENABLE, 2 = DISABLE (FCS_CMD numbering)      */
+    uint8  Pad[7];      /* explicit filler, the EDS declares it too          */
+    uint64 ApplyFrame;  /* apply from sensor frames >= this; 0 = on arrival  */
+} __attribute__((packed)) FcsSetAuthority_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_CommandHeader_t   CommandHeader;
+    FcsSetAuthority_Payload_t Payload;
+} FcsSetAuthorityCmd_t;
+
 /* FCS_CFDP_DOWN: the ground's request to hand one file to CF for
  * downlink; CF speaks CFDP, FCS only relays. Packed with an explicit pad -
  * an argument-bearing command's wire is defined by this struct, never by
@@ -581,6 +603,7 @@ _Static_assert(sizeof(FcsSetGain_Payload_t) == 32, "SetGain payload drift vs fcs
  * see FCS_HandleSetGain for the two accepted lengths. */
 #define FCS_SET_GAIN_LEGACY_LEN 24
 _Static_assert(sizeof(FcsSetWheelLimit_Payload_t) == 8, "SetWheelLimit payload drift vs fcs.xml");
+_Static_assert(sizeof(FcsSetAuthority_Payload_t) == 16, "SetAuthority payload drift vs fcs.xml");
 _Static_assert(sizeof(FcsHkTlm_Payload_t) == 184, "FCS HK payload drift vs fcs.xml");
 _Static_assert(sizeof(ObcHk_Payload_t) == 140, "OBC HK payload drift vs obc.xml");
 _Static_assert(sizeof(CamSetConfig_Payload_t) == 16, "SetConfig payload drift vs cam.xml");

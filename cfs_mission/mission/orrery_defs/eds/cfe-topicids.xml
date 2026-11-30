@@ -185,6 +185,11 @@
     <Define name="FCS_SEND_HK_TOPICID"                value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 201" />
     <Define name="FCS_SET_GAIN_TOPICID"               value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 202" />
     <Define name="FCS_SET_WHEEL_LIMIT_TOPICID"        value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 203" />
+    <!-- Stamped authority law: the command side's next fresh number. The
+         CMD block's top was 215 (BURN); 216 is the first ID above it - the
+         TM space's 216 (fuel row) is a different bus, different base, never
+         confusable. Retired sps IDs (CMD 206-208) stay retired. -->
+    <Define name="FCS_SET_AUTHORITY_TOPICID"          value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 216" />
     <Define name="FCS_CFDP_DOWN_TOPICID"              value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 214" />
     <Define name="FCS_BURN_TOPICID"                   value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 215" />
     <Define name="FCS_HK_TLM_TOPICID"                 value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 202" />

@@ -14,7 +14,8 @@ ground client this drives and proves, in order:
    senses), no bus torque exists yet, and every echo torque so far is zero;
 2. FCS_HK_TLM shows Mode=DISABLED while SensorFramesReceived grows - the loop
    hears the sensors (acks keep the barrier open) but does not act;
-3. uplink FCS ENABLE -> EVS acknowledgement -> HK Mode=ENABLED;
+3. uplink FCS ENABLE -> EVS acknowledgement -> HK Mode=ENABLED (anchored: a
+   frame-stamped FCS_SET_AUTHORITY, authority in force on its own frame);
 4. every TORQUE_COMMAND on the beacon from the enable boundary on equals
    -Kp * omega of the sensor frame with the same Frame number, exactly (same
    decoded bytes, no relandering), and every sensor frame past that boundary
@@ -32,17 +33,15 @@ Fleet runs add ``--start-frame``: the stage sequence advances on
 telemetry COUNTS, so the sim frames its commands land on repeat only if the
 run is anchored to an absolute frame. A fleet's later vehicles start when the
 previous vehicle's client finished - wall-clock jitter the paced world turns
-into a different ENABLE frame and a different trajectory - so they hold
-ENABLE until their own beacon shows the requested frame, and a client too
-late to reach the anchor fails instead of flying an unrepeatable run. The
-same anchor extends to SET_GAIN (``--gain-frame``), and now rides the WIRE:
-the packet carries the frame as its ``ApplyFrame`` stamp, the client sends one
-frame early, and fcs enters the staged law on the wake that processes that
-frame. The trajectory stops being a function of arrival — the measured lesson
-being that the same tree produced two digests, differing exactly at the frame
-where arrival order decided whether the retune was inside that frame's torque
-or the next one's. The drift guard keeps its meaning: missing the send-by
-frame still names a client that joined too late.
+into a different ENABLE frame and a different trajectory - so the anchor now
+rides the WIRE for both law-changing commands: ENABLE goes up as a stamped
+FCS_SET_AUTHORITY one frame early (authority enters on the stamped wake; a
+late or refused stamped entry FAILS the flight), and SET_GAIN carries its own
+``ApplyFrame`` stamp the same way. The trajectory stops being a function of
+arrival - the measured lesson being that the same tree produced two digests,
+differing exactly where arrival order decided which frame's torque first
+carried the retune or the authority. The drift guard keeps its meaning:
+missing a send-by frame still names a client that joined too late.
 """
 
 from __future__ import annotations
@@ -70,6 +69,9 @@ EVS_FCS_ENABLE_EID = 3  # fcs_events.h FCS_ENABLE_INF_EID
 EVS_FCS_SET_GAIN_EID = 5  # fcs_events.h FCS_SET_GAIN_INF_EID
 EVS_FCS_SET_GAIN_APPLY_EID = 24  # staged gain took effect on its stamped frame
 EVS_FCS_SET_GAIN_LATE_EID = 25  # stamped gain arrived after its frame (a bug to fail on)
+EVS_FCS_SET_AUTH_APPLY_EID = 27  # staged authority took effect on its stamped frame
+EVS_FCS_SET_AUTH_LATE_EID = 28  # stamped authority arrived after its frame (fail)
+EVS_FCS_SET_AUTH_REJ_EID = 29  # staged ENABLE refused at its frame (fail)
 NEW_KP = (25.0, 25.0, 25.0)
 
 ECHO_ENDPOINT = "tcp://127.0.0.1:5591"
@@ -220,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     pkts = {p.name: p for p in eds.packets()}
     fcs_cmd = pkts["FCS_CMD"]
     fcs_gain = pkts["FCS_SET_GAIN"]
+    fcs_auth = pkts["FCS_SET_AUTHORITY"]
     default_kp = pkts["FCS_HK_TLM"]  # only for byte offsets; values are live
     del default_kp
 
@@ -267,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
                     and hk
                     and hk.mode == 0
                     and hk.sensor_frames >= 1
-                    and log.max_frame >= args.start_frame
+                    and log.max_frame >= args.start_frame - 1
                 ):
                     print(
                         f"sense: {log.sensor_count} sensor frames, {len(log.torque_by_frame)} bus "
@@ -279,23 +282,50 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("disabled FCS issued torque")
                     stage = "enable"
                     if args.start_frame:
-                        drift = log.max_frame - args.start_frame
+                        # The stamp anchors now: send one frame EARLY and
+                        # the craft enters authority on the wake processing
+                        # the stamped frame - arrival decides only whether
+                        # the order was early enough (the SET_GAIN lesson,
+                        # repeated for the loop's other switch). The drift
+                        # guard keeps its old meaning: sending this late
+                        # still names a client that joined too late.
+                        drift = log.max_frame - (args.start_frame - 1)
                         if drift > 2:
                             raise AssertionError(
                                 f"start-frame anchor missed: first frame at trigger was "
-                                f"{log.max_frame}, asked >= {args.start_frame} - the client "
+                                f"{log.max_frame}, asked >= {args.start_frame - 1} - the client "
                                 "started too late and its digest would not repeat"
                             )
                         print(
-                            f"ENABLE anchored at sim frame {log.max_frame} "
-                            f"(asked >= {args.start_frame})"
+                            f"ENABLE staged: beacon {log.max_frame}, "
+                            f"authority from frame {args.start_frame}"
                         )
-                    client.send_packet(build_cmd(fcs_cmd.msgid, FCS_FC_ENABLE))
+                        client.send_packet(
+                            build_cmd(fcs_auth.msgid, 0, struct.pack("<B7xQ", 1, args.start_frame))
+                        )
+                    else:
+                        client.send_packet(build_cmd(fcs_cmd.msgid, FCS_FC_ENABLE))
                     sent_enable_at = time.monotonic()
                     print("uplinked FCS ENABLE")
                 continue
 
             if stage == "enable":
+                # A late or refused stamped entry is a failed flight, not a
+                # placement: the whole point of the stamp is that the frame
+                # arrives armed, and a staged ENABLE that its own frame
+                # refuses means the ground scheduled past an actuator.
+                for app, eid, _text in log.evs_events:
+                    if app != FCS_APP:
+                        continue
+                    if eid == EVS_FCS_SET_AUTH_LATE_EID:
+                        raise AssertionError(
+                            "stamped ENABLE arrived after its frame - the client sent too "
+                            "late and authority flew arrival-timed physics again"
+                        )
+                    if eid == EVS_FCS_SET_AUTH_REJ_EID:
+                        raise AssertionError(
+                            "staged ENABLE was refused at its frame - authority did not arm"
+                        )
                 if not enable_evt_seen and any(
                     app == FCS_APP and eid == EVS_FCS_ENABLE_EID for app, eid, _ in log.evs_events
                 ):
@@ -303,6 +333,14 @@ def main(argv: list[str] | None = None) -> int:
                     print("EVS: control loop ENABLED acknowledged")
                 live_now = [f for f, t in log.torque_by_frame.items() if any(t)]
                 if live_now:
+                    if args.start_frame and not any(
+                        app == FCS_APP and eid == EVS_FCS_SET_AUTH_APPLY_EID
+                        for app, eid, _ in log.evs_events
+                    ):
+                        raise AssertionError(
+                            "loop went live without the staged-authority applied event - "
+                            "authority entered by some clock other than the stamp"
+                        )
                     # the beacon's first nonzero torque IS the loop going
                     # live; waiting for an FCS_HK sample to learn it would
                     # put the 7.8 s poll phase back on the critical path.

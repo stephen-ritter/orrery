@@ -87,6 +87,32 @@
         </EntryList>
       </ContainerDataType>
 
+      <!-- The authority law: "enter mode M from sensor frame >= ApplyFrame",
+           stamped for the same measured reason as SetGain - the payloadless
+           FC-dispatch ENABLE/DISABLE are arrival-timed, so which frame's
+           torque was the first to carry authority hinged on which pipe wake
+           ran first, a coin binary layout biases. The bench law this keeps: a
+           command that changes a law must name the frame. Mode speaks the FCS_CMD
+           vocabulary (1 = ENABLE, 2 = DISABLE) so ground has ONE name for
+           the state it commands; the legacy payloadless pair stays legal and
+           on-arrival for stored ceremonies. ApplyFrame 0 = on arrival. -->
+      <ContainerDataType name="SetAuthorityCmd" baseType="CFE_HDR/CommandHeader">
+      </ContainerDataType>
+
+      <ContainerDataType name="SetAuthorityPayload" shortDescription="fcs authority law parameters">
+        <EntryList>
+          <Entry name="Mode" type="BASE_TYPES/uint8" shortDescription="1 = ENABLE, 2 = DISABLE (FCS_CMD vocabulary)" />
+          <Entry name="Pad" type="BASE_TYPES/uint8" arraySize="7" shortDescription="explicit alignment filler" />
+          <Entry name="ApplyFrame" type="BASE_TYPES/uint64" shortDescription="enter the mode from sensor frames >= this; 0 = on arrival" />
+        </EntryList>
+      </ContainerDataType>
+
+      <ContainerDataType name="SetAuthorityPkt" baseType="SetAuthorityCmd">
+        <EntryList>
+          <Entry name="Payload" type="SetAuthorityPayload" />
+        </EntryList>
+      </ContainerDataType>
+
       <!-- Wheel-supervisor threshold. Its own interface for the same
            reason as SetGainPkt: an argument-bearing command needs its own
            packet, not the FC-subtype pattern. The supervisor in fcs trips
@@ -260,6 +286,11 @@
               <GenericTypeMap name="TelecommandDataType" type="SetWheelLimitPkt" />
             </GenericTypeMapSet>
           </Interface>
+          <Interface name="SET_AUTHORITY" shortDescription="Frame-stamped ENABLE/DISABLE command interface" type="CFE_SB/Telecommand">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TelecommandDataType" type="SetAuthorityPkt" />
+            </GenericTypeMapSet>
+          </Interface>
           <Interface name="CFDP_DOWN" shortDescription="Request one file to CFDP downlink" type="CFE_SB/Telecommand">
             <GenericTypeMapSet>
               <GenericTypeMap name="TelecommandDataType" type="CfdpDownPkt" />
@@ -282,6 +313,7 @@
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="SendHkTopicId" initialValue="${CFE_MISSION/FCS_SEND_HK_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="SetGainTopicId" initialValue="${CFE_MISSION/FCS_SET_GAIN_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="SetWheelLimitTopicId" initialValue="${CFE_MISSION/FCS_SET_WHEEL_LIMIT_TOPICID}" />
+            <Variable type="BASE_TYPES/uint16" readOnly="true" name="SetAuthorityTopicId" initialValue="${CFE_MISSION/FCS_SET_AUTHORITY_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="CfdpDownTopicId" initialValue="${CFE_MISSION/FCS_CFDP_DOWN_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="BurnTopicId" initialValue="${CFE_MISSION/FCS_BURN_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="HkTlmTopicId" initialValue="${CFE_MISSION/FCS_HK_TLM_TOPICID}" />
@@ -291,6 +323,7 @@
             <ParameterMap interface="SEND_HK" parameter="TopicId" variableRef="SendHkTopicId" />
             <ParameterMap interface="SET_GAIN" parameter="TopicId" variableRef="SetGainTopicId" />
             <ParameterMap interface="SET_WHEEL_LIMIT" parameter="TopicId" variableRef="SetWheelLimitTopicId" />
+            <ParameterMap interface="SET_AUTHORITY" parameter="TopicId" variableRef="SetAuthorityTopicId" />
             <ParameterMap interface="CFDP_DOWN" parameter="TopicId" variableRef="CfdpDownTopicId" />
             <ParameterMap interface="BURN" parameter="TopicId" variableRef="BurnTopicId" />
             <ParameterMap interface="HK_TLM" parameter="TopicId" variableRef="HkTlmTopicId" />

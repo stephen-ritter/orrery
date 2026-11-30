@@ -293,6 +293,10 @@ def test_command_dictionary_is_the_schedulable_law(packets: list[Packet]) -> Non
     # the Rung 1 burn ask: 40 B payload (force, duration, 3-axis), pinned the
     # same way - what fcs will check its length against.
     assert rows[(0x18D7, 0)] == ("FCS_BURN", 40)
+    # the stamped authority law: mode byte (FCS_CMD vocabulary), explicit
+    # alignment pad, and the frame it enters on - the same doctrine that
+    # ended arrival-timed gains, applied to the loop's other switch.
+    assert rows[(0x18D8, 0)] == ("FCS_SET_AUTHORITY", 16)
     # FC-dispatched subtypes pack at their OWN size, the law flight's exact
     # struct-length check enforces (sc_dispatch, CFE_EDS_ENABLED=false).
     assert rows[(0x18A9, 2)] == ("SC_CMD.StartAtsCmd", 4)
@@ -439,6 +443,24 @@ def test_set_gain_carries_its_payload(packets: list[Packet]) -> None:
     assert "APPEND_PARAMETER KP_0 64 FLOAT" in cmd_text
 
 
+def test_set_authority_carries_its_law(packets: list[Packet]) -> None:
+    """FCS_SET_AUTHORITY carries the mode AND its frame stamp.
+
+    The stamped sibling of the payloadless ENABLE/DISABLE: authority used
+    to enter on arrival, so which frame's torque was first to carry it was
+    a coin binary layout biases. The stamp makes the frame the clock, and
+    this pins that BOTH halves - mode and stamp - survived codegen, the way
+    the gain test does for SET_GAIN.
+    """
+    auth = _pkt(packets, "FCS_SET_AUTHORITY")
+    names = [item.name for item in auth.items]
+    assert any(n.endswith(".Mode") for n in names)
+    assert any(n.endswith(".ApplyFrame") for n in names)
+    assert auth.total_bytes() == 24  # 8 B header + 1 B mode + 7 B pad + 8 B stamp
+    cmd_text, _ = emit_cosmos(packets)
+    assert "APPEND_PARAMETER MODE 8 UINT" in cmd_text
+
+
 def test_wheel_limit_command_is_a_real_payload_packet(packets: list[Packet]) -> None:
     """Threshold upload: same own-packet pattern as SET_GAIN, one f64."""
     limit = _pkt(packets, "FCS_SET_WHEEL_LIMIT")
@@ -510,9 +532,9 @@ def test_topicids_header_mirrors_xml() -> None:
         assert c_topics.get(name) == value, (
             f"topic {name}: XML {value} != C header {c_topics.get(name)}"
         )
-    # one fit report topic (bsk_link -> obc_hk) joins apps + parts + ledger
-    # + CFDP + burn + fuel
-    assert len(xml_topics) == len(c_topics) == 27
+    # one fit report topic joins apps + parts + ledger + CFDP + burn + fuel
+    # + the stamped authority law
+    assert len(xml_topics) == len(c_topics) == 28
     # sps's four topics left BOTH sides (Phase 3) and stay out: a retired ID
     # is not a free ID, so neither the XML nor the C mirror may hand it out.
     assert not [n for n in c_topics if n.startswith("SPS")]
