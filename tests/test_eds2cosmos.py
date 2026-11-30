@@ -686,6 +686,55 @@ def test_target_is_an_input_not_a_fork(eds: Eds) -> None:
         assert swapped.splitlines() == expected
 
 
+def test_seds_states_reach_the_generated_def(eds: Eds) -> None:
+    """An entry's enumeration is model data, not a screen's private opinion.
+
+    The operator glance - "am I force-linked?" - reads a WORD, and the word
+    lives in the EDS like every other fact about the wire: eds_model parses
+    ``<States>`` off the entry, eds2cosmos prints STATE lines. A def that lost
+    its states would still decode bytes correctly and show an operator a bare
+    ``1``, which is the failure this pins: silently unlabeled, not loudly
+    broken.
+    """
+    from codegen.eds2cosmos import (
+        TRUTH_CONTACT_CONTAINER,
+        TRUTH_CONTAINER,
+        TRUTH_GATE_CONTAINER,
+        emit_cosmos_truth,
+    )
+
+    gate = {
+        i.name.rsplit(".", 1)[-1]: i
+        for i in eds.leaf(TRUTH_GATE_CONTAINER, "BSK_LINK")
+        if isinstance(i, Leaf)
+    }
+    assert gate["ForceLinked"].states == {0: "ENFORCE", 1: "FORCE-LINK"}
+    assert gate["GateSource"].states == {0: "DEFAULT", 1: "BOOT ENV", 2: "FLAG FILE"}
+    assert gate["LastVisible"].states == {0: "OUT OF CONTACT", 1: "IN CONTACT"}
+    assert gate["RowsSeen"].states == {}, "counters carry no words"
+
+    contact = {
+        i.name.rsplit(".", 1)[-1]: i
+        for i in eds.leaf(TRUTH_CONTACT_CONTAINER, "BSK_LINK")
+        if isinstance(i, Leaf)
+    }
+    assert contact["Visible"].states == {0: "OUT OF CONTACT", 1: "IN CONTACT"}
+
+    text = emit_cosmos_truth(
+        eds.leaf(TRUTH_CONTAINER, "BSK_LINK"),
+        target="TRUTH_CHIEF",
+        contact_items=eds.leaf(TRUTH_CONTACT_CONTAINER, "BSK_LINK"),
+        gate_items=eds.leaf(TRUTH_GATE_CONTAINER, "BSK_LINK"),
+    )
+    for line in (
+        'STATE "FORCE-LINK" 1',
+        'STATE "FLAG FILE" 2',
+        'STATE "OUT OF CONTACT" 0',
+        'STATE "IN CONTACT" 1',
+    ):
+        assert line in text
+
+
 def test_gate_state_writer_packs_the_eds_layout_field_for_field(eds: Eds) -> None:
     """The gateway WRITES the GATE_STATE payload; the def comes from the EDS.
 

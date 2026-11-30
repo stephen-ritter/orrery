@@ -156,7 +156,12 @@
         <EntryList>
           <Entry name="SimTimeS" type="float64" shortDescription="sim time [s]" />
           <Entry name="Frame" type="uint64" shortDescription="sim frame counter" />
-          <Entry name="Visible" type="uint64" shortDescription="1 = at least one referenced station above its horizon, 0 = out of contact" />
+          <Entry name="Visible" type="uint64" shortDescription="1 = at least one referenced station above its horizon, 0 = out of contact">
+            <States>
+              <State name="OUT OF CONTACT" value="0" />
+              <State name="IN CONTACT" value="1" />
+            </States>
+          </Entry>
           <Entry name="BestElevationDeg" type="float64" shortDescription="elevation at the best station, deg; negative = below every horizon" />
           <Entry name="SlantRangeKm" type="float64" shortDescription="slant range to that station [km]" />
         </EntryList>
@@ -172,9 +177,25 @@
            boundary, and the ground owns its protocol. -->
       <ContainerDataType name="GateState" shortDescription="Gateway link-gate state (ground-owned, bypass indicator)">
         <EntryList>
-          <Entry name="ForceLinked" type="uint64" shortDescription="1 = force-link bypass is engaged: packets flow regardless of the verdict" />
-          <Entry name="GateSource" type="uint64" shortDescription="who spoke last: 0=enforce default, 1=boot env, 2=flag file" />
-          <Entry name="LastVisible" type="uint64" shortDescription="the latest access verdict this gateway saw (0 during a force-linked blackout - truth keeps telling)" />
+          <Entry name="ForceLinked" type="uint64" shortDescription="1 = force-link bypass is engaged: packets flow regardless of the verdict">
+            <States>
+              <State name="ENFORCE" value="0" />
+              <State name="FORCE-LINK" value="1" />
+            </States>
+          </Entry>
+          <Entry name="GateSource" type="uint64" shortDescription="who spoke last: 0=enforce default, 1=boot env, 2=flag file">
+            <States>
+              <State name="DEFAULT" value="0" />
+              <State name="BOOT ENV" value="1" />
+              <State name="FLAG FILE" value="2" />
+            </States>
+          </Entry>
+          <Entry name="LastVisible" type="uint64" shortDescription="the latest access verdict this gateway saw (0 during a force-linked blackout - truth keeps telling)">
+            <States>
+              <State name="OUT OF CONTACT" value="0" />
+              <State name="IN CONTACT" value="1" />
+            </States>
+          </Entry>
           <Entry name="VerdictSimTimeS" type="float64" shortDescription="sim time of that verdict [s]" />
           <Entry name="RowsSeen" type="uint64" shortDescription="contact rows received from the world since boot" />
           <Entry name="FramesDropped" type="uint64" shortDescription="truth frames suppressed by a closed gate since boot" />
