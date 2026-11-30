@@ -28,5 +28,7 @@
 #define FCS_BURNSTOP_INF_EID    21 /* BURNSTOP accepted: quota closed by ground*/
 #define FCS_BURN_DONE_INF_EID   22 /* quota elapsed: burn closed by duration   */
 #define FCS_SENSOR_STALL_ERR_EID 23 /* rate feed silent past the watchdog: ENABLED->SAFE */
+#define FCS_SET_GAIN_APPLY_INF_EID 24 /* staged gain took effect on its stamped frame   */
+#define FCS_SET_GAIN_LATE_ERR_EID 25 /* stamped gain arrived after its frame: applied now */
 
 #endif /* FCS_EVENTS_H */

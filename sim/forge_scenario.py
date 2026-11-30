@@ -1950,6 +1950,15 @@ def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
     for name in start_rates:
         # Per-vehicle digests, named: a fleet prints one trajectory per body.
         print(f"{name} trajectory sha256 {trajectory_sha256(fleet.rate_history(name))}")
+    # Bench diagnostic (not a gate): a `.rate-dump` file at the repo root -
+    # carried in by the sync volume - makes the world print the raw series
+    # the digests hash, so two runs can be DIFFED to the frame where they
+    # part. Diagnosing a digest move means naming the act that moved, and
+    # a hash names nothing.
+    if (Path(__file__).resolve().parent.parent / ".rate-dump").exists():
+        for name in start_rates:
+            for tick_time, rate in fleet.rate_history(name):
+                print(f"RATESERIES {name} {tick_time:.6f} {rate!r}")
     if args.zmq:
         print(
             f"link: stale={fleet.stale_torques} foreign={fleet.foreign_frames} "

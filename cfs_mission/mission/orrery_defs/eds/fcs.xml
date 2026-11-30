@@ -61,13 +61,23 @@
            purpose: the payloadless FC-subtype pattern (CF TxFileCmd) loses
            argument fields in codegen, so an argument-bearing command here is
            a separate packet like HK_SEND_COMBINED_PKT. tests pin the wire
-           length of this exact packet. -->
+           length of this exact packet.
+           ApplyFrame is the gain law's frame stamp, and it exists by
+           measurement: with arrival-only semantics, whether a retune landed
+           in frame G's torque or G+1's was decided by which pipe wake ran
+           first - a race the anchored twin proved real (chief digests
+           8f0def1f / f393a441 differing at exactly the retune frame). A
+           stamped law makes the physics a function of the FRAME: the command
+           must merely ARRIVE before frame G, and the client sends with a
+           frame of lead. 0 means "apply on arrival" (the legacy immediate
+           form, kept for operator tools and ATS rows that predate the stamp). -->
       <ContainerDataType name="SetGainCmd" baseType="CFE_HDR/CommandHeader">
       </ContainerDataType>
 
       <ContainerDataType name="SetGainPayload" shortDescription="fcs gain parameters">
         <EntryList>
           <Entry name="Kp" type="BSK_LINK/Vector3" shortDescription="per-axis proportional gain [N m per rad/s]" />
+          <Entry name="ApplyFrame" type="BASE_TYPES/uint64" shortDescription="apply from sensor frames >= this; 0 = on arrival" />
         </EntryList>
       </ContainerDataType>
 

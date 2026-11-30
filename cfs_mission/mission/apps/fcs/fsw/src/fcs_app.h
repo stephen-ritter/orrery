@@ -122,6 +122,17 @@ typedef struct
     FCS_Mode_t Mode;
     double     Kp[FCS_AXES];
 
+    /* Staged gain law (frame-stamped SET_GAIN). Arrival order decided
+     * whether a retune landed in frame G or G+1 - a race the anchored twin
+     * measured (digests differing at exactly the retune frame). A stamped
+     * command makes the law a function of the FRAME: it waits here until
+     * the sensor watermark reaches ApplyFrame, and any arrival earlier than
+     * that is merely early. It belongs to the armed authority: DISABLE or
+     * any SAFE trip clears it, and ground recovery re-arms a fresh law. */
+    double PendingKp[FCS_AXES];
+    uint64 PendingApplyFrame;
+    uint8  PendingValid;
+
     uint32 CommandCounter;
     uint32 CommandErrorCounter;
     uint32 SensorFramesReceived;    uint32 SensorFramesBadLen;   /* counted, never fatal: link audit covers it */

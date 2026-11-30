@@ -117,6 +117,14 @@ def _pack_items(
         missing = [i.name.rsplit(".", 1)[-1] for i in items if not _is_padding(i)]
         raise AtsComposeError(f"{name} needs arguments {missing}")
     args = dict(args)
+    # A frame stamp defaults to "on arrival": a stored ceremony is written
+    # offline, and its author cannot know which frame the craft will be
+    # flying when it fires. The stamped form belongs to the anchored flight
+    # client, which knows its own frame and sends with a frame of lead.
+    for item in items:
+        _key = item.name.rsplit(".", 1)[-1]
+        if _key.upper().replace("_", "").endswith("APPLYFRAME") and _key not in args:
+            args[_key] = 0
     out = bytearray()
     for item in items:
         key = item.name.rsplit(".", 1)[-1]

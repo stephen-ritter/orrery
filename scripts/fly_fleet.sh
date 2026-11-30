@@ -58,8 +58,15 @@ START_EVERY=70
 # cadence), which left ONE act to chance and made the deputy baseline
 # bistable (85241e3a... / d5c2dbb6..., 50/50). Every vehicle therefore
 # sends SET_GAIN at GAIN_AFTER sim frames past its own ENABLE anchor
-# (--gain-frame, the single-vehicle cure).
-GAIN_AFTER=7
+# (--gain-frame, the single-vehicle cure). That frame now RIDES THE PACKET as
+# its ApplyFrame stamp: the craft enters the gain on that sensor frame no
+# matter when the bytes landed, so the anchor is the physics frame itself, not
+# merely the frame the command happened to reach. The env override exists for
+# ONE sanctioned use: shifting the anchor deliberately to identify a digest
+# attractor (a shift that reproduces a "moved" digest names the act that
+# moved). The default is the law; an overridden flight is an experiment,
+# never a gate.
+GAIN_AFTER="${GAIN_AFTER:-7}"
 
 # Derived fleet: index = instance = port block, name = container suffix.
 mapfile -t FACTS < <(uv run python -c "

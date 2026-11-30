@@ -20,8 +20,8 @@ ground client this drives and proves, in order:
    decoded bytes, no relandering), and every sensor frame past that boundary
    has a torque answer - no frame may go unanswered; the sim's CMD_ECHO on
    :5591 proves the commanded torque is what the effector actually felt;
-5. uplink FCS SET_GAIN re-tunes the loop live, verified from HK Kp and from
-   subsequent torque frames matching the NEW gain;
+5. uplink FCS SET_GAIN re-tunes the loop live on its STAMPED frame, verified
+   from HK Kp and from subsequent torque frames matching the NEW gain;
 6. the rate norm visible in onboard knowledge decays while the loop runs.
 
 Offsets and MsgIds are read from the EDS model - the same build that emits the
@@ -35,9 +35,14 @@ previous vehicle's client finished - wall-clock jitter the paced world turns
 into a different ENABLE frame and a different trajectory - so they hold
 ENABLE until their own beacon shows the requested frame, and a client too
 late to reach the anchor fails instead of flying an unrepeatable run. The
-same anchor extends to SET_GAIN (``--gain-frame``): unanchored, that send
-rides the 7.8 s FCS_HK poll phase, and a mission rebuild that shifts the
-phase moves the frame and re-rolls the digest with the physics untouched.
+same anchor extends to SET_GAIN (``--gain-frame``), and now rides the WIRE:
+the packet carries the frame as its ``ApplyFrame`` stamp, the client sends one
+frame early, and fcs enters the staged law on the wake that processes that
+frame. The trajectory stops being a function of arrival — the measured lesson
+being that the same tree produced two digests, differing exactly at the frame
+where arrival order decided whether the retune was inside that frame's torque
+or the next one's. The drift guard keeps its meaning: missing the send-by
+frame still names a client that joined too late.
 """
 
 from __future__ import annotations
@@ -63,6 +68,8 @@ FCS_APP = "FCS"
 FCS_FC_ENABLE = 1
 EVS_FCS_ENABLE_EID = 3  # fcs_events.h FCS_ENABLE_INF_EID
 EVS_FCS_SET_GAIN_EID = 5  # fcs_events.h FCS_SET_GAIN_INF_EID
+EVS_FCS_SET_GAIN_APPLY_EID = 24  # staged gain took effect on its stamped frame
+EVS_FCS_SET_GAIN_LATE_EID = 25  # stamped gain arrived after its frame (a bug to fail on)
 NEW_KP = (25.0, 25.0, 25.0)
 
 ECHO_ENDPOINT = "tcp://127.0.0.1:5591"
@@ -198,11 +205,14 @@ def main(argv: list[str] | None = None) -> int:
         "--gain-frame",
         type=int,
         default=0,
-        help="hold SET_GAIN until the beacon shows this ABSOLUTE sim frame (the "
-        "lesson: unanchored, the send rides the 7.8 s FCS_HK poll PHASE - a "
-        "container-boot artifact that moved the SET_GAIN frame when the mission "
-        "grew an app, re-rolling a frozen digest with the physics untouched; "
-        "0 keeps the legacy HK-gated cadence so historical baselines stand)",
+        help="stamp SET_GAIN with this ABSOLUTE sim frame: the client sends with "
+        "one frame of lead and the craft enters the gain on the sensor frame at "
+        "or past the stamp (the lessons: unanchored, the send rode the 7.8 s "
+        "FCS_HK poll PHASE - a container-boot artifact; unstamped, arrival "
+        "decided whether the retune rode that frame's torque or the next "
+        "frame's - a coin binary layout biases. Either re-rolled a frozen "
+        "digest with the physics untouched; 0 keeps the legacy HK-gated "
+        "on-arrival form so historical baselines stand)",
     )
     args = ap.parse_args(argv)
     block = ports(args.instance)
@@ -362,13 +372,21 @@ def main(argv: list[str] | None = None) -> int:
                 # retirement of 25fc027b). Anchored: send on exactly this
                 # beacon frame, loud failure if the window was missed.
                 anchored = bool(args.gain_frame)
-                anchor_ready = anchored and log.max_frame >= args.gain_frame
+                # The stamp does the anchoring now: the client sends EARLY
+                # (one frame before the law's frame) and fcs enters the gain
+                # on the wake that processes the stamped frame. Arrival was
+                # once the physics' clock - the anchored twin measured both
+                # digests the coin could land on, differing at exactly this
+                # frame - and arrival order is the last thing the law may
+                # depend on. The drift guard keeps its old meaning: sending
+                # this late still names a client that joined too late.
+                anchor_ready = anchored and log.max_frame >= args.gain_frame - 1
                 if anchor_ready:
-                    drift = log.max_frame - args.gain_frame
+                    drift = log.max_frame - (args.gain_frame - 1)
                     if drift > 2:
                         raise AssertionError(
                             f"gain-frame anchor missed: first frame at trigger was "
-                            f"{log.max_frame}, asked >= {args.gain_frame} - the client "
+                            f"{log.max_frame}, asked >= {args.gain_frame - 1} - the client "
                             "started too late and its digest would not repeat"
                         )
                 if anchor_ready or (hk and hk.torque_issued >= 5):
@@ -382,22 +400,50 @@ def main(argv: list[str] | None = None) -> int:
                             f"law verified on {len(live)} frames exactly, "
                             f"sim applied {echo.applied_nonzero}"
                         )
-                    if anchor_ready:
-                        print(f"SET_GAIN anchored at sim frame {log.max_frame}")
                     stage = "retune"
-                    client.send_packet(build_cmd(fcs_gain.msgid, 0, struct.pack("<3d", *NEW_KP)))
+                    if anchor_ready:
+                        payload = struct.pack("<3dQ", *NEW_KP, args.gain_frame)
+                        print(
+                            f"SET_GAIN staged: beacon {log.max_frame}, "
+                            f"applies from frame {args.gain_frame}"
+                        )
+                    else:
+                        payload = struct.pack("<3d", *NEW_KP)  # legacy form: applies on arrival
+                    client.send_packet(build_cmd(fcs_gain.msgid, 0, payload))
                     sent_gain_at = time.monotonic()
                     print(f"uplinked FCS SET_GAIN Kp={NEW_KP}")
                 continue
 
             if stage == "retune":
+                # The stamp's bookkeeping is graded here, not just the gain.
+                # LATE (EID 25) means the client's frame of lead evaporated -
+                # the flight would fly the legacy physics again, so it fails
+                # loudly. APPLIED (EID 24) is the positive proof the staged
+                # law entered the loop ON its frame, which is the whole point
+                # of stamping; anchored runs must see it before the decay
+                # stage starts grading frames against the new gain.
+                for app, eid, _text in log.evs_events:
+                    if app == FCS_APP and eid == EVS_FCS_SET_GAIN_LATE_EID:
+                        raise AssertionError(
+                            "stamped SET_GAIN arrived after its frame - the client sent "
+                            "too late and the retune flew arrival-timed physics again"
+                        )
                 if hk and all(abs(k - want) < 1e-9 for k, want in zip(hk.kp, NEW_KP, strict=True)):
                     gain_seen = True
+                want_eid = EVS_FCS_SET_GAIN_APPLY_EID if args.gain_frame else EVS_FCS_SET_GAIN_EID
                 gain_seen = gain_seen or any(
-                    app == FCS_APP and eid == EVS_FCS_SET_GAIN_EID for app, eid, _ in log.evs_events
+                    app == FCS_APP and eid == want_eid for app, eid, _ in log.evs_events
                 )
                 if gain_seen and len(log.torque_by_frame) >= 12:
                     gain_ack_frame = max(log.torque_by_frame)
+                    if args.gain_frame:
+                        # The stamp IS where the physics changed: every frame
+                        # at or past it carries the new gain exactly, even
+                        # frames the staged/applied events have already slid
+                        # under. No conservative skipping - that skipping
+                        # existed for arrival uncertainty, and arrival is no
+                        # longer part of the law.
+                        gain_ack_frame = args.gain_frame - 1
                     stage = "decay"
                 continue
 

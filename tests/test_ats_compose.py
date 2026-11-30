@@ -35,7 +35,7 @@ def test_dictionary_covers_the_ladder(dictionary: tuple[dict, dict]) -> None:
     """The Phase 5 ladder commands, each at its true subtype payload length."""
     rows, _by_name = dictionary
     assert rows[(0x18C8, 1)] == ("FCS_CMD.EnableCmd", 0)
-    assert rows[(0x18CA, 0)] == ("FCS_SET_GAIN", 24)
+    assert rows[(0x18CA, 0)] == ("FCS_SET_GAIN", 32)  # Kp trio + frame stamp
     # SC control subcommands are judged at their SUBTYPE length: flight
     # sc_dispatch validates exact struct sizes, and the EDS subtype carries
     # AtsNum + padding - a flat 0 here would send the ground lying.
@@ -98,15 +98,19 @@ def test_unknown_command_refused(dictionary: tuple[dict, dict]) -> None:
 
 
 def test_gain_pack_is_the_wire_law(dictionary: tuple[dict, dict]) -> None:
-    """SET_GAIN packs three little-endian doubles and the right checksum."""
+    """SET_GAIN packs three little-endian doubles and the right checksum.
+
+    The frame stamp rides along at its default of 0 - a stored ceremony
+    applies on arrival; only the anchored flight client stamps a frame.
+    """
     rows, by_name = dictionary
     gain = {"Kp_0": 1.5, "Kp_1": 0.25, "Kp_2": 20.0}
     image = build_command("FCS_SET_GAIN", gain, rows=rows, by_name=by_name)
-    assert len(image) == 8 + 24
+    assert len(image) == 8 + 32
     assert image[:2] == (0x18CA).to_bytes(2, "big")
     assert image[6] == 0  # function code
     assert image[7] == cfs_checksum(image[:7] + b"\x00" + image[8:])
-    assert image[8:] == struct.pack("<3d", 1.5, 0.25, 20.0)  # target-native, as FCS parses it
+    assert image[8:] == struct.pack("<3dQ", 1.5, 0.25, 20.0, 0)  # target-native, as FCS parses it
 
 
 def test_argument_lies_refused(dictionary: tuple[dict, dict]) -> None:
