@@ -169,6 +169,33 @@ def test_declared_mask_reads_the_manifest_not_the_wire() -> None:
     assert declared_mask(["imuSensor"], None, rows) == 0
 
 
+def test_infrastructure_rows_are_claimed_directly_never_by_type() -> None:
+    """Contact has no type to declare, so claims are its only door.
+
+    An infrastructure row names no bskforge type: no hardware declaration in
+    the world claims it (declaring every type there is leaves its bit low).
+    The scenario's DIRECT claim - a ground_stations reference - is what puts
+    the bit up, because the claim is a fact about the DATA BUS. An override
+    still has final say: acceptance can lie about this row exactly like any
+    other, and a claim naming a row with no frame is a no-op, not a crash.
+    """
+    from sim.parts import declared_mask
+
+    rows = ROWS
+
+    def bit(name: str) -> int:
+        return 1 << NAMES.index(name)
+
+    every_type = sorted({t for row in rows for t in row.bskforge_types})
+    assert declared_mask(every_type, None, rows) & bit("contact") == 0
+    assert declared_mask([], None, rows, claims=["contact"]) == bit("contact")
+    assert declared_mask(["gpsReceiver"], None, rows, claims=["contact"]) == (
+        bit("gnss") | bit("contact")
+    )
+    assert declared_mask([], {"contact": False}, rows, claims=["contact"]) == 0
+    assert declared_mask([], None, rows, claims=["no_such_row"]) == 0
+
+
 def test_injections_lie_about_bits_and_never_the_digest() -> None:
     """The knobs a check uses are validated before a plant is built.
 

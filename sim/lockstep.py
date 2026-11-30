@@ -68,6 +68,11 @@ TOPIC_CAM = b"CAM"
 # tick. A lost frame is a short burn, never an endless one.
 TOPIC_BURN = b"BURN"
 TOPIC_TRUTH = b"TRUTH"
+# The contact rung's second truth packet: the access verdict, on the SAME
+# truth socket under its own topic. The gateway stamps the packet id from the
+# topic it subscribed with (TRUTH=1, TRUTH_CONTACT=2) and stays opaque - the
+# defs remain the single source of layout truth, exactly like the state frame.
+TOPIC_TRUTH_CONTACT = b"TRUTH_CONTACT"
 # The boot handshake: the world's declared part fit, on the sensor socket
 # every tick. Not a part and not telemetry - it is the link's own control
 # chatter, so it joins the barrier constants rather than OBSERVER_TOPICS, and
@@ -235,6 +240,11 @@ class RigChannel:
     apply_torque: Callable[[np.ndarray], None]
     truth_provider: Callable[[], bytes]
     kp: np.ndarray
+    # The contact rung's second truth frame (optional): published every tick
+    # on the truth socket under TOPIC_TRUTH_CONTACT when set. Ground-only,
+    # telemetry-only, physics-neutral - the same PUB drop law as the state
+    # frame. A vehicle referencing no station has no provider and no frames.
+    truth_contact_provider: Callable[[], bytes] | None = None
     # Registry-driven observability: one provider per registered
     # topic, publish order = insertion order (determinism: the digest
     # ledger depends on the world never racing itself). A provider may
@@ -315,6 +325,7 @@ class LockstepRig:
         fit_provider: Callable[[], bytes] | None = None,
         cam_sink: Callable[[CamConfig], None] | None = None,
         burn_sink: Callable[[BurnCommand], None] | None = None,
+        truth_contact_provider: Callable[[], bytes] | None = None,
     ) -> None:
         """Wire the channels; the plant(s) must already be built and initialized.
 
@@ -354,6 +365,7 @@ class LockstepRig:
                     fit_provider=fit_provider,
                     cam_sink=cam_sink,
                     burn_sink=burn_sink,
+                    truth_contact_provider=truth_contact_provider,
                 )
             ]
         if not channels:
@@ -701,6 +713,12 @@ class LockstepRig:
                 sensor_bytes = bytes(encode_sensor_frame(sim_time_s, _vec3(omega_meas), self.frame))
                 ch.sockets["sensor"].send_multipart([TOPIC_SENSOR, sensor_bytes])
                 ch.sockets["truth"].send_multipart([TOPIC_TRUTH, ch.truth_provider()])
+                if ch.truth_contact_provider is not None:
+                    # Same tick, same instant, same socket: the verdict and
+                    # the state frame can never disagree about "when".
+                    ch.sockets["truth"].send_multipart(
+                        [TOPIC_TRUTH_CONTACT, ch.truth_contact_provider()]
+                    )
                 for topic, provider in ch.observers.items():
                     # Observability: registry-driven, sampled at the same
                     # instant as the sensor frame,

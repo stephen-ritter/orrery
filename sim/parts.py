@@ -369,23 +369,29 @@ def declared_mask(
     bskforge_types: Iterable[str],
     override: dict[str, bool] | None = None,
     rows: list[Part] | None = None,
+    claims: Iterable[str] = (),
 ) -> int:
     """What a vehicle's manifest CLAIMS, as a fit mask.
 
     A row is claimed when the scenario declares ANY of the bskforge types that
     row covers (the onboard bundle row covers four instruments, so one CSS is
-    enough to claim the frame). ``override`` injects a deliberate lie for
-    acceptance - claim a part that is not there, hide one that is - and the
-    driver prints every override, because no run may whisper one.
+    enough to claim the frame). ``claims`` names rows a scenario declares
+    DIRECTLY - infrastructure rows carry no bskforge type, and a referencing
+    vehicle's bus really streams them; contact is the first such claim, and
+    claiming nothing while streaming something would be its own lie.
+    ``override`` injects a deliberate lie for acceptance - claim a part that is
+    not there, hide one that is - and the driver prints every override, because
+    no run may whisper one.
 
     Kept free of Basilisk and of ``self`` so the acceptance logic is unit-testable
     without a plant: the handshake's whole job is to catch two sources of truth
     disagreeing, so its own arithmetic must be checkable on a bare list.
     """
     declared_types = set(bskforge_types)
+    direct_claims = set(claims)
     mask = 0
     for row in frame_rows(load_registry()) if rows is None else rows:
-        claimed = bool(declared_types & set(row.bskforge_types))
+        claimed = bool(declared_types & set(row.bskforge_types)) or row.name in direct_claims
         if override and row.name in override:
             claimed = override[row.name]
         if claimed:
