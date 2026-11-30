@@ -27,4 +27,7 @@
 /* part: fuel - Fuel tank ledger (the thermodynamic books, on the bus) */
 #define CFE_MISSION_BSK_LINK_FUEL_STATE_TLM_TOPICID 216
 
+/* part: contact - Ground access verdict (the horizon's opinion, on the bus) */
+#define CFE_MISSION_BSK_LINK_CONTACT_STATE_TLM_TOPICID 218
+
 #endif /* ORRERY_PART_TOPICIDS_H */

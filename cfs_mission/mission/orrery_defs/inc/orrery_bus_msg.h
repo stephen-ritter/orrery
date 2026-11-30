@@ -595,6 +595,28 @@ _Static_assert(sizeof(BskSensorFrame_Payload_t) == 40, "SensorFrame payload drif
 _Static_assert(sizeof(BskOnboardState_Payload_t) == 128, "OnboardState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskNavState_Payload_t) == 64, "NavState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskFuelState_Payload_t) == 48, "FuelState payload drift vs bsk_link.xml");
+
+/* BSK_LINK/ContactState: the ground access verdict, sampled onto the bus by
+ * the world (union across the stations this vehicle references). Infrastructure
+ * on the wire: no onboard app reads it - a real radio in a real blackout knows
+ * nothing either. Visible rides as uint64 so every field stays an 8-byte
+ * scalar; the whole frame is LE doubles. */
+typedef struct
+{
+    double   SimTimeS;         /* sim time [s]                       */
+    uint64   Frame;            /* sim frame counter                  */
+    uint64   Visible;          /* 1 = a referenced station is up     */
+    double   BestElevationDeg; /* best-station elevation, deg        */
+    double   SlantRangeKm;     /* slant range to that station [km]   */
+} __attribute__((packed)) BskContactState_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_TelemetryHeader_t    TelemetryHeader;
+    BskContactState_Payload_t    Payload;
+} BskContactStateTlm_t;
+
+_Static_assert(sizeof(BskContactState_Payload_t) == 40, "ContactState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskTorqueCmd_Payload_t) == 40, "TorqueCommand payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskStepAck_Payload_t) == 24, "StepAck payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskFitState_Payload_t) == 52, "FitState payload drift vs bsk_link.xml");

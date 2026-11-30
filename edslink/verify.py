@@ -74,6 +74,20 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
             "TicksThrottled": 2.0,
         },
     ),
+    # The ground access verdict (contact rung). 40 B is the C twin's contract
+    # (orrery_bus_msg.h). Visible rides as uint64 so every field stays an
+    # 8-byte scalar - one LE layout, and a negative elevation (out of contact,
+    # truth never blanks) stays a possible reading, not a type accident.
+    "ContactState": (
+        "<dQQdd",
+        {
+            "SimTimeS": 612.5,
+            "Frame": 612,
+            "Visible": 1,
+            "BestElevationDeg": 34.5,
+            "SlantRangeKm": 700.25,
+        },
+    ),
     # The star tracker's own opinion, quaternion only. 48 B is
     # what the registry row declares and what the generic consumer checks at
     # boot; scalar-first is a convention pinned against the device elsewhere.

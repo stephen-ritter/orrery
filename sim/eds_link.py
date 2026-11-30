@@ -37,6 +37,7 @@ DB_NAME = "orrery"
 
 __all__ = [
     "BurnCommand",
+    "ContactState",
     "FitManifest",
     "NavState",
     "OnboardState",
@@ -45,6 +46,7 @@ __all__ = [
     "TorqueCommand",
     "available",
     "decode_burn_command",
+    "decode_contact_state",
     "decode_fit_manifest",
     "decode_nav_state",
     "decode_onboard_state",
@@ -369,6 +371,30 @@ def decode_fuel_state(payload: bytes) -> FuelState:
         fuel_spent_kg=obj["FuelSpentKg"](),
         ticks_starved=obj["TicksStarved"](),
         ticks_throttled=obj["TicksThrottled"](),
+    )
+
+
+@dataclass(frozen=True)
+class ContactState:
+    """A decoded ``BSK_LINK/ContactState`` frame (the access verdict, sampled)."""
+
+    sim_time_s: float
+    frame: int
+    visible: int
+    best_elevation_deg: float
+    slant_range_km: float
+
+
+def decode_contact_state(payload: bytes) -> ContactState:
+    """Decode the body of a ``BSK_LINK/ContactState`` frame."""
+    lib = _lib()
+    obj = entry("BSK_LINK/ContactState")(lib.PackedObject(payload))
+    return ContactState(
+        sim_time_s=obj["SimTimeS"](),
+        frame=obj["Frame"](),
+        visible=obj["Visible"](),
+        best_elevation_deg=obj["BestElevationDeg"](),
+        slant_range_km=obj["SlantRangeKm"](),
     )
 
 

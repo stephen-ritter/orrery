@@ -144,6 +144,24 @@
         </EntryList>
       </ContainerDataType>
 
+      <!-- Basilisk -> ground: the ACCESS VERDICT for one sim instant (contact
+           rung). The world computes it at ground stations the vehicle never
+           claims as hardware; the row is infrastructure, not a part: the craft
+           reads nothing (subscribers = []) and the verdict rides every frame,
+           in contact or out - truth never blanks. Aggregate by the UNION rule
+           over the vehicle's referenced stations: Visible = OR, the geometry
+           from the currently best station. Wire law: numbers only - station
+           names are ground-side knowledge the screens already hold. -->
+      <ContainerDataType name="ContactState" shortDescription="Ground access verdict for one sim instant (union across referenced stations)">
+        <EntryList>
+          <Entry name="SimTimeS" type="float64" shortDescription="sim time [s]" />
+          <Entry name="Frame" type="uint64" shortDescription="sim frame counter" />
+          <Entry name="Visible" type="uint64" shortDescription="1 = at least one referenced station above its horizon, 0 = out of contact" />
+          <Entry name="BestElevationDeg" type="float64" shortDescription="elevation at the best station, deg; negative = below every horizon" />
+          <Entry name="SlantRangeKm" type="float64" shortDescription="slant range to that station [km]" />
+        </EntryList>
+      </ContainerDataType>
+
       <!-- Basilisk -> cFS: the satellite's OPINION of its attitude (registered exit
            part). The star tracker's OWN message (Basilisk STSensorMsgPayload:
            quaternion in, nothing else) sampled off the fitted device with the
@@ -432,6 +450,12 @@
         </EntryList>
       </ContainerDataType>
 
+      <ContainerDataType name="ContactStateTlm" baseType="CFE_HDR/TelemetryHeader">
+        <EntryList>
+          <Entry name="Payload" type="ContactState" />
+        </EntryList>
+      </ContainerDataType>
+
       <ContainerDataType name="AttitudeStateTlm" baseType="CFE_HDR/TelemetryHeader">
         <EntryList>
           <Entry name="Payload" type="AttitudeState" />
@@ -544,6 +568,11 @@
               <GenericTypeMap name="TelemetryDataType" type="FuelStateTlm" />
             </GenericTypeMapSet>
           </Interface>
+          <Interface name="CONTACT_STATE_TLM" shortDescription="Software bus ingested ground access verdict (union across referenced stations; no onboard reader)" type="CFE_SB/Telemetry">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TelemetryDataType" type="ContactStateTlm" />
+            </GenericTypeMapSet>
+          </Interface>
           <Interface name="ATTITUDE_STATE_TLM" shortDescription="Software bus ingested star tracker attitude fix (opinion, never truth)" type="CFE_SB/Telemetry">
             <GenericTypeMapSet>
               <GenericTypeMap name="TelemetryDataType" type="AttitudeStateTlm" />
@@ -596,6 +625,7 @@
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="OnboardStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_ONBOARD_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="NavStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_NAV_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="FuelStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_FUEL_STATE_TLM_TOPICID}" />
+            <Variable type="BASE_TYPES/uint16" readOnly="true" name="ContactStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_CONTACT_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="AttitudeStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_ATTITUDE_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="OpNavStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_OPNAV_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="CamStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_CAM_STATE_TLM_TOPICID}" />
@@ -611,6 +641,7 @@
             <ParameterMap interface="ONBOARD_STATE_TLM" parameter="TopicId" variableRef="OnboardStateTlmTopicId" />
             <ParameterMap interface="NAV_STATE_TLM" parameter="TopicId" variableRef="NavStateTlmTopicId" />
             <ParameterMap interface="FUEL_STATE_TLM" parameter="TopicId" variableRef="FuelStateTlmTopicId" />
+            <ParameterMap interface="CONTACT_STATE_TLM" parameter="TopicId" variableRef="ContactStateTlmTopicId" />
             <ParameterMap interface="ATTITUDE_STATE_TLM" parameter="TopicId" variableRef="AttitudeStateTlmTopicId" />
             <ParameterMap interface="OPNAV_STATE_TLM" parameter="TopicId" variableRef="OpNavStateTlmTopicId" />
             <ParameterMap interface="CAM_STATE_TLM" parameter="TopicId" variableRef="CamStateTlmTopicId" />
