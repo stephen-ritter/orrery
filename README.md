@@ -204,6 +204,22 @@ telemetry and command ports, not a fixed sleep), a provenance check of the binar
 flew, a pre-launch sweep of stale containers and evidence — and a stop
 delivered at a tick boundary so a perpetual run still prints its digest.
 
+**A fresh craft boots with an empty recorder's stage.** `/cf/img` and the store's
+inventory live in the host build tree and survive every `down`, so bytes from an
+earlier flight would be adopted by the next one: a census of files this craft can
+never have captured, and a queue spending receipts it never earned. The law is one
+script — `scripts/store_stage.sh` — spoken by two doors: `fleet.sh up`, before any
+craft boots, and the craft's own `container-start`, immediately before the core
+starts. The second door exists because benches that launch their own container
+never pass through `up`; the first full acceptance sweep found that gap on
+2026-11-30, when a wake-list bench woke on 132 inherited frames and failed its
+empty-store precondition while the claim it grades (the camera stayed asleep)
+passed. To test inheritance deliberately, name it — `FRESH_STORE=0 fleet.sh up
+<scenario>` keeps the seeded stage and records that intent in `cf/KEEP_STORE`
+under the scenario's own name, so no other flight can borrow the exemption;
+`fleet.sh down` ends it. (`scripts/store_stage.sh status` shows what a boot would
+find. `check_cam_store.sh` is the bench the override exists for.)
+
 ## Component registry
 
 The scenario file is the **vehicle manifest**: a `[[spacecraft.sensors]]` block

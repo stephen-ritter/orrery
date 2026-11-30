@@ -181,34 +181,34 @@ scenario_up() {
     uv run python -m codegen.emit_applist --scenario "$SCENARIO" || return 1
     uv run python -m codegen.emit_store --scenario "$SCENARIO" || return 1
 
-    # A fresh world boots an EMPTY store (law 2026-11-27). /cf/img and the
-    # store's manifest live in the host build tree, which survives every
-    # `down` - a swapped-in scenario used to adopt the DEAD world's frames:
-    # the boot census faithfully restored a ledger of files this world could
-    # never have made (play-session scar: a fresh snap craft booted full,
-    # refused its own captures as over-capacity, and published an inventory
-    # of 512 ghosts). The recorder's stage is wiped at every `up`, beside the
-    # startup tables and the build list the door already re-lands: an empty
-    # store is a scenario fact, not inherited scenery. Bench legs that TEST
-    # inheritance (check_cam_store seeds receipts on purpose) name the
-    # override FRESH_STORE=0 loudly - the ORRERY_ALLOW_STALE precedent: an
-    # override nobody sees is a fence nobody trusts. A hand-run
-    # `docker compose up` skips the door, the same exception the per-vehicle
-    # startup tables document.
+    # A fresh craft boots an EMPTY store (law 2026-11-27). /cf/img and the
+    # store's manifest live in the host build tree, which survives every `down`
+    # - a swapped-in scenario used to adopt the DEAD world's frames: the boot
+    # census faithfully restored a ledger of files this world could never have
+    # made (play-session scar: a fresh snap craft booted full, refused its own
+    # captures as over-capacity, and published an inventory of 512 ghosts). The
+    # recorder's stage is swept at every `up`, beside the startup tables and the
+    # build list the door already re-lands: an empty store is a scenario fact,
+    # not inherited scenery.
+    #
+    # The LAW lives in scripts/store_stage.sh, and this door is only one of the
+    # two places that speaks it. The other is the craft's own boot script
+    # (orrery_defs/cpu1/container-start), because this door was never the whole
+    # fence: a bench that `docker run`s its own craft and flies the world on the
+    # host venv skips `up` entirely, and on 2026-11-30 the first full ladder paid
+    # for that - startup-table's "no eye declared" leg woke on 132 frames two
+    # camera benches had recorded and failed its empty-store precondition on
+    # inherited bytes, while the claim it exists to grade (the camera stayed
+    # asleep) passed. Sweeping here too, before compose touches anything, keeps
+    # the fleet's own handover clean and is where the operator's named override
+    # gets translated: FRESH_STORE cannot cross a `docker` boundary, so `up`
+    # writes cf/KEEP_STORE with the scenario stem it was seeded for (inherited
+    # by check_cam_store on purpose) and a fresh `up` clears a stale one. Bench
+    # legs that TEST inheritance name FRESH_STORE=0 loudly, the ORRERY_ALLOW_STALE
+    # way - an override nobody sees is a fence nobody trusts.
     CF_STAGE="cfs_mission/mission/build/exe/cpu1/cf"
-    case "${FRESH_STORE:-1}" in
-        1)
-            if [ -e "$CF_STAGE/img" ] || [ -e "$CF_STAGE/manifest.txt" ]; then
-                rm -rf "$CF_STAGE/img" "$CF_STAGE/manifest.txt" "$CF_STAGE/manifest.part"
-                echo "[${STEM}] store stage wiped: a fresh world starts with nothing to sell"
-            fi
-            ;;
-        0) echo "[${STEM}] FRESH_STORE=0: keeping the seeded store stage (inheritance is the thing under test)" ;;
-        *)
-            echo "fleet.sh: FRESH_STORE must be 1 (wipe, the law) or 0 (named override); got '${FRESH_STORE}'" >&2
-            return 1
-            ;;
-    esac
+    bash scripts/store_stage.sh sweep --who "fleet.sh up ${STEM}" \
+        --scenario "$SCENARIO" --stage "$CF_STAGE" || return 1
 
     # a cold machine builds both images and the mission inside `up` (the
     # compose init services; the mission install rewrites the image's own
@@ -325,6 +325,13 @@ fleet_down() {
             echo "[down] swept link-gate flag files (the next plant enforces):" >&2
             printf '         %s\n' $swept >&2
         fi
+    fi
+    # A seeded-store override is plant equipment too. It is scoped to the
+    # scenario that seeded it, but a crashed bench must not leave a shield
+    # standing for the next flight to trip over: down ends its life, loudly.
+    if [ -e cfs_mission/mission/build/exe/cpu1/cf/KEEP_STORE ]; then
+        echo "[down] swept the store-seed override: $(head -n1 cfs_mission/mission/build/exe/cpu1/cf/KEEP_STORE | tr -d '[:space:]')" >&2
+        rm -f cfs_mission/mission/build/exe/cpu1/cf/KEEP_STORE
     fi
     [ -n "${SCENARIO:-}" ] && echo "[${STEM:-?}] down" || true
 }

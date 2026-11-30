@@ -99,6 +99,10 @@ services:
     environment:
       HOME: /tmp
       ORRERY_VEHICLE: chief
+      # the craft's boot fence sweeps its recorder's stage unless the door kept
+      # it on purpose, and a keep is scoped to the SCENARIO it was seeded for -
+      # so the craft has to know what it is booting for, exactly as the world does
+      ORRERY_SCENARIO: "${ORRERY_SCENARIO:-/work/sim/scenarios/twin_ops.toml}"
       ORRERY_TLM_PORT: "${CHIEF_BEACON:-5050}"
       ORRERY_CMD_PORT: "${CHIEF_UPLINK:-5051}"
       ORRERY_ZMQ_SENSOR_ENDPOINT: "tcp://127.0.0.1:${CHIEF_SENSOR:-5580}"
@@ -143,6 +147,9 @@ services:
     environment:
       HOME: /tmp
       ORRERY_VEHICLE: deputy
+      # scoped store-seed override, same reason as chief: the boot fence must be
+      # able to tell whose scenario it is keeping bytes for
+      ORRERY_SCENARIO: "${ORRERY_SCENARIO:-/work/sim/scenarios/twin_ops.toml}"
       ORRERY_TLM_PORT: "${DEPUTY_BEACON:-5052}"
       ORRERY_CMD_PORT: "${DEPUTY_UPLINK:-5053}"
       ORRERY_ZMQ_SENSOR_ENDPOINT: "tcp://127.0.0.1:${DEPUTY_SENSOR:-5600}"

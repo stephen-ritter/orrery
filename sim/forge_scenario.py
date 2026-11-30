@@ -1946,6 +1946,12 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         ap.error(str(exc))
 
+    # The recorder's stage is swept by the CRAFT's boot door, not here: the store's
+    # inventory is a census published at ES boot, so a sweep that runs after the
+    # craft is up deletes the proof the census is alive (learned at rc=1 on
+    # 2026-11-30, when a world-side sweep broke "the store signed no inventory").
+    # scripts/store_stage.sh carries the law; scripts/fleet.sh up and the craft's
+    # own container-start are the two doors that speak it.
     names = scenario_spacecraft(args.scenario)
     if len(names) > 1:
         return _main_fleet(args, names)
