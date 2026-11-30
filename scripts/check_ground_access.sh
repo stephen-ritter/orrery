@@ -17,6 +17,20 @@
 #                             access and feeds no physics, so a moved digest
 #                             means the planet feed leaked into the dynamics.
 #
+# WHY THIS SEAT FLIES FORCE-LINKED (and says so on every line). The contact
+# door (GROUND-LINK b) enforces the horizon on both the beacon and the uplink,
+# and this bench's control legs COMMAND AT FRAME 9 - deep in the dark of a
+# scenario whose AOS is t=12. Enforce would refuse those commands (correctly:
+# that is the door's job, and scripts/check_contact.sh is where that job is
+# graded, in the dark, with no bypass). What this bench grades is the CONTENT
+# of the verdict, and a force-linked wire is the only wire on which dark rows
+# can be compared at all - so it engages the BOOT-ENV door for its own flight,
+# asserts the mission booted FORCE-LINK, and the probe then proves the bypass
+# does not falsify anything: the dark rows still arrive, still reading
+# visible=0, frame for frame with the source. The digest is untouched either
+# way: the door, open or shut, feeds no physics - which is exactly what the
+# digest gate here keeps checking.
+#
 # The digest is the headline of this bench (the verdict's own truth is the
 # probe's); a moved digest fails the run even when every verdict passed, and
 # the pair script stays the place that ADDS to the known-good set. This bench
@@ -31,6 +45,21 @@ bash "$REPO/scripts/firmware.sh" check
 
 FILE=tests/baselines/pair_anchored_digest.txt
 [ -f "$FILE" ] || { echo "no anchored baseline at $FILE - fly scripts/check_pair_digest.sh first"; exit 1; }
+
+# Seat sincerity: this bench's bypass is the boot env, ENGAGED HERE, and only
+# here. A flag file left behind by some other act would make the flight
+# force-linked for a reason this script cannot see, so it refuses to fly.
+STALE_FLAG="$REPO/state/plants/chief_contact/chief/link_gate"
+if [ -f "$STALE_FLAG" ]; then
+    echo "GROUND ACCESS SEAT REFUSES TO FLY: a flag file this bench did not write:"
+    sed 's/^/    /' "$STALE_FLAG"
+    echo "    (fleet.sh down sweeps flag files; this seat's bypass is its own env)"
+    exit 1
+fi
+# fly_world.sh passes the door through to the mission container when set.
+export ORRERY_LINK_GATE=force-link
+echo "[seat] flying FORCE-LINK (boot env): this seat grades verdict CONTENT;"
+echo "       the door itself is graded by scripts/check_contact.sh"
 
 FLIGHT_LOG="${FLIGHT_LOG:-/tmp/opencode/ground_access_flight.log}"
 PROBE_LOG="${PROBE_LOG:-/tmp/opencode/contact_probe.log}"
@@ -58,6 +87,17 @@ rc=0
 wait "$FLY_PID" || rc=$?
 echo "--- flight (rc=$rc) ---"
 grep -E "ROUND TRIP|ANCHOR|digest" "$FLIGHT_LOG.out" | tail -3 || true
+# the bypass this bench claims must be the bypass the plant actually flew
+if grep -q "LINK GATE boot:" "$FLIGHT_LOG.out"; then
+    grep "LINK GATE boot:" "$FLIGHT_LOG.out" | tail -1
+    grep -q "LINK GATE boot: FORCE-LINK" "$FLIGHT_LOG.out" || {
+        echo "THE SEAT ASKED FOR FORCE-LINK AND THE PLANT DID NOT BOOT THAT WAY"
+        rc=1
+    }
+else
+    echo "no LINK GATE boot sentence in the flight log: the door never spoke"
+    rc=1
+fi
 
 echo "--- contact verdicts (the probe's own words) ---"
 tail -16 "$PROBE_LOG"

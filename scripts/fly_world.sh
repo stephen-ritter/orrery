@@ -95,6 +95,10 @@ fi
 
 echo "--- app console ---"
 "$RUNTIME" logs "$CONTAINER" 2>&1 | grep -E "GS_TCP|FCS |BSK_LINK" | head -10
+# the contact door's boot sentence, if this plant has a door: it says enforce
+# or FORCE-LINK and which flag file it will re-read, so a flight log always
+# carries the state the wire was flown under (head-10 above can cut it off).
+"$RUNTIME" logs "$CONTAINER" 2>&1 | grep -E "LINK GATE boot" | head -2 || true
 
 # The rendered eye (fly_fleet symmetry): a scenario carrying [[camera]]
 # stages the patient direct-exec renderer BEFORE the world starts - the
