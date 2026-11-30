@@ -10,14 +10,18 @@
 # tests/baselines/pair_anchored_digest.txt. A third value fails: that is
 # physics, and physics re-founds loudly or not at all.
 #
-# Why the set holds two values: the pins freeze the sim cadence, but
-# ENABLE/SET_GAIN are live ground commands, and whether the FCS applies one
-# at the pin or one frame later is host scheduling placement - no launcher
-# controls it. Measured across sessions: every anchored flight prints
-# 6380def8... (at the pin) or f6a85635... (one frame later), never a third.
-# Byte-exact physics determinism is gated in-process by the pytest suite,
-# where there is no delivery race. A mid-session A-vs-B flip therefore
-# prints as placement, not failure; membership in the set is the verdict.
+# Why the set holds two values: HISTORY - half of it dead. When written,
+# both ENABLE and SET_GAIN were live ground commands applied on arrival, and
+# host scheduling decided whether the FCS entered one at the pin or one
+# frame later; measured across sessions, every anchored flight printed
+# 6380def8... (one side) or f6a85635... (the other), never a third. The
+# frame-stamp law (2026-11-29) KILLED the SET_GAIN half of that coin: the
+# retune now enters on its stamped frame no matter when the bytes land.
+# The first stamped session flew A and B bit-identical at f6a85635 - the
+# remaining coin, if it ever flips again across sessions, lives in ENABLE's
+# arrival alone, and the answer then is to STAMP ENABLE (the D8 corollary),
+# not to widen this set. Collapse to one member when repeated stamped
+# sessions stop seeing both.
 #
 # The witness is printed-not-gated: the classic wall-clock artifact,
 # declared not-anchored; its file is the warm-session expectation.
