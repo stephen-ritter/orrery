@@ -14,6 +14,14 @@ sweep does not currently fly, and this test's only claim is that the omission is
 a decision somebody has to look at, by name, rather than an accident of search
 order. Removing a name from here without putting it in the runner fails the same
 way: an abandoned bench should be deleted, not silently un-counted.
+
+The list is EMPTY as of 2026-11-30, and that is the whole point of writing it
+down: the six drivers that were outside the sweep - cam ack/snap/store, two-eye,
+formation-eye, part-landing - were each flown solo that day against firmware
+`9852c61a5f4f` (134 s, 116 s, 304 s, 295 s, 223 s, 369 s: all PASS, none needed
+repair) and then given a line in the runner with the tag its dependency earns.
+Every check driver in this yard is now swept. Adding a name below is therefore a
+statement, not a shortcut: it says the sweep will NOT prove this promise.
 """
 
 from __future__ import annotations
@@ -25,18 +33,9 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPTS = REPO / "scripts"
 RUNNER = SCRIPTS / "verify.sh"
 
-# Not flown by `scripts/verify.sh`, as of the day this test was written. Adding
-# a name here is a statement that the sweep will not prove this promise.
-NOT_IN_THE_SWEEP = frozenset(
-    {
-        "check_cam_ack.sh",
-        "check_cam_snap.sh",
-        "check_cam_store.sh",
-        "check_formation_eye.sh",
-        "check_part_landing.sh",
-        "check_two_eyes.sh",
-    }
-)
+# Not flown by `scripts/verify.sh`. EMPTY on purpose: see the module docstring -
+# a bench the sweep does not fly is a promise the ladder does not keep.
+NOT_IN_THE_SWEEP: frozenset[str] = frozenset()
 
 
 def gate_commands() -> set[str]:
