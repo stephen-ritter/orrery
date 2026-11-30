@@ -26,7 +26,7 @@ hardware that is *not* a registry part. The page is generated from the ledger;
 
 <!-- BEGIN GENERATED (registry/coverage.toml via sim/coverage.py) -->
 
-**8 of 13 part types are supported on the bus** (7 landed, 1 as the barrier tick); **5 of 12 scenario sections are used**. Everything upstream builds; every gap below is ours. The counts are computed from `registry/coverage.toml`, and a hand-edit inside this region fails the coverage check.
+**8 of 13 part types are supported on the bus** (7 landed, 1 as the barrier tick); **5 of 13 scenario sections are used**. Everything upstream builds; every gap below is ours. The counts are computed from `registry/coverage.toml`, and a hand-edit inside this region fails the coverage check.
 
 ## Sensors
 
@@ -71,6 +71,7 @@ which is exactly why they move every pinned trajectory.
 | `world` | used | Gravity and ephemeris: the trajectory every baseline pins is a world file's output. |
 | `environment` | used | centered_dipole is the magnetic field the magnetometer reads - which is why that sensor's numbers mean something. |
 | `spacecraft` | used | The vehicle manifest itself: every [[spacecraft]] block is a mission container, a truth target, and a slot in one world. |
+| `ground_station` | unused-with-reason | The registry arrived with bskforge v0.10.0 and the contact rung is wiring it now: it flips to `used` when a fleet scenario names a station and the access bench has flown - declared before flown, the ledger is a map, not a wish. |
 | `comm_links` | unused-with-reason | No inter-satellite link is modelled; the twins are graded as one world through truth, not through each other. Constellation work is where a cross-link becomes a first-class wire. |
 | `formations` | unused-with-reason | Relative-motion holding would move the anchored twin digests, and the project would lose the strongest artifact it has - a pair of trajectories that reproduce bit-for-bit. Revisit when relative motion is the mission, and re-found the pair deliberately when it does. |
 | `logging` | unused-with-reason | The harness records its own ledgers (trajectory digests, wire audits, truth gateways); bskforge's recorders would be a second, less audited copy of the same story. |
