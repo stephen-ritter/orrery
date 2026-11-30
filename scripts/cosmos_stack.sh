@@ -132,7 +132,14 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         glance and the indicator's silence is the honest reading of
 #         enforce-out-of-contact. The sat-side defs are unchanged: the door
 #         cuts streams, it never invents packets.
-GEM_VERSION=0.1.26
+# 0.1.27: the indicator learns to read itself. The EDS now carries the WORDS
+#         (eds_model parses <States> off an entry, the defs print STATE
+#         lines), so VISIBLE reads IN CONTACT / OUT OF CONTACT and the gate
+#         row reads ENFORCE / FORCE-LINK, DEFAULT / BOOT ENV / FLAG FILE
+#         instead of a bare 1. Same bytes, same offsets - only labels. Each
+#         TRUTH target gains screens/link_gate.txt: the verdict and the door
+#         side by side, with the three readings an operator can trust.
+GEM_VERSION=0.1.27
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \

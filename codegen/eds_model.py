@@ -57,6 +57,31 @@ def _find_any(elem: ET.Element, *paths: str) -> ET.Element | None:
     return None
 
 
+def _parse_states(entry: ET.Element) -> dict[int, str]:
+    """Read ``<States><State name="LOCKED" value="2"/></States>`` off an entry.
+
+    cFS's SEDS carries an entry's enumeration inline on the entry itself, and
+    the model keeps it as ``{value: name}`` so the generated ground defs print
+    STATE lines and an operator screen reads a WORD instead of a number. An
+    entry with no ``<States>`` is the ordinary case and returns nothing; a
+    value that is not an integer (decimal or ``0x``) is skipped rather than
+    guessed, because a mis-numbered state is worse than no state at all.
+    """
+    out: dict[int, str] = {}
+    box = _find_local(entry, "States")
+    if box is None:
+        return out
+    for state in _findall_local(box, "State"):
+        name, value = state.get("name"), state.get("value")
+        if name is None or value is None:
+            continue
+        try:
+            out[int(value, 0)] = name
+        except ValueError:
+            continue
+    return out
+
+
 class Constants:
     """Mission EDS constants (``<Define>``) with ``${NS/NAME}`` resolution."""
 
@@ -406,6 +431,9 @@ class Eds:
                         leaves = [_index(leaves[0], i) for i in range(count)]
                     else:
                         leaves = [Leaf(f"{prefix}.{sub}", _bits(leaves) * count, "binary")]
+                elif len(leaves) == 1 and isinstance(leaves[0], Leaf):
+                    # a scalar's own enumeration, if the SEDS says it has one
+                    leaves[0].states = _parse_states(entry)
                 items.extend(leaves)
             elif tag == "PaddingEntry":
                 items.append(
