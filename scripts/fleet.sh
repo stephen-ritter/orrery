@@ -74,6 +74,16 @@ for v in scenario_vehicles('$SCENARIO', port_base=$PORT_BASE):
 export_env() {
     export ORRERY_REPO="$REPO" ORRERY_STATE="$STATE_DIR" ORRERY_DURATION="$DURATION"
     export ORRERY_UID="$(id -u)" ORRERY_GID="$(id -g)"
+    # contact-gate flag files (GROUND-LINK b): one per vehicle under
+    # state/plants/, addressed by the RUNNING scenario's stem so two yards
+    # never share a bypass. Container-visible /work paths (gs_tcp and the
+    # gateway both mount the repo there); `down` sweeps them.
+    local _fact _name _inst _b _u _s _c _var
+    for _fact in "${FLEET[@]}"; do
+        read -r _name _inst _b _u _s _c <<<"$_fact"
+        _var="$(tr '[:lower:]' '[:upper:]' <<<"$_name")"
+        export "${_var}_LINK_GATE_FILE=/work/state/plants/${STEM}/${_name}/link_gate"
+    done
     local _n _i _b _u sensor cmd extra=""
     if [ "${#FLEET[@]}" -eq 1 ]; then
         read -r _n _i _b _u sensor cmd <<<"${FLEET[0]}"
@@ -303,21 +313,132 @@ fleet_down() {
     # writes; down must sweep after, or "quiet yard = all-parts union" is a
     # sentence with a hole in it.
     rm -f cfs_mission/mission/build/exe/cpu1/cf/cfe_es_startup.*.scr 2>/dev/null || true
+    # The link-gate flag files are plant equipment: down sweeps them, so a
+    # fresh plant can never inherit a bypass. An unremembered flag is the
+    # moment enforcement is needed MOST, and this sweep is why the law can
+    # afford the convenience of force-link at all.
+    if [ -d "$REPO/state/plants" ]; then
+        local swept
+        swept="$(find "$REPO/state/plants" -name link_gate -type f 2>/dev/null || true)"
+        if [ -n "$swept" ]; then
+            find "$REPO/state/plants" -name link_gate -type f -delete
+            echo "[down] swept link-gate flag files (the next plant enforces):" >&2
+            printf '         %s\n' $swept >&2
+        fi
+    fi
     [ -n "${SCENARIO:-}" ] && echo "[${STEM:-?}] down" || true
 }
 
 scenario_status() {
     scenario_facts
-    local world="dead" fact name _x
+    local world="dead" fact name _x gate flag
     world="$($RUNTIME ps --filter "name=orrery-world$" --format '{{.Status}}' 2>/dev/null || true)"
     [ -n "$world" ] || world="dead"
     echo "== $SCENARIO: ${#FLEET[@]} vehicles, world: $world =="
     for fact in "${FLEET[@]}"; do
         read -r name _x <<<"$fact"
-        printf '%-12s %-28s\n' "orrery-$name" \
-            "$($RUNTIME ps --filter "name=orrery-$name$" --format '{{.Status}}' 2>/dev/null || true)"
+        flag="$REPO/state/plants/$STEM/$name/link_gate"
+        if [ -f "$flag" ]; then
+            gate="$(head -1 "$flag") ($(sed -n '2p' "$flag"))"
+        else
+            gate="enforce (no flag)"
+        fi
+        printf '%-12s %-28s gate: %s\n' "orrery-$name" \
+            "$($RUNTIME ps --filter "name=orrery-$name$" --format '{{.Status}}' 2>/dev/null || true)" \
+            "$gate"
     done
     $RUNTIME logs --tail 1 orrery-world 2>&1 | sed 's/^/    /' || true
+}
+
+# The running plant's scenario stem, read off the world container itself -
+# the shell that toggles a bypass must address the plant that is FLYING,
+# never a remembered one. A compose fleet says so via the world's
+# ORRERY_SCENARIO; a single-plant yard (fly_world benches) via the mission
+# container's ORRERY_LINK_GATE_FILE path: /work/state/plants/<stem>/<veh>/...
+running_stem() {
+    local line
+    line="$($RUNTIME inspect orrery-world --format '{{range .Config.Env}}{{println .}}{{end}}' \
+        2>/dev/null | grep '^ORRERY_SCENARIO=' | head -1 || true)"
+    if [ -n "$line" ]; then
+        basename "${line#ORRERY_SCENARIO=}" .toml
+        return 0
+    fi
+    local name env
+    for name in $("$RUNTIME" ps --filter "name=orrery-" --format '{{.Names}}' 2>/dev/null); do
+        env="$($RUNTIME inspect "$name" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+            2>/dev/null | grep '^ORRERY_LINK_GATE_FILE=' | head -1 || true)"
+        [ -n "$env" ] || continue
+        # path convention: <root>/state/plants/<stem>/<vehicle>/link_gate
+        basename "$(dirname "$(dirname "${env#ORRERY_LINK_GATE_FILE=}")")"
+        return 0
+    done
+    return 1
+}
+
+# The vehicles the yard is flying now: compose mission containers minus the
+# yard services (and minus a bench plant, named orrery-bench-*); a single
+# plant answers from its own gate-file path instead.
+running_vehicles() {
+    local names
+    names="$("$RUNTIME" ps --filter "name=orrery-" --format '{{.Names}}' 2>/dev/null |
+        sed 's|^orrery-||' |
+        grep -vE '^(world|mission|sync|truth-|viz|bench-)' || true)"
+    if [ -n "$names" ]; then
+        printf '%s\n' "$names"
+        return 0
+    fi
+    local name env
+    for name in $("$RUNTIME" ps --filter "name=orrery-" --format '{{.Names}}' 2>/dev/null); do
+        env="$($RUNTIME inspect "$name" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+            2>/dev/null | grep '^ORRERY_LINK_GATE_FILE=' | head -1 || true)"
+        [ -n "$env" ] || continue
+        basename "$(dirname "${env#ORRERY_LINK_GATE_FILE=}")"
+    done
+}
+
+# fleet.sh link-gate <vehicle|all> <enforce|force-link>: THE control for the
+# contact door. Not a COSMOS command (during a blackout the uplink IS the
+# refused thing) - a file the bridge re-reads within a second, taking effect
+# at the next frame. Every engage is loud HERE and on the console the bridge
+# keeps; who and when ride in the file itself. Default and absent are both
+# enforce: forgetting can only make the bench more honest.
+link_gate() {
+    local target="${1:-}" state="${2:-}" note="${3:-}"
+    [ -n "$target" ] && [ -n "$state" ] || {
+        echo "usage: fleet.sh link-gate <vehicle|all> <enforce|force-link> [note]" >&2
+        exit 2
+    }
+    case "$state" in enforce | force-link) ;; *)
+        echo "fleet.sh link-gate: state must be enforce or force-link (got '$state')" >&2
+        exit 2 ;;
+    esac
+    local stem
+    stem="$(running_stem)" || {
+        echo "fleet.sh link-gate: no running plant (orrery-world is not up);" >&2
+        echo "                  the bypass is a live-yard act by design" >&2
+        exit 2
+    }
+    local names=() name
+    if [ "$target" = all ]; then
+        mapfile -t names < <(running_vehicles)
+    else
+        names=("$target")
+    fi
+    [ "${#names[@]}" -ge 1 ] || { echo "fleet.sh link-gate: no vehicles found" >&2; exit 2; }
+    local who flag
+    who="$(whoami)@$(hostname) $(date -Is)"
+    for name in "${names[@]}"; do
+        flag="$REPO/state/plants/$stem/$name/link_gate"
+        mkdir -p "$(dirname "$flag")"
+        {
+            printf '%s\n' "$state"
+            printf '%s\n' "$who"
+            [ -n "$note" ] && printf 'note: %s\n' "$note"
+            true
+        } >"$flag"
+        echo "[${stem}] LINK-GATE ${name} -> ${state} (${who})"
+        echo "           ${flag}  - bridges re-read within ~1 s; truth rows keep telling the truth"
+    done
 }
 
 command="${1:-}"; shift || true
@@ -350,8 +471,11 @@ case "$command" in
             done
         fi
         ;;
+    link-gate)
+        link_gate "$@"
+        ;;
     *)
-        echo "usage: fleet.sh {up <scenario.toml> [--port-base N] | down [scenario.toml] | status [scenario.toml]}" >&2
+        echo "usage: fleet.sh {up <scenario.toml> [--port-base N] | down [scenario.toml] | status [scenario.toml] | link-gate <vehicle|all> <enforce|force-link> [note]}" >&2
         exit 2
         ;;
 esac

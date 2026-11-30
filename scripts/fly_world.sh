@@ -64,6 +64,8 @@ CONTAINER="$("$RUNTIME" run -d --network host --user "$(id -u):$(id -g)" -e HOME
     -e ORRERY_TLM_PORT="$BEACON" -e ORRERY_CMD_PORT="$UPLINK" \
     -e ORRERY_ZMQ_SENSOR_ENDPOINT="tcp://127.0.0.1:$SENSOR" \
     -e ORRERY_ZMQ_CMD_ENDPOINT="tcp://127.0.0.1:$LINK_CMD" \
+    ${ORRERY_LINK_GATE:+-e ORRERY_LINK_GATE="$ORRERY_LINK_GATE"} \
+    ${ORRERY_LINK_GATE_FILE:+-e ORRERY_LINK_GATE_FILE="$ORRERY_LINK_GATE_FILE"} \
     -v "$REPO:/work" orrery-cfs:dev \
     bash -c "cd /work/cfs_mission/mission/build/exe/cpu1 && ./container-start")"
 

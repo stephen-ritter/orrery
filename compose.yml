@@ -103,6 +103,12 @@ services:
       ORRERY_CMD_PORT: "${CHIEF_UPLINK:-5051}"
       ORRERY_ZMQ_SENSOR_ENDPOINT: "tcp://127.0.0.1:${CHIEF_SENSOR:-5580}"
       ORRERY_ZMQ_CMD_ENDPOINT: "tcp://127.0.0.1:${CHIEF_CMD:-5581}"
+      # contact gate (GROUND-LINK b): the flag file is plant equipment - the
+      # shell (fleet.sh link-gate) writes it, gs_tcp re-reads it ~1 Hz, and
+      # `down` sweeps it. The boot env is the blunt door for a whole run.
+      # fleet.sh exports these per scenario; unset means never armed.
+      ORRERY_LINK_GATE: "${ORRERY_LINK_GATE:-}"
+      ORRERY_LINK_GATE_FILE: "${CHIEF_LINK_GATE_FILE:-}"
     depends_on:
       mission:
         condition: service_completed_successfully
@@ -115,7 +121,12 @@ services:
     user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
     working_dir: /work
     volumes: *engine-volumes
-    environment: *engine-env
+    environment:
+      <<: *engine-env
+      # the gateway is the other half of the door: same file law, same env
+      # (fleet.sh link-gate writes one file; both readers re-read it live)
+      ORRERY_LINK_GATE: "${ORRERY_LINK_GATE:-}"
+      ORRERY_LINK_GATE_FILE: "${CHIEF_LINK_GATE_FILE:-}"
     depends_on:
       sync:
         condition: service_completed_successfully
@@ -136,6 +147,8 @@ services:
       ORRERY_CMD_PORT: "${DEPUTY_UPLINK:-5053}"
       ORRERY_ZMQ_SENSOR_ENDPOINT: "tcp://127.0.0.1:${DEPUTY_SENSOR:-5600}"
       ORRERY_ZMQ_CMD_ENDPOINT: "tcp://127.0.0.1:${DEPUTY_CMD:-5601}"
+      ORRERY_LINK_GATE: "${ORRERY_LINK_GATE:-}"
+      ORRERY_LINK_GATE_FILE: "${DEPUTY_LINK_GATE_FILE:-}"
     depends_on:
       mission:
         condition: service_completed_successfully
@@ -148,7 +161,10 @@ services:
     user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
     working_dir: /work
     volumes: *engine-volumes
-    environment: *engine-env
+    environment:
+      <<: *engine-env
+      ORRERY_LINK_GATE: "${ORRERY_LINK_GATE:-}"
+      ORRERY_LINK_GATE_FILE: "${DEPUTY_LINK_GATE_FILE:-}"
     depends_on:
       sync:
         condition: service_completed_successfully
