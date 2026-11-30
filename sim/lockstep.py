@@ -362,6 +362,17 @@ class LockstepRig:
         self.sim = sim
         self.channels = channels
         self.control_period_s = control_period_s
+        # The awake clock: monotonic time with frozen intervals subtracted.
+        # ``docker pause`` (the fit report's freeze leg) stops THIS process
+        # while the wall clock keeps running; a deadline or a pacer billed on
+        # the wall executes on the world for time it was never given - the
+        # ack watchdog then shot down a thaw every satellite had survived.
+        # Time the world never had is not debt it owes.
+        self._last_alive = time.monotonic()
+        self._frozen_s = 0.0
+        # No living loop may gap longer than a tick plus slack: a bigger gap
+        # is not slow work, it is a freeze.
+        self._freeze_jump_s = control_period_s + 0.5
         self.lockstep = lockstep
         self.ack_timeout_s = ack_timeout_s
         self.ack_retry_s = ack_retry_s
@@ -525,6 +536,22 @@ class LockstepRig:
             return False
         return True
 
+    def _awake_now(self) -> float:
+        """The clock of a world that accrues debt only while awake.
+
+        Each call notes the elapsed gap; anything longer than a tick plus
+        slack (``_freeze_jump_s``) is time this process was SIGSTOPped - a
+        ``docker pause``, a cgroup freeze - and is subtracted from the clock
+        the ack gate and the pacer read. A live run never trips the jump, so
+        an unfrozen world sees the plain monotonic clock, bit for bit.
+        """
+        now = time.monotonic()
+        gap = now - self._last_alive
+        if gap > self._freeze_jump_s:
+            self._frozen_s += gap
+        self._last_alive = now
+        return now - self._frozen_s
+
     def _await_barrier(self, ch: RigChannel, frame: int, sensor_bytes: bytes) -> np.ndarray | None:
         """The lockstep barrier: hold until ``fcs`` acks this frame.
 
@@ -553,7 +580,7 @@ class LockstepRig:
         # can leave the operator asking WHICH check stalled, so only then does
         # the message name the channel.
         who = f" from {ch.name}" if len(self.channels) > 1 else ""
-        now = time.monotonic()
+        now = self._awake_now()
         deadline = now + self.ack_timeout_s
         next_shout = now + self.ack_retry_s
         torque_for_frame: np.ndarray | None = None
@@ -561,7 +588,7 @@ class LockstepRig:
             try:
                 parts = sock.recv_multipart(flags=zmq.NOBLOCK)
             except zmq.Again:
-                now = time.monotonic()
+                now = self._awake_now()
                 if now >= deadline:
                     raise LockStalled(
                         f"no StepAck{who} for frame {frame} within "
@@ -761,7 +788,7 @@ class LockstepRig:
             return
         horizon = None if math.isinf(sim_time_s) else macros.sec2nano(sim_time_s)
         period_ns = macros.sec2nano(self.control_period_s)
-        wall_start = time.monotonic()
+        wall_start = self._awake_now()
         prev_boundary_index = -1
         while horizon is None or self.sim.TotalSim.NextTaskTime <= horizon:
             self.sim.TotalSim.SingleStepProcesses()
@@ -785,7 +812,7 @@ class LockstepRig:
             prev_boundary_index = boundary_index
             self.control_tick()
             if self.pace:
-                lag = wall_start + self.sim_time_s - time.monotonic()
+                lag = wall_start + self.sim_time_s - self._awake_now()
                 if lag > 0:
                     time.sleep(lag)
             if self._stop.is_set():
