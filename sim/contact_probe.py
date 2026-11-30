@@ -3,7 +3,7 @@
 The bench client for scripts/check_ground_access.sh. It watches the same
 access verdict arrive over BOTH paths - the beacon (gs_tcp relaying
 BSK_LINK_CONTACT_STATE_TLM) and the truth stream (topic TRUTH_CONTACT) - and
-grades it three ways:
+grades it four ways:
 
 1. AGREEMENT: keyed by sim frame, every field the beacon says must equal the
    truth row. They are sampled from the same module read at the same tick, so
@@ -16,9 +16,15 @@ grades it three ways:
    pass geometry predicts from first-principles rates, and the pass STAYS lit
    to the end of the window: this flight only ever contains the entrance, so
    a second flip (in either direction) would mean the verdict is flickering,
-   not geometry. The taps pre-dial the wires so frame 1 is data: a window
-   that starts mid-pass cannot prove a crossing happened, only that one was
-   missed.
+   not geometry. Graded on the TRUTH wire - the source, which carries every
+   frame whatever the door does - and the taps pre-dial so frame 1 is data: a
+   window that starts mid-pass cannot prove a crossing happened, only that one
+   was missed.
+4. THE BYPASS SIGNATURE (GROUND-LINK b): this seat flies force-linked, because
+   its control legs command at frame 9 and a live door would refuse them (the
+   door is graded by scripts/check_contact.sh). The claim the bypass must earn
+   is that it does not falsify the verdict: the dark rows still arrive on the
+   beacon, and they still say visible=0, frame for frame with the source.
 
 The scenario file is read (not assumed): station longitude and threshold come
 from the same TOML the world loaded, so probe and plant cannot drift apart.
@@ -292,8 +298,16 @@ def main(argv: list[str] | None = None) -> int:
             fails.append(verdict)
 
     frames = sorted(set(truth.verdicts) & set(beacon.verdicts))
+    dark = {f for f, row in truth.verdicts.items() if row.visible == 0}
     require(len(beacon.verdicts) > 30, f"beacon carried {len(beacon.verdicts)} verdict rows")
     require(len(truth.verdicts) > 30, f"truth carried {len(truth.verdicts)} verdict rows")
+    # 4. THE BYPASS SIGNATURE (GROUND-LINK b). This seat flies FORCE-LINKED:
+    #    its control legs need the uplink at frame 9, and a door that enforces
+    #    the horizon would refuse those commands (that is its job - it is
+    #    graded by scripts/check_contact.sh, not here). So the two wires are
+    #    twins again, and the extra claim the bypass must earn is that it does
+    #    not falsify the verdict: the DARK rows still arrive, and they still
+    #    read visible=0, frame for frame with the source.
     require(
         set(truth.verdicts) == set(beacon.verdicts),
         "both wires carry the SAME frames "
@@ -304,6 +318,11 @@ def main(argv: list[str] | None = None) -> int:
         bool(frames) and frames[0] <= 5,
         f"the taps heard the stream from the start "
         f"(first frame {frames[0] if frames else 'none'}; a late dial cannot prove a crossing)",
+    )
+    require(
+        bool(dark) and dark <= set(beacon.verdicts),
+        f"force-link delivered the DARK rows too ({len(dark)} of them), "
+        "without rewriting what they say",
     )
     require(
         truth.unknown_topics == 0,
@@ -351,14 +370,14 @@ def main(argv: list[str] | None = None) -> int:
     #    only ever contain the entrance - a second flip would be flicker, not
     #    geometry. Compared on SIM TIME, the row's own stamp: the frame key is
     #    a counter, not a clock.
-    seq = [(f, truth.verdicts[f].visible) for f in frames]
+    seq = [(f, truth.verdicts[f].visible) for f in sorted(truth.verdicts)]
     flips = [b for a, b in itertools.pairwise(seq) if a[1] != b[1]]
     flip_print = [(round(truth.verdicts[f].sim_time_s, 1), v) for f, v in flips]
     require(
         len(flips) == 1 and flips[0][1] == 1,
         f"exactly one visible-flip, dark-to-lit: {flip_print!r}",
     )
-    first = truth.states.get(round(truth.verdicts[frames[0]].sim_time_s))
+    first = truth.states.get(round(truth.verdicts[min(truth.verdicts)].sim_time_s))
     r_orb = math.sqrt(sum(c * c for c in first[1])) if first else 7.0e6
     expect = expected_aos_s(long_site, min_el, r_orb)
     aos_s = truth.verdicts[flips[0][0]].sim_time_s if flips else -1.0
