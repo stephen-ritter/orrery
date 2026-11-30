@@ -685,21 +685,27 @@ def test_target_is_an_input_not_a_fork(eds: Eds) -> None:
         assert swapped.splitlines() == expected
 
 
-def test_truth_defs_generated_from_the_bare_container(eds: Eds) -> None:
-    """Truth defs come from the bare container, not a cFS packet.
+def test_truth_defs_generated_from_the_bare_containers(eds: Eds) -> None:
+    """Truth defs come from the bare containers, not a cFS packet.
 
-    TRUTH_STATE_TLM is generated from BSK_LINK/TruthState itself - the
-    headerless container that (by the tripwire above) can never appear in
-    flight defs gets its own ground-framed target, tlm-only.
+    TRUTH_STATE_TLM and CONTACT_STATE_TLM are generated from BSK_LINK's
+    headerless containers themselves - packets that (by the tripwire above)
+    can never appear in flight defs get their own ground-framed target,
+    tlm-only, one id per ZMQ topic.
     """
     from codegen.eds2cosmos import _cosmos_name, emit_cosmos_truth
 
     items = eds.leaf("BSK_LINK/TruthState", "BSK_LINK")
     assert len(items) == 22, "TruthState is 22 float64s (176 B: 14 orbit + burn + fuel)"
-    text = emit_cosmos_truth(items, target="TRUTH_CHIEF")
+    contact_items = eds.leaf("BSK_LINK/ContactState", "BSK_LINK")
+    assert len(contact_items) == 5, "ContactState is 5 scalars (40 B, contact rung)"
+    text = emit_cosmos_truth(items, target="TRUTH_CHIEF", contact_items=contact_items)
     assert "APPEND_ID_ITEM PACKET_ID 8 UINT 1" in text
+    assert "APPEND_ID_ITEM PACKET_ID 8 UINT 2" in text
     assert "APPEND_ITEM PACKET_LENGTH 16 UINT" in text
-    assert text.count("APPEND_ITEM") == 2 + 22  # reserved + length + payload
+    assert text.count("APPEND_ITEM") == 2 * 2 + 22 + 5  # per packet: reserved + length
     for item in items:
+        assert f"APPEND_ITEM {_cosmos_name(item.name)}" in text
+    for item in contact_items:
         assert f"APPEND_ITEM {_cosmos_name(item.name)}" in text
     assert "COMMAND" not in text  # absence-of-cmd-def is the tripwire

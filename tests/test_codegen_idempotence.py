@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from codegen.eds2cosmos import (
+    TRUTH_CONTACT_CONTAINER,
     TRUTH_CONTAINER,
     TRUTH_PKG,
     _cfs_sha,
@@ -85,13 +86,18 @@ def test_flight_defs_are_their_own_golden(eds: Eds, packets: list[Packet]) -> No
 
 
 def test_truth_defs_are_their_own_golden(eds: Eds) -> None:
-    """The truth target's single def, same rule - and still exactly one file.
+    """The truth target's defs, same rule - and still exactly one file.
 
     The missing command definition is the tripwire (the truth side has no
-    actuators), so "no cmd def here" is part of the assertion, not an omission.
+    actuators), so "no cmd def here" is part of the assertion, not an
+    omission. Two packets ride the one file: state and contact verdict.
     """
     for target in TRUTH_TARGETS:
-        text = emit_cosmos_truth(eds.leaf(TRUTH_CONTAINER, TRUTH_PKG), target=target)
+        text = emit_cosmos_truth(
+            eds.leaf(TRUTH_CONTAINER, TRUTH_PKG),
+            target=target,
+            contact_items=eds.leaf(TRUTH_CONTACT_CONTAINER, TRUTH_PKG),
+        )
         on_disk = {path.name: path.read_text(encoding="utf-8") for path in _defs(target)}
         assert list(on_disk) == [f"{target.lower()}_tlm_def.txt"], "the truth side has no cmd def"
         assert next(iter(on_disk.values())) == text

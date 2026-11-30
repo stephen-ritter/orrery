@@ -3,9 +3,10 @@
 Subscribes the sim's ZMQ TRUTH channel (``:5590+20N``, instance-aware) and
 serves it as a length-framed TCP stream on the vehicle's truth port
 (``5150+2N``) for COSMOS's truth interface to dial. The payload is
-**opaque**: the gateway stamps the ground-owned 4-byte header and forwards
-the EDS-encoded 144 B container without decoding it - the generated defs
-stay the single source of layout truth, exactly like the beacon path.
+**opaque**: the gateway stamps the ground-owned 4-byte header - packet id
+from the ZMQ topic the frame arrived on (state=1, contact=2) - and forwards
+the EDS-encoded container without decoding it; the generated defs stay the
+single source of layout truth, exactly like the beacon path.
 
 The boundary is the link idiom, mirrored: truth is TELEMETRY-ONLY by
 construction. Inbound bytes on the truth port are counted, refused, and
@@ -29,23 +30,32 @@ import time
 
 import zmq
 
-from codegen.eds2cosmos import TRUTH_HEADER_BYTES, TRUTH_PACKET_ID
+from codegen.eds2cosmos import (
+    TRUTH_CONTACT_PACKET_ID,
+    TRUTH_HEADER_BYTES,
+    TRUTH_PACKET_ID,
+)
 from sim.fleet import ports
-from sim.lockstep import TOPIC_TRUTH
+from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT
 
 assert TRUTH_HEADER_BYTES == 4  # frame contract below; defs say "field + 4"
 
 HEARTBEAT_S = 30.0
 
+# The truth socket carries bare containers under distinct topics; the only
+# thing the gateway may read off a frame is WHICH topic delivered it. A topic
+# that is not on this map is unknown: dropped loudly, never stamped.
+PACKET_IDS = {TOPIC_TRUTH: TRUTH_PACKET_ID, TOPIC_TRUTH_CONTACT: TRUTH_CONTACT_PACKET_ID}
 
-def build_frame(payload: bytes) -> bytes:
+
+def build_frame(payload: bytes, packet_id: int = TRUTH_PACKET_ID) -> bytes:
     """Ground header + opaque payload: [id][reserved][u16 BE length][payload].
 
     Length convention mirrors the flight beacon's CCSDS field semantics for
     COSMOS's length protocol: the field counts the octets AFTER the header,
     total = field + 4 (constant_field_length).
     """
-    return struct.pack(">BBH", TRUTH_PACKET_ID, 0, len(payload)) + payload
+    return struct.pack(">BBH", packet_id, 0, len(payload)) + payload
 
 
 class TruthGateway:
@@ -58,11 +68,16 @@ class TruthGateway:
         self.frames = 0
         self.stray_bytes = 0
         self.stray_warned = False
+        self.unknown_topics: set[bytes] = set()
 
         self._context = zmq.Context.instance()
         self._sub = self._context.socket(zmq.SUB)
         self._sub.connect(f"tcp://127.0.0.1:{block.truth}")
-        self._sub.setsockopt(zmq.SUBSCRIBE, TOPIC_TRUTH)
+        # Subscribe-all, route-by-topic: "TRUTH" is a PREFIX of "TRUTH_CONTACT",
+        # so topic-prefix filters here would double-book the contact frame.
+        # The socket carries truth packets and nothing else; the per-frame
+        # PACKET_IDS lookup below is what decides what gets stamped.
+        self._sub.setsockopt(zmq.SUBSCRIBE, b"")
 
         self._server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -169,11 +184,19 @@ class TruthGateway:
         """Take every queued truth frame; never block the pump on ZMQ."""
         while True:
             try:
-                _, payload = self._sub.recv_multipart(zmq.NOBLOCK)
+                topic, payload = self._sub.recv_multipart(zmq.NOBLOCK)
             except zmq.Again:
                 return
+            packet_id = PACKET_IDS.get(topic)
+            if packet_id is None:
+                # An unmapped topic is a contract break, not a packet: counted
+                # nowhere, stamped as nothing, and said out loud when first met.
+                if topic not in self.unknown_topics:
+                    self.unknown_topics.add(topic)
+                    self._log(f"REFUSING frames on unknown truth topic {topic!r}")
+                continue
             self.frames += 1
-            self._broadcast(build_frame(payload))
+            self._broadcast(build_frame(payload, packet_id))
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -189,6 +189,12 @@ def plant_observers(
         # last: publish order is hashed into the digest ledger, so a new
         # frame may only ever join the tail of the stream.
         observers[PART_ROWS["fuel"].zmq_topic] = lambda: body.fuel_state_bytes(*clock())
+    if body.has_plant_contact:
+        # CONTACT rung: the horizon's verdict sampled onto the bus for the
+        # station's own screens - the craft reads nothing (subscribers = []),
+        # and the station feeds no physics: the verdict is read, never fed.
+        # Appended after fuel: the stream-tail law holds for every new frame.
+        observers[PART_ROWS["contact"].zmq_topic] = lambda: body.contact_state_bytes(*clock())
     return observers
 
 
@@ -482,6 +488,20 @@ class ForgeBody:
                 self._fuel_out = thruster.tank.fuelTankOutMsg
                 self._fuel_load0_kg = float(thruster.tank_model.maxFuelMass)
 
+        # Access verdicts (contact rung): the ground-station registry fits one
+        # Basilisk groundLocation per referenced site, and the module's per-
+        # pair AccessMsgs land in ctx.ground_access_msgs. This vehicle's handles
+        # are kept as data - an empty list means it references no station, so
+        # its bus ships no contact frame at all (absence declared, never
+        # zero-filled). The station feeds NO physics: a verdict is read here
+        # and nowhere else, and the anchored trajectory digests must print
+        # unchanged with the registry on or off.
+        self._access_msgs = [
+            msg
+            for (station, vehicle), msg in ctx.ground_access_msgs.items()
+            if vehicle == self.name
+        ]
+
         # Knowledge: the TOML decides too. A fitted plant IMU becomes the
         # satellite's rate source - its bias and random walk belong to the
         # plant (deterministic per scenario, no Python RNG: the walk rides
@@ -704,6 +724,18 @@ class ForgeBody:
         never zero-filled.
         """
         return self._fuel_out is not None
+
+    @property
+    def has_plant_contact(self) -> bool:
+        """Whether this vehicle references at least one ground station.
+
+        The tell is the handles themselves: ``_access_msgs`` is non-empty
+        exactly when the TOML named ``ground_stations`` and the world built
+        the site's groundLocation with this vehicle on its access list. A
+        vehicle referencing no station ships no contact frame - absence
+        declared, never zero-filled.
+        """
+        return bool(self._access_msgs)
 
     @property
     def has_plant_attitude(self) -> bool:
@@ -1139,6 +1171,32 @@ class ForgeBody:
             },
         )
 
+    def contact_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
+        """Pack one ``ContactState``: the union verdict, sampled not re-derived.
+
+        Contact-rung union law: visible = OR across every station this
+        vehicle references; the geometry (elevation, slant range) comes from
+        the currently BEST station - highest elevation, which during LOS is
+        still the site closest to contact. The verdict computes every tick in
+        contact and out: truth never blanks, so a dark sky reads a negative
+        elevation rather than a placeholder. Nothing here re-derives from the
+        truth state - these are the ``groundLocation`` module's own numbers,
+        and the bench's independent recompute is what makes them testable.
+        """
+        assert self._access_msgs, "contact_state_bytes without a referenced station"
+        verdicts = [msg.read() for msg in self._access_msgs]
+        best = max(verdicts, key=lambda v: float(v.elevation))
+        return encode_container(
+            "BSK_LINK/ContactState",
+            {
+                "SimTimeS": float(sim_time_s),
+                "Frame": int(frame),
+                "Visible": 1 if any(bool(v.hasAccess) for v in verdicts) else 0,
+                "BestElevationDeg": math.degrees(float(best.elevation)),
+                "SlantRangeKm": float(best.slantRange) / 1000.0,
+            },
+        )
+
     def apply_burn(self, cmd: BurnCommand) -> None:
         """Spend one tick of a commanded burn's force quota (apply-ONCE).
 
@@ -1359,12 +1417,19 @@ class ForgeBody:
 
         A registry row is claimed when the scenario declares ANY of the
         bskforge types that row covers (the onboard bundle row covers four
-        instruments, so one CSS is enough to claim the frame). ``override``
-        injects a deliberate lie for acceptance - claim a part that is not
-        there, hide one that is - and ``main`` prints every override, because
-        no run may whisper one.
+        instruments, so one CSS is enough to claim the frame). The contact
+        row is claimed DIRECTLY - a ``ground_stations`` reference is scenario
+        declaration, and the row carries no type to declare (infrastructure
+        rides the bus, not the harness). ``override`` injects a deliberate
+        lie for acceptance - claim a part that is not there, hide one that is
+        - and ``main`` prints every override, because no run may whisper one.
         """
-        return declared_mask(self.fitted_types, override, FIT_ROWS)
+        return declared_mask(
+            self.fitted_types,
+            override,
+            FIT_ROWS,
+            claims=("contact",) if self.has_plant_contact else (),
+        )
 
     def fit_manifest_bytes(
         self,
@@ -1494,6 +1559,11 @@ class ForgeScenario:
             ack_retry_s=ack_retry_s,
             pace=pace,
             observers=plant_observers(self.body, lambda: (rig.sim_time_s, rig.frame)),
+            truth_contact_provider=(
+                lambda: self.body.contact_state_bytes(rig.sim_time_s, rig.frame)
+            )
+            if self.body.has_plant_contact
+            else None,
             cam_sink=self.body.apply_cam_config if self.body.has_plant_cam else None,
             burn_sink=self.body.apply_burn if self.body.has_thrusters else None,
             fit_provider=fit_provider(
@@ -1696,6 +1766,11 @@ class ForgeFleet:
                     truth_provider=(lambda b=body: truth_bytes(b.truth())),
                     kp=np.asarray(kp_rads, dtype=float),
                     observers=plant_observers(body, lambda: (rig.sim_time_s, rig.frame)),
+                    truth_contact_provider=(
+                        lambda b=body: b.contact_state_bytes(rig.sim_time_s, rig.frame)
+                    )
+                    if body.has_plant_contact
+                    else None,
                     cam_sink=body.apply_cam_config if body.has_plant_cam else None,
                     burn_sink=body.apply_burn if body.has_thrusters else None,
                     fit_provider=fit_provider(
