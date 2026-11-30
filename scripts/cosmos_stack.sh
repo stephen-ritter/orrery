@@ -113,7 +113,12 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         mirrored verdict, the four masks, one row per catalog hardware
 #         type and the staleness ages - the operator's surface for the
 #         standing fit report, hand-written like every other screen.
-GEM_VERSION=0.1.23
+# 0.1.24: the fit screen's staleness labels retold for a change-only report:
+#         the fit-report age reads "ticks since it last spoke (silence is
+#         normal)" — the old "since last re-announcement" promised a beat the
+#         craft no longer sends, and an operator reading a frozen age should
+#         not have to know the seat law to know the craft is healthy.
+GEM_VERSION=0.1.24
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \

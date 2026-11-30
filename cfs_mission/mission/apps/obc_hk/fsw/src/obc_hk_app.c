@@ -285,10 +285,13 @@ void OBC_HK_AppMain(void)
                     /* The fit report, mirrored - masks, hashes, the
                      * verdict, and one byte of hardware presence per catalog
                      * type. Bit order comes from the generated header, never
-                     * from a hand-kept list here. Mirrored, not judged: this
-                     * app states what the link reports, and if the link goes
-                     * silent these fields freeze - which is itself the
-                     * reading (AgeFitTicks climbs beside them). */
+                     * from a hand-kept list here. Mirrored, not judged. The
+                     * report speaks on knowledge change and is silent for a
+                     * healthy session (cadence beside the physics is
+                     * collision - see bsk_link), so silence here is NORMAL:
+                     * these fields simply hold the last knowledge while
+                     * OBC_HK keeps flowing, and AgeFitTicks climbing beside
+                     * them is the sound of health, not of a gap. */
                     if (Size == sizeof(BskFitStateTlm_t))
                     {
                         const BskFitStateTlm_t *Fit = (const BskFitStateTlm_t *)BufPtr;

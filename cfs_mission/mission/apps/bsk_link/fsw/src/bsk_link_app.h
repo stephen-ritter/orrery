@@ -127,6 +127,13 @@
 /** SB receive timeout in ms (bounds ZMQ drain latency) */
 #define BSK_LINK_SB_TIMEOUT 500
 
+/* The fit report is event telemetry: it re-crosses the bus only when the
+ * fit KNOWLEDGE changes (boot handshake, session events). No keepalive
+ * exists on purpose - measured on the anchored twin, even a ~2 s
+ * wall-gated publish flipped the trajectory digest one flight in four.
+ * The operator's heartbeat is obc_hk's OBC_HK, which mirrors the last
+ * knowledge every second regardless. Never on the tick the physics rides. */
+
 /** Emit one EVS event per N decoded sensor frames (plus the first) */
 #define BSK_LINK_SENSOR_EVENT_EVERY 100
 

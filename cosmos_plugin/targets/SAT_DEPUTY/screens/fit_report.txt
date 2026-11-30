@@ -39,7 +39,7 @@ SCREEN AUTO AUTO 1.0
     TBOX "Staleness (world frames on one shared watermark)"
       LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_SENSOR_TICKS "rate feed: ticks since last frame"
       LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_ONBOARD_TICKS "onboard bundle: ticks since last frame"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_FIT_TICKS "fit report: ticks since last re-announcement"
+      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_FIT_TICKS "fit report: ticks since it last spoke (silence is normal)"
       LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_MAX_FRAME "the frame the ages were measured against"
       LABELVALUE SAT_DEPUTY OBC_HK_TLM MISSION_CLOCK_S "mission clock (HK keeps flowing = craft alive)"
     END
