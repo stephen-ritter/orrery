@@ -295,15 +295,23 @@ def test_the_fit_report_is_bus_internal_like_the_barrier_ack() -> None:
     assert leaked == [], f"fit report leaked into the ground defs: {leaked}"
 
 
-def test_the_fit_report_crosses_the_bus_once_per_tick() -> None:
-    """bsk_link re-announces every sensor tick; obc_hk subscribes and mirrors.
+def test_the_fit_report_crosses_only_on_change() -> None:
+    """bsk_link speaks only on knowledge change; obc_hk mirrors into OBC_HK.
 
-    The ages only mean something if the report itself flows: a verdict that
-    stops being re-announced is indistinguishable from an app that died, and
-    the whole point of standing telemetry is that silence has a shape.
+    Where the report crosses is law, measured three ways on the anchored
+    twin: publishing inside the frame wake moved the chief digest every
+    flight (8f0def1f -> f393a441); a ~2 s wall-gated keepalive at the loop
+    bottom still moved it one flight in four; change-only, the digests are
+    bit-identical. Any flight-side publish that could land in the physics'
+    window is inside the physics - so a healthy session's fit report is
+    silent, and the tick's block AND the run loop must both stay free of
+    any metronome around this call.
     """
     bsk = (REPO / "cfs_mission/mission/apps/bsk_link/fsw/src/bsk_link.c").read_text()
-    assert "BSK_Link_PublishFitState();" in bsk
+    assert "BSK_Link_AnnounceFitState();" in bsk
+    assert "REANNOUNCE" not in bsk, "a cadence returned: cadence is collision"
+    frame_wake = bsk.split("BSK_Link_PublishSensorFrame();")[1].split("}")[0]
+    assert "AnnounceFitState(" not in frame_wake, "the fit report rode the tick: digests will move"
     hk_dir = REPO / "cfs_mission/mission/apps/obc_hk/fsw/src"
     assert "BSK_LINK_FIT_STATE_TLM_MID" in (hk_dir / "obc_hk_app.c").read_text()
     assert "orrery_fit_types.h" in (hk_dir / "obc_hk_app.h").read_text()

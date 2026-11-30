@@ -309,30 +309,65 @@ static void BSK_Link_PublishSensorFrame(void)
  * honest surface is OBC_HK's mirror, not a second copy beside it. Knowledge
  * rides beside the trajectory - never gates, never acks, touches no law.
  */
-static void BSK_Link_PublishFitState(void)
+static void BSK_Link_AnnounceFitState(void)
 {
-    BSK_LinkAppData_t *App    = &BSK_LinkAppData;
-    CFE_Status_t       Status;
+    static BskFitState_Payload_t Last;
+    static bool                  HaveLast = false;
 
-    App->FitStateTlm.Payload.SimTimeS      = App->LastSimTimeS;
-    App->FitStateTlm.Payload.Frame         = App->LastFrame;
-    App->FitStateTlm.Payload.Verdict       = App->FitVerdict;
-    App->FitStateTlm.Payload.DeclaredBits  = App->FitDeclaredBits;
-    App->FitStateTlm.Payload.StreamedBits  = App->FitStreamingBits;
-    App->FitStateTlm.Payload.SilentBits    = App->FitSilentBits;
-    App->FitStateTlm.Payload.DeniedBits    = App->FitDeniedBits;
-    App->FitStateTlm.Payload.BuiltHash     = BSK_LINK_FIT_REGISTRY_HASH;
-    App->FitStateTlm.Payload.WorldHash     = App->FitFrameCount ? App->FitDeclaredHash : 0u;
-    App->FitStateTlm.Payload.DeclaredTypes = App->FitDeclaredTypes;
+    BSK_LinkAppData_t     *App = &BSK_LinkAppData;
+    BskFitState_Payload_t  Now;
+    CFE_Status_t           Status;
 
+    Now.SimTimeS      = App->LastSimTimeS;
+    Now.Frame         = App->LastFrame;
+    Now.Verdict       = App->FitVerdict;
+    Now.DeclaredBits  = App->FitDeclaredBits;
+    Now.StreamedBits  = App->FitStreamingBits;
+    Now.SilentBits    = App->FitSilentBits;
+    Now.DeniedBits    = App->FitDeniedBits;
+    Now.BuiltHash     = BSK_LINK_FIT_REGISTRY_HASH;
+    Now.WorldHash     = App->FitFrameCount ? App->FitDeclaredHash : 0u;
+    Now.DeclaredTypes = App->FitDeclaredTypes;
+
+    /* Measured law on the anchored twin - told once wrongly, then told
+     * true. A version of this announce rode every sensor-frame wake and
+     * moved the chief digest every flight (8f0def1f -> f393a441); a slow
+     * wall-clock keepalive at the loop bottom still moved it on some.
+     * All of it blamed the publish - and the bench cleared the publish:
+     * a build that announced NOTHING moved the digest just as reliably.
+     * The real mover was the arrival-timed SET_GAIN command, whose
+     * effect frame hinged on which pipe wake ran first; that command is
+     * stamped to its frame now (see fcs), and no report seat had anything
+     * to do with it. This announce stays change-only on its own merits,
+     * not out of timing fear: re-stating unchanged knowledge carries no
+     * information, so a healthy session crosses exactly the boot report
+     * and then silence - silence is the normal shape of health, not a
+     * liveness problem, and the HK ages read it that way. The operator's
+     * surface stays alive regardless: obc_hk mirrors the last knowledge
+     * into OBC_HK on its own 1 Hz wake, so the screen keeps flowing while
+     * the fit report's age grows uneventfully beside it. */
+    if (HaveLast && Last.Verdict == Now.Verdict && Last.DeclaredBits == Now.DeclaredBits &&
+        Last.StreamedBits == Now.StreamedBits && Last.SilentBits == Now.SilentBits &&
+        Last.DeniedBits == Now.DeniedBits && Last.BuiltHash == Now.BuiltHash &&
+        Last.WorldHash == Now.WorldHash && Last.DeclaredTypes == Now.DeclaredTypes)
+    {
+        return;
+    }
+
+    App->FitStateTlm.Payload = Now;
     CFE_SB_TimeStampMsg(CFE_MSG_PTR(App->FitStateTlm.TelemetryHeader));
     Status = CFE_SB_TransmitMsg(CFE_MSG_PTR(App->FitStateTlm.TelemetryHeader), true);
     if (Status != CFE_SUCCESS)
     {
         /* Counted, not evented: a link that cannot announce its own state is
-         * visible on the ground as OBC_HK's frozen fit report - the same
+         * visible on the ground as OBC_HK's absent fit report - the same
          * frozen-mirror diagnosis every other silent producer gets. */
         App->FitStatePublishFail++;
+    }
+    else
+    {
+        Last     = Now;
+        HaveLast = true;
     }
 }
 
@@ -2431,10 +2466,15 @@ static void BSK_Link_DrainOneFrame(void)
          * because only decoded link bytes are copied into the payload. */
         BSK_Link_PublishSensorFrame();
 
-        /* The fit report crosses the bus beside the frame: obc_hk's
-         * mirror, and through it the operator screen, re-read the craft's
-         * fit every tick. Restatement only - no verdict is decided here. */
-        BSK_Link_PublishFitState();
+        /* The fit report does NOT ride here. It was once blamed for the
+         * chief digest's move (8f0def1f -> f393a441, every flight), and
+         * the bench cleared it: a build that published nothing moved the
+         * digest too. The mover was the arrival-timed gain command -
+         * stamped to its frame now - not the report's seat. The seat law
+         * stands for the report's own reason: it speaks on a CHANGE of
+         * fit knowledge (BSK_Link_AnnounceFitState at the bottom of the
+         * run loop), never on the tick's metronome, so a healthy session
+         * crosses exactly one report and says nothing more. */
 
         /* ...and the same edge strobes the sequencer, so a whole-second ATS tag
          * is decided on the frame that owns it, on the clock just slaved to
@@ -2897,6 +2937,11 @@ void BSK_LINK_AppMain(void)
             }
 
             BSK_Link_DrainZmq();
+
+            /* The fit report crosses only when its knowledge changed - no
+             * cadence, no metronome, never the tick the physics rides
+             * (BSK_Link_AnnounceFitState carries the measurements). */
+            BSK_Link_AnnounceFitState();
         }
     }
 

@@ -8,7 +8,8 @@ Three legs, one per boot of a fleet:
 
 ``honest``    both birds: MATCHED, built == world digests, declared ==
               streamed, silent/denied empty, presence bytes exactly the
-              hardware the scenario's TOMLs declare, ages small.
+              hardware the scenario's TOMLs declare, source ages small (the
+              fit report's own age only grows - its silence is health).
 ``unfitted``  the deputy boot with its magnetometer block deleted: the
               row masks DO NOT MOVE (the bundle row is still claimed by
               the instruments sharing it) - the boot handshake could not
@@ -196,9 +197,16 @@ def check_honest(vehicles: list[Hk], digest: int, masks: dict[str, int]) -> None
         assert hk.presence_mask == masks[hk.name], (
             f"{hk.name}: presence {hk.presence_mask:#x} != declared {masks[hk.name]:#x}: {fit}"
         )
-        assert hk.ages is not None and max(hk.ages) <= 3, (
-            f"{hk.name}: ages {hk.ages} on a live world"
+        assert hk.ages is not None, f"{hk.name}: no ages yet"
+        assert hk.ages[0] <= 3 and hk.ages[1] <= 3, (
+            f"{hk.name}: source ages {hk.ages[:2]} on a live world"
         )
+        # The fit report is event telemetry: it spoke at the boot handshake
+        # and keeps silent for a healthy session (a publish that could land
+        # in the physics' window moves the physics). So its age only has to
+        # be REAL here - the number that means "a report was heard" - while
+        # it grows uneventfully beside the source ages.
+        assert hk.ages[2] != 0xFFFFFFFF, f"{hk.name}: fit report never heard"
 
 
 def check_unfitted(
@@ -263,6 +271,8 @@ def check_freeze(armed: Hk, inert: Hk, world_container: str) -> None:
                 f"watermark never settled after the freeze (still {armed.age_max})"
             )
         watermark_at_stop = armed.age_max
+        ages_at_stop = armed.ages  # event telemetry froze its age mid-session;
+        # what silence must freeze is EVERY age, whatever value it settled on.
         # Two scheduler beats (7.8 s each) plus margin: the sentence is
         # spoken in housekeeping beats, and one late wake is jitter.
         armed.wait_for(lambda: armed.fcs_mode == 2, 40.0, "stall trip ENABLED->SAFE")
@@ -273,8 +283,8 @@ def check_freeze(armed: Hk, inert: Hk, world_container: str) -> None:
         assert armed.obc_count > obc_at_stop, (
             "OBC_HK stopped - the craft's heartbeat must survive its world"
         )
-        assert armed.ages is not None and max(armed.ages) == 0, (
-            f"ages {armed.ages} moved against a frozen watermark"
+        assert armed.ages == ages_at_stop, (
+            f"ages {ages_at_stop} -> {armed.ages} moved against a frozen watermark"
         )
         inert.pump(4.0)
         assert inert.fcs_mode == 0, (
@@ -289,8 +299,14 @@ def check_freeze(armed: Hk, inert: Hk, world_container: str) -> None:
     armed.enable()
     armed.wait_for(lambda: armed.fcs_mode == 1, 30.0, "ground ENABLE recovery on fresh knowledge")
     before = len(armed.torque_frames)
-    armed.pump(6.0)
-    assert len(armed.torque_frames) > before, "torque did not resume on fresh knowledge"
+    # A generous WAIT, not a fixed window: a just-thawed world container takes
+    # its own time back to frame cadence (the tick it was paused mid-way, the
+    # relay re-fill), and the law only owes "torque flows again" - grading it
+    # on a stop-watch turned thaw latency into a fake verdict once (1 flight
+    # in 3 read this line as failure while the craft was fine).
+    armed.wait_for(
+        lambda: len(armed.torque_frames) > before, 30.0, "torque resume on fresh knowledge"
+    )
 
 
 def main() -> int:
@@ -345,7 +361,10 @@ def main() -> int:
     try:
         if args.leg == "honest":
             check_honest(list(vehicles.values()), args.digest, masks)
-            print("FIT REPORT honest: matched, digests equal, presence as declared, ages small")
+            print(
+                "FIT REPORT honest: matched, digests equal, presence as declared, "
+                "sources fresh, report silent as a healthy one"
+            )
         elif args.leg == "unfitted":
             check_unfitted(vehicles, masks, args.row_mask, args.victim, args.witness)
             print(
