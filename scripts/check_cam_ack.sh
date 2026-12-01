@@ -111,9 +111,12 @@ import struct
 import sys
 import time
 
-from sim.ground_probe import GroundClient, build_cmd
+from codegen.eds2cosmos import build_eds
+from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 
-EOT_MID, STORE_MID = 0x08B3, 0x08D5
+PKTS = {p.name: p for p in build_eds(CFS, MISSION_DEFS).packets()}
+EOT_MID, STORE_MID = PKTS["CF_EOT_TLM"].msgid, PKTS["BSK_LINK_CAM_STORAGE_TLM"].msgid
+CFDP_DOWN = PKTS["FCS_CFDP_DOWN"].msgid
 # CF notices a dead peer on its inactivity timer (30 s, cf_def_config.c);
 # the wait is that limit plus margin - patience is the engine's law.
 EOT_WAIT_S = 45
@@ -143,7 +146,7 @@ def main() -> int:
             # DestEntityId, CfdpClass: CF's numbering - 1 means class 2,
             # the acknowledged one; the receipt is what this bench is for.
             payload = struct.pack("<IB3x", 23, 1) + src.ljust(64, b"\0") + dst.ljust(64, b"\0")
-            client.send_packet(build_cmd(0x18D6, 0, payload))
+            client.send_packet(build_cmd(CFDP_DOWN, 0, payload))
             evicted_before = None  # cumulative counters, tracked relative
             deadline = time.time() + EOT_WAIT_S
             packet = None

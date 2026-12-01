@@ -95,7 +95,7 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         stay holes, never recycled), and the wake law is corrected by
 #         measurement: the sensor frame made SC refuse its wakeup once a
 #         second at 8 B, so bsk_link now sends SC's OWN message on the 0.1.18
-#         seat above (0x18AB). The defs now describe what flies: the station
+#         seat above (SC_WAKEUP). The defs now describe what flies: the station
 #         can wake the sequencer with the packet the craft sends.
 # 0.1.20: the union door opens - codegen promotes FC-dispatched subtype
 #         payloads into dictionary commands (CFE_TBL_LOAD/VALIDATE/ACTIVATE,
@@ -119,7 +119,7 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         craft no longer sends, and an operator reading a frozen age should
 #         not have to know the seat law to know the craft is healthy.
 # 0.1.25: the contact rung joins the bus. SAT targets grow
-#         BSK_LINK_CONTACT_STATE_TLM (MsgId 0x08DA: visible, best-station
+#         BSK_LINK_CONTACT_STATE_TLM (its MsgId: visible, best-station
 #         elevation and slant range - the union verdict across the vehicle's
 #         referenced stations), and each TRUTH target's one file now carries
 #         TWO packets - the state frame (id 1) and the same verdict on the

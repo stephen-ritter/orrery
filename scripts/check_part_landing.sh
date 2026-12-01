@@ -17,7 +17,7 @@
 # COSMOS already routes). For each manifest the script captures the beacon
 # through sim/wire_audit and runs the UNMODIFIED coverage client
 # (ORRERY_SCENARIO=<manifest> sim.truth_exhibits). Bare must show the part
-# absent on both sides; fitted must show 0x08D0 streaming and the coverage client's attitude
+# absent on both sides; fitted must show the attitude row streaming and the coverage client's attitude
 # exhibit judging it. Nothing else is touched: the script finishes by proving
 # `git status` is clean, then restores the operational perpetual fleet.
 #
@@ -34,6 +34,15 @@ export DURATION="${DURATION:-300}"
 WORK="${WORK:-/tmp/opencode/reg_exit}"
 OPERATIONAL="sim/scenarios/twin_ops.toml"
 cd "$REPO"
+
+# the attitude row's MsgId is READ from the generated defs, never copied:
+# the wire-audit greps below match what the audit PRINTS, and a copied hex
+# audits a stale packet in silence (behavior registry law)
+ATT_HEX="$(cd "$REPO" && uv run python -c 'from codegen.eds2cosmos import build_eds
+from sim.ground_probe import CFS, MISSION_DEFS
+pk = next(p for p in build_eds(CFS, MISSION_DEFS).packets() if p.name == "BSK_LINK_ATTITUDE_STATE_TLM")
+print(f"0x{pk.msgid:04X}")')"
+[ -n "$ATT_HEX" ] || { echo "cannot read the attitude row's MsgId from the defs" >&2; exit 1; }
 
 if ! docker ps --format '{{.Names}}' | grep -q '^cosmos-openc3-operator-1$'; then
     echo "COSMOS CE not running - run scripts/cosmos_stack.sh first" >&2
@@ -116,7 +125,7 @@ phase() {
         tail -12 "$log" >&2
         exit 1
     fi
-    grep -E "0x08C[ACDEF]|0x08D0|WIRE AUDIT" "$log" | tail -8 | sed 's/^/    /'
+    grep -E "0x08C[ACDEF]|${ATT_HEX}|WIRE AUDIT" "$log" | tail -8 | sed 's/^/    /'
 
     echo "--- the unmodified truth check, pointed at this manifest ---"
     if ! ORRERY_SCENARIO="$scen" uv run python -m sim.truth_exhibits >>"$log" 2>&1; then
@@ -129,8 +138,8 @@ phase() {
 
     # verdicts, per phase: the part is either honestly absent or honestly aboard
     if [ "$tag" = "bare" ]; then
-        if grep -q "0x08D0" "$log"; then
-            echo "[$tag] FAIL: 0x08D0 streamed for a vehicle with no star tracker" >&2
+        if grep -q "$ATT_HEX" "$log"; then
+            echo "[$tag] FAIL: $ATT_HEX streamed for a vehicle with no star tracker" >&2
             exit 1
         fi
         if ! grep -q "no starTracker declared" "$log"; then
@@ -139,15 +148,15 @@ phase() {
         fi
         echo "[$tag] OK: frame silent on the beacon, absence declared by the check"
     else
-        if ! grep -qE "0x08D0 BSK_LINK_ATTITUDE_STATE_TLM +[0-9]+ B +ok" "$log"; then
-            echo "[$tag] FAIL: 0x08D0 did not stream byte-exactly against its def" >&2
+        if ! grep -qE "$ATT_HEX BSK_LINK_ATTITUDE_STATE_TLM +[0-9]+ B +ok" "$log"; then
+            echo "[$tag] FAIL: $ATT_HEX did not stream byte-exactly against its def" >&2
             exit 1
         fi
         if ! grep -q "attitude truth-vs-ATTITUDE" "$log"; then
             echo "[$tag] FAIL: the beacon streamed the packet but coverage never judged the part" >&2
             exit 1
         fi
-        echo "[$tag] OK: 0x08D0 byte-exact on the beacon, exhibit judged by declared sigma"
+        echo "[$tag] OK: $ATT_HEX byte-exact on the beacon, exhibit judged by declared sigma"
     fi
     cleanup "$scen"
     echo

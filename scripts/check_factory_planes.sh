@@ -48,12 +48,22 @@ cleanup() {
         [ -n "$c" ] && "$RUNTIME" rm -f "$c" >/dev/null 2>&1 || true
     done
     "$RUNTIME" rm -f "$RENDERER" >/dev/null 2>&1 || true
-    # quiet yard = no fragments and no per-plane tables standing (the union
-    # plane itself was never written by this bench)
-    uv run python -m codegen.emit_applist --sweep-all >/dev/null 2>&1 || true
-    rm -f "$REPO"/cfs_mission/mission/build*/exe/cpu1/cf/cfe_es_startup.*.scr 2>/dev/null || true
+    # quiet yard = the FACTORY's own faces swept, and only the factory's:
+    # suffix-scoped fragments and dash-scoped planes. The union is another
+    # face's evidence; this bench requires a quiet yard on entry and leaves
+    # the union exactly as it found it.
+    rm -f "$REPO"/cfs_mission/mission/orrery_defs/mission_applist_*.cmake 2>/dev/null || true
+    rm -f "$REPO"/cfs_mission/mission/build-*/exe/cpu1/cf/cfe_es_startup.*.scr 2>/dev/null || true
 }
 trap cleanup EXIT
+
+# a quiet yard is the precondition: a standing fleet owns the ports and the
+# union's provenance; a factory bench sweeping beside it disturbs the yard
+# rather than cleaning its own plane (fleet.sh down first; the cure names itself)
+if "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -qE '^orrery-(chief|deputy)$'; then
+    echo "factory bench wants a quiet yard: a fleet is up (scripts/fleet.sh down)" >&2
+    exit 1
+fi
 
 stale="$("$RUNTIME" ps -q --filter ancestor=orrery-cfs:dev || true)"
 [ -n "$stale" ] && "$RUNTIME" rm -f $stale >/dev/null || true
@@ -172,16 +182,22 @@ kill -0 "$SIM_PID" 2>/dev/null || {
 }
 
 cat >"$WORK/witness.py" <<'PYEOF'
-"""Order housekeeping on a beacon; report what answers (mid 0x08D2 is CAM_HK)."""
+"""Order housekeeping on a beacon; report what the eye's HK packet answers."""
 
 import json
 import sys
 import time
 
-from sim.ground_probe import GroundClient, build_cmd
+from codegen.eds2cosmos import build_eds
+from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 
-HK_MID = 0x08D2
-SEND_HK = 0x18D3
+# the addresses are READ from the generated defs, never copied: the EDS and
+# the registries are the only places a part's numbers are written (behavior
+# registry law: a witness that hand-copies a mid listens to a stale number
+# in perfect silence - tests/test_witness_provenance.py refuses the copy)
+PKTS = {p.name: p for p in build_eds(CFS, MISSION_DEFS).packets()}
+HK_MID = PKTS["CAM_HK_TLM"].msgid
+SEND_HK = PKTS["CAM_SEND_HK"].msgid
 
 
 def mid_of(packet: bytes) -> int:
@@ -240,9 +256,14 @@ done
 CONTAINERS=()
 "$RUNTIME" rm -f "$RENDERER" >/dev/null 2>&1 || true
 
-# --- the yard goes home quiet: factory faces swept, union untouched ------------
-uv run python -m codegen.emit_applist --sweep-all >/dev/null
-rm -f "$REPO"/cfs_mission/mission/build*/exe/cpu1/cf/cfe_es_startup.*.scr 2>/dev/null || true
+# --- the yard goes home quiet: the FACTORY faces swept, the union untouched ----
+# Scoped sweeps only, and the precondition above guarantees why: the per-vehicle
+# faces are named by their suffix (mission_applist_<vehicle>.cmake), the union's
+# fragment and tables have none. A bench that sweeps the union's evidence while
+# someone's fleet flies it is disturbing the yard, not cleaning its own (the
+# 2026-12-01 chain caught exactly this bench doing exactly that).
+rm -f cfs_mission/mission/orrery_defs/mission_applist_*.cmake
+rm -f "$REPO"/cfs_mission/mission/build-*/exe/cpu1/cf/cfe_es_startup.*.scr 2>/dev/null || true
 bash "$REPO/scripts/firmware.sh" check
 
 echo "FACTORY CHECK OK: one world document, two binaries - stamps, mounts, boots and wire all agree the eye was compiled exactly where it was declared"
