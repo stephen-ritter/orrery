@@ -239,3 +239,27 @@ new_config_hash = "0874594c62dac2c7d0e978454aee2b519059e05ddfa5edd634af43cd3e06c
 scenario = "sim/scenarios/twin_ops.toml"
 vehicle = "deputy"
 reason = "CONFIG-ONLY re-anchor: scenario text moved (snap door) so the config hash moves; digest HELD bit-identical - the world did not move, only the paperwork. The 4b specimen's twin, and the direct evidence that the recorder door is no physics."
+
+[[event]]
+date = "2026-12-01"
+verb = "re-anchor"
+name = "twin_digest_chief"
+old_digest = "71dddd01decf348346755ae09995d095a6ee34bac1c88dea18bc9d3a535b6dac"
+new_digest = "71dddd01decf348346755ae09995d095a6ee34bac1c88dea18bc9d3a535b6dac"
+old_config_hash = "0874594c62dac2c7d0e978454aee2b519059e05ddfa5edd634af43cd3e06c7bd"
+new_config_hash = "d19112f0b79320a519ad914bb331082a44e12a78fcf50756328ac988f88144c0"
+scenario = "sim/scenarios/twin_ops.toml"
+vehicle = "chief"
+reason = "GAZE-SIGN FIX (owner caught the black frames): both sigma_BN signs flipped - the written gaze pointed 180 deg RETROGRADE. CONFIG-ONLY re-anchor: digest value CARRIED from the last completed flight (71dddd01, its own uncertainty entry stands), physics of the corrected gaze NOT yet graded by an acceptance fly - the next completed flight either confirms it or reopens, per this ledger's own coin clause."
+
+[[event]]
+date = "2026-12-01"
+verb = "re-anchor"
+name = "twin_digest_deputy"
+old_digest = "544f5b32ae91f6177925b3d5c415ec682475a482fa9503b3266b8cb0d6955dcf"
+new_digest = "544f5b32ae91f6177925b3d5c415ec682475a482fa9503b3266b8cb0d6955dcf"
+old_config_hash = "0874594c62dac2c7d0e978454aee2b519059e05ddfa5edd634af43cd3e06c7bd"
+new_config_hash = "d19112f0b79320a519ad914bb331082a44e12a78fcf50756328ac988f88144c0"
+scenario = "sim/scenarios/twin_ops.toml"
+vehicle = "deputy"
+reason = "GAZE-SIGN FIX: config-only re-anchor, digest carried from the last completed flights (held across every amendment so far). Same proviso: the corrected gaze owes an acceptance flight before this value is called measured."
