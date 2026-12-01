@@ -151,10 +151,11 @@ extension surface for exactly one kind of question:
 | `registry/apps.toml` | a craft grows a new onboard organ | the boot record: plumbing or payload, the ground dictionaries the organ owns, what it entails — [what the scenario rules](what_the_scenario_rules.md) says when that belongs in a row instead |
 | `registry/coverage.toml` | classifying an asset `bskforge` exposes | landed, refused, or not wired yet, with a named first missing hop; a classification that disagrees with the parts registry fails the battery either way, and `docs/coverage.md` is this file rendered |
 
-The tail that is not TOML, so you know what you are not forgetting: a **new
-vehicle name** the yard has never launched needs its service pair in
-`compose.yml` — [adding a spacecraft](adding_a_spacecraft.md) walks it; a
-**new part's bytes** enter through the EDS contracts in
+The tail that is not TOML, so you know what you are not forgetting: a
+**new vehicle name** the yard has never launched now needs nothing beyond
+its scenario line — `ORRERY_FACTORY=1` generates its services
+([adding a spacecraft](adding_a_spacecraft.md) walks what the generator
+promises); a **new part's bytes** enter through the EDS contracts in
 `cfs_mission/mission/orrery_defs/eds/`; a **new organ** is app source beside
 the core; and `cfs.lock` pins the core, which is never edited to bend it.
 Every other TOML in the repository is Python's own plumbing

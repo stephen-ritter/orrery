@@ -8,6 +8,8 @@ owes, pinned volumes, host networking, and COSMOS staying out.
 
 from __future__ import annotations
 
+import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -205,6 +207,32 @@ def test_compose_itself_accepts_the_document() -> None:
     )
 
 
+def test_bash_actually_sees_the_loop_compose_does_not_eat_it() -> None:
+    """Grade what the container's bash RECEIVES, not what the document says.
+
+    The document-side guard stayed green while compose interpolated bare
+    `$v` into nothing at config time: the factory loop built the UNION N
+    times and no planes, and every factory bench to date had pre-built its
+    planes itself, so no flight ever trusted the door. sparrow (2026-12-01,
+    the first stranger to fly it) found it in one cold boot. The config
+    output escapes a literal `$` as `$$`: that escaped form IS the law -
+    it is the single `$` bash wakes with.
+    """
+    out = subprocess.run(
+        ["docker", "compose", "-f", str(REPO / "compose.yml"), "config", "--format", "json"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={**os.environ, "ORRERY_FACTORY_VEHICLES": "sparrow"},
+    )
+    assert 'The "v" variable is not set' not in out.stderr
+    doc = json.loads(out.stdout)
+    script = doc["services"]["mission"]["command"][2]
+    assert "for v in $$ORRERY_FACTORY_VEHICLES" in script
+    assert 'ORRERY_VEHICLE="$$v"' in script
+
+
 def test_the_factory_face_mounts_each_birds_plane_and_builds_planes_by_name() -> None:
     """ORRERY_FACTORY fan-out, pinned as a document fact.
 
@@ -219,8 +247,8 @@ def test_the_factory_face_mounts_each_birds_plane_and_builds_planes_by_name() ->
     mission = SERVICES["mission"]
     assert mission["environment"]["ORRERY_FACTORY_VEHICLES"] == "${ORRERY_FACTORY_VEHICLES:-}"
     script = mission["command"][2]
-    assert "for v in $ORRERY_FACTORY_VEHICLES" in script
-    assert 'ORRERY_VEHICLE="$v" ./build.sh all' in script
+    assert "for v in $$ORRERY_FACTORY_VEHICLES" in script
+    assert 'ORRERY_VEHICLE="$$v"' in script
     assert "else ./build.sh all; fi" in script  # the union remains the fallback face
     for bird in ("chief", "deputy"):
         vols = SERVICES[bird]["volumes"]

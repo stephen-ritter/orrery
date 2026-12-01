@@ -7,7 +7,9 @@
 #
 # Ports come from sim/fleet.py (the single authority) and reach compose.yml
 # through the environment. compose.yml ships services for chief and deputy;
-# a third vehicle means editing that file - see docs/adding_a_spacecraft.md.
+# any OTHER vehicle name gets its service pair from a generated overlay
+# (codegen/compose_fleet.py) that `up` lands beside compose.yml - one file
+# really is the fleet. docs/adding_a_spacecraft.md walks the whole circuit.
 #
 # DURATION=inf (env) runs the world perpetually: it turns until `fleet.sh
 # down` (SIGTERM) ends it at a tick boundary and prints its digest-so-far.
@@ -15,7 +17,8 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNTIME="${RUNTIME:-docker}"
-COMPOSE="${COMPOSE:-docker compose -f $REPO/compose.yml -p orrery}"
+COMPOSE_BASE="${COMPOSE:-docker compose -f $REPO/compose.yml -p orrery}"
+COMPOSE="$COMPOSE_BASE"
 STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 DURATION="${DURATION:-600}"
 # Factory face (FIRMWARE-FACTORY step 1b): ORRERY_FACTORY=1 flies every
@@ -60,11 +63,24 @@ for v in scenario_vehicles('$SCENARIO', port_base=$PORT_BASE):
             "${var}_SENSOR=$sensor" "${var}_CMD=$cmd"
         want+=("$name")
     done
+    local _stranger _cure
+    _cure="$(uv run python -m codegen.compose_fleet --scenario "$SCENARIO" 2>&1 >/dev/null)" || {
+        # the door refused: reserved name, illegal name, env collision.
+        # Speak the module's sentence (it names the why and the cure).
+        echo "fleet.sh: ${_cure#compose_fleet: }" >&2
+        exit 2
+    }
     for name in "${want[@]}"; do
         case " chief deputy " in
             *" $name "*) ;;
-            *) echo "fleet.sh: vehicle '$name' has no services in compose.yml;" \
-                   "add them first (docs/adding_a_spacecraft.md)" >&2; exit 2 ;;
+            *)
+                _stranger="$name"
+                if [ "$FACTORY" != 1 ]; then
+                    echo "fleet.sh: '$name' is not a compose bird; its services fly ITS own" \
+                        "build plane, so ask for the factory face: ORRERY_FACTORY=1 scripts/fleet.sh up ..." >&2
+                    exit 2
+                fi
+                ;;
         esac
     done
 
@@ -117,6 +133,21 @@ export_env() {
 scenario_up() {
     scenario_facts
     export_env
+
+    # the compose fan-out (FACTORY 3a): a scenario naming a bird compose.yml
+    # does not gets a GENERATED overlay - one service pair per stranger,
+    # addressed by the scenario's stem, never hand-edited. Canonical-only
+    # scenarios write nothing and compose exactly the graph they always did
+    # (the byte-identical law). Overlay first, template second: compose's
+    # documented merge order.
+    local _overlay="$STATE_DIR/compose/${STEM}.fleet.yml" _strangers
+    _strangers="$(uv run python -m codegen.compose_fleet --scenario "$SCENARIO" --write "$_overlay" 2>/dev/null)" || exit 2
+    if [ -n "$_strangers" ]; then
+        COMPOSE="$COMPOSE_BASE -f $_overlay"
+        echo "[${STEM}] generated services: ${_strangers//$' '/, }"
+    else
+        COMPOSE="$COMPOSE_BASE"
+    fi
 
     # renderer gate (CAM): a scenario carrying [[camera]] also boots the
     # yard's Vizard service - by compose profile, because the ordinary yard
@@ -312,6 +343,17 @@ scenario_up() {
             if grep -q "startup table: scenario door" <<<"$craft_log" &&
                     grep -q "gs_tcp downlink :$beacon uplink :$uplink" <<<"$craft_log"; then
                 booted=1
+                break
+            fi
+            # an EXITED craft will never speak: say so now, with its last
+            # lines, instead of letting the operator watch a wait that
+            # cannot end (sparrow's 127 stared at a full wait_max before
+            # this line existed)
+            if [ "$($RUNTIME inspect -f '{{.State.Running}}' "orrery-$name" 2>/dev/null || true)" = "false" ]; then
+                echo "[$name] container EXITED during boot (rc=$(
+                    $RUNTIME inspect -f '{{.State.ExitCode}}' "orrery-$name" 2>/dev/null || echo '?'))," >&2
+                echo "    its last lines:" >&2
+                tail -3 <<<"$craft_log" | sed 's/^/    /' >&2
                 break
             fi
             sleep 1
