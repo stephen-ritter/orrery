@@ -30,4 +30,7 @@
 /* part: contact - Ground access verdict (the horizon's opinion, on the bus) */
 #define CFE_MISSION_BSK_LINK_CONTACT_STATE_TLM_TOPICID 218
 
+/* part: sunaspect - sun aspect (coarse sun sensor cosines, on the bus) */
+#define CFE_MISSION_BSK_LINK_SUN_ASPECT_TLM_TOPICID 219
+
 #endif /* ORRERY_PART_TOPICIDS_H */

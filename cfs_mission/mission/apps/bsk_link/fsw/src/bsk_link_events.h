@@ -39,5 +39,6 @@
 #define BSK_LINK_WAKE_INF_EID            30 /* sequencer strobed on the frame edge  */
 #define BSK_LINK_WAKE_ERR_EID            31 /* sequencer wake refused by the bus     */
 #define BSK_LINK_CONTACT_INF_EID         32 /* basilisk access verdict (contact)     */
+#define BSK_LINK_SUN_ASPECT_INF_EID      33 /* basilisk sun aspect (rung 4b)       */
 
 #endif /* BSK_LINK_EVENTS_H */

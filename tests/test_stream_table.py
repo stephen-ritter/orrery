@@ -26,8 +26,10 @@ REGISTRY = REPO / "registry" / "parts.toml"
 # The order the yard has flown since before the factory existed: the OBC's
 # own view leads, gnss rides second. The registry FILE starts with gnss -
 # the two orders legitimately differ, which is exactly why the stream
-# order is legislated by slot and not inherited from file trivia.
-FLOWN_ORDER = ["onboard", "gnss", "attitude", "opnav", "camstate", "fuel", "contact"]
+# order is legislated by slot and not inherited from file trivia. The tail
+# is the append-only law in action: sunaspect joined as slot eight without
+# any earlier frame moving - a mid-chain move is what this pin turns red.
+FLOWN_ORDER = ["onboard", "gnss", "attitude", "opnav", "camstate", "fuel", "contact", "sunaspect"]
 
 
 def _streamed() -> list[Part]:

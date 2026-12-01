@@ -146,7 +146,11 @@ def test_declared_mask_reads_the_manifest_not_the_wire() -> None:
     # claims both wires. A manifest that names one sensor is not naming one
     # part, and the handshake report says so in two bits.
     assert declared_mask(["starTracker"], None, rows) == bit("onboard") | bit("attitude")
-    assert declared_mask(["coarseSunSensor"], None, rows) == bit("onboard")
+    # The sun cells fan out the same way now that sunaspect has landed
+    # (rung 4b): one device feeds the onboard bundle AND its own registry
+    # frame - the fan-out law applied to the first row landed by pure
+    # selection, its presence voice arriving with the row, not with code.
+    assert declared_mask(["coarseSunSensor"], None, rows) == bit("onboard") | bit("sunaspect")
     wheels_and_nav = declared_mask(["reactionWheels", "gpsReceiver"], None, rows)
     assert wheels_and_nav == bit("onboard") | bit("gnss")
     assert declared_mask([], None, rows) == 0

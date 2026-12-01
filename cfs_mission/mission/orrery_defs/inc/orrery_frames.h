@@ -13,7 +13,7 @@
 
 #include "cfe.h"
 #include "orrery_msgids.h"
-#define BSK_LINK_FRAME_ROWS 7
+#define BSK_LINK_FRAME_ROWS 8
 #define BSK_LINK_FRAME_MAX_PAYLOAD 128
 #define BSK_LINK_FIT_ID_SLOTS 4
 
@@ -23,7 +23,7 @@
  * FitManifest; a mismatch means one side is stale, which no size check
  * can see (a stale binary is perfectly self-consistent). Rebuild:
  * uv run python -m codegen.emit_frames, then cfs_mission/build.sh. */
-#define BSK_LINK_FIT_REGISTRY_HASH 0xdc2d34c8u
+#define BSK_LINK_FIT_REGISTRY_HASH 0x45bbf40cu
 
 typedef struct
 {
@@ -72,6 +72,11 @@ static const BskLink_WorldFrameDef_t BskLink_WorldFrames[BSK_LINK_FRAME_ROWS] = 
     { "CONTACTSTATE", "BSK_LINK/ContactState", BSK_LINK_CONTACT_STATE_TLM_MID,
       /* evs */ 80, 32 /* BSK_LINK_CONTACT_INF_EID */,
       "access verdict",
+      /* id */ NULL, -1 },
+    /* name: sunaspect - sun aspect (coarse sun sensor cosines, on the bus) */
+    { "SUNASPECT", "BSK_LINK/SunAspect", BSK_LINK_SUN_ASPECT_TLM_MID,
+      /* evs */ 48, 33 /* BSK_LINK_SUN_ASPECT_INF_EID */,
+      "sun aspect",
       /* id */ NULL, -1 },
 };
 

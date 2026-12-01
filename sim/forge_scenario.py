@@ -170,6 +170,7 @@ STREAM_FACTS: dict[str, Callable[[ForgeBody], bool]] = {
     "plant_cam": lambda b: b.has_plant_cam,
     "plant_fuel": lambda b: b.has_plant_fuel,
     "plant_contact": lambda b: b.has_plant_contact,
+    "plant_css": lambda b: b.has_plant_css,
 }
 STREAM_PROVIDERS: dict[str, str] = {
     "onboard_state": "onboard_state_bytes",
@@ -179,6 +180,7 @@ STREAM_PROVIDERS: dict[str, str] = {
     "cam_state": "cam_state_bytes",
     "fuel_state": "fuel_state_bytes",
     "contact_state": "contact_state_bytes",
+    "css_state": "css_state_bytes",
 }
 
 # The row names land BEFORE the rig trusts them: a registry row that
@@ -758,6 +760,11 @@ class ForgeBody:
         return self._gps_sub is not None
 
     @property
+    def has_plant_css(self) -> bool:
+        """Whether the plant fitted sun cells that can feed SUNASPECT."""
+        return bool(self._css_subs)
+
+    @property
     def has_plant_fuel(self) -> bool:
         """Whether the plant declared the fuel tank that feeds FUELSTATE.
 
@@ -1188,6 +1195,34 @@ class ForgeBody:
         if float(msg.maxFuelMass) <= 0.0:
             return self._fuel_load0_kg
         return float(msg.fuelMass)
+
+    def css_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
+        """Pack one ``SunAspect``: the cells' own cosines, sampled not derived.
+
+        SUNASPECT law (rung 4b): every cell rides its ``OutputData`` exactly
+        as OnboardState reads it - same subscribers, same order, no second
+        arithmetic. The four-frame shape is the bank the mount law caps; an
+        absent cell is NaN, because zero is a physical answer (sun
+        perpendicular) and absence may never whisper as a number (fuel's
+        books-not-open sentinel, spoken at the sky). The first frame packed
+        by a row alone: no rig code predates it - the table walk found the
+        fact, found this method, and streamed.
+        """
+        assert self._css_subs, "css_state_bytes without fitted sun cells"
+        cosines = [float("nan")] * 4
+        for index, sub in enumerate(self._css_subs[:4]):
+            cosines[index] = float(sub().OutputData)
+        return encode_container(
+            "BSK_LINK/SunAspect",
+            {
+                "SimTimeS": float(sim_time_s),
+                "Frame": int(frame),
+                "Cell1Cosine": cosines[0],
+                "Cell2Cosine": cosines[1],
+                "Cell3Cosine": cosines[2],
+                "Cell4Cosine": cosines[3],
+            },
+        )
 
     def fuel_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
         """Pack one ``FuelState``: the tank's ledger, sampled not derived.
