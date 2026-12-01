@@ -321,7 +321,7 @@ if grep -qE '^[[:space:]]*\[\[camera\]\]' "$SCENARIO" 2>/dev/null; then
 import tomllib
 with open('$SCENARIO', 'rb') as fh:
     world = tomllib.load(fh)
-print(' '.join(sorted({c['parent'] for c in world.get('camera', [])})))
+print('\n'.join(sorted({c['parent'] for c in world.get('camera', [])})))
 ")
     echo "--- FIT awareness: eyes on (${EYED[*]:-none}) ---"
     for fact in "${FACTS[@]}"; do

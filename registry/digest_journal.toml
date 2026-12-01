@@ -263,3 +263,27 @@ new_config_hash = "d19112f0b79320a519ad914bb331082a44e12a78fcf50756328ac988f8814
 scenario = "sim/scenarios/twin_ops.toml"
 vehicle = "deputy"
 reason = "GAZE-SIGN FIX: config-only re-anchor, digest carried from the last completed flights (held across every amendment so far). Same proviso: the corrected gaze owes an acceptance flight before this value is called measured."
+
+[[event]]
+date = "2026-12-01"
+verb = "re-anchor"
+name = "twin_digest_chief"
+old_digest = "71dddd01decf348346755ae09995d095a6ee34bac1c88dea18bc9d3a535b6dac"
+new_digest = "71dddd01decf348346755ae09995d095a6ee34bac1c88dea18bc9d3a535b6dac"
+old_config_hash = "d19112f0b79320a519ad914bb331082a44e12a78fcf50756328ac988f88144c0"
+new_config_hash = "f8d836eb328e7621b465dd216a061580cc4603ace8234a5ab9c35fa5b6e22f10"
+scenario = "sim/scenarios/twin_ops.toml"
+vehicle = "chief"
+reason = "owner amendment: formation closed 1 km -> 100 m along-track; gaze signs REVERTED to the empirically-correct original (view law: frame centre is body -Z, [BN]*z - proven by the earth diagnostic and the mutual portraits of 2026-12-01); digest CONFIRMED UNMOVED by the completed acceptance flight (fly rc=0, TWIN ROUND TRIP OK) - config key moves with the file"
+
+[[event]]
+date = "2026-12-01"
+verb = "re-anchor"
+name = "twin_digest_deputy"
+old_digest = "544f5b32ae91f6177925b3d5c415ec682475a482fa9503b3266b8cb0d6955dcf"
+new_digest = "544f5b32ae91f6177925b3d5c415ec682475a482fa9503b3266b8cb0d6955dcf"
+old_config_hash = "d19112f0b79320a519ad914bb331082a44e12a78fcf50756328ac988f88144c0"
+new_config_hash = "f8d836eb328e7621b465dd216a061580cc4603ace8234a5ab9c35fa5b6e22f10"
+scenario = "sim/scenarios/twin_ops.toml"
+vehicle = "deputy"
+reason = "same amendment, deputy leg: 100 m along-track phase rotation (computed state, truth-verified separation 100.0000 m), mirror gaze reverted; digest CONFIRMED UNMOVED by the completed acceptance flight (fly rc=0, TWIN ROUND TRIP OK) - config key moves with the file"
