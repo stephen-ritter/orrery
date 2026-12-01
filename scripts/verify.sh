@@ -76,6 +76,8 @@ GATES=(
     "build|mission-build|cFS builds, every registry row resolves against the linked schema|bash scripts/mission_build.sh|"
     "live|cosmos-pin|the ground station on disk IS the pinned station: checkout and image tag agree|bash scripts/get_cosmos.sh --verify|ground"
     "live|pair-digest|witness + anchored pair digests: the sim timeline, not the host clock|bash scripts/check_pair_digest.sh|"
+    "live|fingerprint-scope|what the digest actually watches: a metre of orbit slips through, 1e-4 rad/s cannot|bash scripts/check_fingerprint_scope.sh|"
+    "live|truth-wire|the operator's truth-wire reader works on the first try: framed rows, planted separation|bash scripts/check_truth_wire.sh|"
     "live|ops-replay|the scheduled flight repeats itself AND disagrees with the reactive one|bash scripts/check_ops_replay.sh|"
     "live|fleet-fly|one world, N containers, both digests, no stale anchor|bash scripts/fly_fleet.sh|"
     "live|modes|the supervisor trips, refuses, and recovers on a live bus|bash scripts/check_modes.sh|"
