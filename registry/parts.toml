@@ -32,6 +32,15 @@
 #                 handshake counts these ids per row, so a verdict names
 #                 the instance that stalled, not just the part. Landed
 #                 frame rows only, and the manifest holds four slots.
+#   stream_slot / presence / provider  the world->wire table (FACTORY rung
+#                 4): the row's position in the publish order the digest
+#                 ledger hashes (unique, dense from one - the file order
+#                 and the stream order legitimately differ), the named
+#                 FACT saying a plant can feed the frame, and the rig
+#                 provider that packs it. Blind to the firmware digest on
+#                 purpose: world wiring is not firmware semantics. The
+#                 loader refuses half a wire; the rig refuses at boot a
+#                 fact or provider with no home, by name.
 #   subscribers   bus consumers AFTER bsk_link republishes ([] = the frame
 #                 exists for ground observation only).
 #   exhibit       the acceptance promise, declaratively: kind truth_pair =
@@ -63,6 +72,9 @@ landed = true                          # reality-checks run against landed rows 
 bskforge_type = "gpsReceiver"
 plant_output = "transOutMsg"           # the device's fix message, one artifact
 zmq_topic = "NAVSTATE"
+stream_slot = 2
+presence = "plant_nav"
+provider = "nav_state"
 eds_container = "BSK_LINK/NavState"
 container_bytes = 64
 topic_offset = 207
@@ -111,6 +123,9 @@ landed = true
 # row that claimed one would raise a false SILENT verdict at boot.
 bskforge_types = ["reactionWheels", "starTracker", "coarseSunSensor", "magnetometer"]
 zmq_topic = "ONBOARD"
+stream_slot = 1
+presence = "plant_state"
+provider = "onboard_state"
 eds_container = "BSK_LINK/OnboardState"
 container_bytes = 128
 topic_offset = 204
@@ -144,6 +159,9 @@ landed = true                          # the circuit flew: device, provider, fra
 bskforge_type = "starTracker"
 plant_output = "attitude"              # the device's own STSensorMsg: quaternion only
 zmq_topic = "ATTSTATE"
+stream_slot = 3
+presence = "plant_attitude"
+provider = "attitude_state"
 eds_container = "BSK_LINK/AttitudeState"
 container_bytes = 48                   # SimTimeS + Frame + StqBn[4]; the ST's message
 #   carries quaternion ONLY (Basilisk STSensorMsgPayload) - rate knowledge is
@@ -199,6 +217,9 @@ landed = true                          # the circuit exists end to end (CAM cere
 bskforge_type = "camera"
 plant_output = "opNavOutMsg"           # horizonOpNav's knowledge message
 zmq_topic = "OPNAV"
+stream_slot = 4
+presence = "plant_opnav"
+provider = "opnav_state"
 eds_container = "BSK_LINK/OpNavState"
 container_bytes = 72                   # SimTimeS + Frame + RBnB[3] + four uint64 flags
 topic_offset = 209                     # 204 ONBOARD, 205 OBC_HK, 206 retired (sps), 207/208 NAV/ATT
@@ -245,6 +266,9 @@ landed = true                          # the circuit exists end to end
 bskforge_type = "camera"               # same presence gate as "opnav": [[camera]]
 plant_output = ""                      # not a plant message: the forge samples the module
 zmq_topic = "CAMSTATE"
+stream_slot = 5
+presence = "plant_cam"
+provider = "cam_state"
 eds_container = "BSK_LINK/CamState"
 container_bytes = 64                   # SimTimeS + Frame + CameraId + Shutter + RenderRateS + Captured + FramesRecorded + Snapshots
 topic_offset = 211                     # TM+210 is CAM_HK (hand-written app row)
@@ -281,6 +305,9 @@ bskforge_type = "fuel_tank"            # nested hardware block of a thruster set
 #                                       bus stays silent (absence, not zeros).
 plant_output = "fuelTankOutMsg"        # the tank's own message, one artifact
 zmq_topic = "FUELSTATE"
+stream_slot = 6
+presence = "plant_fuel"
+provider = "fuel_state"
 eds_container = "BSK_LINK/FuelState"
 container_bytes = 48                   # SimTimeS + Frame + remaining + spent + starved + throttled
 topic_offset = 216                     # 204 ONBOARD, 207/208 NAV/ATT, 209 OPNAV, 211 CAMSTATE, 215 BURN
@@ -311,6 +338,9 @@ landed = true                          # the circuit exists end to end
 plant_output = "accessOutMsg"          # Basilisk groundLocation: one AccessMsg per
 #                                       (station, vehicle) pair; the row carries their UNION.
 zmq_topic = "CONTACTSTATE"
+stream_slot = 7
+presence = "plant_contact"
+provider = "contact_state"
 eds_container = "BSK_LINK/ContactState"
 container_bytes = 80                   # verdict five + RF tail: CnrDb MarginDb RxPowerDbw FsplDb DarkCode
 topic_offset = 218                     # 217 is the FitState handshake frame (an app frame, not a part)
