@@ -1,11 +1,11 @@
 """The per-config digest ledger: a key that senses, verbs that refuse.
 
-Segment 0 of the FIRMWARE-FACTORY arc (ROADMAP): before any per-vehicle
+The first rung of the firmware-factory arc: before any per-vehicle
 firmware exists, an anchor must already remember the configuration that
 earned it. Two properties carry the whole rung, and the suite pins both:
 
-* the config key is SENSITIVE to each P7 input (scenario semantics, parts
-  registry, rendered wake list) and INSENSITIVE to comment and layout -
+* the config key is SENSITIVE to each of its three inputs (scenario
+  semantics, parts registry, rendered wake list) and INSENSITIVE to comment and layout -
   the latter is what stops a prose edit from re-anchoring eight baselines
   and training the yard to ignore the ledger;
 * the ledger's verbs REFUSE loudly - a missing anchor names the learn
@@ -69,7 +69,7 @@ def test_semantic_edit_moves_the_key(tmp_path: Path) -> None:
 
 
 def test_registry_edit_moves_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The P7 formula's registry term is load-bearing, not decoration."""
+    """The config key's registry term is load-bearing, not decoration."""
     import sim.parts
 
     real_hash = config_hash(CHIEF, "chief")
