@@ -18,6 +18,13 @@ RUNTIME="${RUNTIME:-docker}"
 COMPOSE="${COMPOSE:-docker compose -f $REPO/compose.yml -p orrery}"
 STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 DURATION="${DURATION:-600}"
+# Factory face (FIRMWARE-FACTORY step 1b): ORRERY_FACTORY=1 flies every
+# vehicle on ITS OWN build plane (mission/build-<vehicle>), built, stamped
+# and gated per bird; unset flies the shared all-parts union exactly as
+# always. A launcher fact, never a mount accident: no plane is ever chosen
+# because one happens to exist on disk - that coincidence is the doctrine's
+# named enemy.
+FACTORY="${ORRERY_FACTORY:-0}"
 FLEET=()
 STEM=""
 cd "$REPO"
@@ -85,6 +92,19 @@ export_env() {
         export "${_var}_LINK_GATE_FILE=/work/state/plants/${STEM}/${_name}/link_gate"
     done
     local _n _i _b _u sensor cmd extra=""
+    if [ "$FACTORY" = 1 ]; then
+        # each bird's container sees its own plane AT THE SAME CONTAINER PATH
+        # (compose stacks the bind over the repo mount), so container-start,
+        # the gate-file law and the store stage all stay path-ignorant; and
+        # the mission init learns exactly which planes to build.
+        local _fact _names=""
+        for _fact in "${FLEET[@]}"; do
+            _n="${_fact%% *}"
+            export "ORRERY_PLANE_$(tr '[:lower:]' '[:upper:]' <<<"$_n")=$REPO/cfs_mission/mission/build-$_n"
+            _names+="$_n "
+        done
+        export ORRERY_FACTORY_VEHICLES="${_names% }"
+    fi
     if [ "${#FLEET[@]}" -eq 1 ]; then
         read -r _n _i _b _u sensor cmd <<<"${FLEET[0]}"
         [ "$_i" != 0 ] && extra="--instance $_i"
@@ -168,17 +188,40 @@ scenario_up() {
     # first, so a leftover from a dead scenario can never wake this yard;
     # container-start lands its own at boot and says so, and the wait below
     # reads the sentence - a craft quietly booting the image fallback is a
-    # refused boot here, not a coincidence.
-    uv run python -m codegen.emit_startup --scenario "$SCENARIO" \
-        --write "cfs_mission/mission/build/exe/cpu1/cf" || return 1
+    # refused boot here, not a coincidence. The factory face writes each
+    # bird's table into that bird's OWN plane: a plane is one vehicle's
+    # facts, tables included.
+    if [ "$FACTORY" = 1 ]; then
+        local _fact _v
+        for _fact in "${FLEET[@]}"; do
+            _v="${_fact%% *}"
+            uv run python -m codegen.emit_startup --scenario "$SCENARIO" --vehicle "$_v" \
+                --write "cfs_mission/mission/build-$_v/exe/cpu1/cf" || return 1
+        done
+    else
+        uv run python -m codegen.emit_startup --scenario "$SCENARIO" \
+            --write "cfs_mission/mission/build/exe/cpu1/cf" || return 1
+    fi
 
     # and the image itself is a scenario fact: the build list is cut to this
     # world before compose builds it, so a scenario that never grew the eye
     # compiles no eye to boot (codegen/emit_applist). The recorders are cut
     # the same way (codegen/emit_store): the binary that flies carries the
     # sizes the flying scenario declared. `down` sweeps both fragments: a
-    # quiet yard means the all-parts union and no claimed recorder.
-    uv run python -m codegen.emit_applist --scenario "$SCENARIO" || return 1
+    # quiet yard means the all-parts union and no claimed recorder. The
+    # factory face lands ONE FRAGMENT PER BIRD and no union fragment - the
+    # union list riding beside a factory up would be a second authority
+    # nobody invoked.
+    if [ "$FACTORY" = 1 ]; then
+        local _fact _v
+        for _fact in "${FLEET[@]}"; do
+            _v="${_fact%% *}"
+            uv run python -m codegen.emit_applist --scenario "$SCENARIO" \
+                --vehicle "$_v" || return 1
+        done
+    else
+        uv run python -m codegen.emit_applist --scenario "$SCENARIO" || return 1
+    fi
     uv run python -m codegen.emit_store --scenario "$SCENARIO" || return 1
 
     # A fresh craft boots an EMPTY store (law 2026-11-27). /cf/img and the
@@ -207,16 +250,38 @@ scenario_up() {
     # legs that TEST inheritance name FRESH_STORE=0 loudly, the ORRERY_ALLOW_STALE
     # way - an override nobody sees is a fence nobody trusts.
     CF_STAGE="cfs_mission/mission/build/exe/cpu1/cf"
-    bash scripts/store_stage.sh sweep --who "fleet.sh up ${STEM}" \
-        --scenario "$SCENARIO" --stage "$CF_STAGE" || return 1
+    if [ "$FACTORY" = 1 ]; then
+        # an empty store is a scenario fact in EVERY plane the yard flies
+        local _fact _v
+        for _fact in "${FLEET[@]}"; do
+            _v="${_fact%% *}"
+            bash scripts/store_stage.sh sweep --who "fleet.sh up ${STEM} (plane $_v)" \
+                --scenario "$SCENARIO" --stage "cfs_mission/mission/build-$_v/exe/cpu1/cf" || return 1
+        done
+    else
+        bash scripts/store_stage.sh sweep --who "fleet.sh up ${STEM}" \
+            --scenario "$SCENARIO" --stage "$CF_STAGE" || return 1
+    fi
 
     # a cold machine builds both images and the mission inside `up` (the
     # compose init services; the mission install rewrites the image's own
     # fallback table, never the per-vehicle ones); the boot wait must
     # outlast a real build
     local wait_max=120
-    if ! "$RUNTIME" image inspect orrery-cfs:dev >/dev/null 2>&1 ||
-            [ ! -x "cfs_mission/mission/build/exe/cpu1/container-start" ]; then
+    local _cold=0
+    if [ "$FACTORY" = 1 ]; then
+        # a factory yard is cold if ANY bird's plane is missing: init builds
+        # every named plane, and a fresh one is minutes, not seconds
+        local _fact _v
+        for _fact in "${FLEET[@]}"; do
+            _v="${_fact%% *}"
+            [ -x "cfs_mission/mission/build-$_v/exe/cpu1/container-start" ] || _cold=1
+        done
+    else
+        "$RUNTIME" image inspect orrery-cfs:dev >/dev/null 2>&1 || _cold=1
+        [ -x "cfs_mission/mission/build/exe/cpu1/container-start" ] || _cold=1
+    fi
+    if [ "$_cold" = 1 ]; then
         echo "[${STEM}] cold yard: compose is building the images and the mission (once; minutes)"
         wait_max=2400
     fi
@@ -260,7 +325,17 @@ scenario_up() {
     # the yard flew a binary the mission init built from THIS tree: verify the
     # stamp now, not before the build - compose is the build now. A refusal
     # here has already left nothing stale booted (init rebuilt what it found).
-    bash "$REPO/scripts/firmware.sh" check
+    # The factory face grades EVERY bird against ITS OWN plane's stamp: no
+    # craft boots on another bird's provenance.
+    if [ "$FACTORY" = 1 ]; then
+        local _fact
+        for _fact in "${FLEET[@]}"; do
+            ORRERY_VEHICLE="${_fact%% *}" bash "$REPO/scripts/firmware.sh" check
+        done
+        echo "[${STEM}] factory face: every craft on its own plane, every stamp its own"
+    else
+        bash "$REPO/scripts/firmware.sh" check
+    fi
     echo "[${STEM}] world up (${#FLEET[@]} vehicles, one world, doc compose.yml)"
     echo "         world:  $RUNTIME logs orrery-world"
 }
@@ -295,10 +370,12 @@ fleet_down() {
     # reinstall the plane it cut, so the next door finds the all-parts image
     # and the stamp moves with the tree it describes (a warm install costs
     # seconds; a dead scenario's list or its recorder sizes must never bias
-    # the next build).
+    # the next build). Factory fragments sweep here too - a quiet tree means
+    # NO fragments at all, union face or per-bird face alike.
     if [ -f "cfs_mission/mission/orrery_defs/mission_applist.cmake" ] ||
+            [ -n "$(ls cfs_mission/mission/orrery_defs/mission_applist_*.cmake 2>/dev/null)" ] ||
             [ -f "cfs_mission/mission/orrery_defs/inc/orrery_store.h" ]; then
-        uv run python -m codegen.emit_applist --sweep || true
+        uv run python -m codegen.emit_applist --sweep-all >/dev/null || true
         uv run python -m codegen.emit_store --sweep || true
         bash "$REPO/scripts/mission_build.sh" install >/dev/null 2>&1 ||
             echo "[down] union reinstall FAILED - the plane still carries a scenario's cuts" >&2
@@ -311,8 +388,9 @@ fleet_down() {
     # three scenarios dead stole the camera from the request leg, and the
     # clobbered base took the next two benches with it). up sweeps before it
     # writes; down must sweep after, or "quiet yard = all-parts union" is a
-    # sentence with a hole in it.
-    rm -f cfs_mission/mission/build/exe/cpu1/cf/cfe_es_startup.*.scr 2>/dev/null || true
+    # sentence with a hole in it. The glob covers the factory planes too:
+    # every build tree the yard can mount is swept with the yard.
+    rm -f cfs_mission/mission/build*/exe/cpu1/cf/cfe_es_startup.*.scr 2>/dev/null || true
     # The link-gate flag files are plant equipment: down sweeps them, so a
     # fresh plant can never inherit a bypass. An unremembered flag is the
     # moment enforcement is needed MOST, and this sweep is why the law can
@@ -329,10 +407,12 @@ fleet_down() {
     # A seeded-store override is plant equipment too. It is scoped to the
     # scenario that seeded it, but a crashed bench must not leave a shield
     # standing for the next flight to trip over: down ends its life, loudly.
-    if [ -e cfs_mission/mission/build/exe/cpu1/cf/KEEP_STORE ]; then
-        echo "[down] swept the store-seed override: $(head -n1 cfs_mission/mission/build/exe/cpu1/cf/KEEP_STORE | tr -d '[:space:]')" >&2
-        rm -f cfs_mission/mission/build/exe/cpu1/cf/KEEP_STORE
-    fi
+    local _keep
+    for _keep in cfs_mission/mission/build*/exe/cpu1/cf/KEEP_STORE; do
+        [ -e "$_keep" ] || continue
+        echo "[down] swept the store-seed override: $(head -n1 "$_keep" | tr -d '[:space:]')" >&2
+        rm -f "$_keep"
+    done
     [ -n "${SCENARIO:-}" ] && echo "[${STEM:-?}] down" || true
 }
 

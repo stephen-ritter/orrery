@@ -483,3 +483,35 @@ def test_the_union_face_is_untouched_by_the_factory_face() -> None:
     assert first.returncode == 0 and first.stdout == second.stdout
     listed = _guard("inputs").stdout.split()
     assert not any("mission_applist_" in p for p in listed)
+
+
+def test_the_factory_face_is_a_launcher_fact_not_a_mount_accident() -> None:
+    """ORRERY_FACTORY is read once, defaults OFF, and drives every per-bird door.
+
+    Step (1b)'s laws, pinned as document facts on both launchers. The face
+    must never be autodetected from planes that happen to exist on disk -
+    that coincidence is the poisoning doctrine's named enemy - so the
+    switch's default is the test's first demand. Then the doors: the
+    factory face lands per-bird fragments and tables (a union fragment
+    beside a factory up would be a second authority nobody invoked), the
+    boot door grades every craft against ITS OWN plane's stamp, and a
+    factory container mounts its plane and must SAY the scenario-door
+    sentence in its boot log - a factory boot that is not on a plane is
+    a refused boot, not a badge. (The badge once flew without the plane:
+    the first factory-labeled fly mounted only the repo, and the run
+    silently flew the union. This test is why that cannot recur.)
+    """
+    for name in ("fleet.sh", "fly_fleet.sh"):
+        text = (SCRIPTS / name).read_text()
+        assert "ORRERY_FACTORY:-0" in text, f"{name} never reads the switch or defaults it wrong"
+
+    fleet = (SCRIPTS / "fleet.sh").read_text()
+    assert 'ORRERY_VEHICLE="${_fact%% *}" bash "$REPO/scripts/firmware.sh" check' in fleet
+    assert "emit_applist --sweep-all" in fleet, "down left factory fragments standing"
+
+    fly = (SCRIPTS / "fly_fleet.sh").read_text()
+    assert '-v "$REPO/cfs_mission/mission/build-$name:/work/cfs_mission/mission/build"' in fly
+    assert '-e "ORRERY_VEHICLE=$name"' in fly, "a factory container forgot whose bird it is"
+    assert 'grep -q "startup table: scenario door"' in fly, (
+        "the boot wait stopped demanding the door"
+    )

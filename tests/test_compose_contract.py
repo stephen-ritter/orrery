@@ -203,3 +203,27 @@ def test_compose_itself_accepts_the_document() -> None:
         capture_output=True,
         timeout=60,
     )
+
+
+def test_the_factory_face_mounts_each_birds_plane_and_builds_planes_by_name() -> None:
+    """ORRERY_FACTORY fan-out, pinned as a document fact.
+
+    The mission init loops the vehicles its launcher names (empty env means
+    the all-parts union - the unchanged default face), and each craft's
+    service stacks ${ORRERY_PLANE_<BIRD>} OVER the shared build path: the
+    container-visible world does not change, only whose plane answers at
+    that path. The defaults ARE the union, so an unset environment leaves
+    this document's behavior byte-identical to the yard that flew before
+    it existed.
+    """
+    mission = SERVICES["mission"]
+    assert mission["environment"]["ORRERY_FACTORY_VEHICLES"] == "${ORRERY_FACTORY_VEHICLES:-}"
+    script = mission["command"][2]
+    assert "for v in $ORRERY_FACTORY_VEHICLES" in script
+    assert 'ORRERY_VEHICLE="$v" ./build.sh all' in script
+    assert "else ./build.sh all; fi" in script  # the union remains the fallback face
+    for bird in ("chief", "deputy"):
+        vols = SERVICES[bird]["volumes"]
+        assert "${ORRERY_REPO:-.}:/work" in vols, f"{bird} lost the repo mount"
+        plane = next(v for v in vols if v.endswith(":/work/cfs_mission/mission/build"))
+        assert plane.startswith(f"${{ORRERY_PLANE_{bird.upper()}:-./cfs_mission/mission/build}}")

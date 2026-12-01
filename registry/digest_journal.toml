@@ -83,3 +83,27 @@ new_config_hash = "d3868a531ebc7a845fa8548e51491a21b7e7cd723528e42dce938f05a61f2
 scenario = "sim/scenarios/twin_cam.toml"
 vehicle = "deputy"
 reason = "seeded 2026-11-30 from tests/baselines; cam world twin (v2-era anchor)"
+
+[[event]]
+date = "2026-11-30"
+verb = "re-anchor"
+name = "twin_cam_digest_chief"
+old_digest = "f393a441d71e50b4ab5ef808618888240e2fc900870ffeb93e9b598971f39949"
+new_digest = "627de29db193bb1e4921e2abd0b7e112a3828057cf4b55bb3de616efc1da38ba"
+old_config_hash = "ac40556e9769c50d16f648186210f405ff424fefa7325985d755e4fa9a653f49"
+new_config_hash = "ac40556e9769c50d16f648186210f405ff424fefa7325985d755e4fa9a653f49"
+scenario = "sim/scenarios/twin_cam.toml"
+vehicle = "chief"
+reason = "seeded verbatim from the v2-era baseline file, which predates the frame-stamp law; the camera is passive, so a modern twin_cam world IS the twin_ops world to the digest - proven 2026-11-30 by flying twin_cam on BOTH faces (all-parts union and per-vehicle planes) and printing identical digests; factory step 1b receipt re-baselines the pair from full closed-loop flights"
+
+[[event]]
+date = "2026-11-30"
+verb = "re-anchor"
+name = "twin_cam_digest_deputy"
+old_digest = "70a93f5a9dcb900d51be351ab5f4c317048b92310921a236f8562c30584174f3"
+new_digest = "31dbc4abe5f16110413a8319736e0935686343d2e960cba5015d4c8592800890"
+old_config_hash = "d3868a531ebc7a845fa8548e51491a21b7e7cd723528e42dce938f05a61f20bd"
+new_config_hash = "d3868a531ebc7a845fa8548e51491a21b7e7cd723528e42dce938f05a61f20bd"
+scenario = "sim/scenarios/twin_cam.toml"
+vehicle = "deputy"
+reason = "same finding as the chief pair: v2-era seeded anchor predates the frame-stamp law; blind twin prints the twin_ops deputy digest hex-for-hex on both faces, 2026-11-30 factory step 1b receipt flights"

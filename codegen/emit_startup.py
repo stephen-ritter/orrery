@@ -217,30 +217,51 @@ def table_path(out_dir: Path, vehicle: str) -> Path:
     return out_dir / f"cfe_es_startup.{vehicle}.scr"
 
 
-def write_yard(out_dir: Path, scenario: Path) -> list[Path]:
+def write_yard(out_dir: Path, scenario: Path, vehicles: list[str] | None = None) -> list[Path]:
     """Land every vehicle's table, sweeping stale doors first.
 
     The sweep matters as much as the write: a leftover table from a dead
     scenario would wake the next same-named vehicle on the last world's
     authority list - the one failure mode a deploy-time artifact invites.
+
+    ``vehicles`` narrows the fleet to one bird (the factory face): a plane
+    is ONE vehicle's facts, tables included, so fleet.sh lands each
+    vehicle's table into that vehicle's own plane directory. The sweep
+    stays fleet-wide for the directory it lands in - a plane must not keep
+    another bird's wake table lying beside its own.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     for stale in out_dir.glob("cfe_es_startup.*.scr"):
         stale.unlink()
     apps, parts = load_apps(), load_registry()
+    crafts = scenario_vehicles(scenario)
+    if vehicles is not None:
+        names = {c.name for c in crafts}
+        for want in vehicles:
+            if want not in names:
+                raise StartupDoorError(f"{scenario.name}: no [[spacecraft]] named {want!r}")
+        crafts = [c for c in crafts if c.name in set(vehicles)]
     written = []
-    for craft in scenario_vehicles(scenario):
+    for craft in crafts:
         path = table_path(out_dir, craft.name)
         path.write_text(startup_table(apps, parts, scenario, craft.name), encoding="utf-8")
         written.append(path)
     return written
 
 
-def check_yard(out_dir: Path, scenario: Path) -> list[str]:
-    """Recompute every landed table; return the sentences that disagree."""
+def check_yard(out_dir: Path, scenario: Path, vehicles: list[str] | None = None) -> list[str]:
+    """Recompute every landed table; return the sentences that disagree.
+
+    ``vehicles`` scopes the claim (the factory face checks each plane for
+    ITS bird alone - and a table of another bird present in a plane's cf/
+    is then named as an intruder, because it is one).
+    """
     apps, parts = load_apps(), load_registry()
+    crafts = scenario_vehicles(scenario)
+    if vehicles is not None:
+        crafts = [c for c in crafts if c.name in set(vehicles)]
     problems = []
-    for craft in scenario_vehicles(scenario):
+    for craft in crafts:
         path = table_path(out_dir, craft.name)
         want = startup_table(apps, parts, scenario, craft.name)
         if not path.exists():
@@ -250,10 +271,9 @@ def check_yard(out_dir: Path, scenario: Path) -> list[str]:
     extra = sorted(
         p
         for p in out_dir.glob("cfe_es_startup.*.scr")
-        if p.stem.removeprefix("cfe_es_startup.")
-        not in {c.name for c in scenario_vehicles(scenario)}
+        if p.stem.removeprefix("cfe_es_startup.") not in {c.name for c in crafts}
     )
-    problems.extend(f"{p.name}: table for a vehicle this scenario does not fly" for p in extra)
+    problems.extend(f"{p.name}: table for a vehicle this yard must not carry here" for p in extra)
     return problems
 
 
@@ -261,7 +281,10 @@ def main(argv: list[str] | None = None) -> int:
     """The door's command line: print one table, land a fleet's, or check them."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scenario", type=Path, help="scenario file; omit for the all-parts union")
-    parser.add_argument("--vehicle", help="one vehicle's table (needs --scenario)")
+    parser.add_argument(
+        "--vehicle",
+        help="one vehicle: print its table, or narrow --write/--check to it (the factory face)",
+    )
     parser.add_argument(
         "--write", type=Path, metavar="DIR", help="land per-vehicle tables (the yard door's step)"
     )
@@ -274,13 +297,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.write:
             if not args.scenario:
                 raise StartupDoorError("--write needs --scenario: a union has no vehicles")
-            for path in write_yard(args.write, args.scenario):
+            only = [args.vehicle] if args.vehicle else None
+            for path in write_yard(args.write, args.scenario, only):
                 print(f"landed {path}")
             return 0
         if args.check:
             if not args.scenario:
                 raise StartupDoorError("--check needs --scenario")
-            problems = check_yard(args.check, args.scenario)
+            problems = check_yard(
+                args.check, args.scenario, [args.vehicle] if args.vehicle else None
+            )
             for line in problems:
                 print(f"emit_startup: {line}", file=sys.stderr)
             if not problems:
