@@ -79,6 +79,7 @@ from Basilisk.fswAlgorithms import horizonOpNav, limbFinding
 from Basilisk.utilities import macros
 from bskforge import ScenarioRunner
 from bskforge.build.context import DYN_PROCESS
+from bskforge.schema.comm import site_antenna_tag
 
 # The law and the sensor error model are a mission decision, not a plant
 # decision: one set of constants, shared by both build paths, pinned by tests.
@@ -517,7 +518,7 @@ class ForgeBody:
             if budget is None:
                 continue
             tie = next(tie for tie in sc_cfg.link if tie.station == station)
-            site_antenna = ctx.modules_by_tag.get(f"gs_{station}_antenna")
+            site_antenna = ctx.modules_by_tag.get(site_antenna_tag(station))
             self._contact_rf[station] = (budget, tie.min_cnr_db, site_antenna)
 
         # Knowledge: the TOML decides too. A fitted plant IMU becomes the
