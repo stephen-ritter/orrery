@@ -132,18 +132,28 @@ bytes are counted and refused over EVS, so a station wired to telemetry
 physically cannot inject. `docs/data_provenance.md` is the full account.
 
 **And the wire is not always on.** A vehicle that references a
-`[[ground_station]]` also inherits its horizon: `gs_tcp` reads the verdict row
-the world publishes and enforces it — out of contact the beacon carries nothing
-and uplink frames are refused, onboard-silent, exactly like a radio out of
-range, while the verdict rows keep telling the truth to anyone who can still
-hear them. The craft's FSW never learns it is dark. The bench bypass is a plant
+`[[ground_station]]` also inherits its horizon *and its noise floor*: the
+world fits the horizon per site and, where a `[[spacecraft.link]]` tie
+declares one, measures the downlink with Basilisk's own `LinkBudget` — CNR,
+margin, Rx power, FSPL ride the verdict row beside the why-dark code.
+`gs_tcp` reads that row and enforces it — the beacon carries nothing and
+uplink frames are refused when the world says the link is unusable, whether
+that means below the horizon or below the declared margin, onboard-silent,
+exactly like a radio out of range — while the verdict rows keep telling the
+truth to anyone who can still hear them. The door decides on the world's
+verdict, never on arithmetic of its own: the threshold itself rides no wire.
+The craft's FSW never learns it is dark. The bench bypass is a plant
 file, never a command (during a blackout the uplink IS the refused thing):
 `scripts/fleet.sh link-gate <vehicle|all> <enforce|force-link>`, re-read ~1 Hz,
 swept by `fleet.sh down`, and shown on the station as `GATE_STATE_TLM` on the
 truth target (`screens/link_gate.txt`). A vehicle that references no station is
 never armed and keeps the always-on wire, byte-for-byte the yard it always was.
-`scripts/check_contact.sh` flies the whole cycle — dark, AOS, LOS, bypass,
-release — unattended.
+Three benches fly it unattended: `scripts/check_contact.sh` the whole
+horizon cycle (dark, AOS, LOS, bypass, release); `scripts/check_fade.sh` the
+margin's teeth — a pass the horizon opens and the door never does, and the
+console never once says IN CONTACT; `scripts/check_exhibit.sh` three sites on
+one track where the horizon never blinks and the wire opens and shuts inside
+it, on the handoffs to the ear that can actually hear.
 
 One box, one wire plan; port numbers are vehicle slot 0 (`chief`), each block
 derived from its scenario position.

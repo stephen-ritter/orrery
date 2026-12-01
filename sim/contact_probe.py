@@ -226,6 +226,97 @@ def tie_floor_s(scenario_path: Path, station: str) -> float | None:
     return None
 
 
+# --- the independent power recompute (GROUND-LINK c step 5) --------------------------------
+#
+# The step-(c) plan promised "an independent power recompute next to the
+# geometry one" this file already owns. Independent means: arithmetic the
+# probe does ITSELF from the quantities the scenario DECLARED - it never
+# calls the module, and the module's internals are only ever consulted for
+# its CONTRACT (how a declaration becomes dB). Three laws, honest about
+# what each can catch:
+#
+#   fspl      pure geometry: FSPL = 20 log10(4 pi d / lambda), d from the
+#             ROW's own slant range, lambda from the DECLARED frequency.
+#             Catches unit drift and range/frequency miswiring.
+#   rx_power  the budget's sum, re-added from declarations: EIRP + G_rx -
+#             FSPL, EIRP = 10log10(P_tx) + 10log10(eta) + D (linkBudget.cpp
+#             and simpleAntenna.cpp are explicit about this shape). Catches
+#             swapped antennas and dropped gains.
+#   noise     what the module will NOT let anyone re-derive is the sky:
+#             P_N = k (T_E + (1-eta) T_amb + eta T_sky) B, and T_sky is a
+#             model (Haslam/galaxy/ambient), not a declaration. So the
+#             probe does not recompute noise - it INVERTS the row for the
+#             system temperature and grades it PHYSICAL: at least the
+#             declared receiver, at most receiver plus any plausible sky
+#             and ambient. A zero tail, a wrong T_E on the wire, or a
+#             bandwidth swap trips this; a wrong galaxy model rightly does
+#             not, because that is the module's opinion, not a lie.
+#
+# Defaults are IMPORTED from the bskforge schema, never restated, so the
+# probe cannot disagree with the world about what an omitted field means.
+
+_K_BOLTZMANN = 1.380649e-23  # J/K, exact (SI 2019)
+_C_LIGHT = 299792458.0  # m/s, exact
+_SKY_AMBIENT_CAP_K = 700.0  # generous: a hot galaxy through a lossy feed
+
+
+def tie_hardware(scenario_path: Path, station: str) -> dict | None:
+    """The DECLARED radio for the STATION tie: TOML values over schema defaults.
+
+    Returns None when the scenario holds no tie for the station - the same
+    absence the row answers with its zero sentinel.
+    """
+    from bskforge.schema.comm import AntennaConfig
+
+    fields = AntennaConfig.model_fields
+    defaults = {name: f.default for name, f in fields.items()}
+    data = tomllib.loads(Path(scenario_path).read_text())
+    site = next((g for g in data.get("ground_station", []) if g.get("name") == station), None)
+    for sc in data.get("spacecraft", []):
+        for tie in sc.get("link", []):
+            if tie.get("station") != station:
+                continue
+            tx = {**defaults, **(tie.get("antenna") or {})}
+            rx = {**defaults, **((site or {}).get("antenna") or {})}
+            return {
+                "tx_power_w": float(tx["tx_power"]),
+                "tx_gain_db": float(tx["directivity_db"]),
+                "tx_eta": float(tx["radial_efficiency"]),
+                "rx_gain_db": float(rx["directivity_db"]),
+                "rx_eta": float(rx["radial_efficiency"]),
+                "freq_hz": float(tx["frequency"]),
+                "rx_noise_temp_k": float(rx["noise_temperature"]),
+                "rx_bandwidth_hz": float(rx["bandwidth"]),
+            }
+    return None
+
+
+def recompute_fspl_db(slant_range_km: float, freq_hz: float) -> float:
+    """Free-space path loss, 20 log10(4 pi d / lambda) - pure geometry."""
+    lam = _C_LIGHT / freq_hz
+    return 20.0 * math.log10(4.0 * math.pi * (slant_range_km * 1000.0) / lam)
+
+
+def recompute_rx_power_dbw(hw: dict, fspl_db: float) -> float:
+    """Rx power = EIRP_tx + G_rx - FSPL, every term re-added from declarations."""
+    eirp_dbw = (
+        10.0 * math.log10(hw["tx_power_w"]) + 10.0 * math.log10(hw["tx_eta"]) + hw["tx_gain_db"]
+    )
+    g_rx_db = hw["rx_gain_db"] + 10.0 * math.log10(hw["rx_eta"])
+    return eirp_dbw + g_rx_db - fspl_db
+
+
+def derive_system_temp_k(rx_power_dbw: float, cnr_db: float, bandwidth_hz: float) -> float:
+    """The system temperature the row implies: P_N = Rx/CNR = k T_S B, inverted.
+
+    This is a READING, not a claim about the sky model - the probe hands it
+    to the physical band law (tie_hardware's receiver temperature as floor,
+    receiver plus a generous sky+ambient as ceiling).
+    """
+    p_n_w = 10.0 ** ((rx_power_dbw - cnr_db) / 10.0)
+    return p_n_w / (_K_BOLTZMANN * bandwidth_hz)
+
+
 def recompute_elevation_deg(
     r_sc: tuple[float, float, float], r_site: tuple[float, float, float]
 ) -> float:
