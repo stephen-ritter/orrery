@@ -83,6 +83,7 @@ typedef struct
      * always-on wire they have always been - byte-identical absence. ------ */
     bool     ContactSeen;    /* first verdict row armed the gate            */
     bool     VerdictVisible; /* verdict of the latest row (meaningless pre-arm) */
+    uint64   VerdictDark;    /* latest row's why-dark (0 LINK / 1 horizon / 2 margin) */
     bool     Bypass;         /* force-link: the debug door, see the flag law */
     uint8    BypassSource;   /* 0=enforce default 1=boot env 2=flag file     */
     char     FlagPath[GS_TCP_FLAG_PATH_MAX]; /* env ORRERY_LINK_GATE_FILE    */

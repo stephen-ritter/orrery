@@ -66,12 +66,25 @@ def test_truth_topics_map_exactly_to_the_def_packet_ids() -> None:
 class TestGateLaw:
     """The door law the beacon gate runs in C, pinned here in Python."""
 
-    def test_unarmed_visible_or_bypassed_opens_and_nothing_else(self) -> None:
-        """Three doors open it - and only the verdict-plus-default closes it."""
-        assert gate_open(False, False, False)  # unarmed: always-on wire
-        assert gate_open(True, True, False)  # in contact
-        assert gate_open(True, False, True)  # force-linked against the verdict
-        assert not gate_open(True, False, False)  # the door, closed
+    def test_unarmed_link_or_bypassed_opens_and_nothing_else(self) -> None:
+        """Three doors open it - and only the verdict-plus-default closes it.
+
+        (GROUND-LINK c) The verdict is now the world's why-dark: LINK
+        opens, BOTH darknesses shut, and an unknown code obeys as dark -
+        only zero opens a door. The fail-open before the first row is the
+        ABSENCE law, kept deliberately (the step-(c) design decision, not
+        an accident): a vehicle without
+        a referenced station ships no rows by design, and a door that shut
+        without a verdict would cut every station-less truth stream the
+        fleet twins and the digest anchors fly. A dead world is a bench
+        question - plant liveness - not a door that guesses.
+        """
+        assert gate_open(False, 2, False)  # unarmed: always-on wire, even at a code
+        assert gate_open(True, 0, False)  # LINK: the world says the sky is enough
+        assert not gate_open(True, 1, False)  # BELOW HORIZON: rung (b)'s shut
+        assert not gate_open(True, 2, False)  # BELOW MARGIN: rung (c)'s new shut
+        assert not gate_open(True, 3, False)  # beyond the dictionary: obey the number
+        assert gate_open(True, 2, True)  # force-linked against the verdict
 
     def test_flag_precedence_absence_is_silence_and_garbage_is_enforce(
         self, tmp_path: Path

@@ -60,10 +60,13 @@ static union
  * The contact gate (GROUND-LINK b): the airgap becomes one only if the bus
  * ever says so.
  *
- * The WORLD computes the horizon (groundLocation) and samples the verdict
- * onto the bus as CONTACTSTATE; this app ENFORCES it: out of contact the
- * beacon stops flowing and uplink frames are refused, exactly like a radio
- * out of range - silently, onboard. The craft's FSW never learns: nothing
+ * The WORLD computes the horizon (groundLocation), MEASURES the link
+ * (LinkBudget), and samples the verdict onto the bus as CONTACTSTATE; this
+ * app ENFORCES the world's why-dark: below the horizon OR below the margin
+ * the link was declared to need, the beacon stops flowing and uplink frames
+ * are refused, exactly like a radio out of range - silently, onboard. The
+ * floor itself rides no wire: this door decides on the world's derived
+ * DarkCode, never on arithmetic it is not allowed to own. The craft's FSW never learns: nothing
  * here touches the SB side, the mission keeps being told the verdict while
  * the ground stops being able to hear or speak.
  *
@@ -81,10 +84,40 @@ static union
  * the bench MORE honest.
  */
 
+/* Door law (GROUND-LINK c): the world's why-dark is the one authority.
+ * A tie-less reference keeps the tail's zero sentinel - dark reads 0 while
+ * visible - so this degenerates EXACTLY into rung (b)'s law: same
+ * crossings, same swallow-by-ordering, no new door any old yard walks
+ * into. The floor rides no wire and this door cannot even know the
+ * threshold; it obeys the verdict, never the arithmetic. An unknown code
+ * shuts (only LINK opens): obey the number, translate it on the console.
+ *
+ * Fail-open before the first row is the ABSENCE law, kept deliberately:
+ * a vehicle that references no station ships no rows by design, and a
+ * door that shut without a verdict would cut every station-less truth
+ * stream (the fleet twins and every digest anchor fly that law). A dead
+ * world is a bench question - plant liveness - not a door that guesses. */
 static bool GS_TCP_GateOpen(void)
 {
-    return !GS_TCP_AppData.ContactSeen || GS_TCP_AppData.VerdictVisible ||
+    return !GS_TCP_AppData.ContactSeen || GS_TCP_AppData.VerdictDark == 0 ||
            GS_TCP_AppData.Bypass;
+}
+
+/* The why-dark word, same dictionary the defs' <States> and the screen
+ * read; an unknown code speaks as itself rather than being mistranslated
+ * into yesterday's taxonomy. */
+static const char *GS_TCP_DarkWord(uint64 Code)
+{
+    switch (Code) {
+        case 0:
+            return "LINK";
+        case 1:
+            return "BELOW HORIZON";
+        case 2:
+            return "BELOW MARGIN";
+        default:
+            return "UNKNOWN DARK";
+    }
 }
 
 /*
@@ -170,7 +203,7 @@ static void GS_TCP_ServiceGateFlag(void)
 /*
  * Read one SB packet's verdict BEFORE deciding whether this packet (or any
  * other) may cross to the ground. Ordering is the law: the row that announces
- * LOS is itself swallowed - a real radio does not deliver the telegram saying
+ * the dark - horizon OR margin - is itself swallowed - a real radio does not deliver the telegram saying
  * "we just fell out of range", the ground learns by going quiet - while the
  * row that announces AOS crosses first, because reacquisition announcing
  * itself is exactly how reacquisition looks.
@@ -195,7 +228,23 @@ static void GS_TCP_ServiceGateVerdict(const CFE_SB_Buffer_t *BufPtr, CFE_MSG_Siz
 
     WasOpen            = GS_TCP_GateOpen();
     GS_TCP_AppData.ContactRows++;
+    if (GS_TCP_AppData.ContactSeen && (GS_TCP_AppData.VerdictDark != 0) &&
+        (Row->Payload.DarkCode != 0) &&
+        (GS_TCP_AppData.VerdictDark != Row->Payload.DarkCode))
+    {
+        /* Dark-to-dark: the door stays shut either way, but the REASON
+         * moved, and the reason is the operator's whole conversation -
+         * "the trees" and "the noise floor" are different crews. This is
+         * a note, not an edge: no swallow law engages, nothing crosses
+         * the wire differently, the counts do not move. */
+        CFE_EVS_SendEvent(GS_TCP_DARK_NOTE_EID, CFE_EVS_EventType_INFORMATION,
+                          "LINK GATE dark REASON %s -> %s (cnr=%.1f dB, margin=%.1f dB)",
+                          GS_TCP_DarkWord(GS_TCP_AppData.VerdictDark),
+                          GS_TCP_DarkWord(Row->Payload.DarkCode), Row->Payload.CnrDb,
+                          Row->Payload.MarginDb);
+    }
     GS_TCP_AppData.VerdictVisible = (Row->Payload.Visible != 0);
+    GS_TCP_AppData.VerdictDark    = Row->Payload.DarkCode;
     if (!GS_TCP_AppData.ContactSeen)
     {
         GS_TCP_AppData.ContactSeen = true;
@@ -208,17 +257,20 @@ static void GS_TCP_ServiceGateVerdict(const CFE_SB_Buffer_t *BufPtr, CFE_MSG_Siz
         GS_TCP_AppData.BlackoutCount++;
         GS_TCP_AppData.LastBlackout = 0; /* new blackout: re-arm the loud refusal */
         CFE_EVS_SendEvent(GS_TCP_GATE_CUT_EID, CFE_EVS_EventType_INFORMATION,
-                          "LINK GATE OUT OF CONTACT: beacon silenced, uplink refused "
-                          "(el=%.2f deg, range=%.0f km, row=%lu)",
-                          Row->Payload.BestElevationDeg, Row->Payload.SlantRangeKm,
+                          "LINK GATE OUT OF CONTACT (%s): beacon silenced, uplink refused "
+                          "(cnr=%.1f dB, margin=%.1f dB, el=%.2f deg, range=%.0f km, "
+                          "row=%lu)",
+                          GS_TCP_DarkWord(Row->Payload.DarkCode), Row->Payload.CnrDb,
+                          Row->Payload.MarginDb, Row->Payload.BestElevationDeg,
+                          Row->Payload.SlantRangeKm,
                           (unsigned long)GS_TCP_AppData.ContactRows);
     }
     else if (!WasOpen && NowOpen)
     {
         CFE_EVS_SendEvent(GS_TCP_GATE_OPEN_EID, CFE_EVS_EventType_INFORMATION,
-                          "LINK GATE IN CONTACT: beacon and uplink restored (el=%.2f deg, "
-                          "blackouts=%lu)",
-                          Row->Payload.BestElevationDeg,
+                          "LINK GATE IN CONTACT: beacon and uplink restored (cnr=%.1f dB, "
+                          "el=%.2f deg, blackouts=%lu)",
+                          Row->Payload.CnrDb, Row->Payload.BestElevationDeg,
                           (unsigned long)GS_TCP_AppData.BlackoutCount);
     }
 }
@@ -428,8 +480,9 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
                 GS_TCP_AppData.LastBlackout = time(NULL);
                 CFE_EVS_SendEvent(GS_TCP_UPLINK_REFUSED_EID, CFE_EVS_EventType_INFORMATION,
                                   "LINK GATE refused an uplink frame (msgid=%04X): out of "
-                                  "contact (refused=%lu)",
+                                  "contact, %s (refused=%lu)",
                                   (unsigned int)((Client->Partial[0] << 8) | Client->Partial[1]),
+                                  GS_TCP_DarkWord(GS_TCP_AppData.VerdictDark),
                                   (unsigned long)GS_TCP_AppData.UplinkRefused);
             }
         }

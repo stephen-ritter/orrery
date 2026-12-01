@@ -87,6 +87,9 @@ class Doors:
         self.client = self._dial_ground(block)
 
         self.wire_open = False  # the probe's own model: has anything crossed?
+        # Optional source-row recorder (the fade probe grades the full row
+        # on the SOURCE - the wire it is grading never opens to show it).
+        self.source_rows: list[tuple[float, int, float, float, int]] | None = None
         self.source_latest = 0.0  # sim time of the newest row on the SOURCE
 
     def _dial_truth(self) -> socket.socket:
@@ -120,8 +123,12 @@ class Doors:
             except zmq.Again:
                 break
             if topic == TOPIC_TRUTH_CONTACT and len(payload) == CONTACT_BYTES:
-                sim_t, _f, visible, *_rest = struct.unpack(CONTACT_FMT, payload)
+                sim_t, _f, visible, _el, _rng, cnr, margin, _rx, _fspl, dark = struct.unpack(
+                    CONTACT_FMT, payload
+                )
                 self.source_latest = sim_t
+                if self.source_rows is not None:
+                    self.source_rows.append((sim_t, int(visible), cnr, margin, int(dark)))
                 if not self.wire_open and not visible:
                     w.source_rows_dark += 1
         # 2. the beacon: CCSDS frames through the ground client. Offsets come
