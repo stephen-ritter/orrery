@@ -40,10 +40,20 @@ R_ORB = RE + ALT  # [m] orbit radius
 V_CIRC = math.sqrt(MUE / R_ORB)  # [m/s] circular speed at ALT
 
 
-def vehicle(name: str, longitude_deg: float, stations: list[str]) -> dict:
-    """A hub-only vehicle on an equatorial circular orbit over ``longitude_deg``."""
+def vehicle(
+    name: str,
+    longitude_deg: float,
+    stations: list[str],
+    tie: dict | None = None,
+) -> dict:
+    """A hub-only vehicle on an equatorial circular orbit over ``longitude_deg``.
+
+    ``tie`` is an optional ``[[spacecraft.link]]`` body: passing one radios
+    the named site (GROUND-LINK c) - a craft antenna and the floor its
+    receiver needs, declared exactly as a scenario would.
+    """
     lam = math.radians(longitude_deg)
-    return {
+    doc: dict = {
         "name": name,
         "ground_stations": stations,
         "orbit": {
@@ -54,17 +64,25 @@ def vehicle(name: str, longitude_deg: float, stations: list[str]) -> dict:
             },
         },
     }
+    if tie is not None:
+        doc["link"] = [tie]
+    return doc
 
 
-def station(name: str, longitude_deg: float, min_elevation: float = 5.0) -> dict:
-    """An equatorial registry row at ``longitude_deg``."""
-    return {
+def station(
+    name: str, longitude_deg: float, min_elevation: float = 5.0, *, radio: bool = False
+) -> dict:
+    """An equatorial registry row at ``longitude_deg``; ``radio`` gives it an end."""
+    row = {
         "name": name,
         "lat": 0.0,
         "long": longitude_deg,
         "elevation": 0.0,
         "min_elevation": min_elevation,
     }
+    if radio:
+        row["antenna"] = {"directivity_db": 40.0, "tx_power": 20.0}
+    return row
 
 
 def doc(vehicles: list[dict], stations: list[dict] | None = None) -> Any:  # noqa: ANN401
@@ -165,3 +183,82 @@ class TestUnionRule:
         assert frame.visible == 0
         assert frame.best_elevation_deg == pytest.approx(math.degrees(max(verdicts)), abs=1e-9)
         assert frame.best_elevation_deg < 0.0
+
+
+class TestRfTail:
+    """GROUND-LINK(c): the electrical reading beside the verdict, world law.
+
+    The division of labor, graded at the plant: the budget MEASURES (the
+    row's CNR/FSPL/Rx arrive from the modules, never re-derived here), the
+    scenario DECLARES the floor, and the world DECIDES the why-dark code -
+    horizon first, margin second. A reference without a tie keeps the zero
+    sentinel down the tail: no RF was declared, so nothing may be missed.
+    """
+
+    @staticmethod
+    def _craft_tie(floor: float) -> dict:
+        """The craft's end of the tie: an antenna and a declared floor."""
+        return {
+            "station": "site",
+            "min_cnr_db": floor,
+            "antenna": {"directivity_db": 30.0, "tx_power": 100.0},
+        }
+
+    def test_reference_without_tie_keeps_the_tail_zero(self) -> None:
+        """A site with no radio: verdict only, tail zero, never BELOW MARGIN."""
+        body, _ = fly_first_vehicle(doc([vehicle("sc1", 0.0, ["site"])], [station("site", 0.0)]))
+        frame = decode_contact_state(body.contact_state_bytes(1.0, 1))
+        assert frame.visible == 1
+        assert (frame.cnr_db, frame.margin_db, frame.rx_power_dbw, frame.fspl_db) == (
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        )
+        assert frame.dark_code == 0  # LINK: the horizon is all that was asked
+
+    def test_tie_measures_and_margin_is_arithmetic(self) -> None:
+        """Overhead with a tie: real numbers, and margin IS CNR minus floor."""
+        body, _ = fly_first_vehicle(
+            doc(
+                [vehicle("sc1", 0.0, ["site"], tie=self._craft_tie(20.0))],
+                [station("site", 0.0, radio=True)],
+            )
+        )
+        frame = decode_contact_state(body.contact_state_bytes(1.0, 1))
+        assert frame.visible == 1
+        assert frame.cnr_db > 0.0, "a budget at zenith measures; 0 would be the sentinel"
+        assert 150.0 < frame.fspl_db < 220.0, "free-space loss at LEO is ~3-4 digits of dB"
+        assert -140.0 < frame.rx_power_dbw < -40.0, "received power in the dBW range of sense"
+        assert frame.margin_db == pytest.approx(frame.cnr_db - 20.0, abs=1e-9)
+        assert frame.dark_code == 0
+
+    def test_below_margin_speaks_when_the_floor_demands(self) -> None:
+        """A floor nothing can meet: visible, measured, and BELOW MARGIN.
+
+        The floor is absurdly high ON PURPOSE: the law must obey whatever
+        the scenario declared, and the only honest reading of "horizon met,
+        margin missed" is code 2 with visible still truthfully 1.
+        """
+        body, _ = fly_first_vehicle(
+            doc(
+                [vehicle("sc1", 0.0, ["site"], tie=self._craft_tie(1.0e6))],
+                [station("site", 0.0, radio=True)],
+            )
+        )
+        frame = decode_contact_state(body.contact_state_bytes(1.0, 1))
+        assert frame.visible == 1
+        assert frame.margin_db < 0.0
+        assert frame.dark_code == 2
+
+    def test_horizon_outranks_margin_when_both_miss(self) -> None:
+        """Dark and deader: the why-dark word names the horizon, not the fade."""
+        body, _ = fly_first_vehicle(
+            doc(
+                [vehicle("sc1", 180.0, ["site"], tie=self._craft_tie(1.0e6))],
+                [station("site", 0.0, radio=True)],
+            )
+        )
+        frame = decode_contact_state(body.contact_state_bytes(1.0, 1))
+        assert frame.visible == 0
+        assert frame.dark_code == 1

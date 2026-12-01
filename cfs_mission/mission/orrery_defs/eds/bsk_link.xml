@@ -164,6 +164,27 @@
           </Entry>
           <Entry name="BestElevationDeg" type="float64" shortDescription="elevation at the best station, deg; negative = below every horizon" />
           <Entry name="SlantRangeKm" type="float64" shortDescription="slant range to that station [km]" />
+          <!-- GROUND-LINK(c): the electrical reading of the SAME instant,
+               measured by the site's link budget (downlink direction: craft
+               transmits, site receives). Zero is Basilisk's own sentinel - a
+               row with no declared tie, or a budget that has not measured
+               this tick, reads zeros down the RF tail and can never claim
+               BELOW MARGIN. NaN never rides: the two wires compare these
+               fields for equality, and NaN is not equal to itself.
+               Thresholds ride NOWHERE - MarginDb is the world's derived
+               difference against the scenario's declared floor, so retuning
+               a floor edits no dictionary. -->
+          <Entry name="CnrDb" type="float64" shortDescription="downlink carrier-to-noise ratio [dB]; 0 = no RF declared or unmeasured (sentinel, not silence)" />
+          <Entry name="MarginDb" type="float64" shortDescription="CnrDb minus the scenario's declared floor [dB]; 0 when no floor is declared" />
+          <Entry name="RxPowerDbw" type="float64" shortDescription="received power at the site [dBW]; 0 = unmeasured" />
+          <Entry name="FsplDb" type="float64" shortDescription="free-space path loss this tick [dB]; 0 = unmeasured" />
+          <Entry name="DarkCode" type="uint64" shortDescription="why the door is shut (0 = link)">
+            <States>
+              <State name="LINK" value="0" />
+              <State name="BELOW HORIZON" value="1" />
+              <State name="BELOW MARGIN" value="2" />
+            </States>
+          </Entry>
         </EntryList>
       </ContainerDataType>
 
