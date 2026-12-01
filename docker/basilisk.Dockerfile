@@ -18,7 +18,9 @@
 
 # Same base as docker/cfs.Dockerfile on purpose: gcc-14 (python:3.12-slim's)
 # fails EdsLib's -Werror build; digests deserve one toolchain judgment.
-FROM ubuntu:24.04
+# Base pinned by digest, not tag (owner policy 2026-12-01: version pins are
+# the cross-session contract). Bumping this line is a deliberate act.
+FROM ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
 
 # EdsLib's build deps (see edslink/build.sh `check`) + python3-dev headers:
 # the container builds its OWN EdsLib binding; CPython extensions are not

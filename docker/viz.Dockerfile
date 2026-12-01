@@ -15,7 +15,9 @@
 # does not need a GPU. A host with Vulkan can add -force-vulkan later; that
 # is a runtime knob, not an image decision.
 
-FROM ubuntu:24.04
+# Base pinned by digest, not tag (owner policy 2026-12-01: version pins are
+# the cross-session contract). Bumping this line is a deliberate act.
+FROM ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
 
 # Xvfb for the display Unity insists on having, Mesa for the GL it insists on
 # calling, and the handful of X extension libs a Unity IL2CPP player probes
