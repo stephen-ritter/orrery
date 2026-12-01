@@ -3,10 +3,12 @@
 # A line-by-line clone of chief.toml with ONLY the ground segment added: the
 # [[ground_station]] registry and the vehicle's reference to it. It exists to
 # be flown under the anchored ceremony (ENABLE@9 SET_GAIN@16, 100 s): the
-# trajectory digest printed here MUST equal the digest ledger's anchor
-# pair_anchored_digest - a station computes access and feeds no physics, so the
-# anchored trajectory cannot feel it. scripts/check_ground_access.sh is the
-# reader of that claim. The site sits at 20.5 deg east so the equatorial bird
+# trajectory digest printed here MUST be bit-identical to what chief.toml
+# plain prints under the same pins - a station computes access and feeds no
+# physics, so the anchored trajectory cannot feel it. scripts/check_ground_access.sh
+# flies BOTH legs in one session and compares them there (live pair; the
+# cross-flight ledger is retired, owner policy 2026-12-01). The site sits at
+# 20.5 deg east so the equatorial bird
 # crosses AOS (min elevation 5) at t ~= 12 s: the ground track closes at the
 # inertial rate minus the spin (0.058 deg/s) and the elevation cone opens at
 # a 19.8 deg central angle - the verdict gets a dark-to-lit crossing inside

@@ -290,12 +290,14 @@ ORRERY_SCENARIO=sim/scenarios/twin_ops.toml uv run python -m sim.truth_exhibits
 bash scripts/fly_fleet.sh                        # one world, two vehicles, both digests
 ```
 
-A new wire is allowed to change **nothing inside the trajectory**: the anchored
-digests in the per-config digest ledger (`registry/digest_ledger.toml`) must
-stay bit-identical, and the checks compare them
-bit-exactly rather than within a tolerance. If a baseline does move, that is a
-decision — `re-anchor` deliberately, with a reason, into the journal, and say
-so in the commit. The
+A new wire is allowed to change **nothing inside the trajectory**: the paired
+benches compare worlds within one session bit-exactly rather than within a
+tolerance - plain vs contact legs must match, camera traffic must leave the
+digest untouched, the scheduled world must repeat itself and differ from the
+plain one. If a baseline moves anyway across a rebuild or a pin bump, that is
+a decision - re-baseline deliberately, name what moved and why in the
+commit (owner policy 2026-12-01: version pins are the cross-session contract;
+no history file gates flights). The
 exception is an actuator: closing a loop is *supposed* to move the trajectory, and
 the digest moving on purpose is the evidence that it closed.
 

@@ -12,7 +12,8 @@
 # exact-law frame-matched torque -> echo proof -> retune), driven SEQUENTIALLY:
 # while vehicle A is tested the others sit in sense mode answering zero torque,
 # which is exactly what the shared check tolerates. The sim runs to its finish
-# so the per-vehicle trajectory digests (the determinism artifact) are printed.
+# so the per-vehicle trajectory digests are printed (informational - owner
+# policy 2026-12-01 retired the cross-flight ledger).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -65,9 +66,9 @@ START_EVERY=70
 # craft on ITS OWN build plane - each container mounts mission/build-<vehicle>
 # over the build path and boots ITS OWN vehicle table (the per-plane copy
 # law makes even parallel boots race-free, each plane holds only its bird's
-# table). The digest verdicts grade the ledger exactly as the union face
-# does: a heterogeneous fleet flying heterogeneous binaries must print the
-# same physics, or the factory just moved the world and must answer for it.
+# table). A heterogeneous fleet flying heterogeneous binaries must print the
+# same physics - the factory digests print alongside, and paired benches are
+# where that claim gets graded.
 FACTORY="${ORRERY_FACTORY:-0}"
 
 # The doctrine - the anchor alone was half the story: the closed-loop client's
@@ -275,41 +276,11 @@ if [ "$sim_rc" -ne 0 ]; then
     exit 1
 fi
 
-# Digest discipline (policy after the 2026-11-22 wipe AND the d5c2dbb6
-# bistable era): a printed digest nobody compares is folklore. Every
-# vehicle's digest is checked against the per-config digest ledger
-# (registry/digest_ledger.toml) under anchor <world>_digest_<name> - the
-# first flight of a new world LEARNS the anchor (visible in the log, its
-# config hash stamped from the live scenario), any later move FAILS loudly
-# and demands `re-anchor --reason`, which journals old digest, new digest,
-# old config, new config. Baselines are per-WORLD: twin_ops keeps the
-# legacy twin_digest_* names (the anchored pair the yard compares against),
-# and any other scenario anchors under its own stem - a second world must
-# neither compare against nor clobber the first one's anchors.
-stem="$(basename "$SCENARIO" .toml)"
-prefix=twin
-[ "$stem" = "twin_ops" ] || prefix="$stem"
-for fact in "${FACTS[@]}"; do
-    read -r name instance _ <<<"$fact"
-    dig="$(grep -oE "${name} trajectory sha256 [0-9a-f]{64}" "$LOG" | tail -1 | cut -d' ' -f4)"
-    if [ -z "$dig" ]; then
-        echo "TWIN ROUND TRIP FAILED (no digest printed for $name)"
-        exit 1
-    fi
-    anchor="${prefix}_digest_${name}"
-    if ! want="$(uv run python -m sim.digest_ledger expected "$anchor" 2>/dev/null)"; then
-        echo "[$name] baseline FOUND in the ledger (first flight of this world)"
-        uv run python -m sim.digest_ledger learn "$anchor" \
-            --scenario "$SCENARIO" --vehicle "$name" --digest "$dig" \
-            --note "fly_fleet first flight of $SCENARIO" || exit 1
-    elif [ "$want" != "$dig" ]; then
-        echo "[$name] digest MOVED: anchor $want -> flight $dig"
-        echo "    anchored cadence must not move - if physics legitimately changed, re-anchor with a reason (journaled)."
-        exit 1
-    else
-        echo "[$name] digest $dig matches the ledger anchor"
-    fi
-done
+# Digest discipline (owner policy, 2026-12-01): the digests printed above are
+# informational - no machinery compares them across flights. Version pins are
+# the determinism contract; same-tree consistency is graded live where it
+# matters (the check_pair_digest A/B pair, the cam/eye/ground benches' paired
+# legs). The per-config ledger that used to gate here is retired.
 
 # FIT-awareness (CAM law): a vehicle's camstate row must be DECLARED exactly
 # when the world gives it a camera - the fifth bit (0x10) on the eye's bird,
