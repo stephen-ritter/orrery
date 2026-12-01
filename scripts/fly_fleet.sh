@@ -237,18 +237,18 @@ fi
 
 # Digest discipline (policy after the 2026-11-22 wipe AND the d5c2dbb6
 # bistable era): a printed digest nobody compares is folklore. Every
-# vehicle's digest is checked against tests/baselines/<world>_digest_<name>.txt
-# - the first flight of a new world FINDS the baseline (visible in the log),
-# any later move FAILS loudly and demands a re-found plus a journal line.
-# Baselines are per-WORLD: twin_ops keeps the legacy twin_digest_* names (the
-# anchored pair the yard compares against), and any other scenario anchors
-# under its own stem - a second world must neither compare against nor
-# clobber the first one's artifacts.
-BASE="tests/baselines"
+# vehicle's digest is checked against the per-config digest ledger
+# (registry/digest_ledger.toml) under anchor <world>_digest_<name> - the
+# first flight of a new world LEARNS the anchor (visible in the log, its
+# config hash stamped from the live scenario), any later move FAILS loudly
+# and demands `re-anchor --reason`, which journals old digest, new digest,
+# old config, new config. Baselines are per-WORLD: twin_ops keeps the
+# legacy twin_digest_* names (the anchored pair the yard compares against),
+# and any other scenario anchors under its own stem - a second world must
+# neither compare against nor clobber the first one's anchors.
 stem="$(basename "$SCENARIO" .toml)"
 prefix=twin
 [ "$stem" = "twin_ops" ] || prefix="$stem"
-mkdir -p "$BASE"
 for fact in "${FACTS[@]}"; do
     read -r name instance _ <<<"$fact"
     dig="$(grep -oE "${name} trajectory sha256 [0-9a-f]{64}" "$LOG" | tail -1 | cut -d' ' -f4)"
@@ -256,16 +256,18 @@ for fact in "${FACTS[@]}"; do
         echo "TWIN ROUND TRIP FAILED (no digest printed for $name)"
         exit 1
     fi
-    file="$BASE/${prefix}_digest_${name}.txt"
-    if [ ! -f "$file" ]; then
-        printf '%s\n' "$dig" >"$file"
-        echo "[$name] baseline FOUND at $file (first flight of this world)"
-    elif [ "$(cat "$file")" != "$dig" ]; then
-        echo "[$name] digest MOVED: baseline $(cat "$file") -> flight $dig"
-        echo "    anchored cadence must not move - if physics legitimately changed, re-found and journal it."
+    anchor="${prefix}_digest_${name}"
+    if ! want="$(uv run python -m sim.digest_ledger expected "$anchor" 2>/dev/null)"; then
+        echo "[$name] baseline FOUND in the ledger (first flight of this world)"
+        uv run python -m sim.digest_ledger learn "$anchor" \
+            --scenario "$SCENARIO" --vehicle "$name" --digest "$dig" \
+            --note "fly_fleet first flight of $SCENARIO" || exit 1
+    elif [ "$want" != "$dig" ]; then
+        echo "[$name] digest MOVED: anchor $want -> flight $dig"
+        echo "    anchored cadence must not move - if physics legitimately changed, re-anchor with a reason (journaled)."
         exit 1
     else
-        echo "[$name] digest $dig matches baseline"
+        echo "[$name] digest $dig matches the ledger anchor"
     fi
 done
 

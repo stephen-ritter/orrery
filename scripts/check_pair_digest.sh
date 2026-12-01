@@ -6,9 +6,9 @@
 #   anchored B   same pins, again                            known-good pair
 #
 # THE GATE: both anchored flights prove the loop (fcs_probe's assertions)
-# and land on the one accepted value tracked in
-# tests/baselines/pair_anchored_digest.txt. A different value fails: that
-# is physics, and physics re-founds loudly or not at all.
+# and land on the one accepted value held in the per-config digest ledger
+# (anchor `pair_anchored_digest`, registry/digest_ledger.toml). A different
+# value fails: that is physics, and physics re-founds loudly or not at all.
 #
 # Why the set was once TWO values, and is now ONE: history, fully dead.
 # When written, both ENABLE and SET_GAIN were live ground commands applied
@@ -28,8 +28,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-BASE=tests/baselines
-mkdir -p "$BASE"
+# The witness expectation and the anchored gate both read the per-config
+# digest ledger (registry/digest_ledger.toml; sim/digest_ledger.py).
 
 flight() { # $1 = label, then env assignments the caller exported
     local label="$1"
@@ -49,7 +49,7 @@ flight() { # $1 = label, then env assignments the caller exported
 echo "--- [1/3] witness: classic wall-clock ENABLE (printed, not gated) ---"
 SIM_MODULE=sim.forge_scenario SIM_DURATION=100 \
     flight witness || exit 1
-WANT_W="$(head -1 "$BASE/pair_witness_digest.txt" 2>/dev/null || true)"
+WANT_W="$(uv run python -m sim.digest_ledger expected pair_witness_digest 2>/dev/null || true)"
 HAVE_W="$(cat /tmp/opencode/pair_dig_witness.txt)"
 if [ -n "$WANT_W" ] && [ "$WANT_W" != "$HAVE_W" ]; then
     echo "[witness] differs from warm-session expectation $WANT_W (informational; not-anchored by design)"
@@ -72,19 +72,29 @@ if [ "$A" != "$B" ]; then
     echo "[pair] both must still be known-good below, or this is physics."
 fi
 
-file="$BASE/pair_anchored_digest.txt"
-[ -f "$file" ] || { echo "no baseline set at $file - FOUND it on first flight"; cat /tmp/opencode/pair_dig_anchored.txt >"$file"; }
+# The anchor lives in the per-config digest ledger (registry/digest_ledger.toml,
+# verbs in sim/digest_ledger.py): a bare digest that remembers which scenario,
+# vehicle and wake-list earned it. First flight of a new config LEARNS through
+# the ledger and its journal; moving an anchor is `re-anchor --reason`, never
+# an edit here.
+if ! WANT="$(uv run python -m sim.digest_ledger expected pair_anchored_digest 2>/dev/null)"; then
+    echo "[anchor] no anchor in the ledger - FOUND it on first flight"
+    uv run python -m sim.digest_ledger learn pair_anchored_digest \
+        --scenario sim/scenarios/chief.toml --vehicle chief --digest "$A" \
+        --note "check_pair_digest first flight (A/B frame-pinned)" || exit 1
+    WANT="$A"
+fi
 bad=0
 for d in "$A" "$B"; do
-    if ! grep -qxF "$d" "$file"; then bad=1; fi
+    if [ "$d" != "$WANT" ]; then bad=1; fi
 done
 if [ "$bad" -eq 1 ]; then
     echo "ANCHOR OUTSIDE THE KNOWN-GOOD SET:"
     echo "  flights:  $A  $B"
-    echo "  allowed:  $(tr '\n' ' ' <"$file")"
-    echo "    investigate the cadence; adding a line here is a journaled act."
+    echo "  allowed:  $WANT"
+    echo '    investigate the cadence; moving the anchor is `re-anchor --reason` - a journaled act.'
     exit 1
 fi
-echo "[anchor] both digests inside the known-good set $(tr '\n' ' ' <"$file")"
+echo "[anchor] both digests match the ledger anchor $WANT"
 
 echo "TRUTH PAIR CHECK PASSED"
