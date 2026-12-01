@@ -24,12 +24,15 @@
 /* type: magnetometer */
 #define BSK_FIT_TYPE_MAGNETOMETER 4
 
+/* type: power */
+#define BSK_FIT_TYPE_POWER 5
+
 /* type: reactionWheels */
-#define BSK_FIT_TYPE_REACTION_WHEELS 5
+#define BSK_FIT_TYPE_REACTION_WHEELS 6
 
 /* type: starTracker */
-#define BSK_FIT_TYPE_STAR_TRACKER 6
+#define BSK_FIT_TYPE_STAR_TRACKER 7
 
-#define BSK_LINK_FIT_TYPE_COUNT 7
+#define BSK_LINK_FIT_TYPE_COUNT 8
 
 #endif /* ORRERY_FIT_TYPES_H */

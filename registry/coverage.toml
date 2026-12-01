@@ -246,6 +246,31 @@ why = """Gravity-gradient torque on an extended body would change the attitude
 trajectory the ledger pins - and unlike drag it is a TORQUE, so it lands in the
 control loop rather than beside it."""
 
+# --- power ------------------------------------------------------------------
+# The electrical family: spends and stores, commands nothing, enforces nothing.
+
+[[type]]
+name = "power"
+kind = "power"
+status = "landed"                                # the craft-level block, on the bus
+bskforge = "schema+builder"                      # [spacecraft.power]: battery, one array, loads
+wire = "BSK_LINK/PowerState -> BSK_LINK_POWER_STATE_TLM"
+command_path = "none by law: the budget watches; enforcement (load shedding, brownout) would be its own schema decision, never a side effect"
+first_hop = ""
+scenarios = ["twin_ops.toml"]
+owner = ""
+why = """POWER rung (2026-12-01): the yard's first CRAFT-LEVEL hardware block.
+The plant samples its own electrical books onto the bus every tick - battery
+level and net, panel watts, each load side - every field the module's own
+report, so the frame's loads plus the array close on the battery net with no
+second arithmetic anywhere. The read-only law is pinned at both ends: the
+bskforge test flies frame-for-frame identical state with and without the
+power section, and the yard's bench prints the anchored digest unchanged.
+The craft stays watt-blind (subscribers = []): a dead battery is a loud
+fact, not a rudder. Shadow law: a declared array always gets an eclipse -
+the world builds the shared penumbra module even for scenarios that never
+declared one, because a panel that never darkens is a generator in disguise."""
+
 # --- scenario areas ---------------------------------------------------------
 # The other half of "all assets": whole sections of bskforge's root schema.
 # These are classified too, because a section added upstream is a capability we

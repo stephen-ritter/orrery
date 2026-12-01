@@ -23,8 +23,10 @@ becoming folklore again:
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
+import time
 import tomllib
 from pathlib import Path
 
@@ -427,6 +429,42 @@ def test_the_mission_build_stamps_itself() -> None:
     }
     for verb, expected in stamped.items():
         assert expected in text, f"the {verb} verb no longer stamps its provenance"
+
+
+def test_the_eds_archive_is_rebuilt_when_the_xml_moves(tmp_path: Path) -> None:
+    """The FSW schema archive is judged FRESH, not merely present.
+
+    Measured on the power rung: firmware rebuilt hours after the EDS XML grew
+    PowerState still linked the morning's ``orrery_eds_db.a``, because
+    ``edslink_prep`` recompiled it only when it was entirely absent - and
+    bsk_link's runtime guard woke the next bench with "PowerState is 0 bytes
+    in schema but 56 in the registry table", a true message naming the wrong
+    knob. The keeper is cmake's own mtime law, stated where the build had
+    been pretending existence was freshness: pinned by reading build.sh,
+    then exercised with the same find condition over a planted archive.
+    """
+    text = (REPO / "cfs_mission" / "build.sh").read_text()
+    assert re.search(
+        r"""find\s+"[^"]*orrery_defs/eds"\s+-name\s+'\*\.xml'\s+-newer\s+"\$archive\"""",
+        text,
+    ), "edslink_prep must rebuild the schema archive when any EDS XML is newer than it"
+
+    # the mtime condition itself, over the same find one way and then the other
+    eds = tmp_path / "orrery_defs" / "eds"
+    eds.mkdir(parents=True)
+    archive = tmp_path / "obj" / "orrery_eds_db.a"
+    archive.parent.mkdir()
+    archive.write_bytes(b"")
+    old = time.time() - 3600.0
+    os.utime(archive, (old, old))
+    (eds / "bsk_link.xml").write_text('<Container name="PowerState"/>\n', encoding="utf-8")
+    probe = 'find "$1" -name \'*.xml\' -newer "$2" | grep -q .'
+    stale = subprocess.run(["bash", "-c", probe, "x", str(eds), str(archive)], check=False)
+    assert stale.returncode == 0, "an XML newer than the archive must read stale"
+    future = time.time() + 3600.0
+    os.utime(archive, (future, future))
+    fresh = subprocess.run(["bash", "-c", probe, "x", str(eds), str(archive)], check=False)
+    assert fresh.returncode != 0, "an archive newer than every XML must not rebuild"
 
 
 # --- the factory face (FIRMWARE-FACTORY step 1a): one stamp per bird ---------------

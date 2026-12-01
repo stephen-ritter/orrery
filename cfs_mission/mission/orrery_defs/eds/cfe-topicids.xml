@@ -236,6 +236,7 @@
     <Define name="BSK_LINK_FUEL_STATE_TLM_TOPICID"     value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 216" />
     <Define name="BSK_LINK_CONTACT_STATE_TLM_TOPICID"  value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 218" />
     <Define name="BSK_LINK_SUN_ASPECT_TLM_TOPICID"     value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 219" />
+    <Define name="BSK_LINK_POWER_STATE_TLM_TOPICID"    value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 220" />
     <!-- END GENERATED (codegen/emit_frames.py): registered part topics -->
 
   </Package>

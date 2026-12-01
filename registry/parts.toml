@@ -391,3 +391,39 @@ subscribers = []                       # sun-blind by design aboard (fuel's shap
 instances = { coarseSunSensor = 4 }    # the mount law the container's four cells legislate:
 #                                       a fourth cell is still a sun sensor, a fifth is a
 #                                       scenario that meant to buy a bigger container.
+
+[[part]]
+name = "power"
+display = "electrical budget (battery books, array watts, load sides, on the bus)"
+landed = true                          # the circuit exists end to end
+bskforge_type = "power"                # the CRAFT-LEVEL hardware block [spacecraft.power]:
+#                                       the bskforge power phase builds the family (battery,
+#                                       one array, loads) and the plant's wiring is the
+#                                       presence - a vehicle claims this row exactly when a
+#                                       battery was built (absence, never zero-filled).
+#                                       One block per craft is the schema's own law: a
+#                                       section, not a list, so no mount table to legislate.
+plant_output = "batPowerOutMsg"        # the battery's own books; the array and each load
+#                                       side are sampled from the same nodes the battery
+#                                       integrates, so the frame cannot disagree with its own sum
+zmq_topic = "POWERSTATE"
+stream_slot = 9                        # the stream's tail: new frames join last
+#                                       (fuel's append-only law, honored row nine times over)
+presence = "plant_power"
+provider = "power_state"
+eds_container = "BSK_LINK/PowerState"
+container_bytes = 56                   # SimTimeS + Frame + level + net + array + hk + wheels
+#                                       (Basilisk sign law rides: loads negative, so the
+#                                       four spend/earn fields sum to the battery net)
+topic_offset = 220                     # 216 fuel, 217 FIT handshake, 218 contact, 219 sun
+topic_name = "BSK_LINK_POWER_STATE_TLM_TOPICID"
+mid_name = "BSK_LINK_POWER_STATE_TLM"
+evs_info = "BSK_LINK_POWER_STATE_INF_EID"
+evs_info_id = 34                       # 32 contact, 33 sun aspect: 34 is the next free voice
+evs_label = "electrical budget"
+consumer = "bsk_link"                  # the generic consumer: zero C edits at landing
+subscribers = []                       # watt-blind by design aboard (fuel's shape): the
+#                                       craft acts on nothing electrical - the read-only law
+#                                       says a dead battery is a loud fact, not a rudder, and
+#                                       enforcement would be its own schema decision. The
+#                                       OPERATOR keeps the books from downlink bytes alone.

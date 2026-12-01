@@ -29,7 +29,17 @@ REGISTRY = REPO / "registry" / "parts.toml"
 # order is legislated by slot and not inherited from file trivia. The tail
 # is the append-only law in action: sunaspect joined as slot eight without
 # any earlier frame moving - a mid-chain move is what this pin turns red.
-FLOWN_ORDER = ["onboard", "gnss", "attitude", "opnav", "camstate", "fuel", "contact", "sunaspect"]
+FLOWN_ORDER = [
+    "onboard",
+    "gnss",
+    "attitude",
+    "opnav",
+    "camstate",
+    "fuel",
+    "contact",
+    "sunaspect",
+    "power",
+]
 
 
 def _streamed() -> list[Part]:
@@ -94,7 +104,7 @@ def test_duplicate_slot_refuses(tmp_path: Path) -> None:
 def test_gap_in_slots_refuses(tmp_path: Path) -> None:
     """A missing number in the sequence is a frame that vanished quietly."""
     with pytest.raises(ValueError, match="skip a number"):
-        load_registry(_mutated(tmp_path, "stream_slot = 2", "stream_slot = 9"))
+        load_registry(_mutated(tmp_path, "stream_slot = 2", "stream_slot = 42"))
 
 
 def test_streamed_row_without_a_provider_refuses(tmp_path: Path) -> None:

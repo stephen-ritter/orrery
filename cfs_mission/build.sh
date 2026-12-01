@@ -54,7 +54,17 @@ require_core() {
 }
 
 edslink_prep() {
-    if [[ ! -f "$EDSLINK_BUILD_DIR/obj/orrery_eds_db.a" ]]; then
+    # EXISTENCE is not FRESHNESS. Measured on the power rung: a firmware
+    # rebuilt at 16:03 against EDS XML edited at 15:37 happily linked the
+    # morning's orrery_eds_db.a, and bsk_link's runtime guard then reported
+    # "PowerState is 0 bytes in schema but 56 in the registry table" - a
+    # message that blames codegen for a build-cache staleness. The mtime
+    # law is cmake's own: any XML newer than the archive rebuilds it.
+    # (emit_frames rewrites cfe-topicids.xml on every run, so a codegen run
+    # costs one edslink make: rare, bounded, and cheap beside a stale wire.)
+    local archive="$EDSLINK_BUILD_DIR/obj/orrery_eds_db.a"
+    if [[ ! -f "$archive" ]] ||
+        find "$HERE/mission/orrery_defs/eds" -name '*.xml' -newer "$archive" 2>/dev/null | grep -q .; then
         # NOTE: edslink/build.sh dispatches on $1 alone - "prep build" as one
         # call silently runs only prep (cost a confusing build once). Chain
         # the calls explicitly.

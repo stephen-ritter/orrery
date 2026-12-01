@@ -164,6 +164,29 @@
         </EntryList>
       </ContainerDataType>
 
+      <!-- Basilisk -> ground: the ELECTRICAL BUDGET for one sim instant
+           (power rung). The plant builds what [spacecraft.power] declares -
+           battery, one array, loads - and every field here is what the
+           module itself reports: the battery's books, the panel's own
+           watts, each load side of the balance. Sign law is Basilisk's:
+           a LOAD rides negative, so the three load fields plus the array
+           sum to NetPowerW and a reader can tie the net to its spenders.
+           Power is read-only against the mission (the bskforge law): the
+           budget watches the flight, never steers it. No onboard reader
+           (subscribers = []): the craft flies on watts it cannot see, and
+           the OPERATOR keeps the books - fuel's ground-observation shape. -->
+      <ContainerDataType name="PowerState" shortDescription="Electrical budget for one sim instant (battery books, array earnings, load sides)">
+        <EntryList>
+          <Entry name="SimTimeS" type="float64" shortDescription="sim time [s]" />
+          <Entry name="Frame" type="uint64" shortDescription="sim frame counter" />
+          <Entry name="BatteryLevelFrac" type="float64" shortDescription="stored charge over capacity [-]; 1.0 full, 0.0 empty" />
+          <Entry name="NetPowerW" type="float64" shortDescription="battery net [W]; positive = charging" />
+          <Entry name="ArrayW" type="float64" shortDescription="panel output [W]; 0.0 in shadow or off-sun" />
+          <Entry name="HousekeepingW" type="float64" shortDescription="constant bus load [W]; negative = demand" />
+          <Entry name="WheelsW" type="float64" shortDescription="wheel loads summed [W]; negative = demand, 0.0 with no wheel loads" />
+        </EntryList>
+      </ContainerDataType>
+
       <!-- Basilisk -> ground: the ACCESS VERDICT for one sim instant (contact
            rung). The world computes it at ground stations the vehicle never
            claims as hardware; the row is infrastructure, not a part: the craft
@@ -543,6 +566,12 @@
         </EntryList>
       </ContainerDataType>
 
+      <ContainerDataType name="PowerStateTlm" baseType="CFE_HDR/TelemetryHeader">
+        <EntryList>
+          <Entry name="Payload" type="PowerState" />
+        </EntryList>
+      </ContainerDataType>
+
       <ContainerDataType name="AttitudeStateTlm" baseType="CFE_HDR/TelemetryHeader">
         <EntryList>
           <Entry name="Payload" type="AttitudeState" />
@@ -665,6 +694,11 @@
               <GenericTypeMap name="TelemetryDataType" type="ContactStateTlm" />
             </GenericTypeMapSet>
           </Interface>
+          <Interface name="POWER_STATE_TLM" shortDescription="Software bus ingested electrical budget (battery books, array watts, load sides; no onboard reader)" type="CFE_SB/Telemetry">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TelemetryDataType" type="PowerStateTlm" />
+            </GenericTypeMapSet>
+          </Interface>
           <Interface name="ATTITUDE_STATE_TLM" shortDescription="Software bus ingested star tracker attitude fix (opinion, never truth)" type="CFE_SB/Telemetry">
             <GenericTypeMapSet>
               <GenericTypeMap name="TelemetryDataType" type="AttitudeStateTlm" />
@@ -719,6 +753,7 @@
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="FuelStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_FUEL_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="SunAspectTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_SUN_ASPECT_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="ContactStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_CONTACT_STATE_TLM_TOPICID}" />
+            <Variable type="BASE_TYPES/uint16" readOnly="true" name="PowerStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_POWER_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="AttitudeStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_ATTITUDE_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="OpNavStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_OPNAV_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="CamStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_CAM_STATE_TLM_TOPICID}" />
@@ -736,6 +771,7 @@
             <ParameterMap interface="FUEL_STATE_TLM" parameter="TopicId" variableRef="FuelStateTlmTopicId" />
             <ParameterMap interface="SUN_ASPECT_TLM" parameter="TopicId" variableRef="SunAspectTlmTopicId" />
             <ParameterMap interface="CONTACT_STATE_TLM" parameter="TopicId" variableRef="ContactStateTlmTopicId" />
+            <ParameterMap interface="POWER_STATE_TLM" parameter="TopicId" variableRef="PowerStateTlmTopicId" />
             <ParameterMap interface="ATTITUDE_STATE_TLM" parameter="TopicId" variableRef="AttitudeStateTlmTopicId" />
             <ParameterMap interface="OPNAV_STATE_TLM" parameter="TopicId" variableRef="OpNavStateTlmTopicId" />
             <ParameterMap interface="CAM_STATE_TLM" parameter="TopicId" variableRef="CamStateTlmTopicId" />

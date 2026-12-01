@@ -535,9 +535,9 @@ def test_topicids_header_mirrors_xml() -> None:
         )
     # one fit report topic joins apps + parts + ledger + CFDP + burn + fuel
     # + the stamped authority law + the contact verdict row + the sun aspect
-    # row (rung 4b: the first row landed by pure selection - the mirror
-    # count grows exactly when a row lands, which is the test saying so)
-    assert len(xml_topics) == len(c_topics) == 30
+    # row + the electrical budget row (the mirror count grows exactly when a
+    # row lands, which is the test saying so)
+    assert len(xml_topics) == len(c_topics) == 31
     # sps's four topics left BOTH sides (Phase 3) and stay out: a retired ID
     # is not a free ID, so neither the XML nor the C mirror may hand it out.
     assert not [n for n in c_topics if n.startswith("SPS")]

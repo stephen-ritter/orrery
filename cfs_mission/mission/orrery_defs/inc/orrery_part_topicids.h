@@ -33,4 +33,7 @@
 /* part: sunaspect - sun aspect (coarse sun sensor cosines, on the bus) */
 #define CFE_MISSION_BSK_LINK_SUN_ASPECT_TLM_TOPICID 219
 
+/* part: power - electrical budget (battery books, array watts, load sides, on the bus) */
+#define CFE_MISSION_BSK_LINK_POWER_STATE_TLM_TOPICID 220
+
 #endif /* ORRERY_PART_TOPICIDS_H */

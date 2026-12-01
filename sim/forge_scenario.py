@@ -171,6 +171,7 @@ STREAM_FACTS: dict[str, Callable[[ForgeBody], bool]] = {
     "plant_fuel": lambda b: b.has_plant_fuel,
     "plant_contact": lambda b: b.has_plant_contact,
     "plant_css": lambda b: b.has_plant_css,
+    "plant_power": lambda b: b.has_plant_power,
 }
 STREAM_PROVIDERS: dict[str, str] = {
     "onboard_state": "onboard_state_bytes",
@@ -181,6 +182,7 @@ STREAM_PROVIDERS: dict[str, str] = {
     "fuel_state": "fuel_state_bytes",
     "contact_state": "contact_state_bytes",
     "css_state": "css_state_bytes",
+    "power_state": "power_state_bytes",
 }
 
 # The row names land BEFORE the rig trusts them: a registry row that
@@ -424,6 +426,7 @@ class ForgeBody:
             frozenset(str(sensor.type) for sensor in sc_cfg.sensors)
             | ({"camera"} if cams else frozenset())
             | ({"fuel_tank"} if tanks else frozenset())
+            | ({"power"} if sc_cfg.power is not None else frozenset())
             | ({"reactionWheels"} if sc_cfg.reaction_wheels() is not None else frozenset())
         )
         # Instances, kept as manifest data like the fit: WHICH ids of a
@@ -546,6 +549,45 @@ class ForgeBody:
             tie = next(tie for tie in sc_cfg.link if tie.station == station)
             site_antenna = ctx.modules_by_tag.get(site_antenna_tag(station))
             self._contact_rf[station] = (budget, tie.min_cnr_db, site_antenna)
+
+        # POWER rung: the plant's electrical family, found by tag - the
+        # bskforge power phase registers exactly one battery per declared
+        # [spacecraft.power], with the array, the housekeeping sink, and one
+        # wheel load per wheel under the vehicle's own prefixes. The battery
+        # IS the declaration: a scenario that never speaks of watts builds
+        # no battery, fits no handle, and its bus ships no power frame
+        # (absence declared, never zero-filled). The handles read module
+        # OUTPUT MESSAGES only - the budget's read-only law survives the
+        # rig: sampling watts cannot nudge the plant.
+        self._power: dict[str, Any] | None = None
+        battery = ctx.modules_by_tag.get(f"{self.name}_battery")
+        if battery is not None:
+            # Wheel loads are dense by builder law (_rwp0, _rwp1, ...) and
+            # absent entirely when the schema refused them or the craft has
+            # no wheels: walk until the tag runs out, never assume a count.
+            wheels = []
+            index = 0
+            while True:
+                load = ctx.modules_by_tag.get(f"{self.name}_rwp{index}")
+                if load is None:
+                    break
+                wheels.append(load)
+                index += 1
+            # Subscribers, not raw messages: a message with no subscriber is
+            # not connected, and reading an unconnected (or unwritten) buffer
+            # is the books-not-open error every provider guards, not a zero.
+            # One subscriber per node buys the right to read from tick zero.
+            self._power = {
+                "battery_declared": battery,
+                "battery": battery.batPowerOutMsg.addSubscriber(),
+                "array": ctx.modules_by_tag[f"{self.name}_array"].nodePowerOutMsg.addSubscriber(),
+                "hk": (
+                    ctx.modules_by_tag[f"{self.name}_hk"].nodePowerOutMsg.addSubscriber()
+                    if ctx.modules_by_tag.get(f"{self.name}_hk") is not None
+                    else None
+                ),
+                "wheels": [load.nodePowerOutMsg.addSubscriber() for load in wheels],
+            }
 
         # Knowledge: the TOML decides too. A fitted plant IMU becomes the
         # satellite's rate source - its bias and random walk belong to the
@@ -763,6 +805,17 @@ class ForgeBody:
     def has_plant_css(self) -> bool:
         """Whether the plant fitted sun cells that can feed SUNASPECT."""
         return bool(self._css_subs)
+
+    @property
+    def has_plant_power(self) -> bool:
+        """Whether the plant declared the electrical system that feeds POWERSTATE.
+
+        The tell is the wiring itself: ``_power`` is set exactly when the
+        bskforge power phase built a battery, which is exactly when the TOML
+        declared ``[spacecraft.power]``. A wattless scenario ships no power
+        frame - absence declared, never zero-filled.
+        """
+        return self._power is not None
 
     @property
     def has_plant_fuel(self) -> bool:
@@ -1221,6 +1274,49 @@ class ForgeBody:
                 "Cell2Cosine": cosines[1],
                 "Cell3Cosine": cosines[2],
                 "Cell4Cosine": cosines[3],
+            },
+        )
+
+    def power_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
+        """Pack one ``PowerState``: the electrical books, sampled not derived.
+
+        POWER law, same discipline as the tank's ledger: every field is the
+        module's own report - the battery's level and net, the panel's watts,
+        each load side - so the frame cannot disagree with the sum the
+        battery itself integrated, and the three load fields plus the array
+        close on the net to float noise. The unwritten-message quirk rides
+        the fuel precedent: before the plant's first step the battery's
+        message reads ALL-ZERO, capacity included, and that is "the books
+        have not opened" - the level then comes from the DECLARED capacity
+        and initial charge (which at t=0 is exactly the truth), never from
+        a zero-over-zero guess. Watts stay 0.0 until first written: no
+        measurement is honestly zero spend at the instant nothing has run.
+        Basilisk's sign law survives unchanged: loads ride negative.
+        """
+        assert self._power is not None, "power_state_bytes without a fitted plant"
+        status = self._power["battery"]()
+        capacity = float(status.storageCapacity)
+        if capacity <= 0.0:
+            declared = self._power["battery_declared"]
+            level = float(declared.storedCharge_Init) / float(declared.storageCapacity)
+            net = 0.0
+        else:
+            level = float(status.storageLevel) / capacity
+            net = float(status.currentNetPower)
+        array_w = float(self._power["array"]().netPower)
+        hk = self._power["hk"]
+        hk_w = 0.0 if hk is None else float(hk().netPower)
+        wheels_w = sum(float(sub().netPower) for sub in self._power["wheels"])
+        return encode_container(
+            "BSK_LINK/PowerState",
+            {
+                "SimTimeS": float(sim_time_s),
+                "Frame": int(frame),
+                "BatteryLevelFrac": level,
+                "NetPowerW": net,
+                "ArrayW": array_w,
+                "HousekeepingW": hk_w,
+                "WheelsW": wheels_w,
             },
         )
 
