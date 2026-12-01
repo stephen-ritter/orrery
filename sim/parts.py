@@ -250,6 +250,29 @@ def _validate_mounts_laws(parts: list[Part], path: str | Path) -> None:
             )
 
 
+def vehicle_mounted_types(doc: Mapping[str, Any], vehicle: str) -> set[str]:
+    """Every bskforge type a vehicle's scenario sections mount.
+
+    The ONE mount grammar, shared by whoever asks (the startup door scopes
+    wake lists with it; the screens generator catalogs with it): sensors +
+    effectors blocks by their `type`, plus the synthesized "camera" for
+    every [[camera]] parented to the vehicle - the presence gate the
+    registry rows already ride.
+    """
+    mounted: set[str] = set()
+    for craft in doc.get("spacecraft", []):
+        if str(craft.get("name")) != vehicle:
+            continue
+        for section in ("sensors", "effectors"):
+            for device in craft.get(section, []):
+                if "type" in device:
+                    mounted.add(str(device["type"]))
+    for camera in doc.get("camera", []):
+        if str(camera.get("parent")) == vehicle:
+            mounted.add("camera")
+    return mounted
+
+
 def registered_bskforge_types() -> set[str]:
     """Every physics type the registry claims.
 

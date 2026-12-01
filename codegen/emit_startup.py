@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from sim.fleet import scenario_vehicles
-from sim.parts import REPO, Part, load_registry
+from sim.parts import REPO, Part, load_registry, vehicle_mounted_types
 
 APPS_REGISTRY = REPO / "registry" / "apps.toml"
 
@@ -149,19 +149,12 @@ def load_apps(path: Path = APPS_REGISTRY, parts: list[Part] | None = None) -> li
 
 
 def _vehicle_mounted_types(doc: dict[str, Any], vehicle: str) -> set[str]:
-    """Every bskforge type this vehicle's scenario sections mount."""
-    mounted: set[str] = set()
-    for craft in doc.get("spacecraft", []):
-        if str(craft.get("name")) != vehicle:
-            continue
-        for section in ("sensors", "effectors"):
-            for device in craft.get(section, []):
-                if "type" in device:
-                    mounted.add(str(device["type"]))
-    for camera in doc.get("camera", []):
-        if str(camera.get("parent")) == vehicle:
-            mounted.add("camera")
-    return mounted
+    """Every bskforge type this vehicle's scenario sections mount.
+
+    Lives in sim.parts (the ONE mount grammar: the screens generator
+    catalogs with the same words the wake door scopes with).
+    """
+    return vehicle_mounted_types(doc, vehicle)
 
 
 def declared_apps(parts: list[Part], mounted: set[str]) -> set[str]:

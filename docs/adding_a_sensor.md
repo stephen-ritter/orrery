@@ -320,10 +320,14 @@ the digest moving on purpose is the evidence that it closed.
 ## What the part arrives with, for free
 
 Once a row is landed and the part is fitted to a vehicle: a flight-software
-telemetry packet, ground definitions and operator screens for every vehicle in the
-fleet, a slot in the beacon audit that fails if the wire and the definition
-disagree byte-for-byte, the acceptance exhibit bounded by the vehicle's own sigma,
-and a presence verdict at boot. None of that is authored per part.
+telemetry packet, ground definitions for every vehicle in the fleet, and a
+place on each vehicle's `carries` screen — the operator's catalog line your
+row earns just by existing (`cosmos_plugin/.../screens/carries.txt` is
+generated from mounts x rows at `regen_defs.sh`; hand-written screens judge,
+this one lists). A slot in the beacon audit that fails if the wire and the
+definition disagree byte-for-byte, the acceptance exhibit bounded by the
+vehicle's own sigma, and a presence verdict at boot. None of that is authored
+per part.
 
 ## At boot: how a missing or lying part announces itself
 
