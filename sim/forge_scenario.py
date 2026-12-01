@@ -151,51 +151,75 @@ FIT_HASH = registry_digest(load_registry())
 OPNAV_PLANET_TARGET = 2
 
 
+# The world->wire table (FACTORY rung 4). The rig walks the registry's
+# streamed rows in slot order: each row's FACT says whether this plant can
+# feed its frame (absence declared, not zero-filled), each row's PROVIDER
+# names the method that packs the container. What this replaces was seven
+# if-lines woven into the rig carrying the publish order the digest ledger
+# hashes - their own docstring admitted fitting a part "is meant to cost
+# one ``if`` line in this function", which is shared code every new frame
+# row had to open, and a missed line is a frame that silently never
+# streams. The fact predicates stay Python - they read the manifest's
+# physics, and pretending a row could write those would be the dead-wire
+# lie at the physics layer; the table is where they become nameable.
+STREAM_FACTS: dict[str, Callable[[ForgeBody], bool]] = {
+    "plant_state": lambda b: b.has_plant_state,
+    "plant_nav": lambda b: b.has_plant_nav,
+    "plant_attitude": lambda b: b.has_plant_attitude,
+    "plant_opnav": lambda b: b.has_plant_opnav,
+    "plant_cam": lambda b: b.has_plant_cam,
+    "plant_fuel": lambda b: b.has_plant_fuel,
+    "plant_contact": lambda b: b.has_plant_contact,
+}
+STREAM_PROVIDERS: dict[str, str] = {
+    "onboard_state": "onboard_state_bytes",
+    "nav_state": "nav_state_bytes",
+    "attitude_state": "attitude_state_bytes",
+    "opnav_state": "opnav_state_bytes",
+    "cam_state": "cam_state_bytes",
+    "fuel_state": "fuel_state_bytes",
+    "contact_state": "contact_state_bytes",
+}
+
+# The row names land BEFORE the rig trusts them: a registry row that
+# streams slot N while naming a fact or provider nobody wrote would crash
+# mid-flight or, worse, stream nothing quietly. Refuse at import, name the
+# row, name the missing half, name the cure.
+for _row in sorted(PART_ROWS.values(), key=lambda p: p.name):
+    if not _row.stream_slot:
+        continue
+    if _row.presence not in STREAM_FACTS or _row.provider not in STREAM_PROVIDERS:
+        _missing = "presence fact" if _row.presence not in STREAM_FACTS else "provider"
+        raise RuntimeError(
+            f"registry part {_row.name!r} streams slot {_row.stream_slot} but names a "
+            f"{_missing} this rig does not know ({_row.presence!r} / {_row.provider!r}): "
+            "land it in STREAM_FACTS/STREAM_PROVIDERS, or un-stream the row"
+        )
+del _row
+
+
 def plant_observers(
     body: ForgeBody, clock: Callable[[], tuple[float, int]]
 ) -> dict[str, Callable[[], bytes | list[bytes]]]:
     """Wire the registered observer frames this plant can actually feed.
 
-    The topic a provider rides comes from the registry row; WHETHER the
-    provider exists at all comes from the manifest - a plant without the
-    device ships no frame (absence declared, not zero-filled). Publish order
-    is insertion order and fixed right here, once: the digest ledger hashes
-    the stream, so the world must never shuffle its own publishes.
-
-    Fitting a registered part on a vehicle is meant to cost one
-    ``if`` line in this function plus its provider method. The rig, the
-    codec, the spacecraft, and the check learn the part from the registry.
+    The table is the registry: every streamed row rides its slot, its fact
+    decides whether the plant feeds it, its provider packs the container.
+    Publish order IS slot order - the digest ledger hashes the stream, so
+    the world must never shuffle its own publishes, and the walk
+    reproduces the seven-frame ceremony the yard has flown byte for byte
+    (tests/test_stream_table.py pins the order and the refusal doors).
+    Landing a mechanical frame row now costs a registry row and a provider
+    method; this function does not open.
     """
     observers: dict[str, Callable[[], bytes | list[bytes]]] = {}
-    if body.has_plant_state:
-        observers[PART_ROWS["onboard"].zmq_topic] = lambda: body.onboard_state_bytes(*clock())
-    if body.has_plant_nav:
-        observers[PART_ROWS["gnss"].zmq_topic] = lambda: body.nav_state_bytes(*clock())
-    if body.has_plant_attitude:
-        observers[PART_ROWS["attitude"].zmq_topic] = lambda: body.attitude_state_bytes(*clock())
-    if body.has_plant_opnav:
-        # The rig itself refuses this wiring until the registry row lands
-        # (RigChannel validates every provider against the landed topics):
-        # the camera world is pinned to the registry's phase line, and the
-        # refusal is the point - no silent unlanded traffic, no TODO.
-        observers[PART_ROWS["opnav"].zmq_topic] = lambda: body.opnav_state_bytes(*clock())
-    if body.has_plant_cam:
-        # Same hardware, second honest view: what the device IS,
-        # beside what the pixels SAY. Same rig-side refusal if the row is
-        # not landed - presence is only ever declared through the registry.
-        observers[PART_ROWS["camstate"].zmq_topic] = lambda: body.cam_state_bytes(*clock())
-    if body.has_plant_fuel:
-        # FUEL-BUS: the world's tank books sampled onto the bus for the
-        # OPERATOR - the craft reads nothing (subscribers = []). Appended
-        # last: publish order is hashed into the digest ledger, so a new
-        # frame may only ever join the tail of the stream.
-        observers[PART_ROWS["fuel"].zmq_topic] = lambda: body.fuel_state_bytes(*clock())
-    if body.has_plant_contact:
-        # CONTACT rung: the horizon's verdict sampled onto the bus for the
-        # station's own screens - the craft reads nothing (subscribers = []),
-        # and the station feeds no physics: the verdict is read, never fed.
-        # Appended after fuel: the stream-tail law holds for every new frame.
-        observers[PART_ROWS["contact"].zmq_topic] = lambda: body.contact_state_bytes(*clock())
+    for row in sorted(
+        (p for p in PART_ROWS.values() if p.stream_slot), key=lambda p: p.stream_slot
+    ):
+        if not STREAM_FACTS[row.presence](body):
+            continue
+        pack = getattr(body, STREAM_PROVIDERS[row.provider])
+        observers[row.zmq_topic] = lambda pack=pack: pack(*clock())
     return observers
 
 

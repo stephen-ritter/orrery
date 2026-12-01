@@ -109,6 +109,21 @@ class Part:
     # so "which organs keep files" is a registry fact (behavior registry,
     # FACTORY rung 2: a piece's consequences are written once, elsewhere).
     store: "StoreCapability | None" = None
+    # the stream law (FACTORY rung 4): the world->wire table lives in the
+    # registry, not in the rig's control flow. A row that STREAMS its frame
+    # names its slot in the publish order (1..N unique, no gaps - the order
+    # is hashed into the digest ledger, so it is a wire contract, not a
+    # detail; the file order already disagrees with it: gnss is row one,
+    # the OBC's own view streams first), the FACT that says whether a plant
+    # can feed it, and the rig PROVIDER that packs the container. The
+    # firmware reads none of the three - the registry digest stays blind to
+    # them on purpose, world wiring is not firmware semantics - but the
+    # loader refuses half a wire, and the rig refuses at boot a row whose
+    # fact or provider has no home: a frame that silently never streams is
+    # the poisoning doctrine drawn at the wire layer.
+    stream_slot: int = 0
+    presence: str = ""
+    provider: str = ""
 
 
 @dataclass(frozen=True)
@@ -158,6 +173,9 @@ def _row_to_part(row: dict[str, Any]) -> Part:
         instances={str(t): int(n) for t, n in row.get("instances", {}).items()},
         instance_field=str(row.get("instance_field", "")),
         store=StoreCapability(**row["store"]) if "store" in row else None,
+        stream_slot=int(row.get("stream_slot", 0)),
+        presence=str(row.get("presence", "")),
+        provider=str(row.get("provider", "")),
     )
 
 
@@ -190,7 +208,42 @@ def load_registry(path: str | Path = REGISTRY) -> list[Part]:
         )
     _validate_mounts_laws(parts, path)
     _validate_instance_fields(parts, path)
+    _validate_stream_law(parts, path)
     return parts
+
+
+def _validate_stream_law(parts: list[Part], path: str | Path) -> None:
+    """A stream is a wire, so its slot is a contract: unique, dense, complete.
+
+    The publish order is hashed into the digest ledger - the walk over these
+    rows must reproduce the order the yard has flown, and a gap or a
+    duplicate is a silent reshuffle of a published stream (rung 0's law for
+    a new door: the order the ledger hashes is a wire contract, not file
+    trivia). A streamed row without fact or provider, and a fact or
+    provider on a row that streams nothing, are half a wire each - the
+    frame that silently never streams starts exactly this way.
+    """
+    streamed = [p for p in parts if p.stream_slot]
+    if any(p.stream_slot < 0 for p in streamed):
+        raise ValueError(f"{path}: stream_slot counts from one; a negative slot names nothing")
+    slots = [p.stream_slot for p in streamed]
+    dupes = sorted({s for s in slots if slots.count(s) > 1})
+    if dupes:
+        raise ValueError(f"{path}: two frames claim one publish slot: {dupes}")
+    if sorted(slots) != list(range(1, len(slots) + 1)):
+        raise ValueError(f"{path}: stream slots skip a number: {sorted(slots)}")
+    for p in streamed:
+        missing = [n for n, v in (("presence", p.presence), ("provider", p.provider)) if not v]
+        if missing:
+            raise ValueError(
+                f"{p.name}: a streamed row names no {' and no '.join(missing)} - "
+                f"the fact says whether a plant can feed it, the provider packs it ({path})"
+            )
+    silent = sorted(p.name for p in parts if not p.stream_slot and (p.presence or p.provider))
+    if silent:
+        raise ValueError(
+            f"{path}: presence/provider without a stream_slot is half a wire: {silent}"
+        )
 
 
 def _validate_instance_fields(parts: list[Part], path: str | Path) -> None:
