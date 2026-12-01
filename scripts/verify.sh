@@ -98,6 +98,7 @@ GATES=(
     "live|startup-table|the scenario is the core's wake list: silence undeclared, CAM_HK declared, heard on the raw port|bash scripts/check_startup_config.sh|"
     "live|ground-scope|the station offers each vehicle exactly what its scenario wakes - and takes it back cleanly|bash scripts/check_ground_scope.sh|ground"
     "live|scenario-image|the manifest decides which organs exist at all: cut plane boots clean, whole plane answers, union restored|bash scripts/check_scenario_image.sh|"
+    "live|factory-planes|the factory face flown: per-bird planes mounted, the eye compiled only where declared, stamps mounts boots and wire agreeing bird by bird|bash scripts/check_factory_planes.sh|"
     "live|part-landing|the registry law flown, not asserted: one TOML line lands a registered part, and its acceptance exhibits arrive on their own|bash scripts/check_part_landing.sh|ground"
     "live|truth-exhibits|exhibits at device scale, truth uncommandable, refusal logged|bash scripts/check_truth_exhibits.sh|ground"
     "live|beacon-wrap|beacon table vs generated defs, both ways, 0 UNKNOWN|bash scripts/check_beacon_tables.sh|ground"
