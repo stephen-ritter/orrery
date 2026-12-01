@@ -154,6 +154,8 @@ class TruthGateway:
         self.frames = 0
         self.stray_bytes = 0
         self.stray_warned = False
+        self.slow_drops = 0
+        self._stopping = False
         self.unknown_topics: set[bytes] = set()
 
         # --- contact gate (GROUND-LINK b), same law as the beacon gate -----
@@ -246,11 +248,28 @@ class TruthGateway:
             self._drop(fd)
 
     def _broadcast(self, frame: bytes) -> None:
+        """Send one frame to every client, whole or not at all.
+
+        The sockets are nonblocking, so a ``sendall`` interrupted by a full
+        buffer raises mid-frame and leaves the stream desynchronized - the
+        root cause found by the TRUTH-WIRE-HOST audit (2026-12-01): a
+        slow host reader was handed a truncated header (it looked like a
+        "10-byte handshake") followed by misaligned bytes that parse as
+        nothing. The comment here used to say "would block = dead peer"
+        while the code said otherwise by continuing. Now the code agrees:
+        a peer whose buffer filled is not reading; it is dropped loudly,
+        so every SURVIVING client keeps a stream whose framing is total.
+        """
         for fd in list(self._clients):
             try:
                 self._clients[fd].sendall(frame)
             except (BlockingIOError, InterruptedError):
-                continue  # nonblocking send on tiny frames: would block = dead peer
+                self.slow_drops += 1
+                self._log(
+                    f"dropping slow truth client fd={fd}: its buffer filled "
+                    "mid-frame; a partial stream is worse than no stream"
+                )
+                self._drop(fd)
             except OSError as exc:
                 self._log(f"broadcast to fd={fd} failed: {exc}; dropping")
                 self._drop(fd)
@@ -357,17 +376,37 @@ class TruthGateway:
             self._log(f"LINK GATE IN CONTACT: truth restored (cnr={cnr_db:.1f} dB)")
             self._emit_gate_state()
 
-    def run(self) -> None:
-        """Pump until SIGTERM. Frames flow gateway-ward only; nothing checks.
+    def request_stop(self) -> None:
+        """Ask the pump to finish: same exit path SIGTERM takes, in-process.
 
-        The ZMQ side is DRAINED nonblocking every iteration, not polled by
+        The yard never calls this (containers die on signals); the tests
+        that exercise the broadcast law do, and a gateway that cannot stop
+        is a gateway whose ports die with the pytest process.
+        """
+        self._stopping = True
+
+    def close(self) -> None:
+        """Release every socket: clients, server, SUB."""
+        for fd in list(self._clients):
+            self._drop(fd)
+        try:
+            self._server.close()
+        except OSError:
+            pass
+        self._sub.close()
+
+    def run(self) -> None:
+        """Pump until SIGTERM or ``request_stop``.
+
+        Frames flow gateway-ward only; nothing checks. The ZMQ side is
+        DRAINED nonblocking every iteration, not polled by
         fd: ``select.poll`` on a pyzmq fd demonstrably misses readiness
         (measured in the field here - ``zmq.EVENTS`` said POLLIN while the
         fd poll reported nothing). The socket's own state is the truth;
         that is why pyzmq exposes EVENTS in the first place.
         """
         last_beat = time.monotonic()
-        while True:
+        while not self._stopping:
             for fd, event in self._poller.poll(50):
                 if not event & select.POLLIN:
                     continue
@@ -384,6 +423,7 @@ class TruthGateway:
                         f"frames={self.frames} dropped_closed_gate={self.frames_dropped} "
                         f"clients={len(self._clients)} stray_inbound_bytes={self.stray_bytes}"
                     )
+        self.close()
 
     def _drain_sub(self) -> None:
         """Take every queued truth frame; never block the pump on ZMQ.
