@@ -3,6 +3,7 @@
 # host user, with the repo mounted at /work.
 #
 #   scripts/mission_build.sh [prep|build|install|all|run]   (default: all)
+#   ORRERY_VEHICLE=chief scripts/mission_build.sh all       (one bird's plane)
 #
 # Three things happen here, in this order, and each one is here because it was
 # once missing:
@@ -79,8 +80,23 @@ fi
 [ -f "$REPO/cfs_mission/mission/orrery_defs/inc/orrery_store.h" ] ||
     (cd "$REPO" && uv run python -m codegen.emit_store >/dev/null)
 
+# Factory face (FIRMWARE-FACTORY step 1a): `ORRERY_VEHICLE=chief` in the host
+# environment builds ONE bird's plane (`mission/build-chief`) instead of the
+# shared one. The name is checked here so the host refuses its own typos
+# before a container starts; build.sh re-checks in case it was run directly.
+RUN_ARGS=()
+if [ -n "${ORRERY_VEHICLE:-}" ]; then
+    if ! [[ "$ORRERY_VEHICLE" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+        echo "mission_build: ORRERY_VEHICLE=$ORRERY_VEHICLE names no plane" \
+            "(lowercase alphanumerics, - and _)" >&2
+        exit 2
+    fi
+    RUN_ARGS=(-e "ORRERY_VEHICLE=$ORRERY_VEHICLE")
+fi
+
 exec "$RUNTIME" run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
     --hostname orrery-build -e USER=orrery-build \
+    "${RUN_ARGS[@]}" \
     -v "$REPO":/work "$CFS_IMAGE" \
     bash -c 'set -euo pipefail
         cd /work

@@ -35,8 +35,9 @@ edslink/dist/
 *.log
 
 # the scenario's build fragment (codegen/emit_applist): it lands with the
-# yard and is swept when the yard goes quiet - never a tracked fact
-cfs_mission/mission/orrery_defs/mission_applist.cmake
+# yard and is swept when the yard goes quiet - never a tracked fact. The
+# glob covers the factory faces too (mission_applist_<vehicle>.cmake).
+cfs_mission/mission/orrery_defs/mission_applist*.cmake
 # the scenario's recorder sizes (codegen/emit_store): same life as the
 # applist fragment - landed with the yard, swept when the yard is quiet
 cfs_mission/mission/orrery_defs/inc/orrery_store.h

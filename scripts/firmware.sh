@@ -36,8 +36,19 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EXE_DIR="${EXE_DIR:-$REPO/cfs_mission/mission/build/exe/cpu1}"
-STAMP_FILE="${STAMP_FILE:-$REPO/cfs_mission/mission/build/orrery_firmware.sha}"
+# Factory face (FIRMWARE-FACTORY step 1a): ORRERY_VEHICLE aims this guard at
+# ONE bird's plane - `mission/build-<vehicle>/` - exactly as build.sh built it.
+# Unset is the yard's union face, paths and all, byte-for-byte the historic
+# behavior. The name is checked before it can touch any path.
+ORRERY_VEHICLE="${ORRERY_VEHICLE:-}"
+if [ -n "$ORRERY_VEHICLE" ] && ! [[ "$ORRERY_VEHICLE" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+    echo "firmware.sh: ORRERY_VEHICLE=$ORRERY_VEHICLE names no plane" \
+        "(lowercase alphanumerics, - and _)" >&2
+    exit 2
+fi
+PLANE_DIR="$REPO/cfs_mission/mission/build${ORRERY_VEHICLE:+-$ORRERY_VEHICLE}"
+EXE_DIR="${EXE_DIR:-$PLANE_DIR/exe/cpu1}"
+STAMP_FILE="${STAMP_FILE:-$PLANE_DIR/orrery_firmware.sha}"
 LOCK="${CFS_LOCK:-$REPO/cfs_mission/cfs.lock}"
 GIT=(git -C "$REPO" -c safe.directory='*')
 
@@ -99,8 +110,25 @@ provenance_inputs() {
         {
             "${GIT[@]}" ls-files -z -- cfs_mission 2>/dev/null |
                 grep -zv -E '\.md$|^cfs_mission/cfs\.lock$'
-            if [ -f cfs_mission/mission/orrery_defs/mission_applist.cmake ]; then
+            if [ -n "$ORRERY_VEHICLE" ]; then
+                # A vehicle stamp hashes the organs THAT bird compiles: its
+                # own fragment, required. A missing fragment changes the
+                # input set silently, and a guard that sees less keeps
+                # passing - so this half of the law refuses, loudly.
+                frag="cfs_mission/mission/orrery_defs/mission_applist_${ORRERY_VEHICLE}.cmake"
+                [ -f "$frag" ] ||
+                    die "vehicle stamp needs its fragment $frag - land it with codegen.emit_applist --vehicle"
+                printf '%s\0' "$frag"
+            elif [ -f cfs_mission/mission/orrery_defs/mission_applist.cmake ]; then
                 printf 'cfs_mission/mission/orrery_defs/mission_applist.cmake\0'
+            fi
+            # The marker is what cmake ACTUALLY read - the per-CPU passes
+            # take their fragment from this file, not from any -D. While it
+            # exists it is part of the fact this plane came from: swapping a
+            # plane's marker under a built tree moves the stamp's input set
+            # and the check says STALE, as every out-of-band edit must.
+            if [ -f "${PLANE_DIR#"$REPO"/}/orrery_applist_choice" ]; then
+                printf '%s\0' "${PLANE_DIR#"$REPO"/}/orrery_applist_choice"
             fi
         } | LC_ALL=C sort -z
     )
