@@ -105,10 +105,13 @@ blocks on purpose, not by accident.
 ## The five edits people actually make
 
 1. **Fly longer or shorter** — `duration`.
-2. **Rename a vehicle** — change its `name` once. (A *brand-new* name the
-   yard has never launched also needs a matching service pair in
-   `compose.yml`; `up` refuses with a named sentence and
-   [adding a spacecraft](adding_a_spacecraft.md) walks the two-minute edit.)
+2. **Rename a vehicle** — change its `name` once. A *brand-new* name the
+   yard has never launched needs nothing else either: `up` generates its
+   container services from the scenario itself, on the factory face
+   (`ORRERY_FACTORY=1 scripts/fleet.sh up ...`) — a stranger's bird always
+   flies its own build plane, never the shared all-parts union. The door
+   refuses a new name without that word and names the cure;
+   [adding a spacecraft](adding_a_spacecraft.md) walks the whole circuit.
 3. **Take a device away** — delete its `[[spacecraft.sensors]]` or
    `[[spacecraft.effectors]]` block. This is a real edit, not a visual one:
    the device stops streaming to the ground, the onboard program that served
@@ -119,8 +122,8 @@ blocks on purpose, not by accident.
    e.g. `grep bskforge_type registry/parts.toml`). Each vehicle has a
    allowed-count per type; mounting a sixth sun sensor gets refused at the
    door, naming the part and the count.
-5. **Add a second spacecraft** — copy its whole `[[spacecraft]]` block (plus
-   the service-pair note above). Give it a *different mount list* and you
+5. **Add a second spacecraft** — copy its whole `[[spacecraft]]` block (new
+   names obey the note above). Give it a *different mount list* and you
    have a heterogeneous fleet: each craft boots and reports exactly what it
    carries, and the one that lacks a camera simply never mentions cameras.
 
@@ -147,7 +150,7 @@ run after run — that is what makes a change to your file *prove* something.
 
 | It says | It means |
 | --- | --- |
-| `vehicle 'x' has no services in compose.yml` | new vehicle name: add the service pair — [adding a spacecraft](adding_a_spacecraft.md) |
+| `'x' is not a compose bird; ... ask for the factory face` | new vehicle name: relaunch with `ORRERY_FACTORY=1` — its services are generated from the scenario ([adding a spacecraft](adding_a_spacecraft.md)) |
 | an unknown device `type` at world build | the word isn't in `registry/parts.toml` — check spelling against a `bskforge_type` row |
 | too many mounts of one type | the registry caps that part per vehicle — merge blocks or use a different name/type |
 | an entailment refusal at `up` | a part you mounted needs an onboard service this fleet can't serve — the sentence names both halves |
