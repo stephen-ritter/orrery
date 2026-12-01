@@ -1,5 +1,8 @@
 # Adding a scenario
 
+New to scenarios? [Your first mission](your_first_mission.md) is the
+plain-language door; this page is the complete rulebook behind it.
+
 A scenario file **is** a mission: one world, its vehicles, the hardware each
 carries, and — because the file is also what the flight software builds and
 boots from — which onboard organs exist at all. The everyday act of working on
@@ -109,6 +112,14 @@ fallback table is a refused boot, not a coincidence.
 `down` sweeps the scenario's build fragment and reinstalls the all-parts plane:
 a quiet yard is a complete yard, and the stamp always describes the tree it
 sits in.
+
+`ORRERY_FACTORY=1` flies the same document on **per-vehicle planes**: `up`
+lands one build fragment per craft, compose builds each bird's plane
+(`mission/build-<vehicle>`) and mounts it over that container's build path,
+and the boot door grades every craft against **its own** plane's stamp — a
+heterogeneous fleet flies binaries as different as its parts. It is a
+launcher fact, never a mount accident: unset the variable and the yard is
+the shared all-parts union, byte-for-byte what it was before planes existed.
 
 ## 5. Accept it like the bench does
 
