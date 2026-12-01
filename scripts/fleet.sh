@@ -419,8 +419,17 @@ fleet_down() {
             [ -f "cfs_mission/mission/orrery_defs/inc/orrery_store.h" ]; then
         uv run python -m codegen.emit_applist --sweep-all >/dev/null || true
         uv run python -m codegen.emit_store --sweep || true
-        bash "$REPO/scripts/mission_build.sh" install >/dev/null 2>&1 ||
-            echo "[down] union reinstall FAILED - the plane still carries a scenario's cuts" >&2
+        if [ -f "cfs_mission/mission/build/CMakeCache.txt" ]; then
+            bash "$REPO/scripts/mission_build.sh" install >/dev/null 2>&1 ||
+                echo "[down] union reinstall FAILED - the plane still carries a scenario's cuts" >&2
+        else
+            # A factory-only cold clone never had the union as its face:
+            # there is no quiet image to restore here, and the cold-machine
+            # clause of the next `up` builds one the moment any yard shape
+            # asks for it. Say what is absent instead of crying FAILED over
+            # an absence (first-bird run 6: the bench's one honest scar).
+            echo "[down] no union plane here to reinstall - this yard has only ever flown planes"
+        fi
     fi
     # the per-vehicle wake lists sweep with them. container-start LANDS one
     # over the shared cf/cfe_es_startup.scr at every boot whose ORRERY_VEHICLE
