@@ -23,11 +23,13 @@ import pytest
 from codegen.emit_applist import (
     APPLIST_FRAGMENT,
     build_apps,
+    fragment_path,
     render,
     sweep_fragment,
+    vehicle_apps,
     write_fragment,
 )
-from codegen.emit_startup import StartupDoorError, load_apps
+from codegen.emit_startup import StartupDoorError, load_apps, select_apps
 from sim.parts import REPO, load_registry
 
 DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs"
@@ -259,3 +261,101 @@ def test_the_landed_fragment_moves_the_provenance_stamp() -> None:
             APPLIST_FRAGMENT.write_text(had, encoding="utf-8")
         else:
             APPLIST_FRAGMENT.unlink(missing_ok=True)
+
+
+# --- the factory face (FIRMWARE-FACTORY step 1a): one fragment per bird -----------
+
+
+def test_the_eye_is_compiled_only_for_the_bird_that_mounted_it() -> None:
+    """The twin_cam pair, one fleet, two organ lists: heterogeneity at the build.
+
+    The fleet-union law above says one plane carries any organ ANY bird
+    wakes. The factory face is the same door asked of ONE bird: chief's
+    fragment names cam, its blind twin's does not - one scenario file,
+    two compile lists, no shared lie.
+    """
+    apps, parts = load_apps(), load_registry()
+    world = SCENARIOS / "twin_cam.toml"
+    chief = vehicle_apps(apps, parts, world, "chief")
+    deputy = vehicle_apps(apps, parts, world, "deputy")
+    assert "cam" in chief
+    assert "cam" not in deputy, "a factory plane built an organ its bird never mounted"
+    assert set(deputy) < set(chief), "the bare bird must be a subset, not a different story"
+
+
+def test_a_factory_list_is_the_boot_list_minus_core(tmp_path: Path) -> None:
+    """The same select_apps feeds boot and build: the tables cannot lie apart.
+
+    The union law 'the build-time wake table can only name what the build
+    actually compiled' has a per-vehicle mirror, and this pins it: every
+    non-core organ the vehicle's wake list boots appears in its fragment,
+    and nothing else does.
+    """
+    apps, parts = load_apps(), load_registry()
+    world = SCENARIOS / "twin_cam.toml"
+    for bird in ("chief", "deputy"):
+        rows = select_apps(apps, parts, world, bird)
+        boots = {row.name for row in rows if not row.core_shipped}
+        assert set(vehicle_apps(apps, parts, world, bird)) == boots
+
+
+def test_a_factory_header_its_law_a_union_header_its(tmp_path: Path) -> None:
+    """Both fragments announce which fallback law governs the file in hand."""
+    assert "REFUSES when it is absent" in render(["fcs"], vehicle="chief")
+    assert "all-parts union" in render(["fcs"])
+
+
+def test_fragment_names_are_checked_before_any_path(tmp_path: Path) -> None:
+    """Names reach the filesystem twice (fragment, plane dir): the door checks."""
+    for bad in ("Chief", "chief bird", "chief/", "", "-chief"):
+        with pytest.raises(StartupDoorError):
+            fragment_path(bad)
+    assert fragment_path() == APPLIST_FRAGMENT
+    assert fragment_path("chief").name == "mission_applist_chief.cmake"
+
+
+def test_a_vehicle_the_world_never_wrote_refuses(tmp_path: Path) -> None:
+    """select_apps' boot-door sentence answers the build door verbatim."""
+    with pytest.raises(StartupDoorError, match=r"no \[\[spacecraft\]\]"):
+        vehicle_apps(load_apps(), load_registry(), SCENARIOS / "twin_cam.toml", "ghost")
+
+
+def test_write_and_sweep_round_trip_one_face(tmp_path: Path) -> None:
+    """A factory fragment lands, reads as factory law, and sweeps alone."""
+    out = tmp_path / "mission_applist_chief.cmake"
+    write_fragment(SCENARIOS / "twin_cam.toml", path=out, vehicle="chief")
+    assert "REFUSES when it is absent" in out.read_text(encoding="utf-8")
+    sweep_fragment(out)
+    assert not out.exists()
+
+
+def test_sweep_all_clears_every_face_but_only_every_face(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Step (1b)'s quiet-tree law: every fragment dies, nothing else does."""
+    import codegen.emit_applist as ea
+
+    monkeypatch.setattr(ea, "DEFS", tmp_path)
+    keep = tmp_path / "targets.cmake"
+    keep.write_text("# untouched\n", encoding="utf-8")
+    for name in ("mission_applist.cmake", "mission_applist_chief.cmake"):
+        (tmp_path / name).write_text("set(ORRERY_SCENARIO_APPLIST fcs)\n", encoding="utf-8")
+    swept = ea.sweep_all_fragments()
+    assert swept == ["mission_applist.cmake", "mission_applist_chief.cmake"]
+    assert not list(tmp_path.glob("mission_applist*.cmake"))
+    assert keep.exists()
+
+
+def test_targets_cmake_binds_a_plane_to_its_named_fragment() -> None:
+    """The cmake face of the law.
+
+    A marker file at the plane root names the feeding fragment (a -D cannot
+    cross cFS's per-CPU invocation boundary - measured, journaled), refusal
+    when a NAMED fragment is absent, and the union fallback intact.
+    """
+    text = TARGETS.read_text(encoding="utf-8")
+    assert re.search(r'set\(ORRERY_APPLIST_FILE "mission_applist\.cmake"\)', text)
+    assert "orrery_applist_choice" in text
+    assert "${MISSION_BINARY_DIR}/orrery_applist_choice" in text
+    assert "never falls back to the union" in text
+    assert re.search(r"FATAL_ERROR", text)

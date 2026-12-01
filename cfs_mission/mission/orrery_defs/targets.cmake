@@ -99,13 +99,39 @@ SET(SPACECRAFT_ID 0x42)
 # APPEARS later (a swept yard waking a scenario) would sleep through every
 # build. A globbed path re-checks at build time: appear, change, vanish, all
 # reconfigure.
+# Factory face (FIRMWARE-FACTORY step 1a): a plane is fed by the fragment its
+# MARKER names, written by `cfs_mission/build.sh` at the plane's root. The
+# marker - not a -D - is the carrier because cFS re-reads this file FRESH in
+# the subordinate per-CPU cmake invocations, and a -D given to the top
+# configure never reaches them; upstream survives this because its
+# targets.cmake is self-literal, and the marker is our self-literal carrier
+# (MISSION_BINARY_DIR is one of the few variables cFS exports across that
+# boundary, which is exactly where the marker lives). Because the glob only
+# ever sees ONE named fragment, fragments of other vehicles sitting beside it
+# are structurally invisible: no mount accident can hand a plane the wrong
+# bird's organs.
+set(ORRERY_APPLIST_FILE "mission_applist.cmake")
+if (MISSION_BINARY_DIR AND EXISTS "${MISSION_BINARY_DIR}/orrery_applist_choice")
+    file(READ "${MISSION_BINARY_DIR}/orrery_applist_choice" ORRERY_APPLIST_FILE)
+    string(STRIP "${ORRERY_APPLIST_FILE}" ORRERY_APPLIST_FILE)
+endif ()
 file(GLOB ORRERY_APPLIST_FRAGMENT CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/mission_applist.cmake")
+    "${CMAKE_CURRENT_LIST_DIR}/${ORRERY_APPLIST_FILE}")
 if (ORRERY_APPLIST_FRAGMENT)
     include("${ORRERY_APPLIST_FRAGMENT}")
+    message(STATUS "orrery plane '${MISSION_BINARY_DIR}' fed by '${ORRERY_APPLIST_FILE}': ${ORRERY_SCENARIO_APPLIST}")
+elseif (NOT ORRERY_APPLIST_FILE STREQUAL "mission_applist.cmake")
+    # THE FACTORY LAW: a per-vehicle plane that silently fell back to the
+    # union would compile organs its bird must never carry - the exact
+    # lie-by-residue this rung exists to end. Refuse instead.
+    message(FATAL_ERROR
+        "this plane is configured for fragment '${ORRERY_APPLIST_FILE}' and it does not exist: "
+        "land it with `python -m codegen.emit_applist --scenario S --vehicle V` "
+        "- a per-vehicle image never falls back to the union")
 else ()
     set(ORRERY_SCENARIO_APPLIST
         bsk_link fcs gs_tcp obc_hk cam cf_tcp cf sc)
+    message(STATUS "orrery plane '${MISSION_BINARY_DIR}' fed by the ALL-PARTS UNION fallback")
 endif ()
 list(APPEND MISSION_GLOBAL_APPLIST ${ORRERY_SCENARIO_APPLIST})
 

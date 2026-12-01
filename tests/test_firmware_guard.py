@@ -427,3 +427,59 @@ def test_the_mission_build_stamps_itself() -> None:
     }
     for verb, expected in stamped.items():
         assert expected in text, f"the {verb} verb no longer stamps its provenance"
+
+
+# --- the factory face (FIRMWARE-FACTORY step 1a): one stamp per bird ---------------
+
+
+def test_a_vehicle_stamp_hashes_its_own_fragment(tmp_path: Path) -> None:
+    """ORRERY_VEHICLE swaps the hashed fragment: chief's stamp over chief's organs.
+
+    The union face's law (the fragment is part of the stamped fact while it
+    exists) re-lands per bird, and the two faces must not see each other's
+    lists: a vehicle stamp never carries the union fragment, the union stamp
+    never carries a vehicle's.
+    """
+    frag = REPO / "cfs_mission" / "mission" / "orrery_defs" / "mission_applist_testveh.cmake"
+    env = {"ORRERY_VEHICLE": "testveh"}
+    try:
+        frag.write_text("set(ORRERY_SCENARIO_APPLIST fcs)\n", encoding="utf-8")
+        listed = _guard("inputs", env).stdout.split()
+        assert any(p.endswith("mission_applist_testveh.cmake") for p in listed)
+        assert not any(p.endswith("defs/mission_applist.cmake") for p in listed)
+        first = _guard("hash", env).stdout
+        frag.write_text("set(ORRERY_SCENARIO_APPLIST fcs cam)\n", encoding="utf-8")
+        assert _guard("hash", env).stdout != first, "the stamp ignored a changed organ list"
+    finally:
+        frag.unlink(missing_ok=True)
+
+
+def test_a_vehicle_stamp_without_its_fragment_refuses(tmp_path: Path) -> None:
+    """A guard that sees less keeps passing - so refuse.
+
+    A missing vehicle fragment is a refusal, not a narrower hash.
+    """
+    missing = _guard("inputs", {"ORRERY_VEHICLE": "testveh"})
+    assert missing.returncode != 0
+    assert "needs its fragment" in missing.stderr
+
+
+def test_a_vehicle_name_that_names_no_plane_is_refused(tmp_path: Path) -> None:
+    """The name reaches paths twice (plane dir, stamp file): check at the door."""
+    for bad in ("Bad Name", "../outside", "chief/../deputy"):
+        result = _guard("inputs", {"ORRERY_VEHICLE": bad})
+        assert result.returncode != 0, f"{bad!r} reached a path unchecked"
+
+
+def test_the_union_face_is_untouched_by_the_factory_face() -> None:
+    """Step (1a) is additive: no ORRERY_VEHICLE, every historic path applies.
+
+    The union stamp still lands at mission/build/, still hashes the union
+    fragment alone (when the yard has landed one), and equals its own twin
+    run for run - the yard the fleet is standing in did not move.
+    """
+    first = _guard("hash")
+    second = _guard("hash")
+    assert first.returncode == 0 and first.stdout == second.stdout
+    listed = _guard("inputs").stdout.split()
+    assert not any("mission_applist_" in p for p in listed)

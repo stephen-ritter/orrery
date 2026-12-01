@@ -20,7 +20,19 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFS_DIR="${CFS_DIR:-$HERE/cFS}"
 MISSION_DIR="$HERE/mission"
-BUILD_DIR="${BUILD_DIR:-$MISSION_DIR/build}"
+# Factory face (FIRMWARE-FACTORY step 1a): ORRERY_VEHICLE binds this build to
+# ONE bird's plane, `mission/build-<vehicle>`, beside the shared `mission/build`
+# (naming follows the `build-fsw` precedent). Unset means the yard's face:
+# same directory, same stamp path, same everything - the factory face is
+# strictly additive until step (1b) points launchers at it.
+ORRERY_VEHICLE="${ORRERY_VEHICLE:-}"
+export ORRERY_VEHICLE
+if [ -n "$ORRERY_VEHICLE" ] && ! [[ "$ORRERY_VEHICLE" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+    echo "build.sh: ORRERY_VEHICLE=$ORRERY_VEHICLE names no safe plane" \
+        "(lowercase alphanumerics, - and _)" >&2
+    exit 2
+fi
+BUILD_DIR="${BUILD_DIR:-$MISSION_DIR/build${ORRERY_VEHICLE:+-$ORRERY_VEHICLE}}"
 JOBS="${JOBS:-$(nproc)}"
 EDSLINK_BUILD_DIR="${EDSLINK_BUILD_DIR:-$HERE/../edslink/build}"
 
@@ -70,6 +82,20 @@ prep() {
     # classic big-endian headers ground systems expect. The Basilisk *link*
     # is the exception: it is not a CCSDS ground packet, so bsk_link decodes
     # it straight through the EdsLib runtime database above.
+    # The plane's IDENTITY travels as a marker file, not a cmake define:
+    # cFS re-reads targets.cmake FRESH in the subordinate per-CPU cmake
+    # invocations, and no -D given here reaches them - only files and the
+    # exported mission_vars do (measured the hard way: a -D-fed plane still
+    # ate the union fragment in its per-CPU pass). A union prep SWEEPS the
+    # marker: a plane that was once a bird's must not keep its appetite
+    # after the yard went quiet.
+    if [ -n "$ORRERY_VEHICLE" ]; then
+        mkdir -p "$BUILD_DIR"
+        printf '%s\n' "mission_applist_${ORRERY_VEHICLE}.cmake" \
+            > "$BUILD_DIR/orrery_applist_choice"
+    else
+        rm -f "$BUILD_DIR/orrery_applist_choice"
+    fi
     cmake -S "$CFS_DIR/cfe" -B "$BUILD_DIR" \
         -DMISSIONCONFIG=orrery \
         -DMISSION_DEFS="$MISSION_DIR/orrery_defs" \
@@ -108,7 +134,13 @@ run()     { cd "$BUILD_DIR/exe/cpu1" && ./container-start; }
 # part of a successful build rather than a separate chore - a stamp nobody
 # remembers to take is a stamp that quietly goes stale, which is the failure
 # this guard exists to close.
-stamp() { bash "$HERE/../scripts/firmware.sh" stamp; }
+stamp() {
+    # The stamp is PER PLANE: build-<vehicle>/orrery_firmware.sha, over that
+    # bird's own fragment (firmware.sh reads ORRERY_VEHICLE). BUILD_DIR is the
+    # authority on where this plane lives, so it names the path directly.
+    STAMP_FILE="$BUILD_DIR/orrery_firmware.sha" \
+        bash "$HERE/../scripts/firmware.sh" stamp
+}
 
 verb="${1:-all}"
 # Anything that compiles needs the core; `run` does not (it launches what is
