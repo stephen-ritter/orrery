@@ -292,14 +292,20 @@ def _validate_mounts_laws(parts: list[Part], path: str | Path) -> None:
                     f"{p.name}: instances {t} = {limit}; a law of zero is a "
                     f"refusal to carry the part"
                 )
-    raised: dict[str, list[str]] = {}
+    raised: dict[str, list[tuple[str, int]]] = {}
     for p in parts:
         for t, limit in p.instances.items():
-            raised.setdefault(t, []).append(f"{p.name}={limit}")
-    for t, laws in raised.items():
-        if len(set(laws)) > 1:
+            raised.setdefault(t, []).append((p.name, limit))
+    for t, claims in raised.items():
+        # agreement is about the LIMIT, not the author: two rows capping the
+        # same hardware at four AGREE (the disagreement test predated multi-
+        # row types and compared name-annotated strings, which makes two
+        # agreeing rows a false refusal - first caught by sunaspect, which
+        # caps the same css hardware the onboard frame already counts)
+        if len({limit for _, limit in claims}) > 1:
             raise ValueError(
-                f"{t}: rows disagree on its mounts law: {', '.join(sorted(laws))} ({path})"
+                f"{t}: rows disagree on its mounts law: "
+                f"{', '.join(f'{name}={limit}' for name, limit in sorted(claims))} ({path})"
             )
 
 

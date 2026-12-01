@@ -355,3 +355,39 @@ subscribers = []                       # the craft learns NOTHING: no app reads 
 #                                       either. The row exists so the station's screens show
 #                                       what the bridge will one day enforce - truth and
 #                                       behavior agreeing from independent bytes.
+
+[[part]]
+name = "sunaspect"
+display = "sun aspect (coarse sun sensor cosines, on the bus)"
+landed = true                          # the circuit exists end to end
+bskforge_type = "coarseSunSensor"      # the plant's own sun cells: the first row landed
+#                                       by PURE SELECTION (FACTORY rung 4b) - registry row +
+#                                       provider method, the rig's table walk streaming it
+#                                       with no shared code opened. Existing fleets that
+#                                       already mount sun cells gain the frame the moment
+#                                       this row lands: derivation does not ask permission,
+#                                       absence was only ever about the DEVICE.
+plant_output = "cssDataOutMsg"         # per-cell raw cosine message, one artifact per cell
+zmq_topic = "SUNASPECT"
+stream_slot = 8                        # the stream's tail: new frames join last (fuel's
+#                                       append-only law, honored row eight times over)
+presence = "plant_css"
+provider = "css_state"
+eds_container = "BSK_LINK/SunAspect"
+container_bytes = 48                   # SimTimeS + Frame + four cell cosines (TOML order,
+#                                       the OnboardState CssCos idiom; NaN = no such cell)
+topic_offset = 219                     # 216 fuel, 217 FIT handshake, 218 contact
+topic_name = "BSK_LINK_SUN_ASPECT_TLM_TOPICID"
+mid_name = "BSK_LINK_SUN_ASPECT_TLM"
+evs_info = "BSK_LINK_SUN_ASPECT_INF_EID"
+evs_info_id = 33                       # 32 is the contact row; 23..31 serve store/burn/wake
+evs_label = "sun aspect"
+consumer = "bsk_link"                  # the generic consumer: zero C edits at landing
+subscribers = []                       # sun-blind by design aboard (fuel's shape): the
+#                                       craft reads nothing; the OPERATOR watches the sky.
+#                                       No exhibit declared - the row promises no verdict,
+#                                       and inventing a truth-pair for cells with no
+#                                       declared sigma would grade a tautology.
+instances = { coarseSunSensor = 4 }    # the mount law the container's four cells legislate:
+#                                       a fourth cell is still a sun sensor, a fifth is a
+#                                       scenario that meant to buy a bigger container.

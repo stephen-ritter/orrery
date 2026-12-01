@@ -32,4 +32,7 @@
 /** \brief Ground access verdict (the horizon's opinion, on the bus) (part "contact") */
 #define BSK_LINK_CONTACT_STATE_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_BSK_LINK_CONTACT_STATE_TLM_TOPICID)
 
+/** \brief sun aspect (coarse sun sensor cosines, on the bus) (part "sunaspect") */
+#define BSK_LINK_SUN_ASPECT_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_BSK_LINK_SUN_ASPECT_TLM_TOPICID)
+
 #endif /* ORRERY_PART_MSGIDS_H */

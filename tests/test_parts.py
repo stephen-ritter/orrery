@@ -15,6 +15,7 @@ Two directions of trust:
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from pathlib import Path
 from typing import get_args, get_origin
@@ -440,3 +441,25 @@ def test_declared_types_mask_is_catalog_order_and_blind_to_uncataloged_types() -
     mask = declared_types_mask(["magnetometer", "camera", "plantImu"], PARTS)
     assert mask == (1 << order.index("camera")) | (1 << order.index("magnetometer"))
     assert declared_types_mask([], PARTS) == 0
+
+
+def test_two_rows_may_legislate_the_same_cap(tmp_path: Path) -> None:
+    """Agreement is about the LIMIT, not the author.
+
+    The onboard row and the sunaspect row both cap coarseSunSensor at four
+    (the OnboardState CssCos vector and the SunAspect container describe the
+    same physical bank). The old check compared name-annotated strings and
+    made this a false refusal - the disagreement law must refuse only a
+    genuine disagreement, or rows learn to avoid co-legislating truth.
+    """
+    from sim.parts import _validate_mounts_laws
+
+    parts = load_registry()
+    css = [p for p in parts if "coarseSunSensor" in p.instances]
+    assert len(css) >= 2  # onboard and sunaspect co-legislate, agreeing
+    _validate_mounts_laws(parts, REPO / "registry/parts.toml")  # must NOT raise
+
+    squatter = dataclasses.replace(css[0], name="squatter", instances={"coarseSunSensor": 3})
+    others = [p for p in parts if p.name != css[0].name]
+    with pytest.raises(ValueError, match="disagree"):
+        _validate_mounts_laws([*others, squatter], Path("synthetic"))
