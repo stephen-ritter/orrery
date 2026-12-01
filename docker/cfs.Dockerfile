@@ -22,7 +22,9 @@
 # launchers boot the mission that way, so a root-owned build tree aborts PSP boot
 # with `open: Permission denied`.
 
-FROM ubuntu:24.04
+# Base pinned by digest, not tag (owner policy 2026-12-01: version pins are
+# the cross-session contract). Bumping this line is a deliberate act.
+FROM ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
 
 LABEL org.opencontainers.image.title="orrery-cfs" \
       org.opencontainers.image.description="Build and flight-run environment for the orrery cFS mission: native PSP, libzmq, and the toolchain that compiles the mission's EdsLib runtime database" \
