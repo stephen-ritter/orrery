@@ -9,8 +9,9 @@
 # Launch:  scripts/fly_fleet.sh (acceptance)   scripts/fleet.sh up
 #
 # THE GEO FORMATION PLANT (TWIN-MISSION, owner-directed 2026-12-01). Both
-# birds ride ONE geostationary circle, 1 km along-track, quiet-pointed at
-# each other; the yard site below holds the link. This replaces the LEO
+# birds ride ONE geostationary circle, 100 m along-track (owner: "Can we
+# make them closer?"), quiet-pointed at each other; the yard site below
+# holds the link. This replaces the LEO
 # tumble era (both birds were the operations plant, deputy 20 km along-
 # track, tumbles differ for visible truth-stream contrast) - the mission
 # moved, so the anchored digests re-anchored BY DECLARATION, journaled on
@@ -26,13 +27,25 @@
 #   * Legibility is a measured law, not a wish (formation_eye): a 2 m
 #     unnamed body reads ~40 px at 100 m through 0.2 rad and goes
 #     sub-pixel by 5 km. These optics (0.05 rad, 512 px) put the sister
-#     at ~20 px at 1 km.
+#     at ~205 px at 100 m - and MEASURED there: the accepted witness
+#     (basilisk_workspace/test_imgs/frame_100m_reverted_DIM.png) holds a
+#     solid limb-lit plateau whose area matches the law. NOTE FROM THE
+#     HUNT: the sister flies the night side here, so she is DIM - a
+#     uniform plateau near 72/255. Judge content against the sky floor
+#     (0), never an absolute brightness: an early >100 threshold called
+#     her absent while the owner saw her plainly.
 #   * Gaze is ATTITUDE, not declaration - the renderer knows no targets
-#     and the deputy ships unnamed, like every honest bird. Chief holds
-#     +Z_B along velocity, deputy holds -velocity: boresights TANGENTIAL,
-#     so the 0.30 rad Earth disc is out of the frame and the cloth behind
-#     the sister is black sky. Zero initial rate; the FCS just holds
-#     (formation_eye's hold recipe, and GEO hands it no disturbance).
+#     and the deputy ships unnamed, like every honest bird. The VIEW
+#     LAW IS EMPIRICAL, settled the hard way on 2026-12-01: the renderer
+#     centres the frame near [BN] * z_hat - body -Z, NOT +Z. Two frames
+#     pinned it: a nadir-recipe test (sigma = (0,-0.4142,0)) painted the
+#     EARTH (its centre is [BN]*z), and the sister appears on the cross-
+#     hair only under the signs below. Six all-black probes burned before
+#     the operator asked "Are you sure you are looking at the correct
+#     spot?" - she was. Boresights stay TANGENTIAL, so the 0.30 rad Earth
+#     disc is out of the frame and the cloth behind the sister is black
+#     sky. Zero initial rate; the FCS just holds (formation_eye's hold
+#     recipe, and GEO hands it no disturbance).
 #   * Dayside +X start keeps css1 sun-full: the SUNASPECT rows finally
 #     read a stable pattern instead of a tumbler's sweep.
 # Known caveat, carried since the LEO era: both IMUs inherit Basilisk's
@@ -114,17 +127,18 @@ position = [4.21641696e7, 0.0, 0.0]
 velocity = [0.0, 3074.660, 0.0]
 
 [spacecraft.attitude.initial]
-# GAZE, held from tick zero: +90 deg about X (MRP tan(90/4 deg) = 0.41421356
-# along +X) puts body +Z_B along inertial +Y - straight down the track at
-# the deputy, tangential, Earth out of frame. Zero rate: nothing to
-# detumble, everything to hold. (The tumble era's sigma/omega pair ended
-# with the LEO plant; the ledger journals the mission. THE FIRST FLIGHT'S
-# SIGN WAS A LIE: -X carries +Z_B to -Y, RETRO-GRADE - 180 deg from the
-# sister, all-sky frames; the DCM was recomputed after the owner saw the
-# black and asked, righteously, about eclipse. Sign law: [BN] rotates
-# N->B, so the BORESIGHT is [BN]^T z, and -0.41421356 about X sends it
-# retrograde. Check the angle, never admire the comment.)
-sigma_BN = [0.41421356, 0.0, 0.0]
+# GAZE, held from tick zero: body -Z_B along inertial +Y - straight down
+# the track at the deputy, tangential, Earth out of frame (the view law
+# in the header: the frame centre is [BN]*z_hat, body -Z). The MRP for
+# -90 deg about X is sigma_x = -tan(90/4 deg) = -0.41421356. Zero rate:
+# nothing to detumble, everything to hold. THE SIGN LESSON, TOLD TRUE:
+# the original plant carried THIS sign and painted the sister (4 px at
+# 1 km, pre-2026-12-01); my prose-derived "sign fix" of that day flipped
+# it and blinded six probes; the Earth diagnostic plus the owner's eye
+# restored it. +0.41421356 about X carries the view to -Y, RETROGRADE -
+# 180 deg from the sister, all-sky frames. The DCM argues, the comment
+# obeys - and when they disagree, the PICTURE is the court of last resort.
+sigma_BN = [-0.41421356, 0.0, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
 
 [[spacecraft.effectors]]
@@ -218,7 +232,7 @@ directivity_db = 30.0
 sample_time = 1.0
 
 # --- vehicle 1: deputy (block 1 = beacon 5052/5053, link 5600/5601, truth 5152) -
-# same blueprint, own world-body: 1000 m AHEAD on the same circle, gazing
+# same blueprint, own world-body: 100 m AHEAD on the same circle, gazing
 # back. The separation is a phase offset, not a different orbit: same r,
 # same speed rotated by delta = d/r - the distance is held by Kepler.
 
@@ -238,17 +252,18 @@ izz = 540.0
 type = "rv"
 
 [spacecraft.orbit.rv]
-# r*cos(delta), r*sin(delta) with delta = 1000/42164169.6 rad - the exact
-# along-track rotation of the chief's state, computed not typed.
-position = [4.21641696e7, 1000.000, 0.0]
-velocity = [-0.0729, 3074.6601, 0.0]
+# r*cos(delta), r*sin(delta) with delta = 100/42164169.6 rad - the exact
+# along-track rotation of the chief's state, computed not typed. Verified
+# against the truth wire: separation 100.0000 m, pure along-track.
+position = [42164169.5999, 100.0000, 0.0]
+velocity = [-0.007292, 3074.660000, 0.000000]
 
 [spacecraft.attitude.initial]
-# The mirror gaze: -90 deg about X, body +Z_B along -Y - straight BACK
+# The mirror gaze: +90 deg about X, body -Z_B along -Y - straight BACK
 # down the track at the chief. Mutual witness, two honest instruments.
-# (Same sign lesson as chief: the mirror of +90-about-X is -90-about-X,
-# and the DCM, not the prose, is what the frame is made of.)
-sigma_BN = [-0.41421356, 0.0, 0.0]
+# (Same empirical law as chief: the view centre is [BN]*z_hat; the mirror
+# of -90-about-X is +90-about-X, and the PICTURE, not the prose, decides.)
+sigma_BN = [0.41421356, 0.0, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
 
 [[spacecraft.effectors]]
@@ -347,7 +362,8 @@ no_display = true
 
 # Both birds get an eye: chief films the deputy, deputy films the chief -
 # two witnesses, not one witness and a promise. Optics per the measured
-# legibility law (0.05 rad, 512 px: ~20 px at 1 km against black sky).
+# legibility law (0.05 rad, 512 px: ~205 px at 100 m against black sky,
+# night-side dim - plateau near 72/255, graded against the sky floor).
 [[camera]]
 parent = "chief"
 camera_id = 1
@@ -376,9 +392,9 @@ record_mode = "snap"           # the same commanded door as chief's eye:
 
 # The recorder each eye writes into, sized before flight (formation_eye's
 # law: a store with no declared capacity cannot say when it is full). The
-# cloth here is dark sky and one 20 px sister: a few MB for the whole
-# 240 s, against a declared 32 MiB - the full moment stays a fact the
-# craft can prove, not a hypothetical.
+# cloth here is dark sky and one 205 px sister: night-side frames run
+# 50-180 KB each, a few MB for the whole 240 s, against a declared 32 MiB
+# - the full moment stays a fact the craft can prove, not a hypothetical.
 [[store]]
 parent = "chief"
 payload = "cam"
