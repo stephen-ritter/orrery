@@ -577,8 +577,21 @@ case "$command" in
         # no image or mission builds happen here any more: compose.yml
         # carries them (image `build:` + the mission init service)
         # the yard flies what this tree built (scripts/firmware.sh); `down`
-        # and `status` stay available for stale fleets without that check
-        bash "$REPO/scripts/firmware.sh" check
+        # and `status` stay available for stale fleets without that check.
+        # A COLD machine is the one tree with nothing to vouch for: nothing
+        # built and nothing flying means the build is the very next thing
+        # the cold-yard path does, so the law is kept where it bites - the
+        # per-bird boot gate AFTER the init, which refuses any binary that
+        # cannot vouch for this tree. Refusing here instead was how the
+        # stranger's first `up` died on a fresh clone (first-bird bench,
+        # 2026-12-01: the door no owner ever walked, because no owner
+        # ever had an unbuilt machine).
+        if [ -x "cfs_mission/mission/build/exe/cpu1/core-cpu1" ] ||
+                "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -q orrery-; then
+            bash "$REPO/scripts/firmware.sh" check
+        else
+            echo "[up] nothing built, nothing flying: a cold machine - the init builds, the boot gate vouches"
+        fi
         parse_args "$@"
         scenario_up
         ;;
