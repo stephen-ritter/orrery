@@ -1,9 +1,9 @@
 """The per-config digest ledger: baselines with provenance, re-anchors with receipts.
 
-The debt this closes is P7's, stated there as "every acceptance run records
-``sha256(TOML + registry + app list)`` beside its trajectory digest"; the
-FIRMWARE-FACTORY arc makes it load-bearing (per-vehicle firmwares mean an
-anchor must know which configuration earned it). Before this module, anchors
+The debt this closes was named beside the acceptance ladder: "every
+acceptance run records sha256(TOML + registry + app list) beside its
+trajectory digest". The factory arc makes it load-bearing (per-vehicle
+firmwares mean an anchor must know which configuration earned it). Before this module, anchors
 were bare hex files in ``tests/baselines/``: the yard compared physics to
 them, but they remembered nothing about what they vouched FOR.
 
@@ -13,7 +13,7 @@ Laws, in order of the lies each prevents:
   mirrored in files. A consumer asks by name; a missing name REFUSES loudly
   with the command that heals it - silence is not an expectation.
 * **Config is recorded.** Every anchor stores ``config_hash``: the owner's
-  P7 formula over the scenario document, the parts-registry semantics
+  formula over the scenario document, the parts-registry semantics
   digest, and the vehicle's rendered wake list. The hash keys the
   CONFIGURATION, not the flight - two anchors may share a config (the same
   world flown by different acceptance procedures, e.g. pair-anchored and
@@ -67,7 +67,7 @@ class LedgerError(SystemExit):
 
 
 # --------------------------------------------------------------------------------------
-# the config key (P7 formula: TOML + registry + app list)
+# the config key: TOML + registry + app list
 # --------------------------------------------------------------------------------------
 
 
@@ -83,7 +83,7 @@ def canonical_toml_bytes(path: Path) -> str:
 
 
 def config_components(scenario: Path, vehicle: str) -> tuple[str, str, str]:
-    """The three P7 inputs, each as its own hex - exposed so sensitivity is testable."""
+    """The three inputs, each as its own hex - exposed so sensitivity is testable."""
     from codegen.emit_startup import load_apps, startup_table  # deferred: cheap imports,
     from sim.parts import load_registry, registry_digest  # but the ledger CLI must boot fast
 
