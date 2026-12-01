@@ -49,7 +49,9 @@ def test_the_eye_is_built_only_for_scenarios_that_grew_it() -> None:
     """No eye declared anywhere in the fleet, no cam in the compile list."""
     assert "cam" in _names("camera_ops.toml")
     assert "cam" in _names("camera_downlink.toml")
-    for bare in ("chief.toml", "twin_ops.toml"):
+    # TWIN-MISSION (2026-12-01): the GEO plant mounted eyes on both birds.
+    assert "cam" in _names("twin_ops.toml"), "the GEO twins declared eyes"
+    for bare in ("chief.toml",):
         assert "cam" not in _names(bare), f"{bare} built an organ nobody mounted"
 
 
@@ -198,15 +200,25 @@ def test_the_module_answers_when_the_door_calls_it(tmp_path: Path) -> None:
     assert not out.exists()
 
 
-def test_the_fragment_names_no_scenario() -> None:
+def test_the_fragment_names_no_scenario(tmp_path: Path) -> None:
     """Two worlds that compile the same organs earn the same provenance.
 
-    chief.toml and twin_ops.toml wake the same set, so their fragments agree
-    byte for byte: the stamp is a content fact, never a name.
+    TWIN-MISSION (2026-12-01) moved twin_ops into the eyes-grown family, so
+    the byte-identical pair is now the scenario and a copy under a different
+    name - the same law (the stamp is a content fact, never a name) with the
+    witness the world now affords. The flip is asserted too: chief.toml and
+    twin_ops.toml compile DIFFERENT sets now, and their fragments disagree -
+    the fragment follows the organs, which is the half that keeps a shared
+    stamp from ever hiding an organ difference.
     """
-    a = render(build_apps(load_apps(), load_registry(), SCENARIOS / "chief.toml"))
-    b = render(build_apps(load_apps(), load_registry(), SCENARIOS / "twin_ops.toml"))
+    twin = SCENARIOS / "twin_ops.toml"
+    copied = tmp_path / "twin_twice.toml"
+    copied.write_text(twin.read_text(encoding="utf-8"))
+    a = render(build_apps(load_apps(), load_registry(), twin))
+    b = render(build_apps(load_apps(), load_registry(), copied))
     assert a == b
+    chief = render(build_apps(load_apps(), load_registry(), SCENARIOS / "chief.toml"))
+    assert chief != a  # the eye is in the twins' list now: content speaks
 
 
 # --- the build-time table cannot promise a missing organ -----------------------------

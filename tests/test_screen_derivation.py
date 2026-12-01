@@ -177,8 +177,18 @@ def test_twin_pair_and_the_eye_catalog_their_own_mounts(tmp_path: Path) -> None:
     plugin = _ship_scratch(tmp_path, "SAT_CHIEF", "SAT_DEPUTY")
     write_screens(SCENARIOS / "twin_ops.toml", plugin=plugin)  # the real registry
     chief = (plugin / "targets" / "SAT_CHIEF" / "screens" / "carries.txt").read_text()
-    assert "[attitude]" in chief  # the eye rides the chief
-    assert "[opnav]" not in chief and "recorder outlet" not in chief  # twin: no camera
+    deputy = (plugin / "targets" / "SAT_DEPUTY" / "screens" / "carries.txt").read_text()
+    # TWIN-MISSION: both GEO birds carry an eye AND a sized store, so the
+    # camera rows and the recorder line must appear on BOTH - and the sun
+    # box (FACTORY 4b) reads on both too: every widget below is one row's
+    # fact about a mount, never a hand-told story.
+    assert "[attitude]" in chief
+    for name, text in (("chief", chief), ("deputy", deputy)):
+        assert "[opnav]" in text and "[camstate]" in text, f"{name} mounted an eye unseen"
+        assert "[sunaspect]" in text, f"{name} sun cells missing from its carries"
+        assert "recorder outlet: cam payload, 33554432 bytes / 256 files" in text, (
+            f"{name} store not sized on its own screen"
+        )
 
     write_screens(SCENARIOS / "camera_record.toml", plugin=plugin)
     chief_eye = (plugin / "targets" / "SAT_CHIEF" / "screens" / "carries.txt").read_text()

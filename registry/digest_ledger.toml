@@ -50,18 +50,18 @@ note = "seeded 2026-11-30 from tests/baselines; cam world twin (v2-era anchor)"
 
 [[anchor]]
 name = "twin_digest_chief"
-digest = "627de29db193bb1e4921e2abd0b7e112a3828057cf4b55bb3de616efc1da38ba"
+digest = "cdb463906328e5a551506a5fd506457ce17ab4b003dd20cb126ece4a6ff6bfbe"
 scenario = "sim/scenarios/twin_ops.toml"
 vehicle = "chief"
-config_hash = "96dc818aed0fc95ab00b8151e8700d41d88baff363d1229e4b5adbc681bb87e9"
+config_hash = "547c1f6f78e5ff9da153b5885c06949176fc4ccb265e0102ce1b60de44644de0"
 anchored = "2026-12-01"
 note = "seeded 2026-11-30 from tests/baselines; fleet twin, anchored pair half"
 
 [[anchor]]
 name = "twin_digest_deputy"
-digest = "31dbc4abe5f16110413a8319736e0935686343d2e960cba5015d4c8592800890"
+digest = "544f5b32ae91f6177925b3d5c415ec682475a482fa9503b3266b8cb0d6955dcf"
 scenario = "sim/scenarios/twin_ops.toml"
 vehicle = "deputy"
-config_hash = "96dc818aed0fc95ab00b8151e8700d41d88baff363d1229e4b5adbc681bb87e9"
+config_hash = "547c1f6f78e5ff9da153b5885c06949176fc4ccb265e0102ce1b60de44644de0"
 anchored = "2026-12-01"
 note = "seeded 2026-11-30 from tests/baselines; fleet twin, anchored pair half"

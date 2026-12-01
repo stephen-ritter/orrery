@@ -92,7 +92,10 @@ def test_both_twin_vehicles_scope_alike_and_core_survives() -> None:
     for vehicle in ("chief", "deputy"):
         cmd_text, tlm_text = _scope("twin_ops.toml", vehicle)
         target = f"SAT_{vehicle.upper()}"
-        assert f"COMMAND {target} CAM_CMD " not in cmd_text
+        # TWIN-MISSION: both GEO birds mounted an eye, so CAM_CMD is now a
+        # scoped command for BOTH - a plant with eyes the ground cannot
+        # command would be the same lie in the other direction.
+        assert f"COMMAND {target} CAM_CMD " in cmd_text
         assert f"COMMAND {target} CFE_ES" in cmd_text  # the core always boots
         assert "APPEND_ID_ITEM PKTID" in tlm_text
 

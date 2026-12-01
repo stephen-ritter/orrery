@@ -76,9 +76,11 @@ def test_fleet_manifests_fit_receivers() -> None:
     chief = declared_sigmas(CHIEF_TOML)
     assert chief == {"chief": {"gnss": (15.0, 0.01), "attitude": (1.0e-4,), "opnav": None}}
     twin = declared_sigmas(TWIN_TOML)
+    # TWIN-MISSION: the GEO plant grew eyes, so opnav joined the map with
+    # the schema's own default sigma - restated nowhere, same as gnss.
     assert twin == {
-        "chief": {"gnss": (15.0, 0.01), "attitude": (1.0e-4,), "opnav": None},
-        "deputy": {"gnss": (15.0, 0.01), "attitude": (1.0e-4,), "opnav": None},
+        "chief": {"gnss": (15.0, 0.01), "attitude": (1.0e-4,), "opnav": (0.05,)},
+        "deputy": {"gnss": (15.0, 0.01), "attitude": (1.0e-4,), "opnav": (0.05,)},
     }
     # and the sigmas the check judges by are the schema's own defaults, restated
     # nowhere: a loaded config agrees with the raw-file read.
