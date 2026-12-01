@@ -16,7 +16,9 @@
 #   2. per-eye divergence (cam_probe twins mode): CAM_HK's commanded pair
 #      must equal the NAMED eye's CamState pair, eye 1 must never blink
 #      while eye 2 is being closed, and both ids must prove they streamed.
-#   3. digest invariance: the twins flight's trajectory sha256 must equal
+#   3. digest invariance: the twins flight's trajectory sha256 (an
+#      attitude-cadence hash - (tick, |omega|), sim/lockstep.py, which is
+#      exactly the channel a mis-wired eye could reach) must equal
 #      the record leg's byte for byte. A second eye that moved the bird is
 #      a second eye wired into the control law, and this is how that bug
 #      announces itself.

@@ -5,7 +5,10 @@
 # be flown under the anchored ceremony (ENABLE@9 SET_GAIN@16, 100 s): the
 # trajectory digest printed here MUST be bit-identical to what chief.toml
 # plain prints under the same pins - a station computes access and feeds no
-# physics, so the anchored trajectory cannot feel it. scripts/check_ground_access.sh
+# physics, so the cadence cannot feel it. (The digest hashes attitude
+# cadence - (tick, |omega|), sim/lockstep.py; an orbit-only leak would slip
+# past it, and the access probe is what grades the verdict.)
+# scripts/check_ground_access.sh
 # flies BOTH legs in one session and compares them there (live pair; the
 # cross-flight ledger is retired, owner policy 2026-12-01). The site sits at
 # 20.5 deg east so the equatorial bird

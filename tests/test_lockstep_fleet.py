@@ -37,6 +37,7 @@ from sim.lockstep import (
     LockstepRig,
     RigChannel,
     bind_link,
+    trajectory_sha256,
 )
 
 # The fake ackers speak REAL EDS frames, so this module needs the compiled
@@ -431,3 +432,23 @@ def test_stop_before_run_ends_immediately_without_scanning(tmp_path: Path) -> No
     rig.run_to(math.inf)  # returns at once - no scan, so no acks needed
     assert rig.frame == 0
     assert sink == []
+
+
+def test_fingerprint_grades_time_and_rate_and_nothing_else() -> None:
+    """The WITNESS-SENSITIVITY audit, pinned as law (2026-12-01).
+
+    The "trajectory" digest is a hash of ``(tick, |omega|)`` pairs - an
+    attitude-cadence fingerprint, not a trajectory: position is not even
+    expressible in its input. This is why the deputy's digest correctly
+    held across an orbit change, and why pair-digest benches grade command
+    placement and noise sequence, never orbital physics. If a future owner
+    decides the fingerprint must see position, THIS test is where the
+    contract changes - change every lean-on digest's prose in the same
+    commit, or the law below becomes the next comfortable lie.
+    """
+    base = [(0.0, 1e-5), (1.0, 9e-6), (2.0, 8e-6)]
+    assert trajectory_sha256(base) == trajectory_sha256(list(base))
+    # bit-level sensitivity: the smallest rate move IS a different cadence -
+    assert trajectory_sha256([(0.0, 1e-5 + 1e-15), *base[1:]]) != trajectory_sha256(base)
+    # and a time move likewise; neither has room for a position:
+    assert trajectory_sha256([(0.5, 1e-5), *base[1:]]) != trajectory_sha256(base)

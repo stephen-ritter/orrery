@@ -186,11 +186,20 @@ def truth_bytes(truth: Truth) -> bytes:
 
 
 def trajectory_sha256(rate_history: list[tuple[float, float]]) -> str:
-    """The determinism fingerprint: the whole measured trajectory.
+    """The determinism fingerprint: attitude cadence, hashed.
 
-    Time and rate, hashed. Two seeded runs on the same binary MUST print the
-    same digest - single-scan stepping in the caller's thread makes the
-    trajectory a pure function of the seed, with no wall-clock races left.
+    NOT the trajectory: the name is legacy, the input is ``(sim_time_s,
+    |omega_measured|)`` per tick - time and rate, nothing else. Position,
+    orbit velocity and attitude angles NEVER enter this hash (the
+    witness-sensitivity audit of 2026-12-01 made the scope law after the
+    deputy's digest held across an orbit change - correct behavior for a
+    cadence witness, a lie for a trajectory one). Two seeded runs on the
+    same binary MUST print the same digest - single-scan stepping in the
+    caller's thread makes the cadence a pure function of the seed, with no
+    wall-clock races left. What it grades: command placement, noise
+    sequence, control-loop arrival order - every failure mode that moves
+    a rate. What a pair-digest equality therefore CANNOT see: a leak into
+    orbital dynamics. Say that in any prose that leans on this digest.
     """
     digest = hashlib.sha256()
     for tick_time, rate in rate_history:

@@ -12,6 +12,8 @@
 #
 # The argument is the PAIR: trajectory digests must be byte-identical, because
 # commanding an eye must never touch physics (the v1 law, carried forward).
+# The digest hashes attitude cadence - (tick, |omega|), sim/lockstep.py -
+# which is precisely the channel a mis-wired eye command could reach.
 # The witnesses are the two views meeting: CAM_HK (commanded) and the landed
 # camstate row (confirmed) converge on every accept, and the refusals move
 # only the error counter - each named on EVS. FIT must also have grown: five

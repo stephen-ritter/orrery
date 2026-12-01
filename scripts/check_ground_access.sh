@@ -17,7 +17,12 @@
 #                             the two digests must be bit-identical: the
 #                             station computes access and feeds no physics,
 #                             so any difference means the planet feed leaked
-#                             into the dynamics.
+#                             into the dynamics. SCOPE, honestly (audit
+#                             2026-12-01): that digest hashes attitude
+#                             cadence - (tick, |omega|), sim/lockstep.py -
+#                             so it catches a leak that moves rates, not
+#                             one that only moves the orbit; the probe's
+#                             independent recompute is the verdict's body.
 #
 # WHY THIS SEAT FLIES FORCE-LINKED (and says so on every line). The contact
 # door (GROUND-LINK b) enforces the horizon on both the beacon and the uplink,

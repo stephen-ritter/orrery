@@ -123,8 +123,11 @@ frame-stamped commands mean no law-riding command travels on its own arrival;
 and the benches compare worlds *within one session* — two anchored flights
 must be bit-identical, a contact world must match its plain twin, a scheduled
 world must repeat itself and must differ from the plain one, and camera
-traffic must leave the trajectory untouched. Trajectory digests print on
-every flight and the paired benches are where they meet — no history file
+traffic must leave the cadence untouched. What every flight prints as its
+"trajectory" digest is really an attitude-cadence fingerprint — `(tick,
+|omega|)`, hashed — which is exactly what those pairings grade (the audit of
+2026-12-01 says so; `sim/lockstep.py` is the one definition). Paired benches
+are where digests meet — no history file
 stands between the physics and its verdict (the cross-flight digest ledger
 was retired by owner policy 2026-12-01). The launch still refuses to boot
 firmware its own build did not stamp.

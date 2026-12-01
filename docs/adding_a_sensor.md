@@ -290,7 +290,9 @@ ORRERY_SCENARIO=sim/scenarios/twin_ops.toml uv run python -m sim.truth_exhibits
 bash scripts/fly_fleet.sh                        # one world, two vehicles, both digests
 ```
 
-A new wire is allowed to change **nothing inside the trajectory**: the paired
+A new wire is allowed to change **nothing in the attitude cadence** (the
+"trajectory" digest is a hash of `(tick, |omega|)`, not of position — see
+`sim/lockstep.py`): the paired
 benches compare worlds within one session bit-exactly rather than within a
 tolerance - plain vs contact legs must match, camera traffic must leave the
 digest untouched, the scheduled world must repeat itself and differ from the
@@ -298,7 +300,7 @@ plain one. If a baseline moves anyway across a rebuild or a pin bump, that is
 a decision - re-baseline deliberately, name what moved and why in the
 commit (owner policy 2026-12-01: version pins are the cross-session contract;
 no history file gates flights). The
-exception is an actuator: closing a loop is *supposed* to move the trajectory, and
+exception is an actuator: closing a loop is *supposed* to move the cadence, and
 the digest moving on purpose is the evidence that it closed.
 
 ## The row, field by field
