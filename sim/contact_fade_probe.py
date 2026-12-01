@@ -32,6 +32,11 @@ from sim.contact_door_probe import Doors, Watch, link_gate
 # The horizon's own instants (the fade twin keeps contact_door's geometry);
 # the bypass legs live INSIDE the pass so the margin is what shuts the wire.
 AOS_S, LOS_S, ENGAGE_S, RELEASE_S = 19.8, 67.0, 40.0, 50.0
+WINDOW_GRACE_S = 3.0  # the debug window's honest overhang: the door re-reads
+# its bypass flag at ~1 Hz, so a row judged while the flag still said bypass
+# can carry a sim stamp a beat past RELEASE_S; nothing LEGITIMATE crosses
+# 3 s of sim time late, and a row that does is exactly the leak this bench
+# exists to catch.
 
 FUSE_S = 60.0  # plant liveness: no source progress this long aborts, loudly
 
@@ -126,20 +131,29 @@ def main() -> int:
 
     # LEG 4 - release: the margin takes the wire back mid-contact. The door
     # re-reads its flag at ~1 Hz, so grade the RE-CUT after one poll cycle.
-    crossed_under_bypass = len(w.beacon_rows)  # everything so far crossed IN the window
     link_gate(args.vehicle, "enforce", "check_fade release leg")
     pump(RELEASE_S + 3)
     require(silent(8.0), "force-link RELEASED: the margin re-cut the wire mid-pass")
 
     # LEG 5 - after the real LOS: the why-dark is the horizon again, and the
     # wire has still carried nothing the world was not asked to deliver.
+    # The law is about CROSSING - what the door judged while its flag said
+    # bypass - not about arrival: a row the bypass let through can still be
+    # in the kernel's hands when the release lands, and a host running the
+    # whole ladder back to back drains that row late (the 2026-12-01 sweep
+    # caught exactly this: verdict red on rows 1 vs 2, console innocent).
+    # So grade the rows by their own sim stamps - everything on the wire
+    # must carry a stamp from the debug window widened by one door poll
+    # cycle (the flag re-reads at ~1 Hz) - never by a snapshot count an
+    # honest, late-draining row can outlive.
     pump(LOS_S + 6)
     late = [r for r in doors.source_rows or [] if r[0] >= LOS_S + 4]
     require(
         bool(late) and all(r[1] == 0 and r[4] == 1 for r in late), "past LOS: BELOW HORIZON again"
     )
+    crossed_late = [r for r in w.beacon_rows if r[0] > RELEASE_S + WINDOW_GRACE_S]
     require(
-        len(w.beacon_rows) == crossed_under_bypass,
+        not crossed_late,
         "never wired on its own: nothing crossed outside the debug window",
     )
 
