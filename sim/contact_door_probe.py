@@ -33,7 +33,14 @@ from pathlib import Path
 import zmq
 
 from codegen.eds2cosmos import build_eds
-from sim.contact_probe import tie_floor_s
+from sim.contact_probe import (
+    _SKY_AMBIENT_CAP_K,
+    derive_system_temp_k,
+    recompute_fspl_db,
+    recompute_rx_power_dbw,
+    tie_floor_s,
+    tie_hardware,
+)
 from sim.fleet import Ports, ports
 from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 from sim.lockstep import TOPIC_TRUTH_CONTACT
@@ -46,7 +53,8 @@ TRUTH_CONTACT_ID, TRUTH_GATE_ID = 2, 3
 class Watch:
     """Everything the probe saw, bucketed by the taps."""
 
-    beacon_rows: list[tuple[float, int, float, float, int]] = field(
+    # (sim_t, visible, cnr, margin, dark, slant_range_km, rx_dbw, fspl_db)
+    beacon_rows: list[tuple[float, int, float, float, int, float, float, float]] = field(
         default_factory=list
     )  # (sim_t, visible, cnr_db, margin_db, dark_code)
     beacon_count: int = 0
@@ -75,6 +83,9 @@ class Doors:
         self._off_vis = contact.byte_offset(".Visible")
         self._off_cnr = contact.byte_offset(".CnrDb")
         self._off_margin = contact.byte_offset(".MarginDb")
+        self._off_rng = contact.byte_offset(".SlantRangeKm")
+        self._off_rx = contact.byte_offset(".RxPowerDbw")
+        self._off_fspl = contact.byte_offset(".FsplDb")
         self._off_dark = contact.byte_offset(".DarkCode")
         self._contact_msgid = contact.msgid
         self._hk_msgid = pkts["FCS_HK_TLM"].msgid
@@ -146,6 +157,9 @@ class Doors:
                     struct.unpack_from("<d", pkt, self._off_cnr)[0],
                     struct.unpack_from("<d", pkt, self._off_margin)[0],
                     int(struct.unpack_from("<Q", pkt, self._off_dark)[0]),
+                    struct.unpack_from("<d", pkt, self._off_rng)[0],
+                    struct.unpack_from("<d", pkt, self._off_rx)[0],
+                    struct.unpack_from("<d", pkt, self._off_fspl)[0],
                 )
                 w.beacon_rows.append(row)
                 w.last_packet = (msgid, row[0])
@@ -295,6 +309,49 @@ def main(argv: list[str] | None = None) -> int:
         all(r[4] == 0 for r in lit_rows),
         "a lit, margin-positive row says LINK (why-dark 0)",
     )
+    # INDEPENDENT POWER RECOMPUTE (the step-(c) promise, rung (c) step 5):
+    # the probe now re-adds the link budget itself from what the TOML
+    # DECLARED and grades the wire against its own arithmetic - the module
+    # is never consulted. FSPL is pure geometry on the row's own range;
+    # RxPower is the declared hardware re-summed; the noise the module owns
+    # (sky, ambient - its opinion, not a lie) is only graded PHYSICAL, and
+    # the implied system temperature is printed as testimony: a real sky
+    # riding on the declared receiver is what a link budget is FOR.
+    hw = tie_hardware(Path(args.scenario), args.station)
+    require(
+        hw is not None,
+        f"the tie's radio is DECLARED for {args.station} (probe and world share the TOML)",
+    )
+    if hw is not None:  # the require above has already failed the bench if not
+        fspl_drift = [
+            (r[0], r[7], recompute_fspl_db(r[5], hw["freq_hz"]))
+            for r in lit_rows
+            if abs(r[7] - recompute_fspl_db(r[5], hw["freq_hz"])) > 0.05
+        ]
+        require(
+            not fspl_drift,
+            f"FSPL re-derived from declared frequency + the row's own range agrees "
+            f"(drift rows: {fspl_drift[:2]})",
+        )
+        rx_drift = [
+            (r[0], r[6], recompute_rx_power_dbw(hw, r[7]))
+            for r in lit_rows
+            if abs(r[6] - recompute_rx_power_dbw(hw, r[7])) > 0.05
+        ]
+        require(
+            not rx_drift,
+            f"RxPower = declared EIRP + G_rx - FSPL, re-added by the probe "
+            f"(drift rows: {rx_drift[:2]})",
+        )
+        t_sys = [derive_system_temp_k(r[6], r[2], hw["rx_bandwidth_hz"]) for r in lit_rows]
+        require(
+            all(
+                hw["rx_noise_temp_k"] <= x <= hw["rx_noise_temp_k"] + _SKY_AMBIENT_CAP_K
+                for x in t_sys
+            ),
+            f"noise is PHYSICAL: implied T_S {min(t_sys):.0f}..{max(t_sys):.0f} K over the "
+            f"declared receiver {hw['rx_noise_temp_k']:.0f} K (a real sky rides the budget)",
+        )
     doors.send_hk_pull("lit, in contact")
     pump(args.aos_s + 14)
     require(w.hk_replies > before, "uplink at AOS LANDS: HK answered")
