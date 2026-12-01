@@ -141,7 +141,12 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         instead of a bare 1. Same bytes, same offsets - only labels. Each
 #         TRUTH target gains screens/link_gate.txt: the verdict and the door
 #         side by side, with the three readings an operator can trust.
-GEM_VERSION=0.1.28
+# 0.1.29: SAT targets gain screens/carries.txt - GENERATED per vehicle by
+#         codegen/emit_screens.py (scenario mounts x registry rows, every
+#         widget an item that exists in the generated defs). The first
+#         screen the ground does not hand-write: what a bird carries is
+#         one row's fact, so the row says it (FACTORY 3b).
+GEM_VERSION=0.1.29
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \
