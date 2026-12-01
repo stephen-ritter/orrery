@@ -359,3 +359,28 @@ def test_the_yard_door_lands_tables_and_waits_for_the_sentence() -> None:
     assert "ORRERY_VEHICLE" in boot and "startup table:" in boot
     compose = (REPO / "compose.yml").read_text(encoding="utf-8")
     assert compose.count("ORRERY_VEHICLE:") == 2, "every craft service names its table"
+
+
+def test_write_yard_scoped_to_one_bird_lands_only_its_table(tmp_path: Path) -> None:
+    """The factory face: a plane carries ONE bird's wake list, nothing else.
+
+    The sweep still clears the whole directory first (another bird's table
+    left lying inside a plane is an intruder, not scenery), and a scoped
+    check grades exactly that claim: the bird's own table must match, and a
+    table of a different vehicle present there is named - loudly, because
+    the poisoning-incident doctrine speaks at the plane boundary too.
+    """
+    written = write_yard(tmp_path, REAL_SCENARIO, ["chief"])
+    assert [path.name for path in written] == ["cfe_es_startup.chief.scr"]
+    assert not (tmp_path / "cfe_es_startup.deputy.scr").exists()
+    assert check_yard(tmp_path, REAL_SCENARIO, ["chief"]) == []
+    stray = table_path(tmp_path, "deputy")
+    stray.write_text("CFE_APP, ghost, NOBODY, G, 1, 1, 0x0, 0;\n", encoding="utf-8")
+    problems = check_yard(tmp_path, REAL_SCENARIO, ["chief"])
+    assert any("deputy" in p and "must not carry" in p for p in problems), problems
+
+
+def test_write_yard_refuses_a_vehicle_the_world_never_wrote(tmp_path: Path) -> None:
+    """The scoping names must be the scenario's own - the same door sentence."""
+    with pytest.raises(StartupDoorError, match=r"no \[\[spacecraft\]\]"):
+        write_yard(tmp_path, REAL_SCENARIO, ["ghost"])

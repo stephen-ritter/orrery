@@ -61,6 +61,14 @@ SCENARIO="${1:-sim/scenarios/twin_ops.toml}"
 # script's --start-frame is no longer a watching instruction but a stamp.
 FIRST_START=60
 START_EVERY=70
+# Factory face (FIRMWARE-FACTORY step 1b): ORRERY_FACTORY=1 flies every
+# craft on ITS OWN build plane - each container mounts mission/build-<vehicle>
+# over the build path and boots ITS OWN vehicle table (the per-plane copy
+# law makes even parallel boots race-free, each plane holds only its bird's
+# table). The digest verdicts grade the ledger exactly as the union face
+# does: a heterogeneous fleet flying heterogeneous binaries must print the
+# same physics, or the factory just moved the world and must answer for it.
+FACTORY="${ORRERY_FACTORY:-0}"
 
 # The doctrine - the anchor alone was half the story: the closed-loop client's
 # SET_GAIN used to ride the arrival of the 7.8 s FCS_HK poll (a wall-clock
@@ -104,6 +112,27 @@ fi
 
 CONTAINERS=()
 SIM_PID=""
+if [ "$FACTORY" = 1 ]; then
+    # every plane is landed, present, and stamped BEFORE anything boots:
+    # a factory fly that found a missing plane mid-ceremony would be the
+    # worst kind of red - half a fleet on planes, half on the union.
+    for fact in "${FACTS[@]}"; do
+        name="${fact%% *}"
+        uv run python -m codegen.emit_applist --scenario "$SCENARIO" --vehicle "$name" || exit 1
+        uv run python -m codegen.emit_startup --scenario "$SCENARIO" --vehicle "$name" \
+            --write "cfs_mission/mission/build-$name/exe/cpu1/cf" || exit 1
+        bash scripts/store_stage.sh sweep --who "fly_fleet factory ($name)" \
+            --scenario "$SCENARIO" \
+            --stage "cfs_mission/mission/build-$name/exe/cpu1/cf" || exit 1
+        if [ ! -x "cfs_mission/mission/build-$name/exe/cpu1/container-start" ]; then
+            echo "fly_fleet: no plane for $name - build it first:" \
+                 "ORRERY_VEHICLE=$name scripts/mission_build.sh all" >&2
+            exit 1
+        fi
+        ORRERY_VEHICLE="$name" bash "$REPO/scripts/firmware.sh" check || exit 1
+    done
+    echo "--- factory face: ${#FACTS[@]} planes, per-bird fragments, tables and stamps ---"
+fi
 cleanup() {
     [ -n "$SIM_PID" ] && kill "$SIM_PID" >/dev/null 2>&1 || true
     for name in "${CONTAINERS[@]:-}"; do
@@ -121,11 +150,20 @@ for fact in "${FACTS[@]}"; do
     read -r name instance beacon uplink sensor link_cmd <<<"$fact"
     echo "--- [$name] instance $instance: beacon :$beacon uplink :$uplink link :$sensor/$link_cmd ---"
     "$RUNTIME" rm -f "orrery-$name" >/dev/null 2>&1 || true
+    PLANE_ARGS=()
+    if [ "$FACTORY" = 1 ]; then
+        # its plane at its path, and its vehicle name so container-start
+        # lands ITS table - each plane holds only this bird's facts, so
+        # even these parallel boots share no file to race over
+        PLANE_ARGS=(-e "ORRERY_VEHICLE=$name"
+            -v "$REPO/cfs_mission/mission/build-$name:/work/cfs_mission/mission/build")
+    fi
     "$RUNTIME" run -d --name "orrery-$name" --network host \
         --user "$(id -u):$(id -g)" -e HOME=/tmp \
         -e ORRERY_TLM_PORT="$beacon" -e ORRERY_CMD_PORT="$uplink" \
         -e ORRERY_ZMQ_SENSOR_ENDPOINT="tcp://127.0.0.1:$sensor" \
         -e ORRERY_ZMQ_CMD_ENDPOINT="tcp://127.0.0.1:$link_cmd" \
+        "${PLANE_ARGS[@]}" \
         -v "$REPO:/work" orrery-cfs:dev \
         bash -c "cd /work/cfs_mission/mission/build/exe/cpu1 && ./container-start" >/dev/null
     CONTAINERS+=("orrery-$name")
@@ -140,7 +178,9 @@ for fact in "${FACTS[@]}"; do
     while [ "$SECONDS" -lt "$BOOT_TIMEOUT" ]; do
         LOGS="$("$RUNTIME" logs "orrery-$name" 2>&1 || true)"
         if grep -q "gs_tcp downlink :$beacon uplink :$uplink" <<<"$LOGS" &&
-            grep -q "FCS App Initialized" <<<"$LOGS"; then
+            grep -q "FCS App Initialized" <<<"$LOGS" &&
+            { [ "$FACTORY" != 1 ] ||
+                grep -q "startup table: scenario door" <<<"$LOGS"; }; then
             booted=1
             break
         fi

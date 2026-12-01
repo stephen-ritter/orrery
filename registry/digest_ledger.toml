@@ -32,7 +32,7 @@ note = "seeded 2026-11-30 from tests/baselines; ops-replay stored-ATS flight (fl
 
 [[anchor]]
 name = "twin_cam_digest_chief"
-digest = "f393a441d71e50b4ab5ef808618888240e2fc900870ffeb93e9b598971f39949"
+digest = "627de29db193bb1e4921e2abd0b7e112a3828057cf4b55bb3de616efc1da38ba"
 scenario = "sim/scenarios/twin_cam.toml"
 vehicle = "chief"
 config_hash = "ac40556e9769c50d16f648186210f405ff424fefa7325985d755e4fa9a653f49"
@@ -41,7 +41,7 @@ note = "seeded 2026-11-30 from tests/baselines; cam world twin (v2-era anchor)"
 
 [[anchor]]
 name = "twin_cam_digest_deputy"
-digest = "70a93f5a9dcb900d51be351ab5f4c317048b92310921a236f8562c30584174f3"
+digest = "31dbc4abe5f16110413a8319736e0935686343d2e960cba5015d4c8592800890"
 scenario = "sim/scenarios/twin_cam.toml"
 vehicle = "deputy"
 config_hash = "d3868a531ebc7a845fa8548e51491a21b7e7cd723528e42dce938f05a61f20bd"

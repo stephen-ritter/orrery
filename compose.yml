@@ -59,11 +59,16 @@ services:
       # the container's OWN edslink cache: the host one carries the CPython
       # binding, and a CMake cache refuses to be reinterpreted across worlds
       EDSLINK_BUILD_DIR: /work/edslink/build-fsw
+      # factory face: space-separated vehicle names, each built as its own
+      # plane with its own fragment (cfs_mission/build.sh ORRERY_VEHICLE).
+      # Empty means the all-parts union build - the yard's face until a
+      # launcher opts into planes, exactly as the fleet doctrine demands.
+      ORRERY_FACTORY_VEHICLES: "${ORRERY_FACTORY_VEHICLES:-}"
     command:
       [
         "bash",
         "-c",
-        "scripts/fetch_cfs.sh && cd cfs_mission && ./build.sh all",
+        "scripts/fetch_cfs.sh && cd cfs_mission && if [ -n \"$ORRERY_FACTORY_VEHICLES\" ]; then for v in $ORRERY_FACTORY_VEHICLES; do echo \"[factory] building plane $v\" && ORRERY_VEHICLE=\"$v\" ./build.sh all || exit 1; done; else ./build.sh all; fi",
       ]
 
   # the engine-side init: the only ROOT service (named volumes are born
@@ -96,6 +101,11 @@ services:
     working_dir: /work
     volumes:
       - ${ORRERY_REPO:-.}:/work
+      # factory face: this bird's plane stacked OVER the shared build path,
+      # so container-start and every /work-relative law stay path-ignorant.
+      # The default IS the shared plane: unset env means byte-identical
+      # union behavior (compose mounts a directory over itself, a no-op).
+      - ${ORRERY_PLANE_CHIEF:-./cfs_mission/mission/build}:/work/cfs_mission/mission/build
     environment:
       HOME: /tmp
       ORRERY_VEHICLE: chief
@@ -144,6 +154,8 @@ services:
     working_dir: /work
     volumes:
       - ${ORRERY_REPO:-.}:/work
+      # factory face, same law as chief: its plane at its path, or the union
+      - ${ORRERY_PLANE_DEPUTY:-./cfs_mission/mission/build}:/work/cfs_mission/mission/build
     environment:
       HOME: /tmp
       ORRERY_VEHICLE: deputy
