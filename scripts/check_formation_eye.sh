@@ -8,7 +8,10 @@
 #
 #   W1 physics   the chief's trajectory digest is IDENTICAL between the fleet
 #                leg and the deputy-less control leg: the sister vehicle is a
-#                passive world-body and pixels have no mass.
+#                passive world-body and pixels have no mass. (The digest is an
+#                attitude-cadence hash - (tick, |omega|), sim/lockstep.py -
+#                the audit of 2026-12-01 says so where the old prose said
+#                "trajectory"; W2's pixel witness is what grades the orbit.)
 #   W2 pixel     paired frames (identical chief state => identical Earth disc)
 #                differ ONLY by a compact blob near the frame center; the
 #                blob's centroid crawl fits geometry: intercept ~0 px (the

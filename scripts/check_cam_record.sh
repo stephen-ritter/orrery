@@ -7,7 +7,8 @@
 #            /cf/img, ledgers on CamStorage / CamState / CAM_HK agreeing.
 #   control  camera_ops.toml (no outlet): zero files, zero promises, and
 #            the same trajectory digest as the record leg - the v1 law that
-#            pixels never touch physics, measured, not asserted.
+#            pixels never touch physics, measured, not asserted. (Digest =
+#            attitude cadence, (tick, |omega|), sim/lockstep.py.)
 #
 # The byte argument is the file hash, not a checksum of a re-encode: every
 # /cf/img PNG must be sha256-identical to some PNG the sim's own writer
@@ -204,7 +205,7 @@ grep -qE "camstate .*recorded=0 snaps=0$" "$WORK/probe_control.log" || {
 }
 
 if [ "$RECORD_DIGEST" != "$CONTROL_DIGEST" ]; then
-    echo "CAM RECORD FAILED: digests disagree - image traffic touched physics"
+    echo "CAM RECORD FAILED: digests disagree - image traffic moved the attitude cadence"
     echo "  record  $RECORD_DIGEST"
     echo "  control $CONTROL_DIGEST"
     exit 1

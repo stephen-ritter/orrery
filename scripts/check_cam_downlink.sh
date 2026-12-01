@@ -17,7 +17,8 @@
 #   silence   the same plant, no request ever sent: the landing folder stays
 #             empty. Eligibility is ground-side, and absence is its proof.
 #   control   camera_ops (no record, no downlink): identical trajectory
-#             digest - pixels and requests never touch physics.
+#             digest - pixels and requests never touch physics. The digest
+#             hashes attitude cadence, (tick, |omega|), sim/lockstep.py.
 #
 # Sequencing law, encoded: wait for "engine connected" before any request;
 # one transaction in flight; every landing carries this run's prefix and is
@@ -522,7 +523,7 @@ for pair in "request $CONTROL_DIGEST" "silence $CONTROL_DIGEST"; do
     set -- $pair
     other="$REQUEST_DIGEST"; [ "$1" = silence ] && other="$SILENCE_DIGEST"
     [ "$other" = "$2" ] || {
-        echo "CAM DOWNLINK FAILED: digests disagree - file traffic touched physics"
+        echo "CAM DOWNLINK FAILED: digests disagree - file traffic moved the attitude cadence"
         echo "  $1 $other"; echo "  control $2"
         exit 1
     }
