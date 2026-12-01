@@ -11,11 +11,11 @@
 #                             field-for-field per frame, matches an INDEPENDENT
 #                             first-principles recompute of the elevation, and
 #                             crosses dark-to-lit once, when the geometry says.
-#   THE DIGEST GATE           the anchored trajectory digest must land inside
-#                             the known-good set of tests/baselines/
-#                             pair_anchored_digest.txt - the station computes
-#                             access and feeds no physics, so a moved digest
-#                             means the planet feed leaked into the dynamics.
+#   THE DIGEST GATE           the anchored trajectory digest must equal the
+#                             ledger anchor `pair_anchored_digest` - the station
+#                             computes access and feeds no physics, so a moved
+#                             digest means the planet feed leaked into the
+#                             dynamics.
 #
 # WHY THIS SEAT FLIES FORCE-LINKED (and says so on every line). The contact
 # door (GROUND-LINK b) enforces the horizon on both the beacon and the uplink,
@@ -43,8 +43,9 @@ cd "$REPO"
 # before the container starts (scripts/firmware.sh).
 bash "$REPO/scripts/firmware.sh" check
 
-FILE=tests/baselines/pair_anchored_digest.txt
-[ -f "$FILE" ] || { echo "no anchored baseline at $FILE - fly scripts/check_pair_digest.sh first"; exit 1; }
+FILE=pair_anchored_digest   # the digest ledger's name; sim/digest_ledger.py owns the file
+WANT_ANCHOR="$(uv run python -m sim.digest_ledger expected "$FILE" 2>/dev/null)" ||
+    { echo "no ledger anchor '$FILE' - fly scripts/check_pair_digest.sh first"; exit 1; }
 
 # Seat sincerity: this bench's bypass is the boot env, ENGAGED HERE, and only
 # here. A flag file left behind by some other act would make the flight
@@ -111,11 +112,11 @@ fi
 echo "[digest] $digest"
 
 bad=0
-grep -qxF "$digest" "$FILE" || bad=1
+[ "$digest" = "$WANT_ANCHOR" ] || bad=1
 if [ "$bad" -eq 1 ]; then
     echo "DIGEST MOVED - the station fed the physics it must only observe:"
     echo "  flight:   $digest"
-    echo "  allowed:  $(tr '\n' ' ' <"$FILE")"
+    echo "  anchored: $WANT_ANCHOR"
 fi
 
 if [ "$probe_rc" -ne 0 ] || [ "$rc" -ne 0 ] || [ "$bad" -eq 1 ]; then

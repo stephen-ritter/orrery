@@ -116,8 +116,10 @@ its scenario's declared configuration, the firmware's build-time registry, and
 the data actually streaming on the bus, and reports any disagreement. A schema
 mismatch halts the mission rather than decoding bytes under the wrong layout.
 
-**Deterministic regression.** Pinned trajectory digests in `tests/baselines/`
-are re-flown by the acceptance ladder, a scheduled flight repeats bit-exactly,
+**Deterministic regression.** Anchored trajectory digests live in the per-config
+digest ledger (`registry/digest_ledger.toml`, verbs in `sim/digest_ledger.py`):
+they record the scenario, vehicle and wake list that earned them, are re-flown
+by the acceptance ladder, a scheduled flight repeats bit-exactly,
 and the launch refuses to boot firmware its own build did not stamp.
 
 ## Data paths and ports
