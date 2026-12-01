@@ -68,14 +68,29 @@ GATE_FMT = "<QQQdQQ"  # BSK_LINK/GateState, field order of the EDS container
 # that is not on this map is unknown: dropped loudly, never stamped.
 PACKET_IDS = {TOPIC_TRUTH: TRUTH_PACKET_ID, TOPIC_TRUTH_CONTACT: TRUTH_CONTACT_PACKET_ID}
 
+# The why-dark dictionary, same codes the defs' <States> name; a row beyond
+# it obeys as dark and speaks as itself - the gateway must not launder an
+# unknown code into yesterday's taxonomy.
+DARK_WORDS = {0: "LINK", 1: "BELOW HORIZON", 2: "BELOW MARGIN"}
 
-def gate_open(contact_seen: bool, visible: bool, bypass: bool) -> bool:
-    """The door law: unarmed (no station referenced) or in contact or bypassed.
 
-    Kept free of sockets and self so the same law the beacon gate runs in C
-    is unit-testable here; the two must not drift.
+def gate_open(contact_seen: bool, dark_code: int, bypass: bool) -> bool:
+    """The door law: unarmed (no station referenced) or LINK or bypassed.
+
+    (GROUND-LINK c) The verdict the door obeys is the world's why-dark:
+    both darknesses shut, LINK opens, and only LINK opens - an unknown
+    code obeys as dark, because the defs' dictionary is the contract and
+    a code beyond it is a drift the door must not launder into "open".
+    A tie-less reference keeps the tail's zero sentinel (dark 0 while
+    visible), so this is EXACTLY rung (b)'s law for every station-less-
+    by-configuration flight. Fail-open before the first row is the
+    ABSENCE law kept deliberately - see the C door's law comment; the
+    two sentences are one law in two languages.
+
+    Kept free of sockets and self so the same law the beacon gate runs in
+    C is unit-testable here; the two must not drift.
     """
-    return (not contact_seen) or visible or bypass
+    return (not contact_seen) or dark_code == 0 or bypass
 
 
 def read_gate_flag(path: str) -> tuple[bool, bool]:
@@ -147,6 +162,7 @@ class TruthGateway:
         self.bypass_source = 1 if self.bypass else 0  # 0 default, 1 env, 2 file
         self.contact_seen = False
         self.visible = False
+        self.dark_code = 0
         self.verdict_sim_time_s = 0.0
         self.rows_seen = 0
         self.frames_dropped = 0
@@ -240,7 +256,7 @@ class TruthGateway:
                 self._drop(fd)
 
     def _open(self) -> bool:
-        return gate_open(self.contact_seen, self.visible, self.bypass)
+        return gate_open(self.contact_seen, self.dark_code, self.bypass)
 
     def _emit_gate_state(self) -> None:
         """The indicator rides the wire only while the wire is open."""
@@ -284,10 +300,11 @@ class TruthGateway:
     def _note_contact_row(self, payload: bytes) -> None:
         """Read the verdict BEFORE deciding this row's own fate (ordering law).
 
-        The row announcing LOS is itself swallowed - a radio does not deliver
-        the telegram saying 'we just fell out of range' - while the row
-        announcing AOS crosses first, because reacquisition announcing itself
-        is how reacquisition looks. Identical ordering to the beacon gate.
+        The row announcing the dark - horizon OR margin - is itself
+        swallowed: a radio does not deliver the telegram saying 'we just
+        fell below the noise floor' - while the row announcing the return
+        crosses first, because reacquisition announcing itself is how
+        reacquisition looks. Identical ordering to the beacon gate.
         """
         if len(payload) != CONTACT_BYTES:
             if not self._short_row_warned:
@@ -300,25 +317,44 @@ class TruthGateway:
             visible,
             _el,
             _rng,
-            _cnr,
-            _margin,
+            cnr_db,
+            margin_db,
             _rx,
             _fspl,
-            _dark,
+            dark_code,
         ) = struct.unpack(CONTACT_FMT, payload)
         was = self._open()
         self.rows_seen += 1
         self.verdict_sim_time_s = sim_time_s
+        if (
+            self.contact_seen
+            and self.dark_code != 0
+            and int(dark_code) != 0
+            and int(dark_code) != self.dark_code
+        ):
+            # The note law, identical to the C door: dark-to-dark keeps the
+            # door shut but changes the story; say the story, change nothing.
+            old_word = DARK_WORDS.get(self.dark_code, "UNKNOWN DARK")
+            new_word = DARK_WORDS.get(int(dark_code), "UNKNOWN DARK")
+            self._log(
+                f"LINK GATE dark REASON {old_word} -> {new_word} "
+                f"(cnr={cnr_db:.1f} dB, margin={margin_db:.1f} dB)"
+            )
         self.visible = bool(visible)
+        self.dark_code = int(dark_code)
         armed_now = not self.contact_seen
         self.contact_seen = True
         if armed_now:
             self._log("LINK GATE armed: the world now speaks of the horizon")
         now = self._open()
         if was and not now:
-            self._log("LINK GATE OUT OF CONTACT: the truth stream goes dark")
+            self._log(
+                f"LINK GATE OUT OF CONTACT ({DARK_WORDS.get(dark_code, 'UNKNOWN DARK')}): "
+                f"the truth stream goes dark (cnr={cnr_db:.1f} dB, "
+                f"margin={margin_db:.1f} dB)"
+            )
         elif not was and now:
-            self._log("LINK GATE IN CONTACT: truth restored")
+            self._log(f"LINK GATE IN CONTACT: truth restored (cnr={cnr_db:.1f} dB)")
             self._emit_gate_state()
 
     def run(self) -> None:

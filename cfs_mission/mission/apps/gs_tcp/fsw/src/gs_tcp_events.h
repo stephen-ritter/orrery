@@ -18,5 +18,6 @@
 #define GS_TCP_GATE_FLAG_EID      11 /* force-link bypass state changed       */
 #define GS_TCP_UPLINK_REFUSED_EID 12 /* command frame refused out of contact  */
 #define GS_TCP_GATE_BOOT_EID      13 /* gate boot law: enforce/forced + flag  */
+#define GS_TCP_DARK_NOTE_EID      14 /* dark reason shifted while still dark  */
 
 #endif /* GS_TCP_EVENTS_H */
