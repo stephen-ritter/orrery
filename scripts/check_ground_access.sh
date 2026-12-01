@@ -11,11 +11,13 @@
 #                             field-for-field per frame, matches an INDEPENDENT
 #                             first-principles recompute of the elevation, and
 #                             crosses dark-to-lit once, when the geometry says.
-#   THE DIGEST GATE           the anchored trajectory digest must equal the
-#                             ledger anchor `pair_anchored_digest` - the station
-#                             computes access and feeds no physics, so a moved
-#                             digest means the planet feed leaked into the
-#                             dynamics.
+#   THE PAIRED-DIGEST WITNESS (live, no history - owner policy 2026-12-01)
+#                             THIS bench flies chief.toml plain first, then
+#                             chief_contact.toml under identical pins, and
+#                             the two digests must be bit-identical: the
+#                             station computes access and feeds no physics,
+#                             so any difference means the planet feed leaked
+#                             into the dynamics.
 #
 # WHY THIS SEAT FLIES FORCE-LINKED (and says so on every line). The contact
 # door (GROUND-LINK b) enforces the horizon on both the beacon and the uplink,
@@ -31,10 +33,10 @@
 # way: the door, open or shut, feeds no physics - which is exactly what the
 # digest gate here keeps checking.
 #
-# The digest is the headline of this bench (the verdict's own truth is the
-# probe's); a moved digest fails the run even when every verdict passed, and
-# the pair script stays the place that ADDS to the known-good set. This bench
-# only reads it - it never writes a baseline.
+# The paired-digest witness is the headline of this bench (the verdict's own
+# truth is the probe's); a split between the plain and contact legs fails the
+# run even when every verdict passed. Both legs fly HERE, in this session -
+# no baseline is read or written anywhere.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,9 +45,20 @@ cd "$REPO"
 # before the container starts (scripts/firmware.sh).
 bash "$REPO/scripts/firmware.sh" check
 
-FILE=pair_anchored_digest   # the digest ledger's name; sim/digest_ledger.py owns the file
-WANT_ANCHOR="$(uv run python -m sim.digest_ledger expected "$FILE" 2>/dev/null)" ||
-    { echo "no ledger anchor '$FILE' - fly scripts/check_pair_digest.sh first"; exit 1; }
+# --- plain leg: chief.toml, the SAME pins, before any contact world exists ---
+echo "--- plain leg (chief.toml, ENABLE@9 SET_GAIN@16, 100 sim-s) ---"
+PLAIN_LOG="${PLAIN_LOG:-/tmp/opencode/ground_access_plain.log}"
+if ! SIM_MODULE=sim.forge_scenario \
+    SIM_ARGS="--scenario sim/scenarios/chief.toml" \
+    START_FRAME=9 GAIN_FRAME=16 SIM_DURATION=100 \
+    bash scripts/fly_world.sh >"$PLAIN_LOG" 2>&1; then
+    echo "PLAIN LEG FAILED:"
+    tail -8 "$PLAIN_LOG"
+    exit 1
+fi
+plain_digest="$(grep -oE 'sha256 [0-9a-f]{64}' "$PLAIN_LOG" | tail -1 | cut -d' ' -f2)"
+[ -n "$plain_digest" ] || { echo "plain leg printed no digest"; tail -8 "$PLAIN_LOG"; exit 1; }
+echo "[plain]   digest $plain_digest"
 
 # Seat sincerity: this bench's bypass is the boot env, ENGAGED HERE, and only
 # here. A flag file left behind by some other act would make the flight
@@ -109,18 +122,18 @@ if [ -z "$digest" ]; then
     tail -8 "$FLIGHT_LOG.out"
     exit 1
 fi
-echo "[digest] $digest"
+echo "[contact] digest $digest"
 
 bad=0
-[ "$digest" = "$WANT_ANCHOR" ] || bad=1
+[ "$digest" = "$plain_digest" ] || bad=1
 if [ "$bad" -eq 1 ]; then
-    echo "DIGEST MOVED - the station fed the physics it must only observe:"
-    echo "  flight:   $digest"
-    echo "  anchored: $WANT_ANCHOR"
+    echo "PAIR SPLIT - the station fed the physics it must only observe:"
+    echo "  plain leg:   $plain_digest"
+    echo "  contact leg: $digest"
 fi
 
 if [ "$probe_rc" -ne 0 ] || [ "$rc" -ne 0 ] || [ "$bad" -eq 1 ]; then
-    echo "GROUND ACCESS RUN FAILED (probe=$probe_rc flight=$rc digest=$([ "$bad" -eq 1 ] && echo MOVED || echo held))"
+    echo "GROUND ACCESS RUN FAILED (probe=$probe_rc flight=$rc pair=$([ "$bad" -eq 1 ] && echo SPLIT || echo held))"
     exit 1
 fi
-echo "GROUND ACCESS RUN OK - verdict agreed on both wires, the anchored trajectory did not move"
+echo "GROUND ACCESS RUN OK - verdict agreed on both wires; plain and contact legs bit-identical at ${digest:0:16}..."

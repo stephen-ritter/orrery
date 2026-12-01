@@ -118,11 +118,16 @@ its scenario's declared configuration, the firmware's build-time registry, and
 the data actually streaming on the bus, and reports any disagreement. A schema
 mismatch halts the mission rather than decoding bytes under the wrong layout.
 
-**Deterministic regression.** Anchored trajectory digests live in the per-config
-digest ledger (`registry/digest_ledger.toml`, verbs in `sim/digest_ledger.py`):
-they record the scenario, vehicle and wake list that earned them, are re-flown
-by the acceptance ladder, a scheduled flight repeats bit-exactly,
-and the launch refuses to boot firmware its own build did not stamp.
+**Determinism, graded live.** Version pins are the cross-session contract;
+frame-stamped commands mean no law-riding command travels on its own arrival;
+and the benches compare worlds *within one session* — two anchored flights
+must be bit-identical, a contact world must match its plain twin, a scheduled
+world must repeat itself and must differ from the plain one, and camera
+traffic must leave the trajectory untouched. Trajectory digests print on
+every flight and the paired benches are where they meet — no history file
+stands between the physics and its verdict (the cross-flight digest ledger
+was retired by owner policy 2026-12-01). The launch still refuses to boot
+firmware its own build did not stamp.
 
 ## Data paths and ports
 
