@@ -41,6 +41,7 @@ def test_walked_order_is_the_flown_order() -> None:
 
 
 def test_slots_are_dense_from_one() -> None:
+    """A skipped slot is a silent reshuffle of a hashed stream - refuse."""
     assert [p.stream_slot for p in _streamed()] == list(range(1, len(FLOWN_ORDER) + 1))
 
 
@@ -66,9 +67,7 @@ def test_firmware_digest_blind_to_stream_wiring() -> None:
     landing from re-anchoring the yard for a fact no firmware can observe.
     """
     parts = load_registry()
-    unwired = [
-        dataclasses.replace(p, stream_slot=0, presence="", provider="") for p in parts
-    ]
+    unwired = [dataclasses.replace(p, stream_slot=0, presence="", provider="") for p in parts]
     assert registry_digest(parts) == registry_digest(unwired)
 
 
@@ -81,27 +80,32 @@ def _mutated(tmp_path: Path, old: str, new: str, count: int = 1) -> Path:
 
 
 def test_duplicate_slot_refuses(tmp_path: Path) -> None:
-    # attitude's slot 3 becomes opnav's 4: two frames, one published place
+    """Two frames claiming one published place stops the load.
+
+    Attitude's slot 3 becomes opnav's 4: the collision is a wire truth,
+    not a warning, because both would stream into one hashed position.
+    """
     with pytest.raises(ValueError, match="one publish slot"):
         load_registry(_mutated(tmp_path, "stream_slot = 3", "stream_slot = 4"))
 
 
 def test_gap_in_slots_refuses(tmp_path: Path) -> None:
+    """A missing number in the sequence is a frame that vanished quietly."""
     with pytest.raises(ValueError, match="skip a number"):
         load_registry(_mutated(tmp_path, "stream_slot = 2", "stream_slot = 9"))
 
 
 def test_streamed_row_without_a_provider_refuses(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="attitude.*names no provider"):
+    """Half a wire names the row and the missing half."""
+    with pytest.raises(ValueError, match=r"attitude.*names no provider"):
         load_registry(_mutated(tmp_path, 'provider = "attitude_state"', 'provider = ""'))
 
 
 def test_presence_without_a_slot_is_half_a_wire() -> None:
+    """A fact that streams nothing is the same lie, mirrored."""
     from sim.parts import _validate_stream_law  # the law this test owns
 
     row = next(p for p in load_registry() if p.stream_slot)
-    ghost = dataclasses.replace(
-        row, name="ghost", stream_slot=0, presence="plant_nav", provider=""
-    )
+    ghost = dataclasses.replace(row, name="ghost", stream_slot=0, presence="plant_nav", provider="")
     with pytest.raises(ValueError, match="ghost"):
         _validate_stream_law([*load_registry(), ghost], Path("synthetic"))
