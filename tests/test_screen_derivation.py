@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -26,8 +27,8 @@ from sim.parts import REPO, Part, StoreCapability
 SCENARIOS = REPO / "sim" / "scenarios"
 
 
-def _part(**over: object) -> Part:
-    base: dict[str, object] = dict(
+def _part(**over: Any) -> Part:  # noqa: ANN401 - the field zoo is the point
+    base: dict[str, Any] = dict(
         name="reel",
         display="Synthetic tape drive (this test's world only)",
         kind="opinion",
