@@ -28,10 +28,12 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import zmq
 
 from codegen.eds2cosmos import build_eds
+from sim.contact_probe import tie_floor_s
 from sim.fleet import Ports, ports
 from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 from sim.lockstep import TOPIC_TRUTH_CONTACT
@@ -44,12 +46,15 @@ TRUTH_CONTACT_ID, TRUTH_GATE_ID = 2, 3
 class Watch:
     """Everything the probe saw, bucketed by the taps."""
 
-    beacon_rows: list[tuple[float, int]] = field(default_factory=list)  # (sim_t, visible)
+    beacon_rows: list[tuple[float, int, float, float, int]] = field(
+        default_factory=list
+    )  # (sim_t, visible, cnr_db, margin_db, dark_code)
     beacon_count: int = 0
     hk_replies: int = 0
     truth_tcp_rows: int = 0
     gate_packets: list[tuple[int, int, int]] = field(default_factory=list)  # force,src,vis
     source_rows_dark: int = 0  # contact rows seen on ZMQ while the wires were closed
+    last_packet: tuple[int, float | None] | None = None  # (msgid, sim_t) of the last read
 
 
 class Doors:
@@ -68,6 +73,9 @@ class Doors:
         contact = pkts["BSK_LINK_CONTACT_STATE_TLM"]
         self._off_sim = contact.byte_offset(".SimTimeS")
         self._off_vis = contact.byte_offset(".Visible")
+        self._off_cnr = contact.byte_offset(".CnrDb")
+        self._off_margin = contact.byte_offset(".MarginDb")
+        self._off_dark = contact.byte_offset(".DarkCode")
         self._contact_msgid = contact.msgid
         self._hk_msgid = pkts["FCS_HK_TLM"].msgid
         self._send_hk_msgid = pkts["FCS_SEND_HK"].msgid
@@ -125,14 +133,20 @@ class Doors:
             w.beacon_count += 1
             msgid = int.from_bytes(pkt[:2], "big")
             if msgid == self._contact_msgid:
-                w.beacon_rows.append(
-                    (
-                        struct.unpack_from("<d", pkt, self._off_sim)[0],
-                        int(struct.unpack_from("<Q", pkt, self._off_vis)[0]),
-                    )
+                row = (
+                    struct.unpack_from("<d", pkt, self._off_sim)[0],
+                    int(struct.unpack_from("<Q", pkt, self._off_vis)[0]),
+                    struct.unpack_from("<d", pkt, self._off_cnr)[0],
+                    struct.unpack_from("<d", pkt, self._off_margin)[0],
+                    int(struct.unpack_from("<Q", pkt, self._off_dark)[0]),
                 )
+                w.beacon_rows.append(row)
+                w.last_packet = (msgid, row[0])
             elif msgid == self._hk_msgid:
                 w.hk_replies += 1
+                w.last_packet = (msgid, None)
+            else:
+                w.last_packet = (msgid, None)
         # 3. the truth TCP (what COSMOS dials): [id][rsv][u16 len] + payload
         try:
             self._truth_buf += self._truth_sock.recv(65536)
@@ -173,6 +187,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="contact-door acceptance client")
     ap.add_argument("--instance", type=int, default=0)
     ap.add_argument("--vehicle", default="chief")
+    ap.add_argument(
+        "--scenario",
+        default="sim/scenarios/contact_door.toml",
+        help="the TOML the plant flies: the declared floor is read from it",
+    )
+    ap.add_argument("--station", default="bench_gate", help="the tied site")
     ap.add_argument("--aos-s", type=float, default=19.8, help="predicted AOS")
     ap.add_argument("--los-s", type=float, default=67.0, help="predicted LOS")
     ap.add_argument("--engage-s", type=float, default=76.0, help="bypass engage (sim)")
@@ -196,12 +216,21 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(0.01)
 
     def silent(seconds: float) -> bool:
-        """True iff the beacon carries nothing new for a full wall window."""
+        """True iff the beacon carries nothing new for a full wall window.
+
+        A failed leg prints its receipt (msgid, and the sim time if the
+        packet was a row): a wire that refuses to go silent should say
+        which wire lied, at what sim time, instead of leaving the bench
+        to reconstruct it from two days of logs.
+        """
         doors.poll(w)
         mark, horizon = w.beacon_count, time.monotonic() + seconds
         while time.monotonic() < horizon:
             doors.poll(w)
             if w.beacon_count > mark:
+                msgid, sim_t = w.last_packet or (0, None)
+                spoke = f"sim t={sim_t:.1f} s" if sim_t is not None else "not a row"
+                print(f"  wire still spoke: msgid 0x{msgid:04X} ({spoke})")
                 return False
             time.sleep(0.02)
         return True
@@ -221,6 +250,13 @@ def main(argv: list[str] | None = None) -> int:
 
     # LEG 2 - real AOS: the wire opens BY ITSELF, the first row announces
     # contact at the predicted instant, and an HK pull is now answered.
+    # GROUND-LINK(c): and because THIS bench carries a live tie, the same
+    # wire that says IN CONTACT must also MEASURE. The floor is read from
+    # the same TOML the world read (contact_probe.tie_floor_s, the station-
+    # geometry rule again), so probe and plant cannot disagree about what
+    # was declared. A zero tail on a lit row here means the budget never
+    # reached the graph; a margin that is not CNR minus the floor means
+    # the world decided for itself.
     pump(args.aos_s + 8)
     lit = [r for r in w.beacon_rows if r[0] >= args.aos_s - 4]
     require(bool(lit) and lit[0][1] == 1, f"AOS opens the wire: first lit row {lit[:1]}")
@@ -231,6 +267,27 @@ def main(argv: list[str] | None = None) -> int:
         else "AOS rows never arrived",
     )
     before = w.hk_replies
+    floor = tie_floor_s(Path(args.scenario), args.station)
+    floor_db = floor if floor is not None else 0.0
+    require(
+        floor is not None,
+        f"{args.scenario} declares no [[spacecraft.link]] tie for "
+        f"{args.station!r} - this bench radios its site",
+    )
+    lit_rows = [r for r in lit if r[1] == 1]
+    require(bool(lit_rows), "wired rows include a lit row")
+    require(
+        all(r[2] > 0.0 for r in lit_rows),
+        "lit rows MEASURE: CNR off the budget, never the zero sentinel",
+    )
+    require(
+        all(abs(r[3] - (r[2] - floor_db)) < 1e-9 for r in lit_rows),
+        f"margin IS CNR minus the declared floor ({floor_db} dB)",
+    )
+    require(
+        all(r[4] == 0 for r in lit_rows),
+        "a lit, margin-positive row says LINK (why-dark 0)",
+    )
     doors.send_hk_pull("lit, in contact")
     pump(args.aos_s + 14)
     require(w.hk_replies > before, "uplink at AOS LANDS: HK answered")
@@ -265,6 +322,14 @@ def main(argv: list[str] | None = None) -> int:
     fresh = w.beacon_rows[rows_before:]
     require(bool(fresh), "force-link ENGAGED: the beacon resumed while still out of contact")
     require(bool(fresh) and all(r[1] == 0 for r in fresh), "and the rows still read VISIBLE=0")
+    require(
+        all(r[2] > 0.0 for r in fresh),
+        "dark rows still MEASURE: the budget is blind to the horizon, the row is not",
+    )
+    require(
+        all(r[4] == 1 for r in fresh),
+        "dark rows name the horizon (why-dark 1), margin be damned",
+    )
     pump(args.engage_s + 6)
     require(
         w.source_rows_dark > src_before,
@@ -286,6 +351,13 @@ def main(argv: list[str] | None = None) -> int:
     # LEG 5 - release: the cut re-forms, and the indicator goes silent with
     # the wire (its absence is the honest reading of enforce-out-of-contact).
     link_gate(args.vehicle, "enforce", "check_contact release leg")
+    # The door re-reads the flag at housekeeping cadence (about 1 Hz, its
+    # documented law), so a row or two may legally finish the second the
+    # flag was written: the law this leg grades is the RE-CUT - enforced
+    # dark has begun and then holds - not a flag-instant vacuum the door
+    # is not allowed to promise. Advance past a few sim seconds of
+    # enforced dark, drain the pipe, then demand true silence.
+    pump(args.release_s + 3)
     require(silent(8.0), "force-link RELEASED: the wire re-cut (8 s of silence)")
     doors.poll(w)
     gate_after = len(w.gate_packets)
