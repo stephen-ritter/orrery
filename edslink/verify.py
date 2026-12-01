@@ -95,6 +95,22 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
             "DarkCode": 0,
         },
     ),
+    # The electrical budget (power rung). 56 B is the C twin's contract
+    # (orrery_bus_msg.h): every field an 8-byte scalar, loads riding
+    # NEGATIVE per Basilisk's sign law - the golden sample speaks a
+    # sunlit craft mid-charge, array positive against two load sides.
+    "PowerState": (
+        "<dQ" + "ddddd",
+        {
+            "SimTimeS": 913.25,
+            "Frame": 913,
+            "BatteryLevelFrac": 0.62,
+            "NetPowerW": 143.5,
+            "ArrayW": 160.75,
+            "HousekeepingW": -12.0,
+            "WheelsW": -5.25,
+        },
+    ),
     # The star tracker's own opinion, quaternion only. 48 B is
     # what the registry row declares and what the generic consumer checks at
     # boot; scalar-first is a convention pinned against the device elsewhere.

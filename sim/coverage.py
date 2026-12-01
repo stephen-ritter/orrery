@@ -63,7 +63,7 @@ OWNER_LABELS = {
     "constellation": "the constellation round",
 }
 
-KINDS = frozenset({"sensor", "effector", "disturbance"})
+KINDS = frozenset({"sensor", "effector", "disturbance", "power"})
 
 _TYPE_KEYS = frozenset(
     {
@@ -87,7 +87,7 @@ class TypeEntry:
     """One part type, as the project stands on it."""
 
     name: str
-    kind: str  # "sensor" | "effector" | "disturbance"
+    kind: str  # "sensor" | "effector" | "disturbance" | "power"
     status: str
     bskforge: str
     wire: str = ""
@@ -142,6 +142,11 @@ class Coverage:
     def disturbances(self) -> list[TypeEntry]:
         """Disturbance-model rows: they actuate too, but nobody commands them."""
         return [t for t in self.types if t.kind == "disturbance"]
+
+    @property
+    def power(self) -> list[TypeEntry]:
+        """Electrical-family rows: they spend and store, command nothing."""
+        return [t for t in self.types if t.kind == "power"]
 
     def names_by_status(self, status: str) -> set[str]:
         """Every type carrying a status - the shape most of the audits want."""
@@ -264,6 +269,31 @@ def schema_hardware_blocks() -> set[str]:
     return blocks
 
 
+def schema_craft_hardware_blocks() -> set[str]:
+    """Hardware declared at CRAFT level: ``[spacecraft.power]``.
+
+    The same reasoning as the effector-nested block: the section builds
+    devices (a battery, an array, loads) that the world can name, fit, and
+    report onto a bus, and a catalog that could not name them would push
+    their presence back into hand-written code. The rule is NOT derived from
+    field shape the way the effector rule is: at craft level an optional
+    model field is as likely a scenario knob (logging switches, viz hints)
+    as hardware, and deriving capability from structure would make every
+    knob upstream grows a hardware classification this project owes. The
+    decision stays where the yard wrote it: a craft-level section is
+    hardware exactly when a parts row mounts a wire on it - and the loader
+    refuses rows naming types the schema lacks, so the intersection cannot
+    rot in either direction: a row without a section, or a section that
+    outlived its row, both fail at load.
+    """
+    from bskforge.schema.spacecraft import SpacecraftSection
+
+    from sim.parts import load_registry
+
+    claims = {t for row in load_registry() for t in row.bskforge_types}
+    return {name for name in claims if name in SpacecraftSection.model_fields}
+
+
 def schema_disturbance_types() -> set[str]:
     """Every environmental disturbance model bskforge can build.
 
@@ -375,6 +405,17 @@ def render_doc(text: str, cov: Coverage) -> str:
     lines += _type_rows(cov.disturbances, wire_column=False)
     lines += [
         "",
+        "## Power",
+        "",
+        "The electrical family spends and stores; the read-only law says it",
+        "watches the mission and never steers it.",
+        "",
+        "| type | status | on the wire | first missing hop | owner |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    lines += _type_rows(cov.power, wire_column=True)
+    lines += [
+        "",
         "## Scenario sections",
         "",
         "| section | status | why |",
@@ -383,7 +424,7 @@ def render_doc(text: str, cov: Coverage) -> str:
     lines += [f"| `{a.name}` | {a.status} | {_cell(a.why)} |" for a in cov.areas]
 
     lines += ["", "## The reasons, in full", ""]
-    for entry in (*cov.sensors, *cov.effectors, *cov.disturbances):
+    for entry in (*cov.sensors, *cov.effectors, *cov.disturbances, *cov.power):
         owner = f" · owner: **{owner_label(entry.owner)}**" if entry.owner else ""
         lines.append(f"- **`{entry.name}`** — {entry.status}{owner}. {_clean(entry.why)}")
     lines += [

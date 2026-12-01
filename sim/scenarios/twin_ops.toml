@@ -141,6 +141,29 @@ velocity = [0.0, 3074.660, 0.0]
 sigma_BN = [-0.41421356, 0.0, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
 
+# ELECTRICAL BUDGET (power rung): a 300 kg bus carries a real budget, and
+# the gaze geometry makes it readable: the -90-about-X gaze leaves body +X
+# pointing inertial +X - straight at the fixed sun of this analytic world,
+# with GEO sunward of Earth so the penumbra module never darkens this pair.
+# The array is therefore an always-earner and the battery a slow climber;
+# eclipse drama lives in the bskforge offline tests (analytic shadow, craft
+# behind the planet), not here. READ-ONLY LAW: these modules watch the
+# flight - the anchored twin digests must print unchanged with the section
+# on or off, and check_power.sh grades exactly that.
+[spacecraft.power]
+[spacecraft.power.battery]
+capacity_ws = 1800000.0                 # 500 W-h of books (joules; the W-h
+initial_fraction = 0.6                  # math is the author's, in the open)
+
+[spacecraft.power.array]
+nHat_B = [1.0, 0.0, 0.0]                # dead-on the fixed sun, as above
+area_m2 = 2.0
+efficiency = 0.28
+
+[spacecraft.power.loads]
+housekeeping_w = 60.0                   # computers, heaters, radios' standby
+wheels = true                           # each of the three wheels spends too
+
 [[spacecraft.effectors]]
 type = "reactionWheels"
 inertia = 0.2
@@ -265,6 +288,22 @@ velocity = [-0.007292, 3074.660000, 0.000000]
 # of -90-about-X is +90-about-X, and the PICTURE, not the prose, decides.)
 sigma_BN = [0.41421356, 0.0, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
+
+# The mirror plant: same budget, and the +90-about-X mirror gaze likewise
+# leaves body +X along inertial +X - both birds earn sun the whole pass.
+[spacecraft.power]
+[spacecraft.power.battery]
+capacity_ws = 1800000.0
+initial_fraction = 0.6
+
+[spacecraft.power.array]
+nHat_B = [1.0, 0.0, 0.0]
+area_m2 = 2.0
+efficiency = 0.28
+
+[spacecraft.power.loads]
+housekeeping_w = 60.0
+wheels = true
 
 [[spacecraft.effectors]]
 type = "reactionWheels"

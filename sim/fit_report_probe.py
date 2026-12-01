@@ -170,6 +170,7 @@ def declared_masks(scenario: str) -> dict[str, tuple[int, int]]:
             frozenset(str(sensor.type) for sensor in sc_cfg.sensors)
             | ({"camera"} if cams else frozenset())
             | ({"fuel_tank"} if tanks else frozenset())
+            | ({"power"} if sc_cfg.power is not None else frozenset())
             | ({"reactionWheels"} if sc_cfg.reaction_wheels() is not None else frozenset())
         )
         masks[sc_cfg.name] = (declared_types_mask(fitted, rows), declared_mask(fitted, None, rows))

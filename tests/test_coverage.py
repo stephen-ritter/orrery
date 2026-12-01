@@ -23,6 +23,7 @@ from sim.coverage import (
     load_coverage,
     render_doc,
     schema_area_names,
+    schema_craft_hardware_blocks,
     schema_disturbance_types,
     schema_effector_types,
     schema_hardware_blocks,
@@ -51,6 +52,7 @@ def test_every_schema_type_is_classified() -> None:
         | schema_effector_types()
         | schema_disturbance_types()
         | schema_hardware_blocks()  # nested blocks are schema hardware too
+        | schema_craft_hardware_blocks()  # as are craft-level blocks with a row
     )
     ledger = {t.name for t in COVERAGE.types}
 

@@ -567,6 +567,7 @@ typedef struct
     uint8  FittedFuelTank;
     uint8  FittedGpsReceiver;
     uint8  FittedMagnetometer;
+    uint8  FittedPower;
     uint8  FittedReactionWheels;
     uint8  FittedStarTracker;
     uint8  FittedPad;         /* explicit EDS pad before the ages           */
@@ -621,7 +622,31 @@ typedef struct
     BskContactState_Payload_t    Payload;
 } BskContactStateTlm_t;
 
+/* BSK_LINK/PowerState: the electrical budget, sampled onto the bus by the
+ * world from the plant's own module books (battery level and net, panel
+ * watts, each load side). Basilisk sign law rides unchanged: a LOAD is
+ * negative, so array + housekeeping + wheels sums to the net. Read-only
+ * aboard: no app reads it (subscribers = []); the craft flies on watts it
+ * cannot see and the OPERATOR keeps the books. */
+typedef struct
+{
+    double   SimTimeS;           /* sim time [s]                       */
+    uint64   Frame;              /* sim frame counter                  */
+    double   BatteryLevelFrac;   /* stored charge / capacity [-]       */
+    double   NetPowerW;          /* battery net [W]; positive = charge */
+    double   ArrayW;             /* panel output [W]; 0.0 in shadow    */
+    double   HousekeepingW;      /* constant bus load [W]; negative    */
+    double   WheelsW;            /* wheel loads summed [W]; negative   */
+} __attribute__((packed)) BskPowerState_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_TelemetryHeader_t    TelemetryHeader;
+    BskPowerState_Payload_t      Payload;
+} BskPowerStateTlm_t;
+
 _Static_assert(sizeof(BskContactState_Payload_t) == 80, "ContactState payload drift vs bsk_link.xml");
+_Static_assert(sizeof(BskPowerState_Payload_t) == 56, "PowerState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskTorqueCmd_Payload_t) == 40, "TorqueCommand payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskStepAck_Payload_t) == 24, "StepAck payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskFitState_Payload_t) == 52, "FitState payload drift vs bsk_link.xml");
@@ -632,7 +657,7 @@ _Static_assert(sizeof(FcsSetGain_Payload_t) == 32, "SetGain payload drift vs fcs
 _Static_assert(sizeof(FcsSetWheelLimit_Payload_t) == 8, "SetWheelLimit payload drift vs fcs.xml");
 _Static_assert(sizeof(FcsSetAuthority_Payload_t) == 16, "SetAuthority payload drift vs fcs.xml");
 _Static_assert(sizeof(FcsHkTlm_Payload_t) == 184, "FCS HK payload drift vs fcs.xml");
-_Static_assert(sizeof(ObcHk_Payload_t) == 140, "OBC HK payload drift vs obc.xml");
+_Static_assert(sizeof(ObcHk_Payload_t) == 141, "OBC HK payload drift vs obc.xml");
 _Static_assert(sizeof(CamSetConfig_Payload_t) == 16, "SetConfig payload drift vs cam.xml");
 _Static_assert(sizeof(CamHkTlm_Payload_t) == 48, "CAM HK payload drift vs cam.xml");
 _Static_assert(sizeof(BskCamConfig_Payload_t) == 48, "CamConfig payload drift vs bsk_link.xml");

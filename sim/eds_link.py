@@ -42,6 +42,7 @@ __all__ = [
     "NavState",
     "OnboardState",
     "OpNavState",
+    "PowerState",
     "StepAck",
     "TorqueCommand",
     "available",
@@ -51,6 +52,7 @@ __all__ = [
     "decode_nav_state",
     "decode_onboard_state",
     "decode_opnav_state",
+    "decode_power_state",
     "decode_step_ack",
     "decode_torque_command",
     "encode_burn_command",
@@ -405,6 +407,34 @@ def decode_contact_state(payload: bytes) -> ContactState:
         rx_power_dbw=obj["RxPowerDbw"](),
         fspl_db=obj["FsplDb"](),
         dark_code=obj["DarkCode"](),
+    )
+
+
+@dataclass(frozen=True)
+class PowerState:
+    """A decoded ``BSK_LINK/PowerState`` frame (the electrical books, sampled)."""
+
+    sim_time_s: float
+    frame: int
+    battery_level_frac: float
+    net_power_w: float
+    array_w: float
+    housekeeping_w: float
+    wheels_w: float
+
+
+def decode_power_state(payload: bytes) -> PowerState:
+    """Decode the body of a ``BSK_LINK/PowerState`` frame."""
+    lib = _lib()
+    obj = entry("BSK_LINK/PowerState")(lib.PackedObject(payload))
+    return PowerState(
+        sim_time_s=obj["SimTimeS"](),
+        frame=obj["Frame"](),
+        battery_level_frac=obj["BatteryLevelFrac"](),
+        net_power_w=obj["NetPowerW"](),
+        array_w=obj["ArrayW"](),
+        housekeeping_w=obj["HousekeepingW"](),
+        wheels_w=obj["WheelsW"](),
     )
 
 

@@ -22,7 +22,7 @@ from typing import get_args, get_origin
 
 import pytest
 
-from sim.coverage import schema_hardware_blocks
+from sim.coverage import schema_craft_hardware_blocks, schema_hardware_blocks
 from sim.parts import (
     Part,
     declared_id_masks,
@@ -141,6 +141,7 @@ def test_bskforge_types_exist_in_the_catalog() -> None:
     # to say so - same reasoning as the CAM line above, rule shared with the
     # coverage ledger so the two schema readings cannot drift apart.
     catalog |= schema_hardware_blocks()
+    catalog |= schema_craft_hardware_blocks()  # [spacecraft.power]: a row IS the decision
     claimed = {t for p in PARTS for t in p.bskforge_types}
     assert claimed <= catalog, f"registry names types the schema lacks: {claimed - catalog}"
 
@@ -389,6 +390,7 @@ def test_presence_type_order_is_the_pinned_vocabulary() -> None:
         "fuel_tank",
         "gpsReceiver",
         "magnetometer",
+        "power",
         "reactionWheels",
         "starTracker",
     ]
@@ -407,9 +409,10 @@ def test_generated_presence_header_spells_every_type() -> None:
         "BSK_FIT_TYPE_FUEL_TANK": 2,
         "BSK_FIT_TYPE_GPS_RECEIVER": 3,
         "BSK_FIT_TYPE_MAGNETOMETER": 4,
-        "BSK_FIT_TYPE_REACTION_WHEELS": 5,
-        "BSK_FIT_TYPE_STAR_TRACKER": 6,
-        "BSK_LINK_FIT_TYPE_COUNT": 7,
+        "BSK_FIT_TYPE_POWER": 5,
+        "BSK_FIT_TYPE_REACTION_WHEELS": 6,
+        "BSK_FIT_TYPE_STAR_TRACKER": 7,
+        "BSK_LINK_FIT_TYPE_COUNT": 8,
     }
     for macro, bit in expected.items():
         assert re.search(rf"#define {macro} {bit}\n", header), f"{macro} != {bit}"

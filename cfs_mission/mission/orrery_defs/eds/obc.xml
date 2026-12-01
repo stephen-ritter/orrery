@@ -143,6 +143,17 @@
               </EnumeratedValueConstraint>
             </Constraints>
           </Entry>
+          <Entry name="FittedPower" type="BASE_TYPES/uint8" shortDescription="electrical plant presence (battery/array/loads)">
+            <Constraints>
+              <EnumeratedValueConstraint>
+                <EnumerationList>
+                  <Enumeration label="UNFITTED" value="0" />
+                  <Enumeration label="FITTED" value="1" />
+                  <Enumeration label="UNKNOWN" value="255" />
+                </EnumerationList>
+              </EnumeratedValueConstraint>
+            </Constraints>
+          </Entry>
           <Entry name="FittedReactionWheels" type="BASE_TYPES/uint8" shortDescription="reaction wheel presence">
             <Constraints>
               <EnumeratedValueConstraint>

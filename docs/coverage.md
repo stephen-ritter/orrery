@@ -26,7 +26,7 @@ hardware that is *not* a registry part. The page is generated from the ledger;
 
 <!-- BEGIN GENERATED (registry/coverage.toml via sim/coverage.py) -->
 
-**8 of 13 part types are supported on the bus** (7 landed, 1 as the barrier tick); **6 of 13 scenario sections are used**. Everything upstream builds; every gap below is ours. The counts are computed from `registry/coverage.toml`, and a hand-edit inside this region fails the coverage check.
+**9 of 14 part types are supported on the bus** (8 landed, 1 as the barrier tick); **6 of 13 scenario sections are used**. Everything upstream builds; every gap below is ours. The counts are computed from `registry/coverage.toml`, and a hand-edit inside this region fails the coverage check.
 
 ## Sensors
 
@@ -63,6 +63,15 @@ which is exactly why they move every pinned trajectory.
 | `solarRadiationPressure` | refused | disturbance model, not a command | `decision` | the per-configuration digest round |
 | `gravityGradient` | refused | disturbance model, not a command | `decision` | the per-configuration digest round |
 
+## Power
+
+The electrical family spends and stores; the read-only law says it
+watches the mission and never steers it.
+
+| type | status | on the wire | first missing hop | owner |
+| --- | --- | --- | --- | --- |
+| `power` | landed | BSK_LINK/PowerState -> BSK_LINK_POWER_STATE_TLM | — | — |
+
 ## Scenario sections
 
 | section | status | why |
@@ -96,6 +105,7 @@ which is exactly why they move every pinned trajectory.
 - **`drag`** — refused · owner: **the per-configuration digest round**. Not refused on principle - refused on evidence. Drag decays every pinned trajectory, and the project's whole argument is a digest ledger that means something; until per-configuration baselines exist, adding atmospheric decay would trade the audit for realism. Revisit when digests are keyed to sha256(TOML + registry + app list).
 - **`solarRadiationPressure`** — refused · owner: **the per-configuration digest round**. Same ruling as drag, same reason: a real orbit-secularizing disturbance lands with per-configuration baselines, not before them.
 - **`gravityGradient`** — refused · owner: **the per-configuration digest round**. Gravity-gradient torque on an extended body would change the attitude trajectory the ledger pins - and unlike drag it is a TORQUE, so it lands in the control loop rather than beside it.
+- **`power`** — landed. POWER rung (2026-12-01): the yard's first CRAFT-LEVEL hardware block. The plant samples its own electrical books onto the bus every tick - battery level and net, panel watts, each load side - every field the module's own report, so the frame's loads plus the array close on the battery net with no second arithmetic anywhere. The read-only law is pinned at both ends: the bskforge test flies frame-for-frame identical state with and without the power section, and the yard's bench prints the anchored digest unchanged. The craft stays watt-blind (subscribers = []): a dead battery is a loud fact, not a rudder. Shadow law: a declared array always gets an eclipse - the world builds the shared penumbra module even for scenarios that never declared one, because a panel that never darkens is a generator in disguise.
 
 ## What the statuses mean
 
@@ -123,7 +133,7 @@ which is exactly why they move every pinned trajectory.
   missing hop from a fixed vocabulary and carries a reason; "eventually" is
   not a classification, and the offline checks say so.
 - **Upstream is not the constraint.** bskforge ships a builder for every one of
-  the 13 types listed here, so not one gap above is "Basilisk cannot".
+  the 14 types listed here, so not one gap above is "Basilisk cannot".
   That is why this ledger lives beside the parts registry: the parts exist,
   and what remains is what this project has decided not to wire yet.
 <!-- END GENERATED -->
