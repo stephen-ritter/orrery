@@ -11,6 +11,15 @@ project(CFE_BSK_LINK C)
 #   <edslink build>/inc/*_eds_defines.h           EDS identities (field/type constants)
 #
 # Build them first:  ./edslink/build.sh   (cfs_mission/build.sh does this in `all`).
+if (NOT DEFINED ORRERY_EDSLINK_BUILD AND MISSION_BINARY_DIR
+        AND EXISTS "${MISSION_BINARY_DIR}/orrery_edslink_build")
+    # The marker travels, the -D does not: cFS re-reads this file FRESH in
+    # the subordinate per-CPU invocations (build.sh's prep writes the marker
+    # beside orrery_applist_choice, for exactly this reason - the applist
+    # lesson, re-learned by the first-bird bench on a fresh clone).
+    file(READ "${MISSION_BINARY_DIR}/orrery_edslink_build" ORRERY_EDSLINK_BUILD)
+    string(STRIP "${ORRERY_EDSLINK_BUILD}" ORRERY_EDSLINK_BUILD)
+endif()
 if (NOT DEFINED ORRERY_EDSLINK_BUILD)
     get_filename_component(ORRERY_EDSLINK_BUILD
         "${CMAKE_CURRENT_LIST_DIR}/../../../../edslink/build" ABSOLUTE)

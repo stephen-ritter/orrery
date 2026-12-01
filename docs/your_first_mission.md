@@ -59,6 +59,105 @@ example missions differ along exactly the axes a mission differs along:
 cp sim/scenarios/chief.toml sim/scenarios/my_mission.toml
 ```
 
+## Or start from a clean sheet: your first bird
+
+Copying is what you do once you know which mission is nearest. To know the
+feeling of the whole circuit, write one vehicle from scratch — a file, a
+name the yard has never launched, and nothing else to edit anywhere:
+
+```toml my-first-bird
+# my first bird: a file, a name of your own, and the yard builds everything
+# else. This is the whole file the yard needs - scripts/check_first_bird.sh
+# extracts it from the doc and flies it from a clean clone, so what you read
+# there is literally what launches.
+
+[simulation]
+name = "my first bird"
+duration = 120.0
+
+[simulation.dt]
+dynamics = 0.1
+fsw = 1.0
+
+[world]
+central_body = "earth"
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+[[spacecraft]]
+name = "wren"                      # a name the yard has never launched: nothing else to edit
+
+[spacecraft.hub]
+mass = 150.0
+
+[spacecraft.hub.inertia]
+ixx = 320.0
+iyy = 280.0
+izz = 240.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+position = [7.0e6, 0.0, 0.0]
+velocity = [0.0, 7546.1, 0.0]      # m/s (yes, metres): circular orbit at 7000 km
+
+# --- point with three wheels: the law wants authority on every axis ---------
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.05
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 1200.0
+max_torque = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 1200.0
+max_torque = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 1200.0
+max_torque = 0.2
+
+# --- sense: the IMU is the FSW's inner balance; the eye earns the attitude row
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+```
+
+Save it as `sim/scenarios/my_first_bird.toml`, and launch:
+
+```bash
+ORRERY_FACTORY=1 scripts/fleet.sh up sim/scenarios/my_first_bird.toml
+```
+
+Read the run as product, not noise: the launcher says `generated services:
+wren` (compose learned your bird from the file), the mission init says
+`building plane wren` (a stranger's bird flies its own firmware, never the
+shared union — that is why `ORRERY_FACTORY=1` belongs on a new name), the
+boot door says `startup table: scenario door (wren)` (it woke the wake list
+your mounts imply, and the run refuses if it woke anything else), and the
+ground opens `gs_tcp downlink :5050`. Then `fleet.sh status` while it
+flies, `down` when done — which prints the trajectory fingerprint of the
+physics your file actually ran. The ground face arrives too:
+`scripts/regen_defs.sh sim/scenarios/my_first_bird.toml` writes the COSMOS
+defs for SAT_WREN *and* its `carries` screen, cataloging the eye beside
+the wheels without anyone typing either.
+
 ## The file, block by block
 
 ```toml

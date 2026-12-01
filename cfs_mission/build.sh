@@ -96,6 +96,16 @@ prep() {
     else
         rm -f "$BUILD_DIR/orrery_applist_choice"
     fi
+    # The EdsLib cache location travels by the SAME marker law, for the same
+    # measured reason: the per-CPU cmake re-reads bsk_link fresh, and the
+    # -D below does not reach it. A subordinate without the define fell back
+    # to edslink/build and died on a fresh clone, where no gitignored
+    # edslink/build exists - the host flow passed only because that accident
+    # of history sat on every host machine (first-bird bench, 2026-12-01).
+    # The marker records WHICH WORLD prepared this plane - host cache or the
+    # container's build-fsw - and every later pass honors that record.
+    mkdir -p "$BUILD_DIR"
+    printf '%s\n' "$EDSLINK_BUILD_DIR" > "$BUILD_DIR/orrery_edslink_build"
     cmake -S "$CFS_DIR/cfe" -B "$BUILD_DIR" \
         -DMISSIONCONFIG=orrery \
         -DMISSION_DEFS="$MISSION_DIR/orrery_defs" \
