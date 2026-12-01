@@ -56,10 +56,16 @@ import json
 import sys
 import time
 
-from sim.ground_probe import GroundClient, build_cmd
+from codegen.eds2cosmos import build_eds
+from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 
-HK_MID = 0x08D2
-SEND_HK = 0x18D3
+# the addresses are READ from the generated defs, never copied: the EDS and
+# the registries are the only places a part's numbers are written (behavior
+# registry law: a witness that hand-copies a mid listens to a stale number
+# in perfect silence - tests/test_witness_provenance.py refuses the copy)
+PKTS = {p.name: p for p in build_eds(CFS, MISSION_DEFS).packets()}
+HK_MID = PKTS["CAM_HK_TLM"].msgid
+SEND_HK = PKTS["CAM_SEND_HK"].msgid
 
 
 def mid_of(packet: bytes) -> int:

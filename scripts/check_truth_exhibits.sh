@@ -7,7 +7,7 @@
 # (fleet.sh starts each vehicle's truth gateway on its derived port), runs
 # sim/truth_exhibits.py through JSON-RPC (fresh truth streams, truth-vs-
 # knowledge gap at bias/noise scale, the GNSS opinion vs truth orbit pair
-# [0x08CF], truth watching the commanded detumble, truth targets
+# [BSK_LINK_NAV_STATE_TLM], truth watching the commanded detumble, truth targets
 # uncommandable), then proves the port-level half of the boundary: bytes
 # written TO the truth port are refused and logged by the gateway (the link
 # beacon-refusal idiom, mirrored on the truth side).

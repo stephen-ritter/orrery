@@ -94,9 +94,16 @@ import struct
 import sys
 import time
 
-from sim.ground_probe import GroundClient, build_cmd
+from codegen.eds2cosmos import build_eds
+from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 
-EOT_MID, HK_MID = 0x08B3, 0x08D2
+# the addresses are READ from the generated defs, never copied: the EDS and
+# the registries are the only places a part's numbers are written (behavior
+# registry law: a witness that hand-copies a mid listens to a stale number
+# in perfect silence - tests/test_witness_provenance.py refuses the copy)
+PKTS = {p.name: p for p in build_eds(CFS, MISSION_DEFS).packets()}
+EOT_MID, HK_MID = PKTS["CF_EOT_TLM"].msgid, PKTS["CAM_HK_TLM"].msgid
+SEND_HK, CFDP_DOWN = PKTS["CAM_SEND_HK"].msgid, PKTS["FCS_CFDP_DOWN"].msgid
 
 # Patience is the engine's law, not a hope. CF notices a peer that died
 # mid-transaction only when the channel's inactivity timer expires
@@ -126,7 +133,7 @@ def main() -> int:
     client = GroundClient(tlm_port=tlm, cmd_port=cmd)
     try:
         if action == "hk":
-            client.send_packet(build_cmd(0x18D3, 0))
+            client.send_packet(build_cmd(SEND_HK, 0))
             deadline = time.time() + 10
             packet = wait_mid(client, HK_MID, None, deadline)
             if not packet:
@@ -154,7 +161,7 @@ def main() -> int:
         if action == "request":
             src, dst = sys.argv[4].encode(), sys.argv[5].encode()
             payload = struct.pack("<IB3x", 23, 1) + src.ljust(64, b"\0") + dst.ljust(64, b"\0")
-            client.send_packet(build_cmd(0x18D6, 0, payload))
+            client.send_packet(build_cmd(CFDP_DOWN, 0, payload))
             deadline = time.time() + EOT_WAIT_S
             packet = wait_mid(client, EOT_MID, dst, deadline)
             if not packet:
