@@ -104,6 +104,7 @@ GATES=(
     "live|ground-access|one verdict on two wires + an independent elevation recompute + the anchored digest that must not move (a CONTENT seat: it flies force-linked, and says so)|bash scripts/check_ground_access.sh|"
     "live|contact-door|the wire obeys the horizon: dark before AOS, silent after LOS, uplink refused in the dark, the shell's bypass heals the link mid-dark and the release re-cuts it|bash scripts/check_contact.sh|"
     "live|contact-fade|the wire obeys the margin: a pass the horizon opens and the door never does, uplink refused by margin not horizon, the bypass heals it anyway, and the console never once says IN CONTACT|bash scripts/check_fade.sh|"
+    "live|contact-exhibit|three horizons one ear: the union horizon never blinks, and the door opens and shuts INSIDE it on the best-ear handoffs - IN CONTACT earned only by the site that can hear, darknesses named, the reason-note speaks at the final LOS|bash scripts/check_exhibit.sh|"
 )
 
 declare -A TIER_RANK=([offline]=1 [build]=2 [live]=3)
