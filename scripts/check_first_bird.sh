@@ -65,7 +65,7 @@ trap restore EXIT
 
 echo "=== takeoff checks ===================================================="
 HOST_GIT="$(git -C "$REPO" status --porcelain)"
-if "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -qE '^orrery-(chief|deputy)$'; then
+if grep -qE '^orrery-(chief|deputy)$' <<<"$("$RUNTIME" ps --format '{{.Names}}' 2>/dev/null || true)"; then
     FLEET_WAS_UP=1
     echo "[pre] a fleet is flying - taking it down for the run (restored on exit)"
     (cd "$REPO" && bash scripts/fleet.sh down >/dev/null)
@@ -123,16 +123,23 @@ if ! ORRERY_FACTORY=1 DURATION="$DURATION" bash scripts/fleet.sh up "$SCEN_REL" 
 fi
 grep -q "generated services: $BIRD" "$UP_LOG" || {
     echo "[up] FAIL: the launcher never said it generated the stranger's services" >&2; exit 1; }
-"$RUNTIME" logs orrery-mission-build 2>&1 | grep -q "\[factory\] building plane $BIRD" || {
+# grep -q over a PIPE is a liar under pipefail: it exits at the first match,
+# the producer takes SIGPIPE flushing a build-sized stream, and pipefail
+# reads the 141 as a refusal - the door refuses AFTER the proof was in the
+# pipe (first-bird run 5, 2026-12-01: the stranger had booted, stamped and
+# everything, and the bench called it dead). Capture once, grade the capture.
+INIT_LOGS="$("$RUNTIME" logs orrery-mission-build 2>&1 || true)"
+grep -q "\[factory\] building plane $BIRD" <<<"$INIT_LOGS" || {
     echo "[init] FAIL: the shipped mission init never built the bird's plane" >&2; exit 1; }
-"$RUNTIME" logs "orrery-$BIRD" 2>&1 | grep -q "startup table: scenario door ($BIRD)" || {
+BIRD_LOGS="$("$RUNTIME" logs "orrery-$BIRD" 2>&1 || true)"
+grep -q "startup table: scenario door ($BIRD)" <<<"$BIRD_LOGS" || {
     echo "[boot] FAIL: the bird did not witness its own wake list" >&2; exit 1; }
-"$RUNTIME" logs "orrery-$BIRD" 2>&1 | grep -q "gs_tcp downlink :5050 uplink :5051" || {
+grep -q "gs_tcp downlink :5050 uplink :5051" <<<"$BIRD_LOGS" || {
     echo "[boot] FAIL: the ground door did not open on the derived ports" >&2; exit 1; }
 echo "[up] cold plane built by the shipped init; boot door and gs_tcp both spoke for $BIRD"
-# the receipt of the fresh build: the binary the init just stamped vouches
-# for THIS tree - the same guard that refused an unstamped tree before up
-bash scripts/firmware.sh check
+# the receipt of the fresh build: the bird's binary the init just stamped
+# vouches for THIS tree - the same per-vehicle gate the boot itself rides
+ORRERY_VEHICLE="$BIRD" bash scripts/firmware.sh check
 
 echo "=== the ground learns the name ========================================="
 bash scripts/regen_defs.sh "$SCEN_REL" >/dev/null
