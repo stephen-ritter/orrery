@@ -104,6 +104,28 @@ class Part:
     # against the EDS container at runtime: a typo streams no ids and the
     # handshake's own SILENT verdict names the claim that never arrived.
     instance_field: str = ""
+    # declared behavior: this part owns a recorder outlet, or it is None.
+    # The store generator iterates capabilities instead of naming parts,
+    # so "which organs keep files" is a registry fact (behavior registry,
+    # FACTORY rung 2: a piece's consequences are written once, elsewhere).
+    store: "StoreCapability | None" = None
+
+
+@dataclass(frozen=True)
+class StoreCapability:
+    """A part's declared recorder outlet: what it writes, and where the world says so.
+
+    ``payload`` is the identity the store ledger knows the recorder by;
+    ``rate_block`` / ``rate_field`` name the scenario location where a
+    mount's write rate is declared. A rate above zero means an outlet is
+    writing bytes, and the store door requires a sized ``[[store]]`` row
+    for that vehicle and payload - a writer with no recorder is refused,
+    and a recorder no part declares is refused the other way.
+    """
+
+    payload: str
+    rate_block: str
+    rate_field: str
 
 
 def _row_to_part(row: dict[str, Any]) -> Part:
@@ -135,6 +157,7 @@ def _row_to_part(row: dict[str, Any]) -> Part:
         fsw_apps=tuple(row.get("fsw_apps", ())),
         instances={str(t): int(n) for t, n in row.get("instances", {}).items()},
         instance_field=str(row.get("instance_field", "")),
+        store=StoreCapability(**row["store"]) if "store" in row else None,
     )
 
 
@@ -158,6 +181,13 @@ def load_registry(path: str | Path = REGISTRY) -> list[Part]:
     topics = [p.zmq_topic for p in parts]
     if len(topics) != len(set(topics)):
         raise ValueError(f"duplicate zmq_topic in {path}: {topics}")
+    payloads = [p.store.payload for p in parts if p.store is not None]
+    dupe_payloads = sorted({x for x in payloads if payloads.count(x) > 1})
+    if dupe_payloads:
+        raise ValueError(
+            f"{path}: one recorder payload claimed by two parts: {dupe_payloads} - "
+            "the store ledger keys rows by payload, so two owners is two truths"
+        )
     _validate_mounts_laws(parts, path)
     _validate_instance_fields(parts, path)
     return parts

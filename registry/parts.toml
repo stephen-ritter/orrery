@@ -261,6 +261,14 @@ instance_field = "CameraId"            # the handshake counts instances: every C
 #                                       the eye that stalled. The opnav row stays
 #                                       single-eyed until its knowledge goes plural.
 
+[part.store]
+# declared behavior: this part owns a recorder outlet. The store generator
+# (codegen/emit_store.py) iterates such declarations, so "which organs keep
+# files" is a registry fact and NOTHING in the generator names the camera.
+payload = "cam"                        # the identity the store ledger knows this recorder by
+rate_block = "camera"                  # where the world declares the mount's write rate:
+rate_field = "record_rate"             # rate > 0 => bytes are being written => a sized [[store]] is required
+
 [[part]]
 name = "fuel"
 display = "Fuel tank ledger (the thermodynamic books, on the bus)"

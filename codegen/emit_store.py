@@ -25,6 +25,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+from sim.parts import Part, load_registry
+
 REPO = Path(__file__).resolve().parents[1]
 DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs"
 OUT = DEFS / "inc" / "orrery_store.h"
@@ -82,11 +84,22 @@ class StoreDoorError(ValueError):
 LEDGER_REACH = 512
 
 
-def store_rows(scenario: Path) -> list[tuple[str, str, int, int]]:
+def store_rows(
+    scenario: Path, registry: list[Part] | None = None
+) -> list[tuple[str, str, int, int]]:
     """The scenario's ``[[store]]`` rows, with the yard's law checked.
 
+    Both directions of the recorder law are capability-driven: writers are
+    found by iterating the parts that DECLARE a store outlet and reading
+    the scenario location that declaration names, and a payload no part
+    declares is refused. Before the behavior registry this check read
+    ``doc["camera"]`` by name, which made "a payload with a store" a fact
+    about one organ, written in Python.
+
     Raises:
-        StoreDoorError: a vehicle records without declaring a sized recorder.
+        StoreDoorError: an outlet writes without a sized recorder, a
+            recorder is claimed for a payload nobody declares, or the
+            sizing/duplication law does not hold.
     """
     with scenario.open("rb") as fh:
         doc = tomllib.load(fh)
@@ -126,16 +139,27 @@ def store_rows(scenario: Path) -> list[tuple[str, str, int, int]]:
             f"are two truths about one store: {dupes}"
         )
 
-    recording = {
-        str(camera["parent"])
-        for camera in doc.get("camera", [])
-        if int(camera.get("record_rate", 0)) > 0
-    }
-    missing = sorted(recording - {row[0] for row in rows})
-    if missing:
+    parts = load_registry() if registry is None else registry
+    caps = {p.store.payload: p.store for p in parts if p.store is not None}
+    unclaimed = sorted({payload for _v, payload, _n, _f in rows if payload not in caps})
+    if unclaimed:
         raise StoreDoorError(
-            f"{scenario.name}: outlets write bytes with no sized recorder for {missing}"
+            f"{scenario.name}: recorder rows claim payloads no part declares: {unclaimed} - "
+            "a store is behavior, so its owner needs [part.store] in the registry "
+            "(or the payload is a typo commanding bytes nobody writes)"
         )
+    for payload, cap in caps.items():
+        writers = {
+            str(entry.get("parent", ""))
+            for entry in doc.get(cap.rate_block, [])
+            if int(entry.get(cap.rate_field, 0) or 0) > 0
+        }
+        missing = sorted(writers - {row[0] for row in rows if row[1] == payload})
+        if missing:
+            raise StoreDoorError(
+                f"{scenario.name}: outlets write {payload} bytes with no sized "
+                f"recorder for {missing}"
+            )
     return rows
 
 
