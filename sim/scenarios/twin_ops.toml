@@ -348,7 +348,11 @@ render_rate = 2.0
 resolution = [512, 512]
 field_of_view = 0.05
 sky_box = "black"
-record_rate = 1
+record_mode = "snap"           # commanded shutter only: the eye renders for
+#                                the estimator, the store hears NOTHING until
+#                                CAM_CMD SnapCmd pays by the next capture
+#                                (camera_snap's door; schema refuses a
+#                                record_rate beside it - one outlet, one door)
 
 [[camera]]
 parent = "deputy"
@@ -359,7 +363,9 @@ render_rate = 2.0
 resolution = [512, 512]
 field_of_view = 0.05
 sky_box = "black"
-record_rate = 1
+record_mode = "snap"           # the same commanded door as chief's eye:
+#                                every file this recorder holds is a frame
+#                                the ground asked for
 
 # The recorder each eye writes into, sized before flight (formation_eye's
 # law: a store with no declared capacity cannot say when it is full). The
