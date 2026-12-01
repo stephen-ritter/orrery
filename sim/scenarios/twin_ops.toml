@@ -114,12 +114,17 @@ position = [4.21641696e7, 0.0, 0.0]
 velocity = [0.0, 3074.660, 0.0]
 
 [spacecraft.attitude.initial]
-# GAZE, held from tick zero: 90 deg about -X (MRP tan(90/4 deg) = 0.41421356
-# along -X) puts body +Z_B along inertial +Y - straight down the track at
+# GAZE, held from tick zero: +90 deg about X (MRP tan(90/4 deg) = 0.41421356
+# along +X) puts body +Z_B along inertial +Y - straight down the track at
 # the deputy, tangential, Earth out of frame. Zero rate: nothing to
 # detumble, everything to hold. (The tumble era's sigma/omega pair ended
-# with the LEO plant; the ledger journals the mission.)
-sigma_BN = [-0.41421356, 0.0, 0.0]
+# with the LEO plant; the ledger journals the mission. THE FIRST FLIGHT'S
+# SIGN WAS A LIE: -X carries +Z_B to -Y, RETRO-GRADE - 180 deg from the
+# sister, all-sky frames; the DCM was recomputed after the owner saw the
+# black and asked, righteously, about eclipse. Sign law: [BN] rotates
+# N->B, so the BORESIGHT is [BN]^T z, and -0.41421356 about X sends it
+# retrograde. Check the angle, never admire the comment.)
+sigma_BN = [0.41421356, 0.0, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
 
 [[spacecraft.effectors]]
@@ -239,9 +244,11 @@ position = [4.21641696e7, 1000.000, 0.0]
 velocity = [-0.0729, 3074.6601, 0.0]
 
 [spacecraft.attitude.initial]
-# The mirror gaze: 90 deg about +X, body +Z_B along -Y - straight BACK
+# The mirror gaze: -90 deg about X, body +Z_B along -Y - straight BACK
 # down the track at the chief. Mutual witness, two honest instruments.
-sigma_BN = [0.41421356, 0.0, 0.0]
+# (Same sign lesson as chief: the mirror of +90-about-X is -90-about-X,
+# and the DCM, not the prose, is what the frame is made of.)
+sigma_BN = [-0.41421356, 0.0, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
 
 [[spacecraft.effectors]]
