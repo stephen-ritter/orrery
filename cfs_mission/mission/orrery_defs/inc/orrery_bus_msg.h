@@ -608,6 +608,11 @@ typedef struct
     uint64   Visible;          /* 1 = a referenced station is up     */
     double   BestElevationDeg; /* best-station elevation, deg        */
     double   SlantRangeKm;     /* slant range to that station [km]   */
+    double   CnrDb;            /* downlink CNR [dB]; 0 = no RF       */
+    double   MarginDb;         /* CNR minus declared floor [dB]      */
+    double   RxPowerDbw;       /* received power at site [dBW]       */
+    double   FsplDb;           /* free-space path loss [dB]          */
+    uint64   DarkCode;         /* 0 LINK / 1 BELOW HORIZON / 2 BELOW MARGIN */
 } __attribute__((packed)) BskContactState_Payload_t;
 
 typedef struct
@@ -616,7 +621,7 @@ typedef struct
     BskContactState_Payload_t    Payload;
 } BskContactStateTlm_t;
 
-_Static_assert(sizeof(BskContactState_Payload_t) == 40, "ContactState payload drift vs bsk_link.xml");
+_Static_assert(sizeof(BskContactState_Payload_t) == 80, "ContactState payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskTorqueCmd_Payload_t) == 40, "TorqueCommand payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskStepAck_Payload_t) == 24, "StepAck payload drift vs bsk_link.xml");
 _Static_assert(sizeof(BskFitState_Payload_t) == 52, "FitState payload drift vs bsk_link.xml");

@@ -719,6 +719,14 @@ def test_seds_states_reach_the_generated_def(eds: Eds) -> None:
         if isinstance(i, Leaf)
     }
     assert contact["Visible"].states == {0: "OUT OF CONTACT", 1: "IN CONTACT"}
+    # GROUND-LINK(c): why-dark speaks in words off the same dictionary the
+    # screen reads - a code the defs cannot name is a blank cell nobody
+    # noticed, the screen-linter lesson applied to the wire's own ledger.
+    assert contact["DarkCode"].states == {
+        0: "LINK",
+        1: "BELOW HORIZON",
+        2: "BELOW MARGIN",
+    }
 
     text = emit_cosmos_truth(
         eds.leaf(TRUTH_CONTAINER, "BSK_LINK"),
@@ -781,7 +789,9 @@ def test_truth_defs_generated_from_the_bare_containers(eds: Eds) -> None:
     items = eds.leaf("BSK_LINK/TruthState", "BSK_LINK")
     assert len(items) == 22, "TruthState is 22 float64s (176 B: 14 orbit + burn + fuel)"
     contact_items = eds.leaf("BSK_LINK/ContactState", "BSK_LINK")
-    assert len(contact_items) == 5, "ContactState is 5 scalars (40 B, contact rung)"
+    assert len(contact_items) == 10, (
+        "ContactState is 10 scalars (80 B: verdict five + RF tail five)"
+    )
     gate_items = eds.leaf("BSK_LINK/GateState", "BSK_LINK")
     assert len(gate_items) == 6, "GateState is 6 scalars (48 B, the door's own row)"
     text = emit_cosmos_truth(
@@ -791,7 +801,7 @@ def test_truth_defs_generated_from_the_bare_containers(eds: Eds) -> None:
     assert "APPEND_ID_ITEM PACKET_ID 8 UINT 2" in text
     assert "APPEND_ID_ITEM PACKET_ID 8 UINT 3" in text
     assert "APPEND_ITEM PACKET_LENGTH 16 UINT" in text
-    assert text.count("APPEND_ITEM") == 3 * 2 + 22 + 5 + 6  # per packet: reserved + length
+    assert text.count("APPEND_ITEM") == 3 * 2 + 22 + 10 + 6  # per packet: reserved + length
     for item in items + contact_items + gate_items:
         assert f"APPEND_ITEM {_cosmos_name(item.name)}" in text
     assert "COMMAND" not in text  # absence-of-cmd-def is the tripwire

@@ -304,7 +304,7 @@ plant_output = "accessOutMsg"          # Basilisk groundLocation: one AccessMsg 
 #                                       (station, vehicle) pair; the row carries their UNION.
 zmq_topic = "CONTACTSTATE"
 eds_container = "BSK_LINK/ContactState"
-container_bytes = 40                   # SimTimeS + Frame + Visible + BestElevationDeg + SlantRangeKm
+container_bytes = 80                   # verdict five + RF tail: CnrDb MarginDb RxPowerDbw FsplDb DarkCode
 topic_offset = 218                     # 217 is the FitState handshake frame (an app frame, not a part)
 topic_name = "BSK_LINK_CONTACT_STATE_TLM_TOPICID"
 mid_name = "BSK_LINK_CONTACT_STATE_TLM"

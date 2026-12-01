@@ -21,7 +21,7 @@ from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT
 from sim.truth_gateway import PACKET_IDS, build_frame, gate_open, read_gate_flag
 
 TRUTH_PAYLOAD_BYTES = 176  # BSK_LINK/TruthState: 22 LE f64 (14 orbit + burn + fuel ledgers)
-CONTACT_PAYLOAD_BYTES = 40  # BSK_LINK/ContactState: 5 scalars (contact rung)
+CONTACT_PAYLOAD_BYTES = 80  # BSK_LINK/ContactState: verdict five + RF tail five
 
 
 def test_frame_header_matches_the_generated_def_and_protocol() -> None:
@@ -41,7 +41,7 @@ def test_contact_frame_shares_the_framing_and_brings_its_own_id() -> None:
     """The verdict frame: same 4-byte contract, packet id 2, payload opaque."""
     payload = bytes(range(CONTACT_PAYLOAD_BYTES))
     frame = build_frame(payload, TRUTH_CONTACT_PACKET_ID)
-    assert len(frame) == TRUTH_HEADER_BYTES + CONTACT_PAYLOAD_BYTES == 44
+    assert len(frame) == TRUTH_HEADER_BYTES + CONTACT_PAYLOAD_BYTES == 84
     packet_id, reserved, length = struct.unpack_from(">BBH", frame)
     assert packet_id == TRUTH_CONTACT_PACKET_ID == 2  # def: PACKET_ID 8 UINT 2
     assert reserved == 0

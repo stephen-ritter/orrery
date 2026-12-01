@@ -496,11 +496,29 @@ class ForgeBody:
         # zero-filled). The station feeds NO physics: a verdict is read here
         # and nowhere else, and the anchored trajectory digests must print
         # unchanged with the registry on or off.
-        self._access_msgs = [
-            msg
+        self._contact_pairs = [
+            (station, msg)
             for (station, vehicle), msg in ctx.ground_access_msgs.items()
             if vehicle == self.name
         ]
+        # GROUND-LINK(c): the radio reading beside the verdict, for stations a
+        # tie actually radios. The LinkBudget (downlink: craft transmits, the
+        # site's antenna receives) is SAMPLED, never re-derived; the declared
+        # floor is scenario config, so the row carries the DERIVED margin and
+        # the threshold itself never crosses the wire. A referenced station
+        # with no tie stays verdict-only: the RF tail keeps Basilisk's own
+        # zero sentinel - "no RF declared", never a measurement of silence.
+        # The budget measures and the satellite never feels it: SimpleAntenna
+        # and LinkBudget read state and write forces to nothing, so the
+        # anchored digests must print unchanged with a tie on or off.
+        self._contact_rf: dict[str, tuple[Any, float | None, Any]] = {}
+        for station, _ in self._contact_pairs:
+            budget = ctx.link_budgets.get((station, self.name))
+            if budget is None:
+                continue
+            tie = next(tie for tie in sc_cfg.link if tie.station == station)
+            site_antenna = ctx.modules_by_tag.get(f"gs_{station}_antenna")
+            self._contact_rf[station] = (budget, tie.min_cnr_db, site_antenna)
 
         # Knowledge: the TOML decides too. A fitted plant IMU becomes the
         # satellite's rate source - its bias and random walk belong to the
@@ -729,13 +747,13 @@ class ForgeBody:
     def has_plant_contact(self) -> bool:
         """Whether this vehicle references at least one ground station.
 
-        The tell is the handles themselves: ``_access_msgs`` is non-empty
+        The tell is the handles themselves: ``_contact_pairs`` is non-empty
         exactly when the TOML named ``ground_stations`` and the world built
         the site's groundLocation with this vehicle on its access list. A
         vehicle referencing no station ships no contact frame - absence
         declared, never zero-filled.
         """
-        return bool(self._access_msgs)
+        return bool(self._contact_pairs)
 
     @property
     def has_plant_attitude(self) -> bool:
@@ -1182,18 +1200,54 @@ class ForgeBody:
         elevation rather than a placeholder. Nothing here re-derives from the
         truth state - these are the ``groundLocation`` module's own numbers,
         and the bench's independent recompute is what makes them testable.
+        The RF tail (GROUND-LINK(c)) reads the BEST station's own budget -
+        the row names one station's geometry, so it reports that station's
+        electrical state, and an unmeasured tick keeps the zero sentinel:
+        NaN never rides this wire, because the two-wire law compares fields
+        for equality and NaN is not equal to itself. DarkCode is the world's
+        why-dark verdict - 0 LINK, 1 BELOW HORIZON, 2 BELOW MARGIN - with
+        the same division of labor as Visible: the world decides with the
+        scenario's declared floor, the bridge only obeys. A station without
+        a tie can never claim BELOW MARGIN; nothing was declared to miss.
+
+        Returns:
+            The encoded container bytes (80 B: verdict five, RF tail five).
         """
-        assert self._access_msgs, "contact_state_bytes without a referenced station"
-        verdicts = [msg.read() for msg in self._access_msgs]
-        best = max(verdicts, key=lambda v: float(v.elevation))
+        assert self._contact_pairs, "contact_state_bytes without a referenced station"
+        verdicts = [(station, msg.read()) for station, msg in self._contact_pairs]
+        best_station, best = max(verdicts, key=lambda pair: float(pair[1].elevation))
+        visible = any(bool(v.hasAccess) for _, v in verdicts)
+        cnr_db = margin_db = rx_dbw = fspl_db = 0.0
+        dark_code = 0 if visible else 1
+        rf = self._contact_rf.get(best_station)
+        if rf is not None:
+            budget, floor, site_antenna = rf
+            cnr = float(budget.getCNR2())
+            if cnr > 0.0:  # Basilisk's sentinel: 0 (or NaN) = unmeasured
+                cnr_db = 10.0 * math.log10(cnr)
+                fspl = float(budget.getL_FSPL())
+                fspl_db = fspl if math.isfinite(fspl) else 0.0
+                if site_antenna is not None:
+                    p_n = float(site_antenna.antennaOutMsg.read().P_N)
+                    if p_n > 0.0:
+                        rx_dbw = 10.0 * math.log10(p_n * cnr)
+                if floor is not None:
+                    margin_db = cnr_db - floor
+                    if visible and margin_db < 0.0:
+                        dark_code = 2
         return encode_container(
             "BSK_LINK/ContactState",
             {
                 "SimTimeS": float(sim_time_s),
                 "Frame": int(frame),
-                "Visible": 1 if any(bool(v.hasAccess) for v in verdicts) else 0,
+                "Visible": 1 if visible else 0,
                 "BestElevationDeg": math.degrees(float(best.elevation)),
                 "SlantRangeKm": float(best.slantRange) / 1000.0,
+                "CnrDb": cnr_db,
+                "MarginDb": margin_db,
+                "RxPowerDbw": rx_dbw,
+                "FsplDb": fspl_db,
+                "DarkCode": dark_code,
             },
         )
 

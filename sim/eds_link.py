@@ -383,6 +383,11 @@ class ContactState:
     visible: int
     best_elevation_deg: float
     slant_range_km: float
+    cnr_db: float
+    margin_db: float
+    rx_power_dbw: float
+    fspl_db: float
+    dark_code: int
 
 
 def decode_contact_state(payload: bytes) -> ContactState:
@@ -395,6 +400,11 @@ def decode_contact_state(payload: bytes) -> ContactState:
         visible=obj["Visible"](),
         best_elevation_deg=obj["BestElevationDeg"](),
         slant_range_km=obj["SlantRangeKm"](),
+        cnr_db=obj["CnrDb"](),
+        margin_db=obj["MarginDb"](),
+        rx_power_dbw=obj["RxPowerDbw"](),
+        fspl_db=obj["FsplDb"](),
+        dark_code=obj["DarkCode"](),
     )
 
 

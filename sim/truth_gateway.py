@@ -59,7 +59,7 @@ from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT
 assert TRUTH_HEADER_BYTES == 4  # frame contract below; defs say "field + 4"
 
 HEARTBEAT_S = 30.0
-CONTACT_FMT = "<dQQdd"  # BSK_LINK/ContactState: SimTimeS Frame Visible El Range
+CONTACT_FMT = "<dQQdd" + "ddddQ"  # verdict five + RF tail (GROUND-LINK(c)), 80 B
 CONTACT_BYTES = struct.calcsize(CONTACT_FMT)
 GATE_FMT = "<QQQdQQ"  # BSK_LINK/GateState, field order of the EDS container
 
@@ -294,7 +294,18 @@ class TruthGateway:
                 self._short_row_warned = True
                 self._log(f"REFUSING contact row of unexpected size {len(payload)} B")
             return
-        sim_time_s, _frame, visible, _el, _rng = struct.unpack(CONTACT_FMT, payload)
+        (
+            sim_time_s,
+            _frame,
+            visible,
+            _el,
+            _rng,
+            _cnr,
+            _margin,
+            _rx,
+            _fspl,
+            _dark,
+        ) = struct.unpack(CONTACT_FMT, payload)
         was = self._open()
         self.rows_seen += 1
         self.verdict_sim_time_s = sim_time_s

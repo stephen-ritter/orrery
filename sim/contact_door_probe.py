@@ -35,7 +35,7 @@ from codegen.eds2cosmos import build_eds
 from sim.fleet import Ports, ports
 from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 from sim.lockstep import TOPIC_TRUTH_CONTACT
-from sim.truth_gateway import CONTACT_FMT, GATE_FMT, TRUTH_HEADER_BYTES
+from sim.truth_gateway import CONTACT_BYTES, CONTACT_FMT, GATE_FMT, TRUTH_HEADER_BYTES
 
 TRUTH_CONTACT_ID, TRUTH_GATE_ID = 2, 3
 
@@ -111,8 +111,8 @@ class Doors:
                 topic, payload = self.zmq.recv_multipart(zmq.NOBLOCK)
             except zmq.Again:
                 break
-            if topic == TOPIC_TRUTH_CONTACT and len(payload) == 40:
-                sim_t, _f, visible, _el, _r = struct.unpack(CONTACT_FMT, payload)
+            if topic == TOPIC_TRUTH_CONTACT and len(payload) == CONTACT_BYTES:
+                sim_t, _f, visible, *_rest = struct.unpack(CONTACT_FMT, payload)
                 self.source_latest = sim_t
                 if not self.wire_open and not visible:
                     w.source_rows_dark += 1
@@ -145,7 +145,7 @@ class Doors:
                 break
             payload = self._truth_buf[TRUTH_HEADER_BYTES:total]
             self._truth_buf = self._truth_buf[total:]
-            if pid == TRUTH_CONTACT_ID and ln == 40:
+            if pid == TRUTH_CONTACT_ID and ln == CONTACT_BYTES:
                 w.truth_tcp_rows += 1
             elif pid == TRUTH_GATE_ID and ln == 48:
                 force, src, vis, _t, _rows, _drops = struct.unpack(GATE_FMT, payload)

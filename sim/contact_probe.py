@@ -49,6 +49,7 @@ from codegen.eds2cosmos import build_eds
 from sim.fleet import ports
 from sim.ground_probe import CFS, MISSION_DEFS, GroundClient
 from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT
+from sim.truth_gateway import CONTACT_BYTES, CONTACT_FMT
 
 MU_EARTH = 3.986004418e14  # [m^3/s^2] same constant the analytic world carries
 OMEGA_EARTH = 7.2921159e-5  # [rad/s] the sidereal feed's spin, from bskforge
@@ -67,6 +68,11 @@ class VerdictRow:
     visible: int
     elevation_deg: float
     slant_range_km: float
+    cnr_db: float = 0.0
+    margin_db: float = 0.0
+    rx_power_dbw: float = 0.0
+    fspl_db: float = 0.0
+    dark_code: int = 0
 
 
 class ContactTap:
@@ -102,9 +108,31 @@ class ContactTap:
                     rows[0],
                     rows[TRUTH_R_INDEX : TRUTH_R_INDEX + 3],
                 )
-            elif topic == TOPIC_TRUTH_CONTACT and len(payload) == 40:
-                t, frame, visible, el, rng = struct.unpack("<dQQdd", payload)
-                self.verdicts[int(frame)] = VerdictRow(t, int(frame), int(visible), el, rng)
+            elif topic == TOPIC_TRUTH_CONTACT and len(payload) == CONTACT_BYTES:
+                (
+                    t,
+                    frame,
+                    visible,
+                    el,
+                    rng,
+                    cnr,
+                    margin,
+                    rx,
+                    fspl,
+                    dark,
+                ) = struct.unpack(CONTACT_FMT, payload)
+                self.verdicts[int(frame)] = VerdictRow(
+                    t,
+                    int(frame),
+                    int(visible),
+                    el,
+                    rng,
+                    cnr,
+                    margin,
+                    rx,
+                    fspl,
+                    int(dark),
+                )
             elif topic not in (TOPIC_TRUTH, TOPIC_TRUTH_CONTACT):
                 self.unknown_topics += 1
 
@@ -139,6 +167,11 @@ class BeaconTap:
                 int(struct.unpack_from("<Q", pkt, off["Visible"])[0]),
                 struct.unpack_from("<d", pkt, off["BestElevationDeg"])[0],
                 struct.unpack_from("<d", pkt, off["SlantRangeKm"])[0],
+                struct.unpack_from("<d", pkt, off["CnrDb"])[0],
+                struct.unpack_from("<d", pkt, off["MarginDb"])[0],
+                struct.unpack_from("<d", pkt, off["RxPowerDbw"])[0],
+                struct.unpack_from("<d", pkt, off["FsplDb"])[0],
+                int(struct.unpack_from("<Q", pkt, off["DarkCode"])[0]),
             )
         return taken  # the 2000-packet slice ran out: re-enter next cycle
 
@@ -174,6 +207,23 @@ def site_inertial(longitude_deg: float, sim_time_s: float) -> tuple[float, float
     theta = OMEGA_EARTH * sim_time_s
     lam = math.radians(longitude_deg) + theta
     return (RE_EARTH * math.cos(lam), RE_EARTH * math.sin(lam), 0.0)
+
+
+def tie_floor_s(scenario_path: Path, station: str) -> float | None:
+    """The ``[[spacecraft.link]]`` min_cnr_db for STATION, from the TOML.
+
+    The probe grades the RF tail against the DECLARED floor, and it reads
+    the floor from the same file the world read - probe and plant cannot
+    drift, the station_geometry rule again. None means no tie: the row's
+    RF tail must then be all zeros and BELOW MARGIN must never appear.
+    """
+    data = tomllib.loads(Path(scenario_path).read_text())
+    for sc in data.get("spacecraft", []):
+        for tie in sc.get("link", []):
+            if tie.get("station") == station:
+                floor = tie.get("min_cnr_db")
+                return None if floor is None else float(floor)
+    return None
 
 
 def recompute_elevation_deg(
@@ -240,7 +290,18 @@ def main(argv: list[str] | None = None) -> int:
     contact = pkts["BSK_LINK_CONTACT_STATE_TLM"]
     offsets = {
         name: contact.byte_offset(f".{name}")
-        for name in ("SimTimeS", "Frame", "Visible", "BestElevationDeg", "SlantRangeKm")
+        for name in (
+            "SimTimeS",
+            "Frame",
+            "Visible",
+            "BestElevationDeg",
+            "SlantRangeKm",
+            "CnrDb",
+            "MarginDb",
+            "RxPowerDbw",
+            "FsplDb",
+            "DarkCode",
+        )
     }
 
     dial_deadline = time.monotonic() + 180.0
@@ -336,6 +397,53 @@ def main(argv: list[str] | None = None) -> int:
         if truth.verdicts[f].sim_time_s <= args.until_s
     )
     require(exact, "every shared frame agrees field-for-field on both wires")
+
+    # 1b. THE RF TAIL (GROUND-LINK c): the electrical reading obeys its own
+    #     declared law, and neither wire is allowed to invent one. With no
+    #     tie, the tail is zeros - Basilisk's sentinel for "no RF declared"
+    #     - and BELOW MARGIN is a word nothing may speak. With a tie, the
+    #     margin is arithmetic (CNR minus the floor the TOML declares), the
+    #     why-dark code is the row's own verdict recomputed here, and a
+    #     visible bird is a MEASURED bird: the budget updates every tick.
+    floor = tie_floor_s(Path(args.scenario), args.station)
+    live = [truth.verdicts[f] for f in frames if truth.verdicts[f].sim_time_s <= args.until_s]
+    if floor is None:
+        require(
+            all(
+                row.cnr_db == 0.0
+                and row.margin_db == 0.0
+                and row.rx_power_dbw == 0.0
+                and row.fspl_db == 0.0
+                and row.dark_code in (0, 1)
+                and row.dark_code == (0 if row.visible else 1)
+                for row in live
+            ),
+            "no tie: the RF tail stays zero and dark code never claims margin",
+        )
+    else:
+        require(
+            all(
+                row.cnr_db == 0.0 or abs(row.margin_db - (row.cnr_db - floor)) < 1e-9
+                for row in live
+            ),
+            f"margin is arithmetic against the declared {floor} dB floor",
+        )
+
+        def dark_law(row: VerdictRow) -> bool:
+            """Horizon first, margin second - the world's own law."""
+            if not row.visible:
+                return row.dark_code == 1
+            return row.dark_code == (2 if row.margin_db < 0.0 else 0)
+
+        require(
+            all(dark_law(row) for row in live if row.cnr_db > 0.0),
+            "the why-dark code agrees with the row's own visible and margin",
+        )
+        lit = [row for row in live if row.visible and row.frame > 2]
+        require(
+            bool(lit) and all(row.cnr_db > 0.0 for row in lit),
+            "every visible row (past the init tick) carries a MEASURED CNR",
+        )
 
     # 2. INDEPENDENCE: recompute elevation and visibility from truth r + site.
     worst_gap = 0.0
