@@ -1,0 +1,228 @@
+# The electrical-contacts exhibit (GROUND-LINK(c) step 4): three horizons,
+# one ear that works.
+#
+# Same bird, same 75 deg gates, three sites strung along the track - and
+# the two outer ones wired WEAK honestly: 9.1 dBi (the widest beam the
+# model legally describes) behind a hot 30 000 K LNA - a small antenna
+# with a poor receiver, the classic second-string ground station. The
+# union rule says visible = OR over sites; the RF tail follows the BEST-
+# GEOMETRY station - measured from this flight, and pinned offline in
+# tests/test_contact_world.py::TestMixedStrengthUnion. The union horizon
+# therefore NEVER BLINKS (deaf_west sees the bird from before t=0, east
+# outlives it at ~93 s), and the door's whole conversation happens INSIDE
+# that yes, at the two best-ear HANDOFFS: a cut at t=0 (west best, cnr
+# 2.5), IN CONTACT at ~31 s (west->bench_gate handoff, cnr 51.3), dark
+# again at ~57 s while the sky sits at 82 deg (bench_gate->east, cnr
+# 2.6), and at east's LOS the margin finally yields to the horizon -
+# dark-to-dark, and the dark REASON note speaks. Electrical AOS/LOS are
+# handoffs, not risings: contact is narrow in dB even when the sky is
+# one continuous yes.
+#
+[simulation]
+name = "chief operations plant, exhibit"
+duration = 120.0
+
+[simulation.dt]
+dynamics = 0.1
+# fsw is the FSW tick: the world check, sensor frames, beacon and every
+# anchored digest ride this rate. It must stay an integer multiple of
+# dynamics, and retuning it re-anchors every baseline - full ceremony.
+fsw = 1.0
+
+[world]
+central_body = "earth"
+
+[world.sun]
+position = [1.496e11, 0.0, 0.0]
+
+# --- the ground segment: a place on the planet, referenced below -----------
+[[ground_station]]                      # the strong eye: contact_door's own site
+name = "bench_gate"
+lat = 0.0
+long = 2.5
+elevation = 0.0
+min_elevation = 75.0
+
+[ground_station.antenna]
+frequency = 8.4e9
+directivity_db = 40.0
+tx_power = 20.0
+
+[[ground_station]]                      # deaf on the way in: wide beam, hot LNA
+name = "deaf_west"
+lat = 0.0
+long = 1.0
+elevation = 0.0
+min_elevation = 75.0
+
+[ground_station.antenna]
+frequency = 8.4e9
+directivity_db = 9.1
+tx_power = 20.0
+noise_temperature = 30000.0
+
+[[ground_station]]                      # deaf on the way out: same hardware
+name = "deaf_east"
+lat = 0.0
+long = 4.0
+elevation = 0.0
+min_elevation = 75.0
+
+[ground_station.antenna]
+frequency = 8.4e9
+directivity_db = 9.1
+tx_power = 20.0
+noise_temperature = 30000.0
+
+[environment]
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+[[spacecraft]]
+name = "chief"  # operational identity: the COSMOS target derives from it (SAT_CHIEF)
+ground_stations = ["bench_gate", "deaf_west", "deaf_east"]  # three horizons, one bus
+
+[spacecraft.hub]
+mass = 300.0
+
+[spacecraft.hub.inertia]
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+position = [7.0e6, 0.0, 0.0]
+# SI - metres per second. Circular at r=7000 km is sqrt(mu/r)=7546 m/s;
+# this line once said 7.5461 (km/s), which the schema cannot refuse and
+# gravity happily obeyed: the fleet free-fell until the coverage rule
+# caught it. tests/test_fleet.py keeps that from returning.
+velocity = [0.0, 7546.1, 0.0]
+
+[spacecraft.attitude.initial]
+sigma_BN = [0.05, -0.08, 0.11]
+omega_BN_B = [0.05, -0.04, 0.03]
+
+# --- actuators: three orthogonal reaction wheels -----------------------------
+# max_torque 2 N m on a 750 kg m^2 bus closes the loop in tens of seconds;
+# momentum capacity J*omega_max = 0.2 * 628 = 125 N m s per axis vs the ~37
+# N m s the detumble from this tumble stores - comfortable, and saturation is
+# still reachable if the law ever demands it (the effector clamps internally).
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+# --- sensing: the suite the FSW gets to know the universe through -----------
+# Bias mirrors sim/detumble_scenario.GYRO_BIAS_RADS; noise seeds are derived
+# from the ModelTag by bskforge (deterministic per scenario, no Python RNG).
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+
+# The vehicle's own GNSS opinion - the manifest picks the part,
+# the plant builds a SimpleNav receiver from it. Delete this block and the
+# NavState stream (0x08CF) goes silent: absence declared, not zero-filled.
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# --- the tie: chief's end of the radio path to bench_gate (GROUND-LINK(c)) --
+# The first live RF in a yard graph. It BUDGETS, it never feeds physics: the
+# door still cuts on geometry alone until step (3) swaps the predicate, and
+# the crossing times this bench grades must not move one tick. min_cnr_db is
+# declared comfortably below the near-zenith pass the 75 deg gate permits
+# (the spike measured ~37 dB at zenith), so every wired row should read
+# LINK - the wire stages prove the tail carries numbers, not noise.
+[[spacecraft.link]]
+station = "bench_gate"
+min_cnr_db = 20.0
+
+[spacecraft.link.antenna]
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0
+
+[[spacecraft.link]]                     # the west ear: same floor, worse hardware
+station = "deaf_west"
+min_cnr_db = 20.0
+
+[spacecraft.link.antenna]
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0
+
+[[spacecraft.link]]                     # and the east ear
+station = "deaf_east"
+min_cnr_db = 20.0
+
+[spacecraft.link.antenna]
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0

@@ -44,7 +44,7 @@ def vehicle(
     name: str,
     longitude_deg: float,
     stations: list[str],
-    tie: dict | None = None,
+    tie: dict | list[dict] | None = None,
 ) -> dict:
     """A hub-only vehicle on an equatorial circular orbit over ``longitude_deg``.
 
@@ -65,14 +65,23 @@ def vehicle(
         },
     }
     if tie is not None:
-        doc["link"] = [tie]
+        doc["link"] = tie if isinstance(tie, list) else [tie]
     return doc
 
 
 def station(
-    name: str, longitude_deg: float, min_elevation: float = 5.0, *, radio: bool = False
+    name: str,
+    longitude_deg: float,
+    min_elevation: float = 5.0,
+    *,
+    radio: bool = False,
+    antenna: dict | None = None,
 ) -> dict:
-    """An equatorial registry row at ``longitude_deg``; ``radio`` gives it an end."""
+    """An equatorial registry row at ``longitude_deg``; ``radio`` gives it an end.
+
+    ``antenna`` overrides the end's declared hardware - the mixed-strength
+    union tests wire one strong eye and one deliberately deaf one.
+    """
     row = {
         "name": name,
         "lat": 0.0,
@@ -80,9 +89,12 @@ def station(
         "elevation": 0.0,
         "min_elevation": min_elevation,
     }
-    if radio:
-        row["antenna"] = {"directivity_db": 40.0, "tx_power": 20.0}
+    if radio or antenna is not None:
+        row["antenna"] = antenna or {"directivity_db": 40.0, "tx_power": 20.0}
     return row
+
+
+DEAF = {"directivity_db": 9.1, "tx_power": 20.0, "noise_temperature": 30000.0}
 
 
 def doc(vehicles: list[dict], stations: list[dict] | None = None) -> Any:  # noqa: ANN401
@@ -257,6 +269,102 @@ class TestRfTail:
             doc(
                 [vehicle("sc1", 180.0, ["site"], tie=self._craft_tie(1.0e6))],
                 [station("site", 0.0, radio=True)],
+            )
+        )
+        frame = decode_contact_state(body.contact_state_bytes(1.0, 1))
+        assert frame.visible == 0
+        assert frame.dark_code == 1
+
+
+class TestMixedStrengthUnion:
+    """The step-(4) exhibit's world law, offline: visible = OR, dB = BEST.
+
+    The union rule was rung (b)'s - visible is an OR over referenced sites
+    and geometry comes from the best - and the RF tail inherited it: the
+    row's dB is what the BEST station can actually hear. Nobody had flown
+    the MIXED case: one site strong and visible while another is visible
+    but deaf, then only the deaf one visible. The laws here:
+
+      * a strong best station decides LINK even while a deaf site shares
+        the sky (no flap: weakness elsewhere must not touch the verdict);
+      * when only the deaf site is visible, the horizon says YES and the
+        margin says NO - code 2, measured, slack wide enough that no
+        future bandwidth edit flips it by accident;
+      * the same tie floor rides every site; weakness is the SITES'
+        declared hardware, never a scenario re-declaring the threshold.
+    """
+
+    @staticmethod
+    def _tie(station: str) -> dict:
+        return {
+            "station": station,
+            "min_cnr_db": 20.0,
+            "antenna": {"directivity_db": 30.0, "tx_power": 100.0},
+        }
+
+    def test_strong_best_decides_while_a_deaf_site_shares_the_sky(self) -> None:
+        """Overhead the strong site, a deaf one 2 deg away also above 5 deg."""
+        body, _ = fly_first_vehicle(
+            doc(
+                [
+                    vehicle(
+                        "sc1",
+                        0.0,
+                        ["strong", "deaf"],
+                        tie=[self._tie("strong"), self._tie("deaf")],
+                    )
+                ],
+                [
+                    station("strong", 0.0, radio=True),
+                    station("deaf", 2.0, antenna=DEAF),
+                ],
+            )
+        )
+        frame = decode_contact_state(body.contact_state_bytes(1.0, 1))
+        assert frame.visible == 1
+        assert frame.cnr_db > 30.0, "the best station's dB is the row's dB"
+        assert frame.dark_code == 0, "weakness elsewhere must not touch LINK"
+
+    def test_only_deaf_visible_horizon_says_yes_margin_says_no(self) -> None:
+        """40 deg downrange: the strong eye is dark; the deaf one still sees."""
+        body, _ = fly_first_vehicle(
+            doc(
+                [
+                    vehicle(
+                        "sc1",
+                        40.0,
+                        ["strong", "deaf"],
+                        tie=[self._tie("strong"), self._tie("deaf")],
+                    )
+                ],
+                [
+                    station("strong", 0.0, radio=True),
+                    station("deaf", 40.0, antenna=DEAF),
+                ],
+            )
+        )
+        frame = decode_contact_state(body.contact_state_bytes(1.0, 1))
+        assert frame.visible == 1, "the union is an OR: the deaf site still sees"
+        assert frame.cnr_db > 0.0, "measured - the zero sentinel is a different story"
+        assert frame.margin_db < -10.0, "14-ish dB of honest slack, not a razor"
+        assert frame.dark_code == 2
+
+    def test_dark_everywhere_names_the_horizon_not_the_margin(self) -> None:
+        """Neither eye up: horizon outranks fade, exactly rung (c)'s ordering."""
+        body, _ = fly_first_vehicle(
+            doc(
+                [
+                    vehicle(
+                        "sc1",
+                        90.0,
+                        ["strong", "deaf"],
+                        tie=[self._tie("strong"), self._tie("deaf")],
+                    )
+                ],
+                [
+                    station("strong", 0.0, radio=True),
+                    station("deaf", 40.0, antenna=DEAF),
+                ],
             )
         )
         frame = decode_contact_state(body.contact_state_bytes(1.0, 1))
