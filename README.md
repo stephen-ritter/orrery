@@ -17,7 +17,9 @@ software, and the ground station can never disagree about what was built.
 
 Requirements: Linux or macOS with **Docker** and **[uv](https://docs.astral.sh/uv/)**.
 No cFS source, no COSMOS checkout, no Python setup — the build fetches and pins
-those itself.
+those itself. Writing your own mission? Start at
+[docs/your_first_mission.md](docs/your_first_mission.md) — no prior knowledge
+of cFS or Basilisk assumed.
 
 ```bash
 git clone https://github.com/stephen-ritter/orrery && cd orrery
