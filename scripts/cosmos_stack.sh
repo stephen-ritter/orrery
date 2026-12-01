@@ -141,6 +141,11 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         instead of a bare 1. Same bytes, same offsets - only labels. Each
 #         TRUTH target gains screens/link_gate.txt: the verdict and the door
 #         side by side, with the three readings an operator can trust.
+# 0.1.31: TWIN-MISSION - the GEO twins' carries screens gain the eye and
+#         the store: [opnav]/[camstate] rows and the recorder line appear on
+#         BOTH birds, and CAM_CMD scopes in for both. Nothing hand-written
+#         per bird: the plant's mounts changed, the derived screens changed
+#         with them - the same generation that caught the sun for 0.1.30.
 # 0.1.30: the sunaspect row lands (FACTORY 4b) - SAT targets whose vehicles mount
 #         sun cells gain the SUNASPECT packet and a sun box on their derived
 #         carries screen. First frame row landed by pure selection: the defs and
@@ -151,7 +156,7 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         widget an item that exists in the generated defs). The first
 #         screen the ground does not hand-write: what a bird carries is
 #         one row's fact, so the row says it (FACTORY 3b).
-GEM_VERSION=0.1.30
+GEM_VERSION=0.1.31
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \

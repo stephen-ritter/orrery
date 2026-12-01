@@ -76,8 +76,11 @@ def test_the_camera_line_claims_the_part_in_the_fit() -> None:
     """The manifest's [[camera]] joins the fit vocabulary as hardware."""
     (camera_body,) = build_bodies(CAMERA_SCENARIO)
     assert "camera" in camera_body.fitted_types
+    # TWIN-MISSION (2026-12-01): the GEO twins mounted their eyes, becoming
+    # the law's second instance - the vocabulary claim holds on EVERY plant
+    # that declares the block and only on those.
     for body in build_bodies(TWIN_SCENARIO):
-        assert "camera" not in body.fitted_types, "twin_ops has no rendered eye"
+        assert "camera" in body.fitted_types, "twin_ops mounted a rendered eye"
 
 
 def test_the_opnav_provider_joins_only_the_camera_world() -> None:
@@ -87,10 +90,12 @@ def test_the_opnav_provider_joins_only_the_camera_world() -> None:
     observers = fz.plant_observers(camera_body, clock)
     assert "OPNAV" in observers, "the camera plant publishes no knowledge frame"
     assert "CAMSTATE" in observers, "the camera plant publishes no device-state frame"
+    # the law is "exactly when mounted", and the GEO twins mounted - both
+    # birds now stream the knowledge and device-state frames (TWIN-MISSION).
     for body in build_bodies(TWIN_SCENARIO):
         twin = fz.plant_observers(body, clock)
-        assert "OPNAV" not in twin, "twin_ops has no rendered eye"
-        assert "CAMSTATE" not in twin, "absence is declared per frame, not zero-filled"
+        assert "OPNAV" in twin, "twin_ops mounted the eye but publishes no knowledge frame"
+        assert "CAMSTATE" in twin, "the mounted eye must stream its device state"
 
 
 def test_the_frame_packs_and_reports_silence_before_the_first_render() -> None:

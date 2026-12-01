@@ -124,8 +124,8 @@ def test_union_records_obey_the_startup_grammar() -> None:
         ("camera_record.toml", "chief", True),
         ("camera_downlink.toml", "chief", True),
         ("chief.toml", "chief", False),
-        ("twin_ops.toml", "chief", False),
-        ("twin_ops.toml", "deputy", False),
+        ("twin_ops.toml", "chief", True),  # TWIN-MISSION: the GEO eyes
+        ("twin_ops.toml", "deputy", True),
     ],
 )
 def test_the_camera_authority_wakes_with_the_eye(scenario: str, vehicle: str, woken: bool) -> None:
