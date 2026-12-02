@@ -60,6 +60,8 @@
  * base. BURNSTOP is NOT here: an FC is not a topic. */
 #define CFE_MISSION_FCS_BURN_TOPICID 215
 #define CFE_MISSION_BSK_LINK_BURN_COMMAND_TLM_TOPICID 215
+#define CFE_MISSION_BSK_LINK_TIME_SET_TOPICID 217 /* ground sets MET in FREEZE */
+#define CFE_MISSION_BSK_LINK_TIME_SYNC_TOPICID 218 /* FOLLOW the frame or FREEZE */
 
 /* The fit report: bsk_link's standing verdict/presence state, published
  * for obc_hk to mirror. Bus-internal like the step ack (beacon- and

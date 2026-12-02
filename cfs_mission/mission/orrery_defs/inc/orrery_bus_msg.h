@@ -435,6 +435,40 @@ typedef struct
     BskBurnCmd_Payload_t      Payload;
 } BskBurnCmdTlm_t;
 
+/* TIME AUTHORITY ground commands (bsk_link). The law is written once, in
+ * bsk_link.c: while FOLLOW the sensor frame re-slaves MET every tick, and
+ * a TIME SET is REFUSED - one authority at a time, so a ground set never
+ * quietly races the next frame. In FREEZE the frame stops touching the
+ * clock and TIME SET is obeyed, forward-only and EVS-witnessed against
+ * the last frame time: the craft compares the ground's claim to physics
+ * and says in the event line which one it just believed. */
+typedef struct
+{
+    uint32 Seconds;      /* MET to set [s]                     */
+    uint32 MicroSeconds; /* subsecond part [us]                */
+} __attribute__((packed)) BskTimeSet_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_CommandHeader_t  CommandHeader;
+    BskTimeSet_Payload_t     Payload;
+} BskTimeSetCmd_t;
+
+_Static_assert(sizeof(BskTimeSet_Payload_t) == 8, "TimeSet payload drift vs bsk_link.xml");
+
+typedef struct
+{
+    uint8 Mode;          /* 0 FOLLOW (frame re-slaves), 1 FREEZE (ground sets) */
+} __attribute__((packed)) BskTimeSync_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_CommandHeader_t   CommandHeader;
+    BskTimeSync_Payload_t     Payload;
+} BskTimeSyncCmd_t;
+
+_Static_assert(sizeof(BskTimeSync_Payload_t) == 1, "TimeSync payload drift vs bsk_link.xml");
+
 /* FCS/BurnPayload: the ground's burn ask. Units are the ground's (Newtons,
  * seconds); the firmware knows only the doors (finite, positive, capped
  * duration), never the plant's rating. Axis is normalized onboard. */

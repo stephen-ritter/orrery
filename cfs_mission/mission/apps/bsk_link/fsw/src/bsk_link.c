@@ -640,6 +640,148 @@ static void BSK_Link_SyncMissionTime(void)
     }
 }
 
+/**
+ * TIME SET (ground): move MET, only while FREEZE, only forward, always
+ * witnessed.
+ *
+ * WHY FREEZE-GATED. While FOLLOW, the next frame re-slaves MET anyway, so a
+ * ground set in FOLLOW is either overwritten within a tick or - worse - wins
+ * the race by one tick and moves the mission clock of every decision in that
+ * frame without anyone meaning it. One authority at a time: the ground that
+ * wants to move the clock says so LOUDLY (TIME SYNC FREEZE) first, and the
+ * refusal names the missing step. Same measured ordering as everything else
+ * here: the SET this function forwards reaches the TIME task's pipe before
+ * any consumer the same event wakes.
+ *
+ * WHY FORWARD-ONLY AND WITNESSED. MET is the time ATS and SC compare on; a
+ * step backwards is the accident class, not a nuisance. And the craft holds a
+ * second witness - the last frame's physics time - so every accepted set is
+ * graded against it: within tolerance is quiet truth (the ground and physics
+ * agree), beyond it the craft says out loud, in the event line, that it just
+ * believed the ground over physics. The set still lands: the FREEZE was
+ * commanded, the ground owns the clock now, and obedience with a shout beats
+ * second-guessing an operator who knows something the frame does not.
+ */
+static void BSK_Link_HandleTimeSet(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize)
+{
+    const BskTimeSetCmd_t *Cmd = (const BskTimeSetCmd_t *)BufPtr;
+    CFE_TIME_SetMETCmd_t   MetCmd;
+    CFE_TIME_SysTime_t     Met;
+    CFE_MSG_FcnCode_t      FcnCode = 0;
+    double                 Commanded;
+    double                 MetS;
+    double                 Delta;
+
+    if (MsgSize != sizeof(BskTimeSetCmd_t))
+    {
+        BSK_LinkAppData.TimeSetRefusedCount++;
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SET bad length %u, expected %u: refused", (unsigned int)MsgSize,
+                          (unsigned int)sizeof(BskTimeSetCmd_t));
+        return;
+    }
+    CFE_MSG_GetFcnCode(&BufPtr->Msg, &FcnCode);
+    if (FcnCode != 0)
+    {
+        BSK_LinkAppData.TimeSetRefusedCount++;
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SET unknown function code %u: refused", (unsigned int)FcnCode);
+        return;
+    }
+
+    Commanded = (double)Cmd->Payload.Seconds + (double)Cmd->Payload.MicroSeconds / 1000000.0;
+    Met       = CFE_TIME_GetMET();
+    MetS      = (double)Met.Seconds + (double)Met.Subseconds / 4294967296.0;
+
+    if (BSK_LinkAppData.TimeFollowFrame)
+    {
+        BSK_LinkAppData.TimeSetRefusedCount++;
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SET refused: FRAME is the time authority; command TIME SYNC FREEZE first "
+                          "(commanded %.3f s, MET %.3f s)",
+                          Commanded, MetS);
+        return;
+    }
+    if (Commanded < MetS)
+    {
+        BSK_LinkAppData.TimeSetRefusedCount++;
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SET refused: would walk MET backwards (%.3f -> %.3f); the clock never rewinds",
+                          MetS, Commanded);
+        return;
+    }
+
+    memset(&MetCmd, 0, sizeof(MetCmd));
+    if (CFE_MSG_Init(CFE_MSG_PTR(MetCmd.CommandHeader), CFE_SB_ValueToMsgId(ORRERY_TIME_CMD_MID),
+                     sizeof(MetCmd)) != CFE_SUCCESS)
+    {
+        return; /* fixed mid and size: impossible, but never send half a command */
+    }
+    CFE_MSG_SetFcnCode(CFE_MSG_PTR(MetCmd.CommandHeader), CFE_TIME_SET_MET_CC);
+    MetCmd.Payload.Seconds      = Cmd->Payload.Seconds;
+    MetCmd.Payload.MicroSeconds = Cmd->Payload.MicroSeconds;
+    if (CFE_SB_TransmitMsg(CFE_MSG_PTR(MetCmd.CommandHeader), true) != CFE_SUCCESS)
+    {
+        BSK_LinkAppData.TimeSetRefusedCount++;
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SET %.3f s not accepted by the bus: refused", Commanded);
+        return;
+    }
+
+    BSK_LinkAppData.TimeSetCount++;
+    Delta = Commanded - BSK_LinkAppData.LastSimTimeS;
+    if (BSK_LinkAppData.LastFrame == 0 || Delta > BSK_LINK_TIME_SET_TOL_S || Delta < -BSK_LINK_TIME_SET_TOL_S)
+    {
+        /* No physics witness yet (no frame decoded), or the ground moved the
+         * clock off the frame time by more than tolerance. Obey, and say so. */
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_OFF_INF_EID, CFE_EVS_EventType_INFORMATION,
+                          "TIME SET %.3f -> %.3f s: %.3f s off the frame time (%.3f s) - GROUND believed",
+                          MetS, Commanded, Delta, BSK_LinkAppData.LastSimTimeS);
+    }
+    else
+    {
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_INF_EID, CFE_EVS_EventType_INFORMATION,
+                          "TIME SET %.3f -> %.3f s (frame time %.3f, delta %+.3f within tolerance)",
+                          MetS, Commanded, BSK_LinkAppData.LastSimTimeS, Delta);
+    }
+}
+
+/**
+ * TIME SYNC (ground): choose the time authority. Loud either way - the mode
+ * decides whether the next tick's clock belongs to physics or to the ground,
+ * and a silent flip of that is exactly the mystery this rung exists to kill.
+ */
+static void BSK_Link_HandleTimeSync(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize)
+{
+    const BskTimeSyncCmd_t *Cmd = (const BskTimeSyncCmd_t *)BufPtr;
+    CFE_MSG_FcnCode_t       FcnCode = 0;
+    bool                    Follow;
+
+    if (MsgSize != sizeof(BskTimeSyncCmd_t))
+    {
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SYNC bad length %u, expected %u: refused (mode %s)", (unsigned int)MsgSize,
+                          (unsigned int)sizeof(BskTimeSyncCmd_t),
+                          BSK_LinkAppData.TimeFollowFrame ? "FOLLOW" : "FREEZE");
+        return;
+    }
+    CFE_MSG_GetFcnCode(&BufPtr->Msg, &FcnCode);
+    if (FcnCode != 0 || Cmd->Payload.Mode > 1)
+    {
+        CFE_EVS_SendEvent(BSK_LINK_TIME_SET_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SYNC unknown request (fc=%u mode=%u): refused (mode %s)", (unsigned int)FcnCode,
+                          (unsigned int)Cmd->Payload.Mode, BSK_LinkAppData.TimeFollowFrame ? "FOLLOW" : "FREEZE");
+        return;
+    }
+
+    Follow = (Cmd->Payload.Mode == 0);
+    CFE_EVS_SendEvent(BSK_LINK_TIME_SYNC_INF_EID, CFE_EVS_EventType_INFORMATION,
+                      "TIME authority %s -> %s: frame %s re-slave MET",
+                      BSK_LinkAppData.TimeFollowFrame ? "FOLLOW" : "FREEZE", Follow ? "FOLLOW" : "FREEZE",
+                      Follow ? "will" : "will NOT");
+    BSK_LinkAppData.TimeFollowFrame = Follow;
+}
+
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -2457,8 +2599,13 @@ static void BSK_Link_DrainOneFrame(void)
          * frame wakes anyone: SET_MET reaches the TIME task's pipe first, so
          * TIME is queued ahead of every consumer this publish wakes, and a task
          * deciding on this frame reads a clock freshly set to physics time.
-         * No API promises that task order - the clock bench measures it. */
-        BSK_Link_SyncMissionTime();
+         * No API promises that task order - the clock bench measures it.
+         * Gated by the TIME AUTHORITY: in FREEZE the frame stops touching the
+         * clock, and the ground's sets stand until FOLLOW is restored. */
+        if (BSK_LinkAppData.TimeFollowFrame)
+        {
+            BSK_Link_SyncMissionTime();
+        }
 
         /* The decoded frame becomes mission telemetry: fcs runs its control law
          * on this MsgId, and the beacon streams it, so COSMOS sees exactly what
@@ -2559,6 +2706,11 @@ static int32 BSK_Link_AppInit(void)
         return Status;
     }
 
+    /* TIME AUTHORITY boots in the frame's hands: the clock follows physics
+     * until the ground commands FREEZE. Forgetting can only leave the clock
+     * with the world, never with a stale recollection of a command. */
+    BSK_LinkAppData.TimeFollowFrame = true;
+
     Status = CFE_SB_CreatePipe(&BSK_LinkAppData.CmdPipe, BSK_LINK_PIPE_DEPTH, "BSK_LINK.Pipe");
     if (Status != CFE_SUCCESS)
     {
@@ -2623,6 +2775,24 @@ static int32 BSK_Link_AppInit(void)
     {
         CFE_EVS_SendEvent(BSK_LINK_SUBSCRIBE_ERR_EID, CFE_EVS_EventType_ERROR,
                           "burn frame subscribe failed, status=%08x; burn egress DEAD", (unsigned int)Status);
+    }
+    /* TIME AUTHORITY ground commands. A failed subscribe leaves the clock in
+     * the frame's hands forever - a degraded craft, not a broken one, so it
+     * is loud, not fatal: without these the ground simply keeps losing the
+     * TIME SET refusals, which is the honest failure to see. */
+    Status = CFE_SB_Subscribe(CFE_SB_ValueToMsgId(BSK_LINK_TIME_SET_MID), BSK_LinkAppData.CmdPipe);
+    if (Status != CFE_SUCCESS)
+    {
+        CFE_EVS_SendEvent(BSK_LINK_SUBSCRIBE_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SET subscribe failed, status=%08x; the clock stays with the frame",
+                          (unsigned int)Status);
+    }
+    Status = CFE_SB_Subscribe(CFE_SB_ValueToMsgId(BSK_LINK_TIME_SYNC_MID), BSK_LinkAppData.CmdPipe);
+    if (Status != CFE_SUCCESS)
+    {
+        CFE_EVS_SendEvent(BSK_LINK_SUBSCRIBE_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "TIME SYNC subscribe failed, status=%08x; the clock stays with the frame",
+                          (unsigned int)Status);
     }
     /* The recorder's witnesses, both on CF's own MIDs: what CF was asked to
      * transfer (with the class the ground chose) and how CF closed each
@@ -2923,6 +3093,14 @@ void BSK_LINK_AppMain(void)
                 else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_BURN_COMMAND_TLM_MID)
                 {
                     BSK_Link_ForwardBurn(BufPtr);
+                }
+                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TIME_SET_MID)
+                {
+                    BSK_Link_HandleTimeSet(BufPtr, MsgSize);
+                }
+                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TIME_SYNC_MID)
+                {
+                    BSK_Link_HandleTimeSync(BufPtr, MsgSize);
                 }
                 else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)CF_CMD_MID)
                 {

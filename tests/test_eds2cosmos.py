@@ -507,6 +507,37 @@ def test_bus_struct_header_matches_model(packets: list[Packet]) -> None:
         )
 
 
+def test_time_command_twins_match_the_model(packets: list[Packet]) -> None:
+    """The TIME AUTHORITY twins: C asserts and EDS layout, one number each.
+
+    Commands ride primary(6) + FunctionCode + Checksum = 8 B of header (the
+    fcs_cmd pin above). A schema edit that keeps C compiling but moves the
+    wire fails here, before any bench sends bytes the craft misreads.
+    """
+    header = (MISSION_DEFS.parent / "inc" / "orrery_bus_msg.h").read_text()
+    pinned = dict(
+        (match[1], int(match[0]))
+        for match in [
+            (s.split("==")[1].split(",")[0].strip(), s.split("sizeof(")[1].split(")")[0])
+            for s in header.splitlines()
+            if "_Static_assert(sizeof(" in s
+        ]
+    )
+    twins = (
+        ("BSK_LINK_TIME_SET", "BskTimeSet_Payload_t"),
+        ("BSK_LINK_TIME_SYNC", "BskTimeSync_Payload_t"),
+    )
+    for name, twin in twins:
+        assert _pkt(packets, name).total_bytes() == pinned[twin] + 8, (
+            f"{name}: defs != C twin {pinned[twin]} + 8 B cmd header"
+        )
+    # the payload fields sit where the C struct reads them
+    t_set = _pkt(packets, "BSK_LINK_TIME_SET")
+    assert t_set.byte_offset(".Seconds") == 8
+    assert t_set.byte_offset(".MicroSeconds") == 12
+    assert _pkt(packets, "BSK_LINK_TIME_SYNC").byte_offset(".Mode") == 8
+
+
 def test_topicids_header_mirrors_xml() -> None:
     """orrery_topicids.h == the topic <Define> values in cfe-topicids.xml."""
     import re
@@ -535,9 +566,10 @@ def test_topicids_header_mirrors_xml() -> None:
         )
     # one fit report topic joins apps + parts + ledger + CFDP + burn + fuel
     # + the stamped authority law + the contact verdict row + the sun aspect
-    # row + the electrical budget row (the mirror count grows exactly when a
-    # row lands, which is the test saying so)
-    assert len(xml_topics) == len(c_topics) == 31
+    # row + the electrical budget row + the two TIME AUTHORITY commands (the
+    # mirror count grows exactly when a row or a command lands, which is the
+    # test saying so)
+    assert len(xml_topics) == len(c_topics) == 33
     # sps's four topics left BOTH sides (Phase 3) and stay out: a retired ID
     # is not a free ID, so neither the XML nor the C mirror may hand it out.
     assert not [n for n in c_topics if n.startswith("SPS")]
