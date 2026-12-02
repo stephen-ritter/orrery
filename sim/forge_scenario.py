@@ -122,6 +122,7 @@ from sim.parts import (
     registry_digest,
 )
 from sim.thruster_alloc import allocate_on_times
+from sim.viz_record import apply_recording, write_manifest
 
 #: Standard gravity: the Isp-to-mass-flow conversion Basilisk itself uses
 #: (mdot = F / (Isp * g0)), stated here because the world's fuel door does
@@ -1716,6 +1717,7 @@ class ForgeScenario:
         fit_override: dict[str, bool] | None = None,
         fit_digest: str | None = None,
         fit_declare_ids: dict[str, set[int]] | None = None,
+        viz_record: str | Path | None = None,
     ) -> None:
         """Load the TOML, build the graph, fix the schedule, initialize.
 
@@ -1735,6 +1737,11 @@ class ForgeScenario:
         sc_cfg = config.spacecraft[0]
         _reject_fsw(sc_cfg, scenario_path)
         control_period_s = _resolve_control_period(config, control_period_s, scenario_path)
+        # order the recorder before the builder runs: the viz phase reads the
+        # config, so a recording is decided at load, never patched in after
+        self.viz_recording: Path | None = (
+            apply_recording(config, viz_record) if viz_record is not None else None
+        )
 
         built = ScenarioRunner(config).build()
         ctx = built.context
@@ -1923,6 +1930,7 @@ class ForgeFleet:
         fit_override: dict[str, bool] | None = None,
         fit_digest: str | None = None,
         fit_declare_ids: dict[str, set[int]] | None = None,
+        viz_record: str | Path | None = None,
     ) -> None:
         """Load the multi-vehicle TOML, build every body, initialize once.
 
@@ -1940,6 +1948,10 @@ class ForgeFleet:
         for sc_cfg in config.spacecraft:
             _reject_fsw(sc_cfg, scenario_path)
         control_period_s = _resolve_control_period(config, control_period_s, scenario_path)
+        # record every vehicle of the fleet world, same pre-builder order law
+        self.viz_recording: Path | None = (
+            apply_recording(config, viz_record) if viz_record is not None else None
+        )
 
         built = ScenarioRunner(config).build()
         ctx = built.context
@@ -2147,6 +2159,14 @@ def main(argv: list[str] | None = None) -> int:
         help="claim this registry digest instead of the world's own (stale-firmware injection)",
     )
     add_link_args(ap)
+    ap.add_argument(
+        "--viz-record",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="record the world's the previous renderer stream to PATH (.bin + .manifest.json sidecar);"
+        " a recording world NEEDS the renderer on the socket - boot it first",
+    )
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
     try:
@@ -2155,6 +2175,15 @@ def main(argv: list[str] | None = None) -> int:
         )
     except ValueError as exc:
         ap.error(str(exc))
+    if args.viz_record is not None:
+        # said BEFORE init, because init is where a rendererless recording
+        # world waits forever (sim/viz_record.py law 1): a wall of silence
+        # with no hint is how yesterday's operator loses an afternoon
+        print(
+            f"recording ordered: {args.viz_record} - the renderer on the viz socket"
+            " is this mode's peer; boot it first (scripts/the fetch script, camera service)",
+            flush=True,
+        )
 
     # The recorder's stage is swept by the CRAFT's boot door, not here: the store's
     # inventory is a census published at ES boot, so a sweep that runs after the
@@ -2168,6 +2197,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.port_base:
         ap.error("--port-base is a fleet option; a single vehicle uses --instance")
     return _main_single(args)
+
+
+def _stamp_recording(world: Any, args: argparse.Namespace, completed: bool) -> None:  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
+    """Write the recording's birth certificate once the file is closed.
+
+    A stalled world is stamped too, with ``completed=false``: a recording
+    of a half flight is an artifact worth grading, not debris to hide.
+    """
+    recording = getattr(world, "viz_recording", None)
+    if recording is None:
+        return
+    duration = float(args.duration)
+    side = write_manifest(
+        recording, args.scenario, duration if math.isfinite(duration) else None, completed
+    )
+    if not args.quiet:
+        print(f"recording = {recording} (+ {side.name})", flush=True)
 
 
 def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
@@ -2190,6 +2236,7 @@ def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
         ack_timeout_s=args.ack_timeout,
         pace=args.pace,
         port_base=args.port_base,
+        viz_record=args.viz_record,
     )
     if args.zmq:
         socket_sets = [
@@ -2227,12 +2274,14 @@ def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
     except LockStalled as exc:
         print(f"LOCKSTEP STALL: {exc}", flush=True)
         fleet.close()
+        _stamp_recording(fleet, args, completed=False)
         return 2
     if fleet.rig.stop_requested and not args.quiet:
         print(f"perpetual: stopped on request at sim time {fleet.sim_time_s:.0f} s", flush=True)
 
     final_rates = fleet.rate_norms()
     fleet.close()
+    _stamp_recording(fleet, args, completed=True)
     if not args.quiet:
         for name, start in start_rates.items():
             final = final_rates[name]
@@ -2273,6 +2322,7 @@ def _main_single(args: argparse.Namespace) -> int:
         lockstep=args.zmq,
         ack_timeout_s=args.ack_timeout,
         pace=args.pace,
+        viz_record=args.viz_record,
     )
     if args.zmq:
         scenario.attach_link(
@@ -2302,6 +2352,7 @@ def _main_single(args: argparse.Namespace) -> int:
     except LockStalled as exc:
         print(f"LOCKSTEP STALL: {exc}", flush=True)
         scenario.close()
+        _stamp_recording(scenario, args, completed=False)
         return 2
     if scenario.rig.stop_requested and not args.quiet:
         print(f"perpetual: stopped on request at sim time {scenario.sim_time_s:.0f} s", flush=True)
@@ -2309,6 +2360,7 @@ def _main_single(args: argparse.Namespace) -> int:
     final_rate = scenario.rate_norm()
     peak_torque = max(np.linalg.norm(t) for _, t in scenario.torque_history)
     scenario.close()
+    _stamp_recording(scenario, args, completed=True)
 
     ratio = final_rate / start_rate if start_rate else 0.0
     if not args.quiet:

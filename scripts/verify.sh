@@ -95,6 +95,7 @@ GATES=(
     "live|cam-snap|the shutter pulse buys exactly one NEW frame: next-frame law, a pulse-only outlet, and nothing handed over free|bash scripts/check_cam_snap.sh|"
     "live|cam-store|a full store says no and spends only real receipts: inherited proven files recycle oldest-first, unproven ones stand|bash scripts/check_cam_store.sh|"
     "live|cam-ack|a class-2 receipt closes a frame's life: CF's EOT evicts on the spot, and no receipt means no eviction|bash scripts/check_cam_ack.sh|ground"
+    "live|viz-record|the world's own the previous renderer recording is a real file: frames rise in sim time, a craft moved, the manifest names the decoders it ages with|bash scripts/check_viz_record.sh|"
     "live|two-eyes|one bird, two eyes, one law per eye: each keeps its own cadence and store, ids tallied on the raw port|bash scripts/check_two_eyes.sh|"
     "live|formation-eye|the sister vehicle through the whole loop: pixels have no mass, and the blob's crawl fits the orbit law|bash scripts/check_formation_eye.sh|ground"
     "live|cf-put|a composed ATS image flies INTO the craft and loads as a table; a name the craft cannot keep never leaves the ground|bash scripts/check_cf_put.sh|ground"
