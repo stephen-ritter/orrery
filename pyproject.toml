@@ -7,6 +7,7 @@ dependencies = [
     "bsk[all]~=2.12",
     "pyzmq",
     "bskforge",
+    "xlsxwriter>=3.3.5",
 ]
 
 [tool.uv.sources]
