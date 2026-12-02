@@ -40,6 +40,10 @@
 #define BSK_LINK_WAKE_ERR_EID            31 /* sequencer wake refused by the bus     */
 #define BSK_LINK_CONTACT_INF_EID         32 /* basilisk access verdict (contact)     */
 #define BSK_LINK_POWER_STATE_INF_EID     34 /* basilisk electrical budget (power)    */
+#define BSK_LINK_TIME_SET_INF_EID        35 /* clock set accepted, agrees with frame */
+#define BSK_LINK_TIME_SET_ERR_EID        36 /* clock cmd refused (mode/dir/schema)   */
+#define BSK_LINK_TIME_SET_OFF_INF_EID    37 /* set accepted but OFF the frame time   */
+#define BSK_LINK_TIME_SYNC_INF_EID       38 /* time authority changed by the ground  */
 #define BSK_LINK_SUN_ASPECT_INF_EID      33 /* basilisk sun aspect (rung 4b)       */
 
 #endif /* BSK_LINK_EVENTS_H */

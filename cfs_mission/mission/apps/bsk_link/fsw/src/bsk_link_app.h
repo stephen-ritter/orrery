@@ -127,6 +127,13 @@
 /** SB receive timeout in ms (bounds ZMQ drain latency) */
 #define BSK_LINK_SB_TIMEOUT 500
 
+/* TIME AUTHORITY: how far a ground TIME SET may sit from the last frame's
+ * physics time before the craft calls it out (EVS INFORMATION shout, set obeyed
+ * - FREEZE means the ground owns the clock). Generous against loop delay
+ * (the ground reads sim time off the beacon, so a full one-way lag is
+ * included), tight enough that a jump is never silent. */
+#define BSK_LINK_TIME_SET_TOL_S 0.5
+
 /* The fit report is event telemetry: it re-crosses the bus only when the
  * fit KNOWLEDGE changes (boot handshake, session events). No keepalive
  * exists on purpose - measured on the anchored twin, even a ~2 s
@@ -292,6 +299,22 @@ typedef struct
     double LastSimTimeS;
     double OmegaBnB[BSK_LINK_OMEGA_AXES];
     uint64 LastFrame;
+
+    /* TIME AUTHORITY. While TimeFollowFrame is true the sensor frame re-slaves
+     * MET every tick (BSK_Link_SyncMissionTime) and a ground TIME SET is
+     * REFUSED - one authority at a time, so a set never quietly races the next
+     * frame's SET by the one tick check_clock.sh measures. FREEZE hands the
+     * clock to the ground: the frame stops touching it, TIME SET is obeyed
+     * forward-only, and every verdict is an EVS event - the craft compared the
+     * ground's claim to its own last frame time and says which it believed.
+     * Boot state is FOLLOW (forgetting can only leave the clock in physics'
+     * hands, the gate flag's default direction). bsk_link owns this because it
+     * owns the sync loop: time is the one subject this bridge is allowed an
+     * opinion about, and the opinion is only ever "these bytes are not a clock
+     * I should believe yet". */
+    bool   TimeFollowFrame;
+    uint32 TimeSetCount;        /* accepted sets (any mode)                  */
+    uint32 TimeSetRefusedCount; /* refused sets: mode, direction, or schema   */
 
     /* Telemetry this app puts on the bus for fcs and the beacon. Header is
      * initialized once (like the stock apps) so sequence counts flow. The

@@ -18,7 +18,12 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bash "$REPO/scripts/firmware.sh" check
 RUNTIME="${RUNTIME:-docker}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
-SIM_DURATION="${SIM_DURATION:-45}"
+# 90 sim-s, not 45: the TIME AUTHORITY legs ride ~35 fresh wakes after the
+# skew phase, and UNPACED wakes arrive spaced two sim-s apart (the probe
+# reads at wall pace) - the first full flight starved leg 3 and leg 4 at the
+# 45-s world's end. The script stops the scenario when the client returns,
+# so the paced leg pays nothing but headroom.
+SIM_DURATION="${SIM_DURATION:-90}"
 SIM_MODULE="${SIM_MODULE:-sim.forge_scenario}"
 SIM_ARGS="${SIM_ARGS:---scenario sim/scenarios/chief.toml}"
 LOG="${LOG:-/tmp/opencode/clock_probe_scenario.log}"
@@ -50,6 +55,7 @@ CONTAINER="$("$RUNTIME" run -d --network host --user "$(id -u):$(id -g)" -e HOME
     -e ORRERY_TLM_PORT="$BEACON" -e ORRERY_CMD_PORT="$UPLINK" \
     -e ORRERY_ZMQ_SENSOR_ENDPOINT="tcp://127.0.0.1:$SENSOR" \
     -e ORRERY_ZMQ_CMD_ENDPOINT="tcp://127.0.0.1:$LINK_CMD" \
+    -e ORRERY_LINK_GATE=force-link \
     -v "$REPO:/work" orrery-cfs:dev \
     bash -c "cd /work/cfs_mission/mission/build/exe/cpu1 && ./container-start")"
 
@@ -76,6 +82,12 @@ if ! grep -q "gs_tcp downlink :$BEACON uplink :$UPLINK" <<<"$LOGS" || ! grep -q 
 fi
 
 # Two legs, one mission: the law does not get to choose its pace.
+# LINK GATE note: this bench commands the craft, and the clock's law is not
+# the radio's law - the gate (check_contact.sh, check_exhibit.sh fly that
+# seat) would silently eat these uplinks whenever the world says no-access.
+# This container therefore boots with the yard's declared bypass: gs_tcp
+# announces "LINK GATE bypass ENGAGED (boot env)" on its own console, and
+# the line below says why this seat borrows it.
 for pace_flag in "--pace" ""; do
     [ -n "$pace_flag" ] && leg="paced" || leg="UNPACED"
     echo "--- basilisk scenario ($leg, ${SIM_DURATION} sim-s) ---"
@@ -85,7 +97,7 @@ for pace_flag in "--pace" ""; do
 
     echo "--- clock acceptance client ($leg) ---"
     rc=0
-    uv run python -m sim.clock_probe --instance "$INSTANCE" || rc=$?
+    uv run python -m sim.clock_probe --instance "$INSTANCE" --authority-mode full || rc=$?
 
     sim_rc=0
     # The scenario is ours to stop when the client finishes or fails; only a

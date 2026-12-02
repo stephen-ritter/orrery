@@ -227,6 +227,12 @@
          row of its own. -->
     <Define name="BSK_LINK_BURN_COMMAND_TLM_TOPICID"  value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 215" />
 
+    <!-- TIME AUTHORITY (ground-commandable craft clock): TIME SET moves MET
+         only while TIME SYNC is FREEZE, forward-only, EVS-witnessed against
+         the last frame time. The law is written in bsk_link.c. -->
+    <Define name="BSK_LINK_TIME_SET_TOPICID"          value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 217" />
+    <Define name="BSK_LINK_TIME_SYNC_TOPICID"         value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 218" />
+
     <!-- BEGIN GENERATED (codegen/emit_frames.py): registered part topics -->
     <Define name="BSK_LINK_NAV_STATE_TLM_TOPICID"      value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 207" />
     <Define name="BSK_LINK_ONBOARD_STATE_TLM_TOPICID"  value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 204" />

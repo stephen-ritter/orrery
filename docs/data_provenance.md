@@ -157,6 +157,17 @@ of the world itself.
    If and when ground may edit the world itself (fault injection, what-if
    runs), it gets its own port block, interface, and
    audit trail. A truth *downlink* is a window; a sim *uplink* is a hand.
+6. **The craft clock is physics-fed; the ground borrows it only by named
+   authority.** Every sensor frame re-slaves MET to its own timecode before
+   the frame wakes anyone (`bsk_link`, measured by `scripts/check_clock.sh`),
+   so a decision made on a frame reads physics time. A ground `TIME SET` is
+   therefore REFUSED while the frame holds authority (FOLLOW) — one authority
+   at a time, so a set never quietly wins a tick against the next frame.
+   `TIME SYNC FREEZE` hands the clock to the ground; sets then land
+   forward-only (the clock never rewinds) and every verdict is an EVS event,
+   graded against the craft's own last frame time. `OBC_HK`'s
+   `MISSION_CLOCK_S` is the standing witness: the ground can always read
+   which clock the craft is running on.
 
 ## The machine-checked form
 

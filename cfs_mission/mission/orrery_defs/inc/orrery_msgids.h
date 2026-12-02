@@ -85,6 +85,8 @@
 /** \brief one tick of an accepted burn (fcs -> bsk_link -> sim, never gates;
  * apply-once, so a silent craft stops thrusting - see bsk_link.xml) */
 #define BSK_LINK_BURN_COMMAND_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_BSK_LINK_BURN_COMMAND_TLM_TOPICID)
+#define BSK_LINK_TIME_SET_MID  (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_BSK_LINK_TIME_SET_TOPICID)
+#define BSK_LINK_TIME_SYNC_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_BSK_LINK_TIME_SYNC_TOPICID)
 
 /** \brief cFS TIME service commands (link uses SET_MET to slave MET to the
  * sim timecode) */

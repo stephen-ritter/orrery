@@ -659,6 +659,47 @@
         </EntryList>
       </ContainerDataType>
 
+      <!-- Ground commands for the time authority. The law lives in
+           bsk_link.c (TIME AUTHORITY): the sensor frame re-slaves MET
+           while FOLLOW; a ground TIME SET is obeyed only while FREEZE,
+           only forward, and always with an EVS witness measured against
+           the last frame time - the craft compares the ground's claim
+           to physics and says which one it just believed. -->
+      <ContainerDataType name="TimeSetCmd" baseType="CFE_HDR/CommandHeader">
+      </ContainerDataType>
+      <ContainerDataType name="TimeSetPayload" shortDescription="mission elapsed time to set">
+        <EntryList>
+          <Entry name="Seconds" type="BASE_TYPES/uint32" shortDescription="MET to set [s]" />
+          <Entry name="MicroSeconds" type="BASE_TYPES/uint32" shortDescription="subsecond part of Seconds [us]" />
+        </EntryList>
+      </ContainerDataType>
+      <ContainerDataType name="TimeSetPkt" baseType="TimeSetCmd">
+        <EntryList>
+          <Entry name="Payload" type="TimeSetPayload" />
+        </EntryList>
+      </ContainerDataType>
+      <ContainerDataType name="TimeSyncCmd" baseType="CFE_HDR/CommandHeader">
+      </ContainerDataType>
+      <ContainerDataType name="TimeSyncPayload" shortDescription="time authority mode">
+        <EntryList>
+          <Entry name="Mode" type="BASE_TYPES/uint8" shortDescription="time authority: FOLLOW the sensor frame, or FREEZE and take ground sets">
+            <Constraints>
+              <EnumeratedValueConstraint>
+                <EnumerationList>
+                  <Enumeration label="FOLLOW" value="0" />
+                  <Enumeration label="FREEZE" value="1" />
+                </EnumerationList>
+              </EnumeratedValueConstraint>
+            </Constraints>
+          </Entry>
+        </EntryList>
+      </ContainerDataType>
+      <ContainerDataType name="TimeSyncPkt" baseType="TimeSyncCmd">
+        <EntryList>
+          <Entry name="Payload" type="TimeSyncPayload" />
+        </EntryList>
+      </ContainerDataType>
+
     </DataTypeSet>
 
     <ComponentSet>
@@ -744,6 +785,16 @@
               <GenericTypeMap name="TelemetryDataType" type="FitStateTlm" />
             </GenericTypeMapSet>
           </Interface>
+          <Interface name="TIME_SET" shortDescription="Set mission elapsed time (obeyed while TIME SYNC is FREEZE; forward-only, EVS-witnessed)" type="CFE_SB/Telecommand">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TelecommandDataType" type="TimeSetPkt" />
+            </GenericTypeMapSet>
+          </Interface>
+          <Interface name="TIME_SYNC" shortDescription="Choose the time authority: FOLLOW the sensor frame, or FREEZE and take ground sets" type="CFE_SB/Telecommand">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TelecommandDataType" type="TimeSyncPkt" />
+            </GenericTypeMapSet>
+          </Interface>
         </RequiredInterfaceSet>
         <Implementation>
           <VariableSet>
@@ -763,6 +814,8 @@
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="CamStorageTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_CAM_STORAGE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="BurnCommandTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_BURN_COMMAND_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="FitStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_FIT_STATE_TLM_TOPICID}" />
+            <Variable type="BASE_TYPES/uint16" readOnly="true" name="TimeSetTopicId" initialValue="${CFE_MISSION/BSK_LINK_TIME_SET_TOPICID}" />
+            <Variable type="BASE_TYPES/uint16" readOnly="true" name="TimeSyncTopicId" initialValue="${CFE_MISSION/BSK_LINK_TIME_SYNC_TOPICID}" />
           </VariableSet>
           <ParameterMapSet>
             <ParameterMap interface="SENSOR_FRAME_TLM" parameter="TopicId" variableRef="SensorFrameTlmTopicId" />
@@ -781,6 +834,8 @@
             <ParameterMap interface="CAM_STORAGE_TLM" parameter="TopicId" variableRef="CamStorageTlmTopicId" />
             <ParameterMap interface="BURN_COMMAND_TLM" parameter="TopicId" variableRef="BurnCommandTlmTopicId" />
             <ParameterMap interface="FIT_STATE_TLM" parameter="TopicId" variableRef="FitStateTlmTopicId" />
+            <ParameterMap interface="TIME_SET" parameter="TopicId" variableRef="TimeSetTopicId" />
+            <ParameterMap interface="TIME_SYNC" parameter="TopicId" variableRef="TimeSyncTopicId" />
           </ParameterMapSet>
         </Implementation>
       </Component>
