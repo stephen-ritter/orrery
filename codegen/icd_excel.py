@@ -40,7 +40,7 @@ from codegen.eds2cosmos import (
     content_digest,
     mission_packets,
 )
-from codegen.eds_model import Eds, Item, Leaf, Packet, Padding
+from codegen.eds_model import Eds, Item, Leaf, Packet, Padding, humanize_field
 
 REGEN = (
     "uv run python -m codegen.icd_excel --cfs cfs_mission/cFS "
@@ -147,7 +147,11 @@ def _rows(items: list[Item], direction: str) -> list[ParamRow]:
                 hi=_limits(item)[1],
                 enum="",  # family names arrive with the block context, below
                 layer=_layer(bits, direction),
-                description=(item.description if isinstance(item, Leaf) else "alignment padding"),
+                description=(
+                    item.description or humanize_field(item.name)
+                    if isinstance(item, Leaf)
+                    else "alignment padding"
+                ),
             )
         )
         bits += item.bits
@@ -263,7 +267,10 @@ def _readme_lines(
         (False, "This workbook is rendered from the same resolved EDS database that"),
         (False, "generates the COSMOS cmd/tlm defs and the gs_tcp routing table:"),
         (False, "identical model, identical bit walk - the document cannot drift from"),
-        (False, "the wire. Descriptions are the EDS shortDescription prose."),
+        (False, "the wire. Descriptions are the EDS shortDescription prose - the entry's"),
+        (False, "own sentence, else the sentence its type carries; a field the schema"),
+        (False, "leaves silent is named in plain words (its identifier, lowercased),"),
+        (False, "never a shrug about how the file was generated."),
         (False, ""),
         (False, f"Regenerate:  {REGEN}"),
         (False, f"Schema digest: {digest}  (matches the AUTO-GENERATED header of the defs)"),

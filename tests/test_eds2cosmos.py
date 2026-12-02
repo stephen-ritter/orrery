@@ -1,5 +1,6 @@
 """Golden tests: eds2cosmos against the pinned cFS v7.0.1 checkout."""
 
+import re
 import struct
 from pathlib import Path
 
@@ -104,7 +105,7 @@ def test_obc_hk_tlm_layout(packets: list[Packet]) -> None:
     assert "CommandCounter" in names
     assert "FcsMode" in names
     tlm_text = emit_cosmos(packets)[1]
-    assert 'APPEND_ITEM COMMAND_COUNTER 8 UINT "auto-generated from EDS" LITTLE_ENDIAN' in tlm_text
+    assert 'APPEND_ITEM COMMAND_COUNTER 8 UINT "valid commands received" LITTLE_ENDIAN' in tlm_text
     assert "TELEMETRY SAT_CHIEF OBC_HK_TLM" in tlm_text
     assert f"APPEND_ID_ITEM PKTID 16 UINT {0x08CD}" in tlm_text  # OBC_HK_TLM id
 
@@ -206,10 +207,36 @@ def test_strings_reach_the_ground_as_text(packets: list[Packet]) -> None:
     filename out of telemetry.
     """
     cmd_text, tlm_text = emit_cosmos(packets)
-    assert 'APPEND_PARAMETER SRC_PATH 512 STRING "auto-generated from EDS"' in cmd_text
-    assert 'APPEND_PARAMETER DST_NAME 512 STRING "auto-generated from EDS"' in cmd_text
+    for name in ("SRC_PATH", "DST_NAME"):
+        line = next(
+            line
+            for line in cmd_text.splitlines()
+            if line.strip().startswith(f"APPEND_PARAMETER {name} 512 STRING")
+        )
+        desc = line.split('"')[1]
+        assert desc and "auto-generated" not in desc  # prose, not a shrug
     assert "APPEND_ITEM SRC_FILENAME 512 STRING" in tlm_text
     assert "SRC_FILENAME 512 BLOCK" not in tlm_text
+
+
+def test_every_field_speaks_for_itself(packets: list[Packet]) -> None:
+    """A parameter described as plumbing describes the generator, not the wire.
+
+    Every ITEM/PARAMETER line carries real prose: the entry's
+    shortDescription, else its type's, else the field's own name spoken as
+    words. "auto-generated from EDS" told an operator nothing since the
+    first defs and is now a failure, not a fallback.
+    """
+    cmd_text, tlm_text = emit_cosmos(packets)
+    offenders: list[str] = []
+    for line in (cmd_text + tlm_text).splitlines():
+        if not re.match(r"APPEND(_ID)?_(PARAMETER|ITEM)\b", line.strip()):
+            continue
+        quoted = re.findall(r'"([^"]*)"', line)
+        desc = quoted[-1] if quoted else ""
+        if not desc.strip() or "auto-generated" in desc:
+            offenders.append(line.strip()[:88])
+    assert not offenders, "fields without real descriptions:\n" + "\n".join(offenders[:10])
 
 
 def test_dictionary_knows_the_request_length(packets: list[Packet]) -> None:
