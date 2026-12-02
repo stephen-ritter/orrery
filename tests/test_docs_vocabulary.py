@@ -145,6 +145,12 @@ def test_the_source_tree_speaks_mission_language() -> None:
             or not path.is_file()
         ):
             continue
+        with path.open("rb") as handle:
+            if b"\0" in handle.read(8192):
+                # binary artifact (a workbook, an image): its bytes are
+                # compressed data, not language - the law governs words a
+                # human wrote, and a deflate stream quoting "P4" is chance
+                continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         for number, line in enumerate(text.splitlines(), start=1):
             if CODES.search(line) or "ROAD" + "MAP" in line:

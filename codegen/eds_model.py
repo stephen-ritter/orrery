@@ -66,17 +66,31 @@ def _parse_states(entry: ET.Element) -> dict[int, str]:
     entry with no ``<States>`` is the ordinary case and returns nothing; a
     value that is not an integer (decimal or ``0x``) is skipped rather than
     guessed, because a mis-numbered state is worse than no state at all.
+
+    The standard SEDS shape - ``Constraints/EnumeratedValueConstraint/
+    EnumerationList/Enumeration`` (label + value), which the mission EDS uses
+    for its own enums - parses to the same map: one model truth, so the COSMOS
+    defs, the ICD workbook, and every screen read the SAME words.
     """
     out: dict[int, str] = {}
     box = _find_local(entry, "States")
-    if box is None:
-        return out
-    for state in _findall_local(box, "State"):
-        name, value = state.get("name"), state.get("value")
-        if name is None or value is None:
+    if box is not None:
+        for state in _findall_local(box, "State"):
+            name, value = state.get("name"), state.get("value")
+            if name is None or value is None:
+                continue
+            try:
+                out[int(value, 0)] = name
+            except ValueError:
+                continue
+    for enum in entry.iter():
+        if _local(enum.tag) != "Enumeration":
+            continue
+        label, value = enum.get("label"), enum.get("value")
+        if label is None or value is None:
             continue
         try:
-            out[int(value, 0)] = name
+            out[int(value, 0)] = label
         except ValueError:
             continue
     return out
@@ -156,6 +170,10 @@ class Leaf:
     states: dict[int, str] = field(default_factory=dict)
     array_count: int = 1
     big_endian: bool = False  # wire order; False = target-native (x86 = LE)
+    # the entry's own shortDescription: wire bytes have no prose, so this is
+    # the ONE human-facing sentence the schema carries (the ICD reads it; the
+    # COSMOS defs never had it and keep their generic text)
+    description: str = ""
 
 
 @dataclass
@@ -432,8 +450,19 @@ class Eds:
                     else:
                         leaves = [Leaf(f"{prefix}.{sub}", _bits(leaves) * count, "binary")]
                 elif len(leaves) == 1 and isinstance(leaves[0], Leaf):
-                    # a scalar's own enumeration, if the SEDS says it has one
-                    leaves[0].states = _parse_states(entry)
+                    # an enumeration the ENTRY declares rides onto the one
+                    # scalar it became; an entry that declares nothing must
+                    # not silence what its type already carries (the TIME
+                    # SYNC wrapper squashed its payload's FOLLOW/FREEZE).
+                    own = _parse_states(entry)
+                    if own:
+                        leaves[0].states = own
+                if entry.get("shortDescription") and isinstance(leaves[0], Leaf):
+                    # the prose rides the first scalar of what the entry
+                    # became; a struct entry's words describe the group, and
+                    # each sub-entry carries its own sentence through this
+                    # same door
+                    leaves[0].description = entry.get("shortDescription", "")
                 items.extend(leaves)
             elif tag == "PaddingEntry":
                 items.append(
@@ -601,7 +630,9 @@ class UnknownType(Exception):
 
 def _index(item: Item, i: int) -> Item:
     if isinstance(item, Leaf):
-        return Leaf(f"{item.name}_{i}", item.bits, item.cbase, item.states)
+        return Leaf(
+            f"{item.name}_{i}", item.bits, item.cbase, item.states, description=item.description
+        )
     return Padding(f"{item.name}_{i}", item.bits)
 
 
