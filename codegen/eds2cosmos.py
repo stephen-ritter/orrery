@@ -27,7 +27,7 @@ from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
 
-from codegen.eds_model import Eds, Item, Packet, Padding, load_eds
+from codegen.eds_model import Eds, Item, Packet, Padding, humanize_field, load_eds
 
 TARGET = "SAT_CHIEF"
 
@@ -80,7 +80,15 @@ def _emit_item(item: Item, seen: set[str], is_cmd: bool) -> list[str]:
         name = f"{base}_{suffix}"
         suffix += 1
     seen.add(name)
-    desc = "alignment padding" if isinstance(item, Padding) else "auto-generated from EDS"
+    # description law: the EDS prose the model resolved (entry > type >
+    # nothing), else the field's own name spoken as words - never a string
+    # about how the file was built. Defs quote descriptions in double
+    # quotes, so any quote inside becomes a typographic one.
+    desc = (
+        "alignment padding"
+        if isinstance(item, Padding)
+        else (item.description or humanize_field(item.name))
+    ).replace('"', "'")
     # v6 arity: ITEM takes [desc][endian]; PARAMETER (numeric) takes
     # min max default [desc][endian] -- nil selects the defaults.
     if isinstance(item, Padding):

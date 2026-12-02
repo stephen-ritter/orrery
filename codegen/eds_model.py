@@ -360,6 +360,17 @@ class Eds:
             enc is not None and enc.get("byteOrder") == "bigEndian"
         )
         items = self._leaf_impl(kind, elem, owner, name, depth)
+        # The TYPE's own sentence is prose the field inherits when nothing
+        # more specific said anything: cFE's SEDS put the real words on the
+        # types (ClockState is "Enumerated types identifying the quality of
+        # the current time"), and only a renderer that reads them spares the
+        # operator a shrug. A leaf that already has words keeps its own -
+        # deeper (more specific) prose always wins over this fallback.
+        prose = elem.get("shortDescription", "")
+        if prose:
+            for item in items:
+                if isinstance(item, Leaf) and not item.description:
+                    item.description = prose
         if be:
             for item in items:
                 if isinstance(item, Leaf):
@@ -457,20 +468,38 @@ class Eds:
                     own = _parse_states(entry)
                     if own:
                         leaves[0].states = own
-                if entry.get("shortDescription") and isinstance(leaves[0], Leaf):
-                    # the prose rides the first scalar of what the entry
-                    # became; a struct entry's words describe the group, and
-                    # each sub-entry carries its own sentence through this
-                    # same door
-                    leaves[0].description = entry.get("shortDescription", "")
+                prose = entry.get("shortDescription", "")
+                if prose:
+                    own = [lf for lf in leaves if isinstance(lf, Leaf)]
+                    if own and all(lf.description == own[0].description for lf in own):
+                        # scalar or array: the entry speaks for EVERYTHING
+                        # it became - every array element means the same,
+                        # and the entry's word on a scalar outranks the
+                        # generic sentence its type carries
+                        for lf in own:
+                            lf.description = prose
+                    else:
+                        # struct: sub-entries keep their own sentences and
+                        # the group's words fill only the silent ones
+                        for lf in own:
+                            lf.description = lf.description or prose
                 items.extend(leaves)
             elif tag == "PaddingEntry":
                 items.append(
                     Padding("padding", self.constants.expand_to_int(entry.get("sizeInBits", "0")))
                 )
             elif tag == "ErrorControlEntry":
-                # e.g. the command checksum byte: model as an opaque uint8
-                items.append(Leaf(f"{prefix}.{entry.get('name', 'ErrorControl')}", 8, "uint"))
+                # e.g. the command checksum byte: model as an opaque uint8,
+                # carrying the schema's own words about it (cfe_hdr says
+                # "Checksum, calculated by ground system")
+                items.append(
+                    Leaf(
+                        f"{prefix}.{entry.get('name', 'ErrorControl')}",
+                        8,
+                        "uint",
+                        description=entry.get("shortDescription", "checksum (error control)"),
+                    )
+                )
         return items
 
     def bits_of_ref(self, ref: str) -> int:
@@ -664,4 +693,28 @@ def load_eds(cfs_root: Path, mission_def_files: list[Path], extra_files: list[Pa
     return eds
 
 
-__all__ = ["Constants", "Eds", "Item", "Leaf", "Packet", "Padding", "load_eds"]
+def humanize_field(name: str) -> str:
+    """Last-resort prose: the field's own name, spoken as words.
+
+    Nothing in the schema is silent in a worse way than a shrug: when the
+    entry and the type carry no sentence (a bare CFE_TBL sub-field, a CF
+    spare byte), saying exactly what the name says - "subseconds", "num
+    val requests" - is still the truth, and beats "auto-generated from
+    EDS", which described the file's build system, not the field.
+    """
+    last = name.rsplit(".", 1)[-1]
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", last)
+    words = re.sub(r"[_\s]+", " ", words)
+    return words.strip().lower() or last.lower()
+
+
+__all__ = [
+    "Constants",
+    "Eds",
+    "Item",
+    "Leaf",
+    "Packet",
+    "Padding",
+    "humanize_field",
+    "load_eds",
+]
