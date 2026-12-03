@@ -97,6 +97,7 @@ from sim.fleet import (
     scenario_vehicles,
 )
 from sim.fleet_policy import load_fleet
+from sim.gaze import gaze_wrap
 from sim.lockstep import (
     ACK_TIMEOUT_S,
     LockStalled,
@@ -1931,6 +1932,7 @@ class ForgeFleet:
         fit_digest: str | None = None,
         fit_declare_ids: dict[str, set[int]] | None = None,
         viz_record: str | Path | None = None,
+        gaze: tuple[str, str, float] | None = None,
     ) -> None:
         """Load the multi-vehicle TOML, build every body, initialize once.
 
@@ -1974,6 +1976,29 @@ class ForgeFleet:
             for index, sc_cfg in enumerate(config.spacecraft)
         ]
 
+        # GAZE (the rendezvous rung): one body's torque door grows the stare.
+        # The rig owns each tick's commanded torque - the FCS answer, or zero
+        # while the loop sleeps - and the law rides the SAME write door as
+        # world-side authority, gated on the absolute sim second the ground
+        # plan chose (sim.rendezvous_ats.gaze_engage_s): burns fly born-quiet
+        # before it, wheels fly the stare after it, never both at once.
+        by_name = {body.name: body for body in self.bodies}
+        if gaze is not None:
+            chaser, target, engage_s = gaze
+            if chaser not in by_name or target not in by_name:
+                missing = sorted({chaser, target} - set(by_name))
+                raise ForgeError(
+                    f"--gaze names vehicles this fleet does not carry: {missing} "
+                    f"(this world has {sorted(by_name)})"
+                )
+            if engage_s < 0.0:
+                raise ForgeError(f"--gaze engage second is negative: {engage_s}")
+
+        def _apply_door(body: ForgeBody) -> Callable[[np.ndarray], None]:
+            if gaze is None or body.name != gaze[0]:
+                return body.write_torque
+            return gaze_wrap(body.write_torque, body, by_name[gaze[1]], gaze[2])
+
         # Rig before init, same law as the single-vehicle path: the loop's
         # first tick is the renderer's greeting (see ForgeScenario for both
         # falsified greeters).
@@ -1984,7 +2009,7 @@ class ForgeFleet:
                 RigChannel(
                     name=body.name,
                     gyro=body.gyro,
-                    apply_torque=body.write_torque,
+                    apply_torque=_apply_door(body),
                     truth_provider=(lambda b=body: truth_bytes(b.truth())),
                     kp=np.asarray(kp_rads, dtype=float),
                     observers=plant_observers(body, lambda: (rig.sim_time_s, rig.frame)),
@@ -2160,6 +2185,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     add_link_args(ap)
     ap.add_argument(
+        "--gaze",
+        type=str,
+        default=None,
+        metavar="CHASER:TARGET[:ENGAGE_S]",
+        help="fleet worlds only: steer CHASER's -Z boresight onto TARGET from ENGAGE_S "
+        "onward (sim/gaze law; the ground plan's gaze_engage_s is the single source)",
+    )
+    ap.add_argument(
         "--viz-record",
         type=Path,
         default=None,
@@ -2192,11 +2225,32 @@ def main(argv: list[str] | None = None) -> int:
     # scripts/store_stage.sh carries the law; scripts/fleet.sh up and the craft's
     # own container-start are the two doors that speak it.
     names = scenario_spacecraft(args.scenario)
+    if args.gaze is not None:
+        try:
+            args.gaze_spec = _parse_gaze(args.gaze)
+        except ValueError as exc:
+            ap.error(str(exc))
+        if len(names) == 1:
+            ap.error("--gaze is a fleet option; a single vehicle has nothing to stare at")
+    else:
+        args.gaze_spec = None
     if len(names) > 1:
         return _main_fleet(args, names)
     if args.port_base:
         ap.error("--port-base is a fleet option; a single vehicle uses --instance")
     return _main_single(args)
+
+
+def _parse_gaze(spec: str) -> tuple[str, str, float]:
+    """``CHASER:TARGET[:ENGAGE_S]`` -> validated gaze spec (engage 0.0 = from birth)."""
+    parts = spec.split(":")
+    if len(parts) not in (2, 3) or not all(parts[:2]):
+        raise ValueError(f"--gaze wants CHASER:TARGET[:ENGAGE_S], got {spec!r}")
+    try:
+        engage = float(parts[2]) if len(parts) == 3 else 0.0
+    except ValueError as exc:
+        raise ValueError(f"--gaze engage second is not a number: {parts[2]!r}") from exc
+    return parts[0], parts[1], engage
 
 
 def _stamp_recording(world: Any, args: argparse.Namespace, completed: bool) -> None:  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
@@ -2237,6 +2291,7 @@ def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
         pace=args.pace,
         port_base=args.port_base,
         viz_record=args.viz_record,
+        gaze=args.gaze_spec,
     )
     if args.zmq:
         socket_sets = [
