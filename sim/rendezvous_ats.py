@@ -40,12 +40,13 @@ import argparse
 import math
 import tempfile
 import time
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from codegen.eds2cosmos import build_eds
 from sim import cf_put
-from sim.ats_compose import AtsSequence
+from sim.ats_compose import ATS_HDR_BYTES, AtsSequence
 from sim.burn_probe import (
     EVS_FCS_BURN_DONE_EID,
     FCS_APP,
@@ -63,13 +64,13 @@ from sim.burn_probe import (
 from sim.fleet import ports
 from sim.gaze import MU, pointing_angle_rad
 from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
-from sim.hohmann_ats import GAP, LADDER_NEXT, RUNG_WAIT, RUNGS, said
-from sim.scheduled_flight import sc_start_ats
+from sim.hohmann_ats import GAP, RUNG_WAIT, said
+from sim.scheduled_flight import sc_start_ats, tbl_abort, tbl_activate, tbl_load, tbl_validate
 
 G0 = 9.80665  # m/s^2 - standard gravity, the rocket-equation conversion
 ISP_S = 100.0  # s - the factory Isp the burn era measured
 BUS_KG = 150.0  # kg - the chaser's declared bus
-TANK_KG = 8.0  # kg - sized for this transfer below, with ~15% margin
+TANK_KG = 8.0  # kg - covers the nozzle-priced transfer (~7.27) + pulse slack + 10%
 FORCE_N = 50.0  # N - the along-track pair's honest authority (hohmann era)
 
 R_HIGH = 7.0e6  # m - the deputy's station-keeping circular orbit
@@ -79,6 +80,87 @@ T1 = 60  # s - the first tag (the ladder demonstrably completes by sim t~16)
 
 ATS_NAME = "SC.ATS_TBL1"
 ATS_FILE = "sc_ats_rendz.tbl"  # 16 chars: the craft keeps 19
+
+
+@dataclass
+class TableRung:
+    """One rung of THIS mission's table ladder: word, command, silence.
+
+    The dataclass mirrors Hohmann's ``Rung`` on purpose - the ceremony is
+    identical - but it is a SEPARATE class, because ``Rung.command`` loads
+    Hohmann's filename from its own module, and a borrowed ladder is exactly
+    the mistake of the 2026-12-02 bench (see ``build_ladder``).
+    """
+
+    words: tuple[str, ...]
+    refusal: str
+    enter: str = ""  # which command this rung sends when the client arrives
+    stuck: str = ""  # a refusal that means "withdraw and offer again"
+    deadline: float = 0.0
+
+    def command(self, pkts: dict, client: GroundClient) -> None:
+        """Send what entering this rung sends. The craft's words decide the rest."""
+        tbl = pkts["CFE_TBL_CMD"]
+        if self.enter == "load":
+            client.send_packet(tbl_load(tbl, f"/cf/{ATS_FILE}"))
+        elif self.enter == "validate":
+            client.send_packet(tbl_validate(tbl, ATS_NAME))
+        elif self.enter == "activate":
+            client.send_packet(tbl_activate(tbl, ATS_NAME))
+        elif self.enter == "abort":
+            client.send_packet(tbl_abort(tbl, ATS_NAME))
+
+
+def build_ladder(n_cmds: int, n_bytes: int) -> tuple[dict[str, TableRung], dict[str, str]]:
+    """This mission's ladder, sized by the image the client just composed.
+
+    The 2026-12-02 bench is the whole argument. The client composed a TWO-leg
+    rendezvous table, landed it as ``sc_ats_rendz.tbl``, and a ladder borrowed
+    from the Hohmann client then commanded the craft to load
+    ``/cf/sc_ats_hohmann.tbl`` - a stale file the shared /cf shelf had kept
+    since November 30. It LOADED (the file existed), it VALIDATED (the rung
+    grepped a shape, "Verify ATS Table: command count", never the numbers),
+    and the craft flew Hohmann's three-leg mission for 40 wall-minutes before
+    the separation and fuel witnesses confessed: 103.9 km apart, 3.569 kg
+    spent, a third Hohmann burn lighting up mid-stare. Two laws, both here:
+
+    * THE LADDER LOADS THE FILE ITS OWN CLIENT LANDED - names, not habits;
+    * validate accepts only the counts THIS image implies. A wrong table can
+      still load and still validate; it can no longer pass for the right one.
+    """
+    rungs: dict[str, TableRung] = {
+        "load": TableRung(
+            ("Successful load into working buffer",),
+            "the table service never took an image CFDP proved arrived",
+            enter="load",
+            stuck="already in progress",
+        ),
+        "validate": TableRung(
+            (f"Verify ATS Table: command count = {n_cmds}, byte count = {n_bytes}",),
+            f"SC's validator never spoke this mission's counts ({n_cmds} commands, "
+            f"{n_bytes} bytes): a different /cf file answered - the shared shelf "
+            "keeps every mission's last upload, so the counts ARE the identity",
+            enter="validate",
+        ),
+        "activate": TableRung(
+            ("Successfully Updated",),
+            "the validated image never became the running table",
+            enter="activate",
+        ),
+        "abort": TableRung(
+            ("Table Load Aborted for",),
+            "the refused load was never withdrawn",
+            enter="abort",
+        ),
+    }
+    ladder_next = {
+        "load": "validate",
+        "validate": "activate",
+        "activate": "start-wait",
+        "abort": "load",
+    }
+    return rungs, ladder_next
+
 
 # the stare's geometry: the yard's camera FOV is 0.05 rad (half: 0.025);
 # the verdict demands the boresight inside 80% of the half-FOV - tighter
@@ -95,6 +177,15 @@ STARE_SETTLE_S = 180.0  # s the 90-degree slew gets (90 % settling ~90 s +
 #     well-married minutes of the stare
 STARE_WINDOW_S = 240.0  # s of held stare the verdict samples; engage at
 #     t_gaze = T2 + dt2 + 20 so settle + window close inside the flight
+SAME_SECOND_S = 0.15  # s: the two truth frames a pointing sample may be apart
+#     AT CLOSE RANGE THE WITNESS MUST PAIR ITS NUMBERS OR IT MEASLES ITS OWN
+#     LATENCY: the deputy travels ~7.5 km per second, so a 2 s old frame is a
+#     15 km LIE about where it is - at the 4.6 km of the 2026-12-02 flight that
+#     swung the apparent line of sight past 100 deg and the stare verdict
+#     graded 137.18 deg of a witness artifact while the wheels (integrated
+#     from the world log: 192.6 deg, complete) said the boresight had ARRIVED.
+#     Flight 1's 104 km geometry hid the same defect at ~8 deg. Pairs or none:
+#     an unpaired second is a gap, never a verdict.
 E_CIRCULAR_MAX = 5.0e-4  # the Hohmann era's measured circular band
 
 
@@ -138,20 +229,31 @@ def plan() -> Plan:
     dv2 = v_high - math.sqrt(MU * (2.0 / R_HIGH - 1.0 / a_t))
     t_coast = math.pi * math.sqrt(a_t**3 / MU)
 
-    def leg(mass: float, dv: float) -> tuple[float, float, float]:
-        """Whole-second duration for ``dv``, and what it then actually buys."""
-        kg = mass * (1.0 - math.exp(-dv / (ISP_S * G0)))
-        dur = max(1.0, round(kg * ISP_S * G0 / FORCE_N))
-        kg_r = FORCE_N * dur / (ISP_S * G0)
-        return dur, kg_r, ISP_S * G0 * math.log(mass / (mass - kg_r))
-
-    dt1, kg1, dv1_bought = leg(BUS_KG + TANK_KG, dv1)
-    dt2, kg2, dv2_bought = leg(BUS_KG + TANK_KG - kg1, dv2)
-    t2 = round(T1 + t_coast)
-
     phi1 = _n(R_LOW) * T1  # the chaser has moved this far when leg 1 fires
     axis1 = (-math.sin(phi1), math.cos(phi1), 0.0)  # inertial = body: born-quiet
     axis2 = (math.sin(phi1), -math.cos(phi1), 0.0)  # prograde at the apsis line phi1+pi
+
+    def leg(mass: float, dv: float, l1: float) -> tuple[float, float, float]:
+        """Whole-second duration for ``dv``, and what it then actually buys.
+
+        THE FUEL METER CHARGES PER NOZZLE, NOT PER NEWTON: the cross-X
+        allocation spends every requested component separately, so a burn
+        along a unit axis costs ``|ax|+|ay|+|az|`` kg-equivalent, never 1.0.
+        The 2026-12-02 flight measured the law: a 3.8-degree axis paid +6.4%
+        the straight-line price refused to carry (7.379 kg spent against a
+        promised 6.832; priced per nozzle the plan itself says 7.268 and the
+        books close inside the witness band). Only the requested direction
+        pushes, so the bought dv divides by the same factor.
+        """
+        kg = mass * (1.0 - math.exp(-dv / (ISP_S * G0)))
+        dur = max(1.0, round(kg * ISP_S * G0 / FORCE_N))
+        kg_r = l1 * FORCE_N * dur / (ISP_S * G0)
+        return dur, kg_r, (ISP_S * G0 / l1) * math.log(mass / (mass - kg_r))
+
+    l1 = abs(axis1[0]) + abs(axis1[1]) + abs(axis1[2])  # axis2 mirrors axis1
+    dt1, kg1, dv1_bought = leg(BUS_KG + TANK_KG, dv1, l1)
+    dt2, kg2, dv2_bought = leg(BUS_KG + TANK_KG - kg1, dv2, l1)
+    t2 = round(T1 + t_coast)
 
     # the deputy's born phase, so its angle at the arrival second rides
     # STANDOFF_M along-track ahead of the chaser's arrival (angle phi1 + pi)
@@ -225,8 +327,10 @@ class Watch:
     settle_at: float = 0.0
     stare_stop: float = float("inf")
     worst_pointing: float = 0.0
+    worst_at: float = 0.0  # sim-second of the worst aim, for the autopsy
     min_sep: float = float("inf")
     samples: int = 0
+    trace: list[tuple[float, float]] = field(default_factory=list)  # (sim-s, rad)/30 s
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -253,6 +357,19 @@ def main(argv: list[str] | None = None) -> int:
     seq.add(T1, burn_packet(pkts, FORCE_N, pl.dt1, pl.axis1))
     seq.add(pl.t2, burn_packet(pkts, FORCE_N, pl.dt2, pl.axis2))
     image = seq.image(description="orrery rendezvous: two exact legs, one stored ATS")
+
+    # THE LADDER IS THIS MISSION'S OWN, sized by the image above: it loads the
+    # file this client lands, and the craft's counts must read this table back
+    # (build_ladder carries the bench story of the borrowed ladder). THE CRAFT
+    # COUNTS EACH COMMAND WITH ITS ATS ENTRY HEADER: VerifyATS's byte count is
+    # the per-entry header plus the packet, measured twice over the one
+    # image() writer - the Hohmann table's 3 commands reported "byte count =
+    # 168" (3 x (8 + 48)), and the 2026-12-02 re-fly refused its OWN table
+    # for asking 96: a raw packet sum is not what the craft says.
+    rungs, ladder_next = build_ladder(
+        len(seq.entries),
+        sum(ATS_HDR_BYTES + len(packet) for _, packet in seq.entries),
+    )
 
     block = ports(args.instance)
     tgt = ports(args.target_instance)
@@ -283,9 +400,9 @@ def main(argv: list[str] | None = None) -> int:
         w.stage = next_stage
         w.mark = len(log.events)
         w.due_at = time.monotonic() + GAP
-        if next_stage in RUNGS:
-            RUNGS[next_stage].deadline = time.monotonic() + wait
-            RUNGS[next_stage].command(pkts, client)
+        if next_stage in rungs:
+            rungs[next_stage].deadline = time.monotonic() + wait
+            rungs[next_stage].command(pkts, client)
         elif next_stage == "start-wait":
             w.starts += 1
             client.send_packet(sc_start_ats(pkts["SC_CMD"]))
@@ -343,14 +460,14 @@ def main(argv: list[str] | None = None) -> int:
                     go("load")
                 continue
 
-            if stage in RUNGS:
-                rung = RUNGS[stage]
+            if stage in rungs:
+                rung = rungs[stage]
                 if now < w.due_at:
                     continue
                 hit = next((t for t in (said(log, p, w.mark) for p in rung.words) if t), None)
                 if hit:
                     print(f"{stage}: {hit!r}")
-                    go(LADDER_NEXT[stage])
+                    go(ladder_next[stage])
                     continue
                 stuck = said(log, rung.stuck, w.mark) if rung.stuck else None
                 if stuck:
@@ -452,7 +569,7 @@ def main(argv: list[str] | None = None) -> int:
                 if sim_t < pl.t_gaze + STARE_SETTLE_S:
                     continue
                 require(
-                    deputy.latest is not None and abs(deputy.latest[0] - sim_t) < 2.0,
+                    deputy.latest is not None and abs(deputy.latest[0] - latest[0]) < SAME_SECOND_S,
                     "both truth streams speak the same second: the stare has two witnesses",
                 )
                 w.stare_stop = sim_t + STARE_WINDOW_S
@@ -460,15 +577,19 @@ def main(argv: list[str] | None = None) -> int:
                 continue
 
             if stage == "stare":
-                if deputy.latest is None or abs(deputy.latest[0] - sim_t) > 2.0:
-                    continue  # one stream behind is a gap, not a verdict
-                sep = _separation(latest, deputy.latest)
-                # truth slot 7..9 is the MRP sigma_BN (the EDS field is
-                # 4-wide but the encoder writes 3 - the burn ledger's
-                # offset is that padding's fault, sim/burn_probe.py)
-                ang = pointing_angle_rad(latest[7:10], latest[1:4], deputy.latest[1:4])
+                dep = deputy.latest
+                ang = stare_sample(latest, dep)
+                if ang is None or dep is None:
+                    continue  # a late twin is a gap, not a verdict: SAME_SECOND_S
+                sep = _separation(latest, dep)
                 w.min_sep = min(w.min_sep, sep)
-                w.worst_pointing = max(w.worst_pointing, ang)
+                if ang > w.worst_pointing:
+                    w.worst_pointing, w.worst_at = ang, sim_t
+                # a worst-number-only verdict cannot be autopsied: flight 3's
+                # 137 deg named no WHEN, and WHEN is the whole investigation
+                # (mid-slew? settled then kicked? one bad frame?)
+                if not w.trace or sim_t - w.trace[-1][0] >= 30.0:
+                    w.trace.append((sim_t, ang))
                 w.samples += 1
                 if sim_t >= w.stare_stop:
                     require(
@@ -486,6 +607,13 @@ def main(argv: list[str] | None = None) -> int:
                         f"THE STARE HOLDS: worst aim error {math.degrees(w.worst_pointing):.2f}"
                         f" deg over the window, band {math.degrees(POINTING_MAX_RAD):.2f} deg "
                         "(80% of the camera's half-FOV) - the boresight rides the true LOS",
+                    )
+                    print(
+                        "  aim trace, one sample per 30 sim-s (deg): "
+                        + "  ".join(f"{t:.0f}s:{math.degrees(a):.2f}" for t, a in w.trace)
+                    )
+                    print(
+                        f"  worst {math.degrees(w.worst_pointing):.2f} deg at t={w.worst_at:.0f} s"
                     )
                     print(
                         f"RENDEZVOUS CLOSED OPEN-LOOP: e {e_now:.1e}, min separation "
@@ -512,12 +640,30 @@ def main(argv: list[str] | None = None) -> int:
 # ------------------------------------------------------------- truth geometry
 
 
-def _rv(frame: tuple[float, ...]) -> tuple[list[float], list[float]]:
+def stare_sample(
+    chief_frame: Sequence[float], deputy_frame: Sequence[float] | None
+) -> float | None:
+    """The pointing angle for one PAIR of truth frames, or None if unpaired.
+
+    SAME_SECOND_S is the whole law (its comment carries the 137-deg story):
+    the deputy moves ~7.5 km per second, so a late frame is not a blurry
+    measurement, it is a measurement of a DIFFERENT geometry. An unpaired
+    second is a gap - the witness scores pairs or it scores nothing.
+    """
+    if deputy_frame is None or abs(deputy_frame[0] - chief_frame[0]) > SAME_SECOND_S:
+        return None
+    # truth slots 7..9 are the MRP sigma_BN (the EDS field is 4-wide but the
+    # encoder writes 3 - the burn ledger's offset is that padding's fault,
+    # sim/burn_probe.py)
+    return pointing_angle_rad(chief_frame[7:10], chief_frame[1:4], deputy_frame[1:4])
+
+
+def _rv(frame: Sequence[float]) -> tuple[list[float], list[float]]:
     """Position and velocity out of the 22-double truth frame (hohmann's law)."""
     return list(frame[1:4]), list(frame[4:7])
 
 
-def _eccentricity(frame: tuple[float, ...]) -> float:
+def _eccentricity(frame: Sequence[float]) -> float:
     r, v = _rv(frame)
     rn = math.sqrt(sum(c * c for c in r))
     e_vec = [
@@ -528,12 +674,12 @@ def _eccentricity(frame: tuple[float, ...]) -> float:
     return math.sqrt(sum(c * c for c in e_vec))
 
 
-def _radial_rate(frame: tuple[float, ...]) -> float:
+def _radial_rate(frame: Sequence[float]) -> float:
     r, v = _rv(frame)
     return sum(a * b for a, b in zip(r, v, strict=True)) / math.sqrt(sum(c * c for c in r))
 
 
-def _separation(a: tuple[float, ...], b: tuple[float, ...]) -> float:
+def _separation(a: Sequence[float], b: Sequence[float]) -> float:
     return math.dist(a[1:4], b[1:4])
 
 

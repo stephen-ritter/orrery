@@ -111,6 +111,7 @@ GATES=(
     "live|contact-door|the wire obeys the horizon: dark before AOS, silent after LOS, uplink refused in the dark, the shell's bypass heals the link mid-dark and the release re-cuts it|bash scripts/check_contact.sh|"
     "live|contact-fade|the wire obeys the margin: a pass the horizon opens and the door never does, uplink refused by margin not horizon, the bypass heals it anyway, and the console never once says IN CONTACT|bash scripts/check_fade.sh|"
     "live|contact-exhibit|three horizons one ear: the union horizon never blinks, and the door opens and shuts INSIDE it on the best-ear handoffs - IN CONTACT earned only by the site that can hear, darknesses named, the reason-note speaks at the final LOS|bash scripts/check_exhibit.sh|"
+    "live|rendezvous|a chief climbs 80 km on two tagged legs and holds its boresight on the deputy: the plan was arithmetic before it was a table, the stare is truth-witnessed, and the flight records itself for the owner's replay|bash scripts/check_rendezvous.sh|ground"
 )
 
 declare -A TIER_RANK=([offline]=1 [build]=2 [live]=3)

@@ -291,8 +291,8 @@ def desired_rate(
     los1 /= np.linalg.norm(los1)
     q1 = desired_q(r1, v1, los1)
     # omega_des from the two frames, no quaternion composition (the [BN]
-    # product rule maps backwards - measured): the active matrices D, D1
-    # give the inertial skew (D1 - D) D^T / eps, whose vector is the rate.
+    # product rule maps backwards - measured): the active matrices d0, d1
+    # give the inertial skew (d1 - d0) d0^T / eps, whose vector is the rate.
     d1 = q_to_matrix(q1).T  # active: body axes (desired-at-t+eps) in inertial
     d0 = q_to_matrix(q_des).T
     skew = (d1 - d0) @ d0.T / eps
