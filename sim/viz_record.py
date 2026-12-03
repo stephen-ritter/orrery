@@ -39,6 +39,22 @@ from documentation:
    stays the same arithmetic - and a file that argues with BOTH readings
    is called broken, which is the whole point of the parser.
 
+   A THIRD framing fault was measured on 2026-12-03, and it is not a
+   framing at all but a HOLE: Basilisk's file writer drops message BODIES
+   while leaving their length prefixes behind. ``vizInterface.cpp:1295``
+   writes a message's varint length, the headless camera path then takes a
+   shortcut at ``:1386-1394`` (it pings the renderer and returns), and the
+   body write at ``:1398`` never happens. So every camera render tick - and
+   the first 11 messages of the run, whatever the camera does - leaves an
+   orphan prefix pointing at a payload that was never written. On the
+   rendezvous tape the census said it exactly: 706 orphan prefixes, 695 of
+   them spaced 5.00 s apart, the camera's render rate, and 695 matching
+   0.2 s gaps in the recorded times. Such a file is unopenable by ANY
+   length-following reader, the previous renderer included - which is why the player says
+   "parsing failed on message" on a world whose only crime was carrying a
+   camera. The payloads themselves are intact, so ``repair_recording``
+   below stitches the stream back together.
+
 3. **A ``.bin`` ages with its decoder.** (``the renderer pin``'s skew lesson,
    third telling.) A recording speaks only to the the previous renderer generation that
    matches the Basilisk stream that wrote it, so every file lands with a
@@ -48,6 +64,7 @@ from documentation:
 
 usage (the verdict voice):
     uv run python -m sim.viz_record grade logs/viz/<run>.bin [--duration S]
+    uv run python -m sim.viz_record repair logs/viz/<run>.bin [--out other.bin]
 """
 
 from __future__ import annotations
@@ -328,6 +345,124 @@ def _read_anchored_frames(buf: bytes, anchors: list[int]) -> list[Frame]:
     return frames
 
 
+# -------------------------------------------------------------------------- repair
+
+_ENVELOPE_LEADS = (b"\x0a\x0b\x08", b"\x0a\x0c\x08", b"\x0a\x0d\x08")
+
+
+def _envelope_lead(buf: bytes, start: int) -> tuple[int, float] | None:
+    """A record payload's right to exist: a state envelope led by field 1.
+
+    The signature is ``0a <ln> 08 <seq varint> 11 <ns double>`` and the
+    declared submessage length must cover exactly that sequence and that
+    double. Noise which merely resembles the header is refused - the whole
+    thing has to decode and end precisely where the envelope ends.
+    """
+    if not any(buf.startswith(sig, start) for sig in _ENVELOPE_LEADS):
+        return None
+    try:
+        ln, k = _varint(buf, start + 1)
+        _, k = _varint(buf, k)  # the envelope's own field-1 key
+        seq, k = _varint(buf, k)  # the sequence
+        if buf[k] != 0x11:  # field 2 must be the fixed64 sim time
+            return None
+        (time_ns,) = struct.unpack_from("<d", buf, k + 1)
+        if ln != k + 7 - start:  # key + length + sequence + the 8-byte double
+            return None
+    except (ValueError, struct.error, IndexError):
+        return None
+    return seq, time_ns
+
+
+def _record_at(buf: bytes, i: int) -> tuple[int, int, int, float] | None:
+    """The conforming record whose length prefix starts at ``i``, if any.
+
+    ``(body_start, body_length, sequence, time_ns)`` when the declared
+    payload is in bounds and leads with a state envelope. A dropped body
+    leaves an orphan prefix: it declares a length, has no payload, and the
+    bytes it points at belong to the NEXT record - which is exactly why
+    the envelope test, not the length, is what tells a hole from a frame.
+    """
+    try:
+        ln, body = _varint(buf, i)
+    except ValueError:
+        return None
+    if ln <= 0 or body + ln > len(buf):
+        return None
+    env = _envelope_lead(buf, body)
+    if env is None:
+        return None
+    return body, ln, env[0], env[1]
+
+
+def repair_recording(source: str | Path, destination: str | Path | None = None) -> dict:
+    """Rewrite a recording as strictly conforming ``[length][message]`` records.
+
+    A tape whose bodies were dropped by the writer's headless-camera path
+    (law 2's third fault) still holds every message it ever wrote - only
+    the index to them lies. So the repair reads forward from each length
+    prefix and keeps a record when its payload LEADS with a state envelope
+    whose sequence and time both advance; a prefix whose payload is absent
+    fails that test and is dropped along with the lie it told. Nothing is
+    rewritten, re-encoded, or invented: kept records are copied byte for
+    byte, so the repaired file carries the same states, the same plume
+    bytes, the same camera config as the tape it came from.
+
+    A healthy tape is a no-op - the walk keeps every record and drops no
+    prefix, so the repair is safe to run on anything. The verdict is only
+    paid out after the repaired bytes are re-read by the classic walk: a
+    repair that still does not sweep clean is a failure, not a file.
+
+    ``destination`` defaults to the source (repaired in place, atomically).
+    """
+    src = Path(source)
+    dst = src if destination is None else Path(destination)
+    buf = src.read_bytes()
+    out = bytearray()
+    i = orphans = kept = 0
+    last_seq, last_t = -1, -1.0
+    while i < len(buf):
+        rec = _record_at(buf, i)
+        if rec is not None and rec[2] > last_seq and rec[3] > last_t:
+            body, ln, last_seq, last_t = rec
+            out += buf[i : body + ln]
+            kept += 1
+            i = body + ln
+            continue
+        try:
+            _, nxt = _varint(buf, i)
+        except ValueError:
+            break
+        if nxt <= i:
+            break
+        i = nxt
+        orphans += 1
+    tail = len(buf) - i
+    repaired = bytes(out)
+    frames, error = _read_classic_frames(repaired)
+    if error is not None or len(frames) != kept:
+        raise ValueError(
+            f"{src}: repair failed ({len(frames)} of {kept} records sweep clean): {error}"
+        )
+    if not frames:
+        raise ValueError(f"{src}: repair found no conforming records at all")
+    if dst == src:
+        tmp = dst.with_suffix(dst.suffix + ".repairing")
+        tmp.write_bytes(repaired)
+        tmp.replace(dst)
+    else:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(repaired)
+    return {
+        "bytes_in": len(buf),
+        "bytes_out": len(repaired),
+        "frames": kept,
+        "orphan_prefixes_dropped": orphans,
+        "tail_bytes_dropped": tail,
+        "changed": len(buf) != len(repaired) or orphans > 0 or tail > 0,
+    }
+
+
 def grade_recording(path: str | Path, duration_s: float | None = None) -> str:
     """The verdict, in one honest sentence; raises AssertionError with the fault."""
     frames = read_frames(path)
@@ -439,7 +574,29 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("recording", type=Path)
     g.add_argument("--duration", type=float, default=None, help="the run's sim window [s]")
     g.add_argument("--no-manifest", action="store_true", help="skip the sidecar's laws")
+    r = sub.add_parser("repair", help="rewrite a tape as conforming records (dropped bodies)")
+    r.add_argument("recording", type=Path)
+    r.add_argument("--out", type=Path, default=None, help="where to write it (default: in place)")
     args = ap.parse_args(argv)
+
+    if args.cmd == "repair":
+        try:
+            report = repair_recording(args.recording, args.out)
+        except (ValueError, OSError) as exc:
+            print(f"VIZ REPAIR FAIL: {exc}", file=sys.stderr)
+            return 1
+        dest = Path(args.recording) if args.out is None else args.out
+        if not report["changed"]:
+            print(
+                f"VIZ REPAIR: {args.recording} was already conforming ({report['frames']} records)"
+            )
+            return 0
+        print(
+            f"VIZ REPAIR OK: {report['frames']} records kept, "
+            f"{report['orphan_prefixes_dropped']} orphan length prefixes dropped, "
+            f"{report['bytes_in']} -> {report['bytes_out']} bytes -> {dest}"
+        )
+        return 0
 
     if args.cmd == "grade":
         try:
