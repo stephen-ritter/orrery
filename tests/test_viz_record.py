@@ -10,17 +10,20 @@ here needs Basilisk's simulation, a socket, or the licensed player.
 from __future__ import annotations
 
 import struct
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
 
 from sim.viz_record import (
+    _read_classic_frames,
     apply_recording,
     grade_recording,
     main,
     manifest_path,
     read_frames,
     read_manifest,
+    repair_recording,
     write_manifest,
 )
 
@@ -172,3 +175,84 @@ def test_grade_voice_refuses_a_manifest_saying_incomplete(
     write_manifest(bin_path, SCENARIO, 6.0, completed=False)
     assert main(["grade", str(bin_path), "--duration", "6"]) == 1
     assert "did not complete" in capsys.readouterr().err
+
+
+# ----------------------------------------------------------- repair (dropped bodies)
+
+
+def _writer_holes(frames: list[bytes], every: int) -> tuple[bytes, list[bytes]]:
+    """Punch the writer's hole into a tape: announce a message, never write it.
+
+    This is the fault measured on the 2026-12-03 rendezvous recording, where
+    Basilisk's headless-camera path returns between the length prefix
+    (``vizInterface.cpp:1295``) and the body write (``:1398``): the file
+    keeps a prefix for every skipped frame and loses the payload. The holes
+    arrived every render rate - 695 of them, 5.00 s apart - plus the first
+    11 messages of the run, and the owner's player called the result
+    "parsing failed on message".
+    """
+    out = bytearray()
+    survivors: list[bytes] = []
+    for idx, frame in enumerate(frames, start=1):
+        if idx % every == 0:
+            out += _varint(len(frame))  # the prefix survives; the body does not
+            continue
+        out += frame
+        survivors.append(frame)
+    return bytes(out), survivors
+
+
+def test_the_writer_hole_breaks_the_classic_walk(tmp_path: Path) -> None:
+    """A body dropped behind its own length prefix desynchronises the stream.
+
+    The witness for the repair: the holed tape must NOT sweep clean, or the
+    repair below would be curing a symptom nobody has.
+    """
+    path = tmp_path / "holed.bin"
+    holed, _ = _writer_holes(_good_frames(12), every=4)
+    path.write_bytes(holed)
+    frames, error = _read_classic_frames(holed)
+    assert error is not None, "a hole in the tape must break a length-following reader"
+    assert len(frames) < 12
+
+
+def test_repair_restores_a_tape_whose_bodies_the_writer_dropped(tmp_path: Path) -> None:
+    """The payloads are intact; only the index lies. Repair is the index fix."""
+    frames = _good_frames(12)
+    holed, survivors = _writer_holes(frames, every=4)
+    src = tmp_path / "holed.bin"
+    src.write_bytes(holed)
+
+    report = repair_recording(src, tmp_path / "fixed.bin")
+    assert report["orphan_prefixes_dropped"] == 3
+    assert report["frames"] == 9
+    assert report["changed"] is True
+    assert (tmp_path / "fixed.bin").read_bytes() == b"".join(survivors)  # byte for byte
+
+    fixed = read_frames(tmp_path / "fixed.bin")
+    assert [f.seq for f in fixed] == [s for i, s in enumerate(range(1, 13), start=1) if i % 4]
+    assert all(b > a for a, b in pairwise(f.time_ns for f in fixed))
+    assert fixed[-1].seq == 11  # frame 12 was the last hole
+    assert fixed[-1].states["chief"][1] == pytest.approx(20_000.0)  # the flight survived
+
+
+def test_repair_of_a_conforming_tape_changes_nothing(tmp_path: Path) -> None:
+    """Healthy in, identical out: the repair is safe to run on anything."""
+    src = tmp_path / "healthy.bin"
+    src.write_bytes(_recording(_good_frames()))
+    report = repair_recording(src, tmp_path / "same.bin")
+    assert report["changed"] is False
+    assert report["orphan_prefixes_dropped"] == 0
+    assert (tmp_path / "same.bin").read_bytes() == src.read_bytes()
+
+
+def test_repair_voice_reports_the_holes_it_closed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The CLI names the count: a silent rewrite is not a witness."""
+    holed, _ = _writer_holes(_good_frames(10), every=5)
+    src = tmp_path / "holed.bin"
+    src.write_bytes(holed)
+    assert main(["repair", str(src), "--out", str(tmp_path / "fixed.bin")]) == 0
+    out = capsys.readouterr().out
+    assert "VIZ REPAIR OK" in out and "2 orphan length prefixes dropped" in out
