@@ -253,3 +253,140 @@ def test_fleet_world_with_gaze_engaged_actually_turns_toward_the_station() -> No
         assert end < 0.15, f"300 s of authority left {end:.3f} rad of aim error"
     finally:
         world.close()
+
+
+# ---------------------------------------------------------------------- the ladder
+
+
+def test_the_ladder_loads_the_file_this_client_landed() -> None:
+    """Bench law from the 2026-12-02 flight: a borrowed ladder is a wrong name.
+
+    That bench composed a TWO-leg rendezvous table, landed it over CFDP as
+    ``sc_ats_rendz.tbl``, and a ladder imported from the Hohmann client then
+    commanded the craft to load ``/cf/sc_ats_hohmann.tbl`` - stale on the
+    shared /cf shelf since November 30, and VALIDATE-able, because the rung
+    grepped a shape ("Verify ATS Table: command count") instead of reading
+    the numbers. The craft flew three Hohmann legs for 40 wall-minutes; the
+    separation and fuel witnesses finally confessed (103.9 km, 3.569 kg, a
+    Hohmann burn lit mid-stare). This test pins both halves of the cure:
+    the load packet's BYTES name this mission's file, and the validate word
+    accepts only the counts this image implies - a wrong table can still
+    load and validate, but it can no longer pass for the right one.
+    """
+    from types import SimpleNamespace
+    from typing import cast
+
+    import sim.hohmann_ats as hohmann
+    from codegen.eds2cosmos import build_eds
+    from sim.ats_compose import ATS_HDR_BYTES, AtsSequence
+    from sim.burn_probe import BurnLog, burn_packet
+    from sim.ground_probe import CFS, MISSION_DEFS, GroundClient
+    from sim.hohmann_ats import said
+    from sim.rendezvous_ats import ATS_FILE, build_ladder
+
+    assert ATS_FILE != hohmann.ATS_FILE  # the names are the bug class itself
+
+    pkts = {p.name: p for p in build_eds(CFS, MISSION_DEFS).packets()}
+
+    # THE CRAFT'S ARITHMETIC, pinned offline: VerifyATS counts each command
+    # WITH its 8-byte ATS entry header. Measured twice over the one image()
+    # writer: the Hohmann table's 3 commands spoke "byte count = 168"
+    # (3 x (8 + 48)), and the first rendezvous client refused its OWN table
+    # for demanding a raw packet sum (96). If the writer or the burn packet
+    # ever drifts, this fails here - not ten seconds into a live flight.
+    seq = AtsSequence()
+    seq.add(60, burn_packet(pkts, 50.0, 68.0, (0.0, 1.0, 0.0)))
+    seq.add(2949, burn_packet(pkts, 50.0, 66.0, (0.0, -1.0, 0.0)))
+    assert sum(ATS_HDR_BYTES + len(packet) for _, packet in seq.entries) == 112
+    sent: list[bytes] = []
+    fake_client = cast(GroundClient, SimpleNamespace(send_packet=sent.append))
+    rungs, ladder_next = build_ladder(2, 112)
+
+    rungs["load"].command(pkts, fake_client)
+    assert b"sc_ats_rendz" in sent[-1], "the load packet does not name this client's file"
+    assert b"hohmann" not in sent[-1], "the load packet reaches for another mission's table"
+
+    (word,) = rungs["validate"].words
+    assert word == "Verify ATS Table: command count = 2, byte count = 112"
+
+    def log_saying(text: str) -> BurnLog:
+        log = BurnLog(pkts)
+        log.events.append(("TBL", 33))
+        log.texts[("TBL", 33)] = text
+        return log
+
+    wrong = said(log_saying("Verify ATS Table: command count = 3, byte count = 168"), word, 0)
+    assert wrong is None
+    right = said(log_saying("Verify ATS Table: command count = 2, byte count = 112"), word, 0)
+    assert right
+    assert ladder_next["validate"] == "activate"
+
+
+# ------------------------------------------------------------------------ fuel
+
+
+def test_the_plan_prices_fuel_per_nozzle_not_per_newton() -> None:
+    """The meter charges per nozzle: a slanted axis pays for every component.
+
+    The cross-X allocation (``sim.thruster_alloc``) spends each requested
+    force component with its own thruster group, so a burn along a unit
+    axis consumes ``|ax|+|ay|+|az|`` kg-equivalent, never 1.0. The 2026-12-02
+    bench measured the price its plan refused to carry: a 3.8-degree axis
+    spent 7.379 kg against a straight-line promise of 6.832. Priced per
+    nozzle the plan reads 7.267 and the books close inside the witness
+    band; pin the plan to BOTH numbers - the geometry law and the meter's
+    receipt - so neither the allocation nor the arithmetic drifts quietly.
+    """
+    from sim.rendezvous_ats import FORCE_N, G0, ISP_S, plan
+
+    pl = plan()
+    straight = FORCE_N * (pl.dt1 + pl.dt2) / (ISP_S * G0)
+    l1 = abs(pl.axis1[0]) + abs(pl.axis1[1]) + abs(pl.axis1[2])
+
+    assert l1 > 1.0  # the exact-prograde axes are slanted BY DESIGN
+    assert pl.kg > straight  # slanted burns pay the nozzle price
+    assert abs(pl.kg - straight * l1) < 0.02  # per nozzle, whole-second rounding aside
+    assert abs(7.379 - pl.kg) < 0.2  # the meter's own receipt, inside the bench band
+
+
+# ---------------------------------------------------------------- the witness
+
+
+def test_the_stare_witness_scores_same_second_pairs_or_says_nothing() -> None:
+    """Bench law from flight 3 (2026-12-02): a late deputy is a 15 km LIE.
+
+    The stare FAIL that night graded a worst aim of 137.18 deg while the
+    integrated wheel rates (192.6 deg - a COMPLETE slew) proved the
+    boresight had arrived and held. The witness was staring at its own
+    stream latency: the old law accepted a deputy frame up to 2 s old, the
+    deputy travels ~7.5 km each second, and at the flight's 4.6 km range
+    one stale second swings the apparent line of sight past 100 deg. The
+    pairing IS the law now: stare_sample scores same-second pairs and
+    returns None for everything else - an unpaired second is a gap.
+    """
+    from sim.gaze import _dcm_to_mrp, desired_q, pointing_angle_rad, q_to_matrix
+    from sim.rendezvous_ats import SAME_SECOND_S, stare_sample
+
+    r, v = 6_998_500.0, 7546.0  # m, m/s: the chaser's new station, born circular
+    along = np.array([r, 4600.0, 0.0])
+    sigma = _dcm_to_mrp(  # the attitude that aims -Z_B at the PAIRED deputy
+        q_to_matrix(desired_q([r, 0.0, 0.0], [0.0, v, 0.0], along - np.array([r, 0.0, 0.0])))
+    )
+    chief = [3215.0, r, 0.0, 0.0, 0.0, v, 0.0, *sigma.tolist(), *([0.0] * 12)]
+
+    def deputy(t: float, along_m: float) -> list[float]:
+        return [t, r, along_m, 0.0, 0.0, v, 0.0, 0.0, 0.0, 0.0, *([0.0] * 12)]
+
+    paired = stare_sample(chief, deputy(3215.0, 4600.0))
+    assert paired is not None
+    assert paired < 0.01  # an aimed boresight against its PAIRED deputy reads zero
+
+    assert stare_sample(chief, deputy(3215.0 - SAME_SECOND_S, 4600.0)) is None
+    assert stare_sample(chief, deputy(3215.0 - 2.0, 4600.0 - 2.0 * v)) is None
+    assert stare_sample(chief, None) is None
+
+    # and the danger, pinned: the SAME witness numbers without pairing do not
+    # blur - they lie by whole degrees of geometry (flight 3's 137 deg, here
+    # an honest 180: the late deputy sits behind where the paired one is ahead)
+    lying = pointing_angle_rad(sigma.tolist(), chief[1:4], deputy(3213.0, 4600.0 - 2.0 * v)[1:4])
+    assert math.degrees(lying) > 90.0
