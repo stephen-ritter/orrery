@@ -28,6 +28,17 @@ from documentation:
    window, and at least one craft's position MOVED. "The player opened
    it" is a demo, not a witness.
 
+   A second framing was MEASURED the same night, on instrumented files
+   (a craft recording with a registered camera and plumes): the classic
+   varint walk dies at byte 1519 there, and the stream instead reveals
+   itself as envelope-LED blocks - every state frame announces itself
+   with the envelope header {field 1, len 11-13, tag 08 seq.. 11 <ns
+   double>}, whatever settings ballast the instruments added around it.
+   So ``read_frames`` tries the classic framing first and falls back to
+   counting envelopes; whichever reading sees the tape, the verdict
+   stays the same arithmetic - and a file that argues with BOTH readings
+   is called broken, which is the whole point of the parser.
+
 3. **A ``.bin`` ages with its decoder.** (``the renderer pin``'s skew lesson,
    third telling.) A recording speaks only to the the previous renderer generation that
    matches the Basilisk stream that wrote it, so every file lands with a
@@ -174,12 +185,43 @@ def _parse_envelope(buf: bytes, start: int, end: int) -> tuple[int, float]:
 def read_frames(path: str | Path) -> list[Frame]:
     """Every frame of a recording, by the measured layout (module docstring).
 
-    Raises ValueError on a stream that stops being well-formed mid-file: a
-    half-written trailer is a broken recording, and saying so is the
-    parser's whole job.
+    Tries the classic varint framing, falls back to envelope-led blocks
+    (law 2's second measured face) ONLY when the classic walk saw almost
+    nothing - a truncated classic file is broken, not re-framed, and the
+    fallback must not launder it. Raises ValueError when the stream is
+    neither: a half-written trailer stays a broken recording, which is
+    the parser's whole job.
     """
     buf = Path(path).read_bytes()
+    anchors = _envelope_anchors(buf)
+    classic, error = _read_classic_frames(buf)
+    if error is None and classic and len(classic) * 2 >= max(1, len(anchors)):
+        return classic
+    if len(anchors) > 2 * len(classic):  # a DIFFERENT framing, not a broken file
+        anchored = _read_anchored_frames(buf, anchors)
+        if anchored:
+            return anchored
+    if error is None and classic:
+        return classic
+    raise ValueError(error or f"{path}: no frames under either measured framing")
+
+
+def _read_classic_frames(buf: bytes) -> tuple[list[Frame], str | None]:
+    """The classic walk, but the partial read survives a mid-file fault.
+
+    Returns (frames, error): error is None on a clean sweep, else the
+    fault message - the caller decides whether that fault means a broken
+    classic file or merely a file in the OTHER measured framing.
+    """
     frames: list[Frame] = []
+    try:
+        _classic_walk(buf, frames)
+    except ValueError as err:
+        return frames, str(err)
+    return frames, None
+
+
+def _classic_walk(buf: bytes, frames: list[Frame]) -> None:
     i = 0
     while i < len(buf):
         ln, i = _varint(buf, i)
@@ -215,6 +257,74 @@ def read_frames(path: str | Path) -> list[Frame]:
             raise ValueError(f"frame at byte {i} carries no sequence or time")
         frames.append(Frame(seq=seq, time_ns=time_ns, states=states))
         i = end
+
+
+def _envelope_anchors(buf: bytes) -> list[int]:
+    """Offsets where a state envelope header begins (law 2's second face).
+
+    The header: ``0a <ln> 08 <seq varint> 11 <8-byte ns double>`` with
+    ln = 10 + the sequence's width. Candidates are found by byte pattern,
+    but a candidate is only an anchor when the WHOLE header decodes -
+    noise that merely resembles 0a 0b 08 does not get to call itself a
+    frame.
+    """
+    out: list[int] = []
+    for pat in (b"\x0a\x0b\x08", b"\x0a\x0c\x08", b"\x0a\x0d\x08"):
+        start = 0
+        while True:
+            p = buf.find(pat, start)
+            if p < 0:
+                break
+            start = p + 1
+            nseq = pat[1] - 10  # the sequence varint is 1, 2, or 3 bytes
+            tag2 = p + 3 + nseq
+            if tag2 >= len(buf) or buf[tag2] != 0x11 or tag2 + 9 > len(buf):
+                continue
+            try:
+                _, k = _varint(buf, p + 3)
+            except Exception:
+                continue
+            if k != tag2:  # the sequence varint must END exactly at the 11
+                continue
+            out.append(p)
+    out.sort()
+    return [p for j, p in enumerate(out) if j == 0 or p != out[j - 1]]
+
+
+def _read_anchored_frames(buf: bytes, anchors: list[int]) -> list[Frame]:
+    """Envelope-led blocks: the envelope leads, instrument settings are ballast."""
+    frames: list[Frame] = []
+    for idx, p in enumerate(anchors):
+        ln, k = _varint(buf, p + 1)
+        seq, time_ns = _parse_envelope(buf, k, k + ln)
+        end = anchors[idx + 1] if idx + 1 < len(anchors) else len(buf)
+        states: dict[str, tuple[float, float, float]] = {}
+        j = k + ln
+        try:
+            while j < end:
+                key, j2 = _varint(buf, j)
+                field, wt = key >> 3, key & 7
+                if wt == 2:
+                    flen, j2 = _varint(buf, j2)
+                    if j2 + flen > end:
+                        break
+                    if field == 3:
+                        state = _parse_state(buf, j2, j2 + flen)
+                        if state is not None:
+                            states[state[0]] = state[1]
+                    j = j2 + flen
+                elif wt == 0:
+                    _, j = _varint(buf, j2)
+                elif wt == 1:
+                    j = j2 + 8
+                elif wt == 5:
+                    j = j2 + 4
+                else:
+                    break  # settings ballast or the next block's header: states are read
+        except Exception:
+            pass  # trailing junk ends the block; the envelope is already banked
+        if seq >= 0 and time_ns >= 0.0:
+            frames.append(Frame(seq=seq, time_ns=time_ns, states=states))
     return frames
 
 

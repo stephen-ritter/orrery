@@ -390,3 +390,154 @@ def test_the_stare_witness_scores_same_second_pairs_or_says_nothing() -> None:
     # an honest 180: the late deputy sits behind where the paired one is ahead)
     lying = pointing_angle_rad(sigma.tolist(), chief[1:4], deputy(3213.0, 4600.0 - 2.0 * v)[1:4])
     assert math.degrees(lying) > 90.0
+
+
+# --------------------------------------------------- hardware: an eye, nozzles
+
+
+def test_the_declared_camera_is_the_graded_eye() -> None:
+    """The staring eye became hardware, and fiction ends where drift begins.
+
+    Until 2026-12-03 the "camera" of this rung was two law constants (the
+    -Z_B convention and a 0.05-rad FOV) with no device anywhere - the
+    owner watched the green tape replay and asked, quite rightly, where
+    the camera was. The scenario now DECLARES a [[camera]] on the chief,
+    and this test welds the story to the machine: the verdict band must
+    be exactly 80% of the declared lens's half-FOV, the mount must be the
+    very axis the law steers, and the outlet must be the owner's ruling -
+    snap mode, commanded frames only, the vehicle stores nothing.
+    """
+    from sim.rendezvous_ats import POINTING_MAX_RAD
+
+    cfg = tomllib.loads(SCENARIO.read_text())
+    cams = [c for c in cfg["camera"] if c["parent"] == "chief"]
+    assert len(cams) == 1, "the chief carries exactly one eye"
+    cam = cams[0]
+
+    # one lens, one verdict: band = 0.8 x half-FOV, to the last bit
+    assert math.isclose(POINTING_MAX_RAD, 0.8 * float(cam["field_of_view"]) / 2.0)
+    # the mount IS the steered axis: a 180-deg rotation about body +X puts
+    # the camera's view axis on -Z_B, the boresight convention of gaze.py
+    assert tuple(float(v) for v in cam["sigma_CB"]) == (1.0, 0.0, 0.0)
+    assert tuple(float(v) for v in cam["camera_pos_B"]) == (0.0, 0.0, 0.0)
+    # the owner's ruling, in bytes: optics, not paperwork
+    assert cam["record_mode"] == "snap"
+    # and the eye needs a visualization to register with - enabled plain
+    # (no live_stream, no save_file) never opens a socket: the unrecorded
+    # world still boots with no renderer anywhere
+    assert cfg["visualization"]["enabled"] is True
+    assert cfg["visualization"].get("live_stream", False) is False
+
+
+def test_the_recorder_learns_the_nozzles() -> None:
+    """The plume ledger: a yard-owned force state per nozzle, ONE write/tick.
+
+    Flight 4's tape: NO recorded value moved during 134 s of burning.
+    The naive cure - subscribe the effector's own thrusterOutMsgs the
+    way Basilisk's _handleSubComponents would - was PROVEN INSUFFICIENT
+    by the 2026-12-03 spike (clean registration, silent tape: the
+    effector never writes those messages on the on-time path). The
+    first ledger then FAILED a second way the same night, and the C++
+    says why (vizInterface.cpp:345-353): the reader consumes messages
+    by STAMP - a second write carrying the tick's same stamp is, to it,
+    the same write - so quiet-then-burn on one stamp freezes the plume
+    at zero. The law is now the torque path's own: hold the gate's
+    achieved force, write it EXACTLY ONCE next measure beat under a
+    fresh stamp, and a burn that stops being commanded dies one tick
+    later, apply-once intact.
+    """
+    from types import SimpleNamespace
+
+    viz_iface = pytest.importorskip("Basilisk.simulation.vizInterface")
+
+    from sim.viz_instruments import register_plumes
+
+    viz = viz_iface.VizInterface()
+    viz.settings = viz_iface.VizSettings()  # what enableUnityVisualization would have set
+    sc_data = viz_iface.VizSpacecraftData()
+    sc_data.spacecraftName = "chief"
+    sc_data.parentSpacecraftName = "earth"
+    viz.scData.push_back(sc_data)
+
+    eff = SimpleNamespace(ModelTag="chief_thrEff", r_PcP_P=[0.0, 0.0, 0.0])
+    dirs = [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]
+    led = register_plumes(SimpleNamespace(viz=viz), "chief", eff, dirs, [30.0] * 4)
+    assert led is not None
+    got = viz.scData[0]
+    assert got.thrInMsgs.size() == 4  # one state message per nozzle
+    assert got.thrInfo.size() == 4
+    assert got.thrInfo[0].thrTag == "chief_thrEff"
+
+    # silence on the wire until the first pump, then honest zero
+    led.pump(60.9)
+    assert led.read_forces() == [0.0] * 4
+
+    # the gate orders achieved duty; the NEXT measure beat is the only
+    # write - and it carries the force the player scales plumes by
+    led.order([0.1, 0.05, 0.0, 0.2], 0.1)  # 30 N nozzle: 1.0, 0.5, 0, clipped 1
+    led.pump(61.0)
+    assert led.read_forces() == [30.0, 15.0, 0.0, 30.0]  # last one saturates
+    assert led.read_factors() == [1.0, 0.5, 0.0, 1.0]
+    # the pump consumed the order: a burn that stopped being commanded
+    # stops being drawn the very next beat (apply-once, one-tick hold)
+    led.pump(61.1)
+    assert led.read_forces() == [0.0, 0.0, 0.0, 0.0]
+
+    # the three lawful silences
+    assert register_plumes(SimpleNamespace(viz=None), "chief", eff, dirs, [30.0] * 4) is None
+    assert register_plumes(SimpleNamespace(viz=viz), "chief", None, dirs, [30.0] * 4) is None
+    assert register_plumes(SimpleNamespace(viz=viz), "nobody", eff, dirs, [30.0] * 4) is None
+
+
+def test_the_grader_reads_both_recordings_framings(tmp_path: Path) -> None:
+    """Two measured framings, one verdict arithmetic (law 2, both faces).
+
+    The instrumented 2026-12-03 recording abandoned the classic varint
+    walk at its 1519th byte - state frames now lead with their envelope
+    header and carry instrument ballast around them. The grader must
+    read the old tapes AND the new ones; a synthetic pair pins both
+    readings, and the fallback order, without needing a world.
+    """
+    import struct
+
+    from sim.viz_record import grade_recording, read_frames
+
+    def varint(n: int) -> bytes:
+        out = b""
+        while True:
+            b = n & 0x7F
+            n >>= 7
+            out += bytes([b | (0x80 if n else 0x00)])
+            if not n:
+                return out
+
+    def envelope(seq: int, t_s: float) -> bytes:
+        return b"\x0a\x0b\x08" + bytes([seq]) + b"\x11" + struct.pack("<d", t_s * 1e9)
+
+    def state(name: str, x_m: float) -> bytes:
+        nb = name.encode()
+        body = b"\x0a" + bytes([len(nb)]) + nb + b"\x12\x18" + struct.pack("<3d", x_m, 0.0, 0.0)
+        return b"\x1a" + varint(len(body)) + body
+
+    # classic framing: varint length + envelope-led body
+    f1 = envelope(1, 0.0) + state("chief", 0.0)
+    f2 = envelope(2, 60.0) + state("chief", 5_000.0)
+    classic = varint(len(f1)) + f1 + varint(len(f2)) + f2
+    old = tmp_path / "old.bin"
+    old.write_bytes(classic)
+    frames = read_frames(old)
+    assert [f.seq for f in frames] == [1, 2]
+    assert "moved" in grade_recording(old, duration_s=61.0)
+
+    # instrumented framing: envelope-led blocks, settings ballast, a
+    # header preamble that starves the classic walk
+    blocks = b"\xed\x0b\x00\x00"  # the un-walkable head
+    for seq, x in ((1, 0.0), (2, 5_000.0)):
+        block = envelope(seq, 60.0 * (seq - 1)) + state("chief", x) + b"\x52\x05black\x52\x00"
+        blocks += b"\xf2\x0a" + block
+    new = tmp_path / "new.bin"
+    new.write_bytes(blocks)
+    frames = read_frames(new)
+    assert len(frames) == 2, "the anchored reading must find both state frames"
+    assert frames[1].states.get("chief") == (5_000.0, 0.0, 0.0)
+    assert "moved" in grade_recording(new, duration_s=61.0)

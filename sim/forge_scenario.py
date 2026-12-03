@@ -123,6 +123,7 @@ from sim.parts import (
     registry_digest,
 )
 from sim.thruster_alloc import allocate_on_times
+from sim.viz_instruments import PlumeLedger, register_plumes
 from sim.viz_record import apply_recording, write_manifest
 
 #: Standard gravity: the Isp-to-mass-flow conversion Basilisk itself uses
@@ -473,6 +474,9 @@ class ForgeBody:
         self._burn_msg = None
         self._thruster_dirs: np.ndarray | None = None
         self._thruster_umax: np.ndarray | None = None
+        # The plume ledger joins the nozzles' own hardware bookkeeping
+        # (sim/viz_instruments.py): None until a registration succeeds.
+        self._plumes: PlumeLedger | None = None
         # Fuel (fuel rung): the tank is plant hardware and Basilisk's books
         # on it are native - but measured on 2.12, an empty tank does NOT
         # gate the force: the set keeps thrusting. So the world reads the
@@ -519,6 +523,23 @@ class ForgeBody:
             if thruster.tank is not None:
                 self._fuel_out = thruster.tank.fuelTankOutMsg
                 self._fuel_load0_kg = float(thruster.tank_model.maxFuelMass)
+            # VIZ plumes: the recorder must learn the nozzles. Flight 4's
+            # tape proved the absence - NO recorded field moved during the
+            # burns, so 134 s of real thrust were invisible to file and
+            # player alike. The effector's own per-nozzle messages never
+            # get written on this yard's on-time path (the 2026-12-03
+            # spike proved THAT with a clean registration and a silent
+            # tape), so the yard keeps the ledger itself: duty achieved,
+            # tick by tick, from the allocation below (sim/viz_instruments).
+            self._plumes = register_plumes(
+                ctx,
+                self.name,
+                thruster.effector,
+                self._thruster_dirs.tolist(),
+                self._thruster_umax.tolist(),
+            )
+            if self._plumes is not None:
+                print(f"viz: {self.name} nozzle cluster registered with the recorder")
 
         # Access verdicts (contact rung): the ground-station registry fits one
         # Basilisk groundLocation per referenced site, and the module's per-
@@ -1490,6 +1511,12 @@ class ForgeBody:
         if alloc.saturated:
             stats["saturated"] += 1
         stats["last_burn_id"] = int(cmd.burn_id)
+        if self._plumes is not None:
+            # The player's nozzle state: hold THIS tick's achieved duty
+            # for the measure beat's single write (sim/viz_instruments:
+            # one write per tick, fresh stamp per tick - the reader
+            # discards a second write that reuses the tick's stamp).
+            self._plumes.order(alloc.on_times_s.tolist(), self.control_period_s)
 
     @property
     def has_thrusters(self) -> bool:
@@ -1498,6 +1525,13 @@ class ForgeBody:
 
     def truth(self) -> Truth:
         """The simulator's own solution: ideal, unbiased, never on the sensor feed."""
+        if self._plumes is not None:
+            # The tick's SINGLE plume write, on the measure beat: the
+            # force the last gate ordered (or silence), under this tick's
+            # fresh stamp. The reader thread consumes by stamp, never by
+            # step - so quiet-then-burn on one stamp is one write to it,
+            # and the burn vanishes (measured on two tapes, 2026-12-03).
+            self._plumes.pump(self.sim_time_s)
         payload = self._state_sub()
         stats = self._burn_stats
         fuel = self._fuel_stats

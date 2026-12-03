@@ -188,9 +188,10 @@ sample_time = 1.0
 # arrival point. Its birth vectors are DERIVED digits (target_birth());
 # tests/test_rendezvous.py refuses drift between this file and the plan.
 # No tank, no thrusters: the station's job is to be found and held in
-# frame. Its own camera story is deliberately absent - the yard grades the
-# stare by the exact geometry (boresight vs truth LOS), and the previous renderer, played
-# by hand, renders the view.
+# frame, and the eye that finds it rides the CHIEF (see [[camera]] at
+# the foot of this file). The stare is still GRADED by exact geometry
+# - boresight against truth LOS - because pixels are never a witness;
+# the hardware exists so the playback shows what the arithmetic means.
 
 [[spacecraft]]
 name = "deputy"  # instance 1: the second block, the second port set
@@ -257,3 +258,50 @@ name = "gnss"
 
 [spacecraft.logging.state]
 sample_time = 1.0
+
+# --- the staring eye, as hardware (2026-12-03: the owner's ruling) -----------
+# The law (sim/gaze.py) steers -Z_B and the verdict band is 80% of THIS
+# lens's half-FOV: axis and hardware are one object, and
+# tests/test_rendezvous.py refuses drift between the two. A [[camera]]
+# entry is a real Basilisk device - the recorder's stream carries its
+# config, so the FOV cone rides the tape and the playback shows the eye
+# doing what the arithmetic says it did. the previous renderer feeds the device its
+# renders; snap mode (the owner's ruling) means frames exist ONLY on
+# command: no cadence, no store, no airgap traffic. Optics, not paper.
+# This block needs a visualization to register with, so the section
+# below opens one: enabled WITHOUT live_stream or save_file never opens
+# a socket (the perpetual fleet's precedent) - a plain, unrecorded world
+# still boots with no renderer, and the bench's --viz-record is what
+# puts the eye into a recording.
+
+[visualization]
+enabled = true
+live_stream = false
+broadcast_stream = false
+
+[[camera]]
+parent = "chief"
+camera_id = 1
+render_rate = 5.0           # s per render tick; each tick costs one the previous renderer
+                            # latency - 58 min of physics still owns this flight
+resolution = [512, 512]
+field_of_view = 0.05        # rad, FULL: half is 0.025, and the verdict band
+                            # (POINTING_MAX_RAD = 0.020) is 80% of that half -
+                            # the graded eye IS this lens, pinned by test
+sigma_CB = [1.0, 0.0, 0.0]  # 180 deg about body +X: the camera's view axis
+                            # lands exactly on -Z_B, the line the law steers
+camera_pos_B = [0.0, 0.0, 0.0]  # hub-mounted like the nozzles: an aim point,
+                                # not a parallax source at 4 km
+sky_box = "black"
+record_mode = "snap"        # commanded frames only; the vehicle stores nothing
+
+# The outlet still needs a sized recorder - bskforge's law: a store with no
+# declared capacity cannot say when it is full. Snap mode keeps the promise
+# the other way: the door only opens on command, and no bench commands one,
+# so this volume ships EMPTY. Small on purpose: the eye exists to LOOK, and
+# a 256-frame pocket is what an operator's "hold that" deserves.
+[[store]]
+parent = "chief"
+payload = "cam"
+capacity_bytes = 4194304     # 4 MiB: ~250 frames of the deputy on black
+capacity_files = 256
