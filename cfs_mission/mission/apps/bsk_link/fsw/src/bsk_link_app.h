@@ -124,14 +124,22 @@
  *  pairs, not frames. */
 #define BSK_LINK_PIPE_DEPTH 8
 
-/** SB receive timeout in ms (bounds ZMQ drain latency).
- *  500 was the pace's ceiling: the lockstep barrier pays one full dwell per
- *  tick because a sensor frame idles in the ZMQ socket until this read
- *  times out (receipts: fsw 0.1 -> 5.7 s/sim-s, fsw 1.0 -> ~0.8 s/sim-s,
- *  while the standalone world runs at ~0.002 s/sim-s). 5 ms bounds the
- *  dwell 100x tighter; frame SEMANTICS are untouched - the drain still takes
+/** SB receive dwell bounds, ms (bounds ZMQ drain latency).
+ *  This bound IS the pace: the lockstep barrier pays one full dwell per tick
+ *  because a sensor frame idles in the ZMQ socket until this read times out
+ *  (receipts: fsw 0.1 -> 5.7 s/sim-s, fsw 1.0 -> ~0.8 s/sim-s, while the
+ *  standalone world runs at ~0.002 s/sim-s). One CONSTANT cannot serve two
+ *  tick rates, and that cost is measured, not feared: 5 ms flat reclaimed 500
+ *  ms per tick at fsw 0.1 (5.7 -> 0.205 s/sim-s) and cost NINE TIMES the pace
+ *  at fsw 1.0 (1.0 -> 8.9 s/sim-s, fleet-fly's 180 s stage deadline unreachable
+ *  at frame ~22 of 60), because a 1 s tick then pays 200 empty wakes instead
+ *  of 2. So the dwell is DERIVED - a tenth of the frame period this craft is
+ *  paced on, clamped to these bounds - which keeps the fast-tick win, gives
+ *  the slow tick 100 ms instead of 500, and restores the measured 1.0 s/sim-s.
+ *  Frame SEMANTICS are untouched - the drain still takes
  *  each frame exactly once, the burn law still rides frames, not wakes. */
-#define BSK_LINK_SB_TIMEOUT 5
+#define BSK_LINK_SB_DWELL_MIN_MS 5
+#define BSK_LINK_SB_DWELL_MAX_MS 500
 
 /* TIME AUTHORITY: how far a ground TIME SET may sit from the last frame's
  * physics time before the craft calls it out (EVS INFORMATION shout, set obeyed
@@ -305,6 +313,15 @@ typedef struct
     double LastSimTimeS;
     double OmegaBnB[BSK_LINK_OMEGA_AXES];
     uint64 LastFrame;
+
+    /* DWELL LEARNING. The pipe dwell is derived from the frame period the craft
+     * is actually paced on, so SbDwellMs is that period/10 clamped to
+     * [BSK_LINK_SB_DWELL_MIN_MS, BSK_LINK_SB_DWELL_MAX_MS]. Zero means "no
+     * period observed yet" and the read falls back to the cap. PrevSimTimeS is
+     * the previous consumed frame's sim time - the ruler the period is measured
+     * with, in the only clock the frame is authoritative for. */
+    uint32 SbDwellMs;
+    double DwellPrevSimTimeS;
 
     /* TIME AUTHORITY. While TimeFollowFrame is true the sensor frame re-slaves
      * MET every tick (BSK_Link_SyncMissionTime) and a ground TIME SET is

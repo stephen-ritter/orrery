@@ -221,6 +221,21 @@ static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
             return false;
         }
         BSK_LinkAppData.LastFrame = (uint64)FrameValue;
+
+        /* Learn the tick this craft rides, in sim time (frame-exact, no host
+         * clock), and derive the pipe dwell from it: one tenth of the period,
+         * clamped. fsw 0.1 -> 10 ms, fsw 1.0 -> 100 ms. A flat 5 ms was the
+         * regression this replaces - see BSK_LINK_SB_DWELL_MIN_MS. */
+        if ((BSK_LinkAppData.DwellPrevSimTimeS > 0.0) &&
+            (BSK_LinkAppData.LastSimTimeS > BSK_LinkAppData.DwellPrevSimTimeS))
+        {
+            double PeriodMs = (BSK_LinkAppData.LastSimTimeS - BSK_LinkAppData.DwellPrevSimTimeS) * 1000.0;
+            double Dwell    = PeriodMs / 10.0;
+            if (Dwell < (double)BSK_LINK_SB_DWELL_MIN_MS) Dwell = (double)BSK_LINK_SB_DWELL_MIN_MS;
+            if (Dwell > (double)BSK_LINK_SB_DWELL_MAX_MS) Dwell = (double)BSK_LINK_SB_DWELL_MAX_MS;
+            BSK_LinkAppData.SbDwellMs = (uint32)Dwell;
+        }
+        BSK_LinkAppData.DwellPrevSimTimeS = BSK_LinkAppData.LastSimTimeS;
     }
 
     if (EdsLib_DisplayDB_GetIndexByName(&ORRERY_DATABASE, Frame.EdsId, BSK_LINK_FIELD_OMEGA, &SubIndex) !=
@@ -3093,7 +3108,9 @@ void BSK_LINK_AppMain(void)
         while (CFE_ES_RunLoop(&RunStatus))
         {
             /* Ground commands and fcs torque, both on one pipe. */
-            Status = CFE_SB_ReceiveBuffer(&BufPtr, BSK_LinkAppData.CmdPipe, BSK_LINK_SB_TIMEOUT);
+            Status = CFE_SB_ReceiveBuffer(&BufPtr, BSK_LinkAppData.CmdPipe,
+                                  (BSK_LinkAppData.SbDwellMs == 0 ? BSK_LINK_SB_DWELL_MAX_MS
+                                                        : (int)BSK_LinkAppData.SbDwellMs));
             if (Status == CFE_SUCCESS)
             {
                 CFE_SB_MsgId_t MsgId = CFE_SB_INVALID_MSG_ID;
