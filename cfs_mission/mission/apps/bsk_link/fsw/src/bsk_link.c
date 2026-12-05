@@ -785,7 +785,8 @@ static void BSK_Link_HandleTimeSync(const CFE_SB_Buffer_t *BufPtr, size_t MsgSiz
 /* -------------------------------------------------------------------------- */
 
 /**
- * Strobe the stored-command sequencer: sc's own 8-byte wakeup, once per frame.
+ * Strobe the stored-command sequencer: sc's own wakeup, once per frame,
+ * carrying the waking frame's physics time.
  *
  * WHY THE LINK SENDS IT. Upstream sc paced itself on a stock 1 Hz sch tick, a
  * wall-clock heartbeat that knows nothing about the physics world. This
@@ -793,13 +794,24 @@ static void BSK_Link_HandleTimeSync(const CFE_SB_Buffer_t *BufPtr, size_t MsgSiz
  * the sequencer: an ATS tag of N is a promise about the frame whose timecode
  * reads N, and a decision made on a timer beside the frame is a decision made
  * on somebody else's clock. The wake therefore follows BSK_Link_SyncMissionTime
- * in the same breath that publishes the frame, so the sequencer decides on a
- * clock already set to this frame's physics time - the same ordering the clock
+ * in the same breath that publishes the frame - the same ordering the clock
  * bench measures for every other frame consumer.
  *
+ * WHY THE TIME RIDES WITH THE WAKE. The edge alone is not enough. CFE_TIME
+ * free-runs on the wall between frames, and at sub-second frame rates that
+ * slop swamps the tag fraction: the sub-second bench measured a wake reading
+ * CFE_TIME before the frame's SET_MET landed firing ATS entries ~0.4 s
+ * early, stretching a 3-frame tag spacing into 5. So the wake carries this
+ * frame's physics time - the same LastSimTimeS the frame reports and the MET
+ * was slaved to - and sc's ATS decides on THAT: frame-exact at any sim pace,
+ * because it never consults the wall clock for the fire decision. (Wire
+ * mirror: ScWakeupCmd_t in orrery_bus_msg.h; both ends pin the size at
+ * compile time.)
+ *
  * WHY IT IS A MESSAGE OF ITS OWN. sc checks its wakeup with
- * SC_VerifyCmdLength(sizeof(SC_WakeupCmd_t)) - eight bytes, header and function
- * code, no payload. The first ATS flight seated the wake on the sensor frame's
+ * SC_VerifyCmdLength(sizeof(SC_WakeupCmd_t)) - sixteen bytes, the command
+ * header plus the frame's timecode. The first ATS flight seated the wake on
+ * the sensor frame's
  * MsgId instead, and measured the result: a 56-byte frame arrives, the length
  * check refuses it, and the refusal is an EVS error and a tick of the command
  * error counter EVERY SECOND while the ATS sits frozen. A wake the app
@@ -810,22 +822,35 @@ static void BSK_Link_HandleTimeSync(const CFE_SB_Buffer_t *BufPtr, size_t MsgSiz
  *
  * Silence on failure: one event on the first refused wake, then counting. A
  * sequencer that stops being strobed stops executing the future, which must
- * never be quiet - but at one frame per second neither can it flood the bus.
+ * never be quiet - but at frame cadence neither can it flood the bus.
  */
 static void BSK_Link_WakeSequencer(void)
 {
-    CFE_MSG_CommandHeader_t Wake;
-    CFE_Status_t            Status;
+    ScWakeupCmd_t Wake;
+    CFE_Status_t  Status;
+    double        Frac;
 
     memset(&Wake, 0, sizeof(Wake));
-    if (CFE_MSG_Init(CFE_MSG_PTR(Wake), CFE_SB_ValueToMsgId(ORRERY_SC_WAKEUP_MID), sizeof(Wake)) !=
+    if (CFE_MSG_Init(CFE_MSG_PTR(Wake.CommandHeader), CFE_SB_ValueToMsgId(ORRERY_SC_WAKEUP_MID), sizeof(Wake)) !=
         CFE_SUCCESS)
     {
         return; /* fixed mid and size: impossible, but never send half a command */
     }
 
-    CFE_SB_TimeStampMsg(CFE_MSG_PTR(Wake));
-    Status = CFE_SB_TransmitMsg(CFE_MSG_PTR(Wake), true);
+    /* The frame's physics time, split exactly as SyncMissionTime splits it -
+     * at 2^-32 s instead of microseconds: the resolution sc's tag law packs
+     * from (SC_PackAbsTime floors the subseconds into the tag fraction, the
+     * same floor the ground composer encodes with). */
+    Wake.Payload.Seconds = (uint32)BSK_LinkAppData.LastSimTimeS;
+    Frac                 = BSK_LinkAppData.LastSimTimeS - (double)Wake.Payload.Seconds;
+    if (Frac < 0.0 || Frac >= 1.0)
+    {
+        Frac = 0.0; /* malformed timecode: whole seconds still beat garbage */
+    }
+    Wake.Payload.Subseconds = (uint32)(Frac * 4294967296.0);
+
+    CFE_SB_TimeStampMsg(CFE_MSG_PTR(Wake.CommandHeader));
+    Status = CFE_SB_TransmitMsg(CFE_MSG_PTR(Wake.CommandHeader), true);
     if (Status != CFE_SUCCESS)
     {
         if (BSK_LinkAppData.SeqWakeFail == 0)
@@ -841,7 +866,7 @@ static void BSK_Link_WakeSequencer(void)
     if (BSK_LinkAppData.SeqWakeCount == 1)
     {
         CFE_EVS_SendEvent(BSK_LINK_WAKE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                          "sequencer woken: sc's own 8-byte command on mid 0x%04X, one per frame",
+                          "sequencer woken: sc's frame-exact wake (header + frame time) on mid 0x%04X, one per frame",
                           (unsigned int)ORRERY_SC_WAKEUP_MID);
     }
 }

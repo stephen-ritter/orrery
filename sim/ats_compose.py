@@ -10,21 +10,36 @@ composer can pack is by construction one the EDS describes, and one whose header
 craft will accept. Meaning - a gain vector that makes the loop spin - stays the target
 app's refusal, measured on the wire when it fires.
 
-The image is upstream's, byte for byte in shape (sc/fsw/tables/sc_ats1.c is
-the law text): a CFE table file (FS header + table header, big-endian, the
-fields measured from the fleet's own sch_lab_table.tbl) carrying ATS entries
-of [Pad u16, CmdNumber u16, TimeTag_MS u16, TimeTag_LS u16] (target-native
-little-endian) followed by the complete wire command image - CCSDS primary,
-FC, checksum, payload - the same bytes ground_probe.build_cmd puts on the
-TC socket and the target app parses.
+The image is upstream's, byte for byte in shape (the mission graft's
+sc/fsw/tables/sc_ats1.c is the law text): a CFE table file (FS header +
+table header, big-endian, the fields measured from the fleet's own
+sch_lab_table.tbl) carrying ATS entries of [Pad u16, CmdNumber u16,
+TimeTag_Secs u16, TimeTag_Frac u16] (target-native little-endian) followed
+by the complete wire command image - CCSDS primary, FC, checksum, payload -
+the same bytes ground_probe.build_cmd puts on the TC socket and the target
+app parses.
 
-Times are absolute SCT whole seconds. The Phase 0 clock law makes SCT equal
-sim seconds on this testbed (STCF pinned 0, MET set to the frame timecode),
-so a composed tag of N fires on the frame whose timecode reads N.
+Times are absolute SCT seconds and may carry a fraction - the ORRERY tag
+law (mission graft, 2026-12): the entry header's two u16 halves hold
+(seconds, fraction of a second in 1/65536 s), not the halves of a u32
+second count, so a tag of T+0.3 fires on the frame whose timecode reads
+T+0.3 instead of the one after it. The fraction is encoded by FLOOR: a tag
+never encodes later than requested, and whole-second tags - every legacy
+client - are the fraction-zero case, unchanged in meaning from the old
+law's integers. The ceiling is 65535 s (~18.2 h), the seconds half's own
+u16 limit: a tag past it is refused here, the only door that can refuse
+it, because the wire cannot even express it.
+
+The Phase 0 clock law still makes SCT equal sim seconds on this testbed
+(STCF pinned 0, MET set to the frame timecode with microsecond resolution
+every frame), so a composed tag fires on the first frame whose timecode
+is at or past it - frame-exact for tags on the frame grid, which is every
+tag this yard composes.
 """
 
 from __future__ import annotations
 
+import math
 import re
 import struct
 from dataclasses import dataclass, field
@@ -39,7 +54,9 @@ SC_MAX_ATS_CMDS = 1000
 # registered size is what a LOAD's NumBytes must equal, so this number is not
 # a guess: upstream's staged sc_ats1.tbl is 16116 B = 116 header + 16000 data.
 ATS_BUFF_BYTES = 8000 * 2
-ATS_HDR_BYTES = 8  # SC_AtsEntryHeader_t: pad, CmdNumber, TimeTag_MS, TimeTag_LS
+ATS_HDR_BYTES = 8  # SC_AtsEntryHeader_t: pad, CmdNumber, TimeTag_Secs, TimeTag_Frac
+ATS_TAG_MAX_SECS = 2**16 - 1  # the seconds half's own u16 limit (~18.2 h of MET)
+ATS_TAG_FRAC_SCALE = 65536  # the fraction half's units: 1/65536 s per count
 
 # CFE table image header, measured from the fleet's own table files
 _CFE_MAGIC = 0x63464531  # 'cFE1'
@@ -238,13 +255,25 @@ def build_command(
 
 @dataclass
 class AtsSequence:
-    """An ordered ATS ladder: (absolute SCT second, wire image) per entry."""
+    """An ordered ATS ladder: (absolute SCT second, wire image) per entry.
 
-    entries: list[tuple[int, bytes]] = field(default_factory=list)
+    The second may carry a fraction (ORRERY tag law - see the module
+    docstring); encoding happens in image(), by floor, at 1/65536 s.
+    """
+
+    entries: list[tuple[float, bytes]] = field(default_factory=list)
     table_name: str = "SC.ATS_TBL1"
 
-    def add(self, time_s: int, image: bytes) -> None:
+    def add(self, time_s: float, image: bytes) -> None:
         """Append (absolute SCT second, wire image); the time law is checked here.
+
+        The time law (ORRERY tag law): a tag is absolute seconds and may
+        carry a fraction; the seconds half is a u16, so the ceiling is
+        65535 s and a tag past it is refused here - the wire cannot
+        express it and the craft cannot misread it, but a ground that
+        shipped it would be shipping a lie. Negative tags and non-numbers
+        are refused the same way. Ties remain legal (same-instant FIFO,
+        as SC walks the sorted list).
 
         The image is checked as a WIRE image, not as a suggestion: sc folds a checksum
         over each stored command at the fire, and a failed fold skips that command and
@@ -254,12 +283,17 @@ class AtsSequence:
         target app's refusal to make; corrupting an image is nobody's law and the
         composer says so.
         """
-        if not isinstance(time_s, int) or isinstance(time_s, bool):
+        if isinstance(time_s, bool) or not isinstance(time_s, (int, float)):
+            raise AtsComposeError(f"time tag {time_s!r} is not a number of seconds")
+        if not math.isfinite(time_s):
+            raise AtsComposeError(f"time tag {time_s!r} is not finite")
+        if time_s < 0:
+            raise AtsComposeError(f"time tag {time_s} is before the epoch")
+        if time_s > ATS_TAG_MAX_SECS:
             raise AtsComposeError(
-                f"time tag {time_s!r} is not a whole second - SC tags are u32 seconds"
+                f"time tag {time_s} is past the {ATS_TAG_MAX_SECS} s ceiling of the "
+                "seconds half (u16, ~18.2 h): the tag law cannot express it"
             )
-        if not 0 <= time_s < 2**32:
-            raise AtsComposeError(f"time tag {time_s} does not fit SC_AbsTimeTag_t (u32 seconds)")
         if len(image) < 8:
             raise AtsComposeError(f"entry image is {len(image)} B: shorter than a command header")
         if cfe_fold(image) != 0:
@@ -277,10 +311,31 @@ class AtsSequence:
         self.entries.append((time_s, image))
 
     def add_command(
-        self, time_s: int, name: str, args: dict[str, float | int] | None = None, *, seq: int = 0
+        self, time_s: float, name: str, args: dict[str, float | int] | None = None, *, seq: int = 0
     ) -> None:
         """Compose the named command at time_s and append it (composer-checked)."""
         self.add(time_s, build_command(name, args, seq=seq))
+
+    @staticmethod
+    def _encode_tag(time_s: float) -> tuple[int, int]:
+        """The (seconds u16, fraction u16) pair the entry header holds.
+
+        FLOOR by law: the fraction never rounds up, so a tag never
+        encodes later than requested - it fires on the first frame at or
+        past its own instant, never before it. Whole seconds are the
+        fraction-zero case: every legacy client's table is bit-identical
+        in meaning to the old law's integers.
+
+        The fraction cannot overflow the u16: time_s - floor(time_s) is
+        exact (Sterbenz - the two are within a factor of two, and the
+        floor is a small integer), and scaling by 65536 is a power-of-two
+        scale that stays exact, so the product lands in [0, 65536) and its
+        floor is a legal u16. No clamp is carried for a case the arithmetic
+        cannot reach.
+        """
+        secs = math.floor(time_s)
+        frac = math.floor((time_s - secs) * ATS_TAG_FRAC_SCALE)
+        return secs, frac
 
     def image(self, description: str = "orrery ground-composed ATS") -> bytes:
         """CFE table file for this sequence, padded to the full ATS buffer."""
@@ -288,7 +343,8 @@ class AtsSequence:
         for num, (time_s, packet) in enumerate(self.entries, start=1):
             if len(packet) % 4:
                 raise AtsComposeError(f"entry {num}: image not word-aligned")
-            body += struct.pack("<4H", 0, num, time_s >> 16, time_s & 0xFFFF)
+            secs, frac = self._encode_tag(time_s)
+            body += struct.pack("<4H", 0, num, secs, frac)
             body += packet
             body += b"\x00" * (-len(packet) % 4)
         if len(body) > ATS_BUFF_BYTES:

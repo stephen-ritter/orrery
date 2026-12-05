@@ -55,11 +55,14 @@ Proven, in order:
 Times are absolute sim seconds, anchored so the trajectory is a function of the SIM
 timeline alone: the Phase 0 clock law slaves SCT to the frame feed (STCF pinned 0, MET to
 the frame timecode), so an ATS tag of N belongs to the frame whose timecode reads N.
-The same frame edge strobes the sequencer: bsk_link sends sc its own 8-byte wakeup once
+The same frame edge strobes the sequencer: bsk_link sends sc its own wakeup once
 per frame (BSK_Link_WakeSequencer), which is what makes a whole-second tag decidable on a
 physics second. The first flight seated the wake on the sensor frame itself and measured
 the result - sc measures its wakeup struct, refused every 56-byte frame as a bad length,
-and the ATS sat frozen once per second. A wake the app refuses is not a wake.
+and the ATS sat frozen once per second. A wake the app refuses is not a wake. Since the
+frame-exact cure the wake also carries the waking frame's physics time (header + timecode,
+16 bytes), and sc's ATS decides on THAT rather than the free-running CFE clock - the
+sub-second bench (subsecond_flight.py) is what proved the difference.
 
 Offsets and MsgIds read from the EDS model, so this client and the flight dictionary
 cannot quietly disagree.
@@ -121,9 +124,11 @@ def bad_ats_image() -> bytes:
     SC_VerifyAtsEntry accepts command numbers 1..SC_MAX_ATS_CMDS (1000) and nothing else,
     so this image arrives looking like a CFE table file (magic, name, size all true) and
     dies in SC's validation callback - the refusal the bench demands from the craft's own
-    validator, not from the ground.
+    validator, not from the ground. The tag is an honest 10 s (secs=10, frac=0) under the
+    ORRERY tag law; the one lie in the image is the command number, and only the command
+    number - nothing else about the bytes is ambiguous about what the craft should do.
     """
-    entry = struct.pack("<4H", 0, 7000, 0, 10) + build_cmd(0x18C8, 0)
+    entry = struct.pack("<4H", 0, 7000, 10, 0) + build_cmd(0x18C8, 0)
     body = entry + b"\x00" * (ATS_BUFF_BYTES - len(entry))
     head = struct.pack(">8I", 0x63464531, 8, 64, 66, 1, 0, 0, 0)
     head += b"bench malformed ATS".ljust(32, b"\x00")

@@ -469,6 +469,33 @@ typedef struct
 
 _Static_assert(sizeof(BskTimeSync_Payload_t) == 1, "TimeSync payload drift vs bsk_link.xml");
 
+/* SC sequencer wake (bsk_link -> sc, internal; the ground never sends it -
+ * the wake law test pins the seat and the sender). The wake IS the frame
+ * edge, and since the frame-exact cure it carries the waking frame's
+ * physics time: the same LastSimTimeS the sensor frame reports and the MET
+ * was slaved to. sc's ATS decides on THAT, not on the free-running CFE
+ * clock - between frames that clock runs on the wall, and at sub-second
+ * frame rates the slop swamps the tag fraction (the sub-second bench
+ * measured a 3-frame tag spacing stretched to 5 by exactly that). The wire
+ * shape is sc's published SC_WakeupCmd_t: the 8-byte command header, then
+ * the timecode as CFE_TIME_SysTime_t's pair - u32 seconds, u32 subseconds
+ * at 2^-32 s - spelled out here so the mirror states its own wire law.
+ * sc's msgstruct pins sizeof(SC_WakeupCmd_t) == 16; this pin keeps the
+ * mirror honest the same way the CF mirrors above are. */
+typedef struct
+{
+    uint32 Seconds;    /* whole seconds of the waking frame's physics time   */
+    uint32 Subseconds; /* fractional part [2^-32 s] of the same physics time */
+} __attribute__((packed)) ScWakeup_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_CommandHeader_t CommandHeader;
+    ScWakeup_Payload_t      Payload;
+} ScWakeupCmd_t;
+
+_Static_assert(sizeof(ScWakeupCmd_t) == 16, "SC wake mirror drifted from sc's published 16-byte command");
+
 /* FCS/BurnPayload: the ground's burn ask. Units are the ground's (Newtons,
  * seconds); the firmware knows only the doors (finite, positive, capped
  * duration), never the plant's rating. Axis is normalized onboard. */

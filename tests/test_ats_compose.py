@@ -146,22 +146,72 @@ def test_argument_lies_refused(dictionary: tuple[dict, dict]) -> None:
         )
 
 
-def test_whole_second_law(dictionary: tuple[dict, dict]) -> None:
-    """ATS tags are u32 whole seconds, non-decreasing; the composer enforces it."""
+def test_tag_law(dictionary: tuple[dict, dict]) -> None:
+    """ATS tags are absolute seconds - fractions allowed - non-decreasing, within the ceiling.
+
+    The old law (u32 whole seconds, "halves do not exist") died with the
+    mission graft's tag format: the entry header's two u16 halves now
+    carry (seconds, fraction @ 1/65536 s), so a fraction is expressible
+    and the composer accepts one. What the composer still refuses is the
+    same species as always - a tag the craft could not honour: past the
+    seconds half's u16 ceiling (~18.2 h), before the epoch, or out of
+    order. Ties remain legal (same-instant FIFO, as SC walks it).
+    """
     rows, by_name = dictionary
     seq = AtsSequence()
     enable = build_command("FCS_CMD.EnableCmd", rows=rows, by_name=by_name)
     seq.add(100, enable)
-    with pytest.raises(AtsComposeError, match="whole second"):
-        seq.add(cast("int", 100.5), enable)  # the ATS tag is u32 seconds; halves do not exist
-    with pytest.raises(AtsComposeError, match="u32"):
-        seq.add(2**32, enable)
-    with pytest.raises(AtsComposeError, match="u32"):
+    seq.add(100.5, enable)  # the fraction is legal now: (100 s, 32768/65536 s)
+    with pytest.raises(AtsComposeError, match="ceiling"):
+        seq.add(2**16, enable)
+    with pytest.raises(AtsComposeError, match="ceiling"):
+        seq.add(65535.5, enable)
+    with pytest.raises(AtsComposeError, match="before the epoch"):
         seq.add(-1, enable)
-    seq.add(100, enable)  # ties are legal: same-second FIFO, as SC walks it
+    with pytest.raises(AtsComposeError, match="not finite"):
+        seq.add(float("nan"), enable)
+    with pytest.raises(AtsComposeError, match="not finite"):
+        seq.add(float("inf"), enable)
+    with pytest.raises(AtsComposeError, match="not a number"):
+        seq.add(cast("int", "soon"), enable)
+    seq.add(100.5, enable)  # ties are legal: same-instant FIFO, as SC walks it
     seq.add(140, enable)
     with pytest.raises(AtsComposeError, match="must not decrease"):
         seq.add(139, enable)
+
+
+def test_tag_encoding_is_floor_on_the_sixty_fifth_thousandth(dictionary: tuple[dict, dict]) -> None:
+    """The (secs, frac) pair the header holds: floor by law, whole seconds bit-quiet.
+
+    Three laws in one test, each the other's witness:
+    - a whole-second tag is the fraction-zero case (every legacy client's
+      table keeps its meaning, bit for bit);
+    - the fraction is quantized DOWN to the 1/65536 s grid, so a tag never
+      encodes later than requested - it fires on the first frame at or
+      past its own instant, never before;
+    - a request a hair under a grid step still lands in the step below,
+      not the step above (floor, not round).
+
+    Added in increasing time order - the composer refuses a decrease, as
+    the craft's own sort would.
+    """
+    rows, by_name = dictionary
+    seq = AtsSequence()
+    enable = build_command("FCS_CMD.EnableCmd", rows=rows, by_name=by_name)
+
+    seq.add(60, enable)  # whole second -> (60, 0)
+    seq.add(60 + 1 / 65536, enable)  # one grid step -> (60, 1)
+    seq.add(60.25, enable)  # quarter past -> (60, 16384)
+    seq.add(100.75, enable)  # three quarters -> (100, 49152)
+
+    img = seq.image()
+    got = []
+    off = 116
+    for _ in range(4):
+        _pad, _num, secs, frac = struct.unpack_from("<4H", img, off)
+        got.append((secs, frac))
+        off += 8 + 8  # entry header (8 B) + the EnableCmd wire image (8 B, word-aligned)
+    assert got == [(60, 0), (60, 1), (60, 16384), (100, 49152)]
 
 
 def test_image_is_a_cfe_table_file() -> None:
@@ -183,17 +233,17 @@ def test_image_is_a_cfe_table_file() -> None:
     assert (reserved, offset, numbytes) == (0, 0, ATS_BUFF_BYTES)
     assert img[76:87] == b"SC.ATS_TBL1"
 
-    # entry 1: cmd number 1, time 40, then the exact wire image
-    pad, num1, ms1, ls1 = struct.unpack_from("<4H", img, 116)
-    assert (pad, num1, (ms1 << 16) | ls1) == (0, 1, 40)
+    # entry 1: cmd number 1, tag (40 s, 0 fraction), then the exact wire image
+    pad, num1, secs1, frac1 = struct.unpack_from("<4H", img, 116)
+    assert (pad, num1, secs1, frac1) == (0, 1, 40, 0)
     e1 = img[124 : 124 + 8]
     assert e1[:2] == (0x18C8).to_bytes(2, "big") and e1[6] == 1
     assert cfs_checksum(e1[:7] + b"\x00" + e1[8:]) == e1[7]
 
     # entry 2 sits after entry 1's word-aligned image (hdr 8 + image 8)
     off2 = 116 + 16
-    pad, num2, ms2, ls2 = struct.unpack_from("<4H", img, off2)
-    assert (pad, num2, (ms2 << 16) | ls2) == (0, 2, 70)
+    pad, num2, secs2, frac2 = struct.unpack_from("<4H", img, off2)
+    assert (pad, num2, secs2, frac2) == (0, 2, 70, 0)
     gain = img[off2 + 8 : off2 + 8 + 32]  # the full wire image, header first
     assert gain[:2] == (0x18CA).to_bytes(2, "big") and gain[6] == 0
     assert struct.unpack_from("<3d", gain, 8) == (2.0, 0.5, 30.0)  # payload past the header
