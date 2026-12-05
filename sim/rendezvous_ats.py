@@ -627,8 +627,14 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         client.close()
 
-    if fails or w.stage == "stuck":
-        print(f"stage ended at {w.stage!r}; verdicts failed: {len(fails)}")
+    # the exit gate is COMPLETION, not absence-of-failure (trio's rehearsal
+    # proved the old shape on 2026-12-04: a dead world leaves zero failed
+    # verdicts and this gate passed the corpse). Neutral to a successful
+    # flight - that one reaches 'done' with zero fails either way.
+    if fails or w.stage != "done":
+        print(
+            f"the flight ended at stage {w.stage!r} - never 'done'; verdicts failed: {len(fails)}"
+        )
         for line in fails:
             print(f"  - {line}")
         print("RENDEZVOUS CHECK FAILED")
