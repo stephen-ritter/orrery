@@ -170,7 +170,8 @@ static void FCS_EgressBurnFrame(const BskSensorFrame_Payload_t *Sensor)
         return;
     }
 
-    if ((Sensor->SimTimeS - FCS_AppData.BurnStartSimTimeS) > FCS_AppData.BurnDurationS)
+    if ((Sensor->SimTimeS - FCS_AppData.BurnStartSimTimeS)
+        > FCS_AppData.BurnDurationS + FCS_BURN_CLOSE_GUARD_S)
     {
         FCS_CloseBurn();
         CFE_EVS_SendEvent(FCS_BURN_DONE_INF_EID, CFE_EVS_EventType_INFORMATION,

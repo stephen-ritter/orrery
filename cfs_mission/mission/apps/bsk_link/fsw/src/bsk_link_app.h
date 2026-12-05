@@ -124,8 +124,14 @@
  *  pairs, not frames. */
 #define BSK_LINK_PIPE_DEPTH 8
 
-/** SB receive timeout in ms (bounds ZMQ drain latency) */
-#define BSK_LINK_SB_TIMEOUT 500
+/** SB receive timeout in ms (bounds ZMQ drain latency).
+ *  500 was the pace's ceiling: the lockstep barrier pays one full dwell per
+ *  tick because a sensor frame idles in the ZMQ socket until this read
+ *  times out (receipts: fsw 0.1 -> 5.7 s/sim-s, fsw 1.0 -> ~0.8 s/sim-s,
+ *  while the standalone world runs at ~0.002 s/sim-s). 5 ms bounds the
+ *  dwell 100x tighter; frame SEMANTICS are untouched - the drain still takes
+ *  each frame exactly once, the burn law still rides frames, not wakes. */
+#define BSK_LINK_SB_TIMEOUT 5
 
 /* TIME AUTHORITY: how far a ground TIME SET may sit from the last frame's
  * physics time before the craft calls it out (EVS INFORMATION shout, set obeyed

@@ -102,6 +102,18 @@
 #define FCS_BURN_MAX_FORCE_N    100.0
 #define FCS_BURN_MAX_DURATION_S 900.0
 
+/**
+ * Quota-clock grid guard (s). The close comparison rides sim-time doubles,
+ * and a duration on the tick grid can land a hair ABOVE it (measured
+ * 2026-12-04, trio rehearsal: a 4.6 s quota closed AT its 4.6 s frame -
+ * 45 frames flown of 46, 5 N s short of the receipted window). Half a tick
+ * is the smallest tolerance that makes the comparison mean the decimal
+ * law: a frame AT the duration is not past it; the first frame past it
+ * closes the quota. The window law is unchanged - [tag+0.1, tag+0.1+D] -
+ * the guard only stops a float rounding from shaving its last frame.
+ */
+#define FCS_BURN_CLOSE_GUARD_S 0.05
+
 /** Nominal tick promised per forwarded burn frame [s]: one frame buys one
  *  control tick of thrust, and the tick is the plant's control period -
  *  1 s on every orrery world. A world that ticks differently makes the
