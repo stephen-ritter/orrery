@@ -63,6 +63,26 @@
 _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
                "the beacon's pipe cannot be deeper than OSAL's queue ceiling");
 
+/** Witness, not verdict. Two very different explanations hide behind one dropped
+ *  row - the app did not run for a while, or more rows arrived than the 50-slot
+ *  queue could hold while it ran normally - and OSAL caps the depth, so telling
+ *  them apart is the only way to fix the right one. The loop therefore records
+ *  four numbers and prints them on its own exit line:
+ *
+ *    rows drained overall          -> the arrival rate the beacon really sees
+ *    rows drained in the biggest wake (burst)
+ *    longest wake-to-wake span, including the wait for the first row
+ *    longest post-read work span  -> broadcast + socket service, the part this
+ *                                    app controls, and the only part it can trim
+ *
+ *  The two EVS thresholds fire once per boot at the same boundaries, so a run
+ *  that never overflows stays quiet while a run that does says which cause it was:
+ *  a big burst with a small work span is an arrival flood; a big work span is
+ *  this app holding the door shut on itself.
+ */
+#define GS_TCP_GAP_WRN_MS   250
+#define GS_TCP_BURST_WRN    16
+
 /** Rows forwarded per loop pass before the sockets get the turn. It is a bound,
  *  not a target, and it is deliberately one deeper than the queue so a single
  *  wake can always empty the pipe. */

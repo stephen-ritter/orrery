@@ -842,12 +842,23 @@ void GS_TCP_AppMain(void)
     CFE_MSG_Size_t   PacketSize;
     CFE_Status_t     Status;
     int              Pass;
+    uint32           GapPeekMs   = 0;  /* longest wake-to-wake span, wait included */
+    uint32           WorkPeakMs  = 0;  /* longest post-read work span              */
+    uint64           RowsDrained = 0;  /* rows taken from the pipe overall         */
+    uint32           BurstPeak   = 0;  /* most rows taken in one wake              */
+    uint32           GapWarned   = 0;  /* which thresholds have already spoken     */
+    uint32           BurstWarned = 0;
+    struct timespec  T0;
+    struct timespec  Tread;
+    struct timespec  T1;
 
     Status = GS_TCP_AppInit();
     if (Status == CFE_SUCCESS)
     {
         while (CFE_ES_RunLoop(&RunStatus))
         {
+            clock_gettime(CLOCK_MONOTONIC, &T0);
+
             /* A bridge drains its input, it does not sip it. One row per wake
              * made the drain rate equal to this app's wake rate, so a host that
              * stopped scheduling the process for a few seconds filled the queue
@@ -880,12 +891,61 @@ void GS_TCP_AppMain(void)
                 }
             }
 
+            clock_gettime(CLOCK_MONOTONIC, &Tread);
+
             GS_TCP_ServiceTcp();
+
+            /* Witness, not verdict: this app's queue cannot go deeper than
+             * OS_QUEUE_MAX_DEPTH, so "the ground dropped a row" has exactly two
+             * causes and the fix differs. Report each threshold once per boot:
+             * the loop failed to come back, or the arrivals outran the queue. */
+            clock_gettime(CLOCK_MONOTONIC, &T1);
+            {
+                uint32 Ms = (uint32)((T1.tv_sec - T0.tv_sec) * 1000 +
+                                     (T1.tv_nsec - T0.tv_nsec) / 1000000);
+                uint32 WorkMs = (uint32)((T1.tv_sec - Tread.tv_sec) * 1000 +
+                                         (T1.tv_nsec - Tread.tv_nsec) / 1000000);
+                uint32 Rows = (uint32)Pass;
+
+                RowsDrained += (uint64)Pass;
+                if (WorkMs > WorkPeakMs)
+                {
+                    WorkPeakMs = WorkMs;
+                }
+
+                if (Ms > GapPeekMs)
+                {
+                    GapPeekMs = Ms;
+                }
+                if (Rows > BurstPeak)
+                {
+                    BurstPeak = Rows;
+                }
+                if (Ms >= GS_TCP_GAP_WRN_MS && GapWarned == 0)
+                {
+                    GapWarned = 1;
+                    CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                                      "beacon loop gap %u ms (threshold %u, burst peak %u rows): "
+                                      "the app was not running, the queue was not the limit",
+                                      (unsigned int)Ms, (unsigned int)GS_TCP_GAP_WRN_MS,
+                                      (unsigned int)BurstPeak);
+                }
+                if (Rows >= GS_TCP_BURST_WRN && BurstWarned == 0)
+                {
+                    BurstWarned = 1;
+                    CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                                      "beacon took %u rows in one wake (threshold %u, work peak %u ms): "
+                                      "arrivals outran a %u-slot queue while the loop was healthy",
+                                      (unsigned int)Rows, (unsigned int)GS_TCP_BURST_WRN,
+                                      (unsigned int)WorkPeakMs, (unsigned int)GS_TCP_PIPE_DEPTH);
+                }
+            }
         }
     }
 
     CFE_ES_WriteToSysLog("GS_TCP exit: connects=%lu injected=%lu bad=%lu stray_beacon=%lu "
-                         "gate[rows=%lu drops=%lu refused=%lu blackouts=%lu]\n",
+                         "gate[rows=%lu drops=%lu refused=%lu blackouts=%lu] "
+                         "loop[drained=%llu burst=%u span_peak_ms=%u work_peak_ms=%u]\n",
                          (unsigned long)GS_TCP_AppData.ConnectCount,
                          (unsigned long)GS_TCP_AppData.RxTotalCount,
                          (unsigned long)GS_TCP_AppData.RxBadTotal,
@@ -893,7 +953,9 @@ void GS_TCP_AppMain(void)
                          (unsigned long)GS_TCP_AppData.ContactRows,
                          (unsigned long)GS_TCP_AppData.GateDrops,
                          (unsigned long)GS_TCP_AppData.UplinkRefused,
-                         (unsigned long)GS_TCP_AppData.BlackoutCount);
+                         (unsigned long)GS_TCP_AppData.BlackoutCount,
+                         (unsigned long long)RowsDrained, (unsigned int)BurstPeak,
+                         (unsigned int)GapPeekMs, (unsigned int)WorkPeakMs);
 
     CFE_ES_ExitApp(RunStatus);
 }
