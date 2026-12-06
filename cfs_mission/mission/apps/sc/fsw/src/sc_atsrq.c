@@ -185,6 +185,8 @@ bool SC_BeginAts(SC_AtsIndex_t AtsIndex, uint16 TimeOffset)
     bool                          ReturnCode;
     SC_AbsTimeTag_t               TimeToStartAts; /* the REAL time to start the ATS */
     uint16                        CmdsSkipped = 0;
+    SC_AbsTimeTag_t               FirstSkippedTag = 0; /* ORRERY: first tag this ATS lost */
+    SC_AbsTimeTag_t               LastSkippedTag = 0;  /* ORRERY: last tag it actually lost */
     SC_AtsInfoTable_t            *AtsInfoPtr;
     SC_AtsCmdStatusEntry_t       *StatusEntryPtr;
 
@@ -233,6 +235,13 @@ bool SC_BeginAts(SC_AtsIndex_t AtsIndex, uint16 TimeOffset)
             StatusEntryPtr = SC_GetAtsStatusEntryForCommand(AtsIndex, CmdIndex);
 
             StatusEntryPtr->Status = SC_Status_SKIPPED;
+            if (CmdsSkipped == 0)
+            {
+                /* the ORRERY graft remembers the first tag this ATS lost, so the
+                 * voice on the bus names a row instead of only a count. */
+                FirstSkippedTag = ListCmdTime;
+            }
+            LastSkippedTag = ListCmdTime;
             CmdsSkipped++;
             SC_IDX_INCREMENT(TimeIndex);
         }
@@ -273,6 +282,22 @@ bool SC_BeginAts(SC_AtsIndex_t AtsIndex, uint16 TimeOffset)
                           CFE_EVS_EventType_DEBUG,
                           "ATS started, skipped %d commands",
                           CmdsSkipped);
+
+        if (CmdsSkipped > 0)
+        {
+            /* ORRERY graft: the same fact at a level a console shows, naming the
+             * ATS and the tags it lost on the way in. See SC_ATS_SKIPPED_ROWS_INF_EID. */
+            CFE_EVS_SendEvent(SC_ATS_SKIPPED_ROWS_INF_EID,
+                              CFE_EVS_EventType_INFORMATION,
+                              "ATS %u started past %u row(s): tags %u.%03u through %u.%03u "
+                              "overtaken by the clock, those rows SKIPPED",
+                              SC_AtsIndexToNum(AtsIndex),
+                              (unsigned int)CmdsSkipped,
+                              (unsigned int)SC_UnpackAbsTime(FirstSkippedTag).Seconds,
+                              (unsigned int)(((SC_UnpackAbsTime(FirstSkippedTag).Subseconds >> 16) * 1000 / 1000 * 1000) / 65536) /* ms of the tag's fraction */,
+                              (unsigned int)SC_UnpackAbsTime(LastSkippedTag).Seconds,
+                              (unsigned int)(((SC_UnpackAbsTime(LastSkippedTag).Subseconds >> 16) * 1000 / 1000 * 1000) / 65536) /* ms of the tag's fraction */);
+        }
         /*
          ** Set the next command time for the ATP
          */
@@ -540,6 +565,8 @@ CFE_Status_t SC_JumpAtsCmd(const SC_JumpAtsCmd_t *Cmd)
     char                          TimeBuffer[CFE_TIME_PRINTED_STRING_SIZE];
     CFE_TIME_SysTime_t            NewTime;
     uint16                        NumSkipped;
+    SC_AbsTimeTag_t               FirstSkippedTag = 0; /* ORRERY: first tag the jump passed by */
+    SC_AbsTimeTag_t               LastSkippedTag = 0;  /* ORRERY: last tag it actually passed */
     SC_AtsInfoTable_t            *AtsInfoPtr;
     SC_AtsCmdStatusEntry_t       *StatusEntryPtr;
 
@@ -590,6 +617,13 @@ CFE_Status_t SC_JumpAtsCmd(const SC_JumpAtsCmd_t *Cmd)
                 if (StatusEntryPtr->Status == SC_Status_LOADED)
                 {
                     StatusEntryPtr->Status = SC_Status_SKIPPED;
+                    if (NumSkipped == 0)
+                    {
+                        /* ORRERY: remember the first row this jump passed by, so the
+                         * voice on the bus names tags rather than only a count. */
+                        FirstSkippedTag = ListCmdTime;
+                    }
+                    LastSkippedTag = ListCmdTime;
                     NumSkipped++;
                 }
 
@@ -609,6 +643,27 @@ CFE_Status_t SC_JumpAtsCmd(const SC_JumpAtsCmd_t *Cmd)
         /*
          ** Check to see if the whole ATS was skipped
          */
+        if (NumSkipped > 0)
+        {
+            /* ORRERY graft: a jump that lands past tags silently retimes the plan.
+             * Stock SC counts these at DEBUG only when the whole ATS dies. This
+             * speaks whenever the jump passed a row by - resumed or stopped - and
+             * names the tags. See SC_ATS_SKIPPED_ROWS_INF_EID. */
+            CFE_EVS_SendEvent(SC_ATS_SKIPPED_ROWS_INF_EID,
+                              CFE_EVS_EventType_INFORMATION,
+                              "Jump ATS %u: %u row(s) passed by - tags %u.%03u through %u.%03u "
+                              "SKIPPED%s",
+                              SC_AtsIndexToNum(AtsIndex),
+                              (unsigned int)NumSkipped,
+                              (unsigned int)SC_UnpackAbsTime(FirstSkippedTag).Seconds,
+                              (unsigned int)((SC_UnpackAbsTime(FirstSkippedTag).Subseconds * 1000) / 65536) /* ms of the tag's fraction */,
+                              (unsigned int)SC_UnpackAbsTime(LastSkippedTag).Seconds,
+                              (unsigned int)((SC_UnpackAbsTime(LastSkippedTag).Subseconds * 1000) / 65536) /* ms of the tag's fraction */,
+                              SC_IDX_WITHIN_LIMIT(TimeIndex, AtsInfoPtr->NumberOfCommands)
+                                  ? ""
+                                  : ", ATS stopped");
+        }
+
         if (!SC_IDX_WITHIN_LIMIT(TimeIndex, AtsInfoPtr->NumberOfCommands))
         {
             CFE_EVS_SendEvent(SC_JUMPATS_CMD_STOPPED_ERR_EID,

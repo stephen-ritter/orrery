@@ -1368,6 +1368,31 @@
  */
 #define SC_TAG_LAW_INF_EID 139
 
+/**
+ * \brief SC ATS Rows Skipped Event ID
+ *
+ *  \par Type: INFORMATION
+ *
+ *  \par Cause:
+ *  Issued by the ORRERY mission graft whenever the sequencer passes a row by
+ *  without executing it - at ATS start, when the start time is already past
+ *  this row's tag, or after a JUMPCMD, when the jump lands past it.
+ *
+ *  WHY IT EXISTS. Stock SC counts these rows and says so at DEBUG
+ *  ("ATS started, skipped %d commands"), which makes a real decision the craft
+ *  took ride the bus at a level a console may not show, with a count and no
+ *  names. The operator then cannot tell three situations apart: the plan ran,
+ *  the plan was partly overtaken by the clock, or the plan never ran at all.
+ *  This yard's law is that a decision the craft made rides the bus at a
+ *  delivered level - refusals at ERROR, other truths at INFORMATION - and that
+ *  a voice must name what it is about. So this event names the ATS, how many
+ *  rows went by, and the first and last tags skipped.
+ *
+ *  It is INFORMATION, not ERROR: overtaking a tag is the plan meeting the
+ *  clock, which is legitimate. Legitimate is not the same as invisible.
+ */
+#define SC_ATS_SKIPPED_ROWS_INF_EID 140
+
 /**\}*/
 
 #endif

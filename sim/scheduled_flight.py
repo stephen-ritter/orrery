@@ -106,6 +106,10 @@ DEFAULT_KP = (60.0, 50.0, 45.0)  # FCS_DEFAULT_KP in fcs_app.c
 ATS_NAME = "SC.ATS_TBL1"
 ATS_ENTRIES = 4  # composed entries: the past NOOP, ENABLE, SET_GAIN, the meaningless FC
 ATS_FIRES = ATS_ENTRIES - 1  # sc transmits three: the past entry is skipped, never sent
+# The ORRERY graft's voice for an overtaken row (sc_events.h: SC_ATS_SKIPPED_ROWS_INF_EID).
+# Pinned offline in tests/test_sc_skip_voice.py against the header; used live in _verify so
+# the bench's skipped NOOP is graded from BOTH sides: the counters and the craft's words.
+EID_SC_ATS_SKIPPED = 140
 GAP = 1.0  # s between rungs: one frame's worth of pipe drain, never a burst
 RUNG_WAIT = 25.0  # s for a rung's word: the table service breathes every 4.8 s (sch table)
 START_WAIT = 15.0  # s for sc's answer to START_ATS, which needs no service cycle at all
@@ -622,6 +626,24 @@ def _verify(
         )
     if sc_last.ats_err:
         return f"SC AtsCmdErrCtr {sc_last.ats_err}: a stored entry failed to distribute"
+
+    # The ledger says one row was skipped; the craft must SAY so on the bus. Stock SC
+    # counts skips at DEBUG ("ATS started, skipped %d commands") - a level a console
+    # may not show, with a count and no names - so "the plan ran", "the plan was
+    # partly overtaken" and "nothing happened" all looked the same to the operator.
+    # This yard's law: a decision the craft made rides the bus at a delivered level.
+    # The ORRERY graft (SC_ATS_SKIPPED_ROWS_INF_EID, sc_events.h) speaks at
+    # INFORMATION and names the ATS and the tags. The count below is cross-checked
+    # against ATS_ENTRIES - ATS_FIRES: the voice and the ledger must agree, because a
+    # silent ledger and a chatty console are each half the truth.
+    voices = [t for a, eid, t in log.evs_events if a == "SC" and eid == EID_SC_ATS_SKIPPED]
+    if len(voices) != lad.starts:
+        return (
+            f"{len(voices)} skip voice(s) on EVS for {lad.starts} START send(s): the ledger "
+            f"skipped {ATS_ENTRIES - ATS_FIRES} row(s) and the bus must carry that decision"
+        )
+    if voices and not ("overtaken by the clock" in voices[0] and "SKIPPED" in voices[0]):
+        return f"the skip voice does not name what it skipped: {voices[0]!r}"
 
     # Causality floor first: the fire cannot actuate before its own frame.
     if any(f <= T_ENABLE for f in log.torque_by_frame):
