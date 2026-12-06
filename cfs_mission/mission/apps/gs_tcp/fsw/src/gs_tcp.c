@@ -859,7 +859,23 @@ static int32 GS_TCP_AppInit(void)
  * loop stopped with rows possibly still queued - the one exit that can overflow a
  * pipe next to an app that looks perfectly healthy.
  */
-static int GS_TCP_ServicePipe(CFE_SB_PipeId_t Pipe, int Timeout, uint64 *Empty, uint64 *Odd)
+/** Forward everything the event queue holds, right now. Returns the rows sent.
+ *
+ * The two queues exist for room, and room is worthless if the split quietly costs an
+ * ordering law. One such law exists: FCS's "staged authority in force" event must reach
+ * the ground no later than the torque row it authorises, because the bench reads that
+ * order as proof that authority entered on the stamp and not on some other clock. One
+ * FIFO gave that for free - the craft emits the event before it publishes the torque,
+ * so arrival order WAS emission order. Two queues do not.
+ *
+ * What they can still do is this: FCS emits the event, EVS queues it synchronously,
+ * and only then does FCS publish the torque. So whenever a telemetry row is about to
+ * cross, every event emitted before it is ALREADY in the event queue - and draining
+ * that queue first restores the guarantee exactly, not probabilistically. */
+static int GS_TCP_ForwardEvents(int Timeout, uint64 *Empty, uint64 *Odd);
+
+static int GS_TCP_ServicePipe(CFE_SB_PipeId_t Pipe, int Timeout, uint64 *Empty, uint64 *Odd,
+                              bool PrecedeEvents)
 {
     CFE_SB_Buffer_t *BufPtr;
     CFE_MSG_Size_t   PacketSize;
@@ -893,6 +909,14 @@ static int GS_TCP_ServicePipe(CFE_SB_PipeId_t Pipe, int Timeout, uint64 *Empty, 
         CFE_MSG_GetSize(&BufPtr->Msg, &PacketSize);
         if (PacketSize >= GS_TCP_PRIMARY_HDR && PacketSize <= CFE_MISSION_SB_MAX_SB_MSG_SIZE)
         {
+            /* A telemetry row never overtakes an event that was emitted before
+             * it: see GS_TCP_ForwardEvents. Harmless for the event drain itself,
+             * which passes false. */
+            if (PrecedeEvents)
+            {
+                GS_TCP_ForwardEvents(CFE_SB_POLL, Empty, Odd);
+            }
+
             /* verdict first (this row may decide its own fate), then the gate:
              * out of contact the beacon is simply dark. */
             GS_TCP_ServiceGateVerdict(BufPtr, PacketSize);
@@ -909,6 +933,11 @@ static int GS_TCP_ServicePipe(CFE_SB_PipeId_t Pipe, int Timeout, uint64 *Empty, 
     }
 
     return Rows;
+}
+
+static int GS_TCP_ForwardEvents(int Timeout, uint64 *Empty, uint64 *Odd)
+{
+    return GS_TCP_ServicePipe(GS_TCP_AppData.EvtPipe, Timeout, Empty, Odd, false);
 }
 
 void GS_TCP_AppMain(void)
@@ -976,12 +1005,11 @@ void GS_TCP_AppMain(void)
              * boot. Separating events from telemetry doubles the room and, more
              * usefully, names the traffic that overflows: the core's notice
              * carries the pipe name, so the next drop says which class did it. */
-            EvtRows  = GS_TCP_ServicePipe(GS_TCP_AppData.EvtPipe,
-                                          WaitEvt ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL, &Empties,
-                                          &OddStops);
+            EvtRows  = GS_TCP_ForwardEvents(WaitEvt ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL, &Empties,
+                                            &OddStops);
             TlmRows  = GS_TCP_ServicePipe(GS_TCP_AppData.TlmPipe,
                                           WaitEvt ? CFE_SB_POLL : GS_TCP_SB_TIMEOUT, &Empties,
-                                          &OddStops);
+                                          &OddStops, true);
             WaitEvt  = !WaitEvt;
 
             Rows     = EvtRows > TlmRows ? EvtRows : TlmRows;
