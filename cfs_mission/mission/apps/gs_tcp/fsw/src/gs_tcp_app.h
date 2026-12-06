@@ -92,6 +92,11 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
 #define GS_TCP_GAP_WRN_MS   1000
 #define GS_TCP_BURST_WRN    16
 
+/** Seconds between witness lines. The exit report is unreachable in practice: the
+ *  bench archives `docker logs` at cleanup, which is BEFORE the app runs its exit
+ *  path, so a bridge that only testifies on the way out testifies to nobody. */
+#define GS_TCP_WITNESS_S 30
+
 /** Rows forwarded per loop pass before the sockets get the turn. It is a bound,
  *  not a target, and it is deliberately one deeper than the queue so a single
  *  wake can always empty the pipe. */

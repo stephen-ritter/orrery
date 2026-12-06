@@ -844,6 +844,8 @@ void GS_TCP_AppMain(void)
     int              Pass;
     uint32           GapPeekMs   = 0;  /* longest in-pass span, idle wait included  */
     uint32           AwayPeakMs  = 0;  /* longest span with the pipe NOT in hand    */
+    time_t         WitnessAt   = 0;    /* next witness line                        */
+    uint64         WitnessBase = 0;    /* rows drained when the last line went out   */
     struct timespec  Tdone;            /* when the previous pass finished            */
     bool             First         = true;
     uint32           WorkPeakMs  = 0;  /* longest post-read work span              */
@@ -956,6 +958,30 @@ void GS_TCP_AppMain(void)
             }
 
             clock_gettime(CLOCK_MONOTONIC, &Tdone);
+
+            /* Periodic, because the archived console is snapshotted before any
+             * exit path runs. One line per GS_TCP_WITNESS_S, INFORMATION level:
+             * drained counts rows since the last line (the arrival rate), and the
+             * three peaks are cumulative over the flight. */
+            {
+                time_t Now = time(NULL);
+                if (WitnessAt == 0)
+                {
+                    WitnessAt = Now + GS_TCP_WITNESS_S;
+                }
+                else if (Now >= WitnessAt)
+                {
+                    CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                                      "beacon witness: +%llu rows in %us (burst %u, away peak %u ms, "
+                                      "span peak %u ms, work peak %u ms, queue depth %u)",
+                                      (unsigned long long)(RowsDrained - WitnessBase),
+                                      (unsigned)GS_TCP_WITNESS_S, (unsigned int)BurstPeak,
+                                      (unsigned int)AwayPeakMs, (unsigned int)GapPeekMs,
+                                      (unsigned int)WorkPeakMs, (unsigned int)GS_TCP_PIPE_DEPTH);
+                    WitnessBase = RowsDrained;
+                    WitnessAt   = Now + GS_TCP_WITNESS_S;
+                }
+            }
         }
     }
 
