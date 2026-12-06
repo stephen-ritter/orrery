@@ -25,8 +25,19 @@
 /** Max simultaneously served clients per direction */
 #define GS_TCP_MAX_CLIENTS 4
 
-/** SB receive timeout in ms (bounds TCP service latency) */
-#define GS_TCP_SB_TIMEOUT 250
+/** SB receive timeout in ms, i.e. how long an idle bridge waits for a row before it
+ *  gives the sockets their turn.
+ *
+ *  250 ms was the original value and it is the last untested variable in the
+ *  2026-12-06 packet-loss investigation. The queue cannot be deepened
+ *  (OS_QUEUE_MAX_DEPTH = 50, pinned core) and the reader is measured innocent -
+ *  never away, no work, batches of <=24 - so what remains is the interval in
+ *  which the app is technically waiting yet has committed itself to a quarter
+ *  second of not looking. Halving it to 50 ms costs nothing measurable in CPU and
+ *  says, in one flight, whether the drops track the wait at all: fewer drops means
+ *  wake latency, same drops means an arrival flood bigger than 50 rows.
+ */
+#define GS_TCP_SB_TIMEOUT 50
 
 /** SB pipe depth for the beacon's input: 50, which IS the ceiling.
  *
