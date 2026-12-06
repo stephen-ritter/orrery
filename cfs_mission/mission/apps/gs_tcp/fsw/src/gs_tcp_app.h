@@ -226,6 +226,7 @@ typedef struct
 {
     CFE_SB_PipeId_t TlmPipe;
     CFE_SB_PipeId_t EvtPipe;  /* event messages ride here, not in TlmPipe   */
+    CFE_SB_PipeId_t HotPipe;  /* bsk_link's per-step rows ride here          */
 
     /* Fleet-resolved ports: compiled defaults unless the host env
      * names another block; every print and bind uses THESE, not the

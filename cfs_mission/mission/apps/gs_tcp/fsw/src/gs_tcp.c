@@ -744,7 +744,7 @@ static int32 GS_TCP_AppInit(void)
     CFE_Status_t Status;
     size_t       i;
     uint32       Subscribed = 0;
-    bool         IsEvent;
+    CFE_SB_PipeId_t Sink;
 
     memset(&GS_TCP_AppData, 0, sizeof(GS_TCP_AppData));
     GS_TCP_AppData.TlmListenFd = -1;
@@ -782,17 +782,42 @@ static int32 GS_TCP_AppInit(void)
         return Status;
     }
 
+    /* Third queue: bsk_link's own per-step rows (torque, power, sensor). After the
+     * split by class, every residual drop of 2026-12-06 named one of exactly two
+     * MsgIds - BSK_LINK_TORQUE_COMMAND_TLM (0x08C9) and BSK_LINK_POWER_STATE_TLM
+     * (0x08DC) - so the overflow was never the bus as a whole: it was one queue
+     * shared between a per-step producer and everything else. Class routing means a
+     * per-step pulse can only spend its own slots. The class is taken from the
+     * generated table's own name prefix, so it follows the table instead of drifting
+     * from it. */
+    Status = CFE_SB_CreatePipe(&GS_TCP_AppData.HotPipe, GS_TCP_PIPE_DEPTH, "GS_TCP.HotPipe");
+    if (Status != CFE_SUCCESS)
+    {
+        CFE_EVS_SendEvent(GS_TCP_INIT_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "hot pipe create failed, status=%08X", (unsigned int)Status);
+        return Status;
+    }
+
     for (i = 0; i < ORRERY_MID_COUNT; i++)
     {
         /* SubscribeEx, not Subscribe: the plain form takes the core's per-MsgId
          * limit of 4, and EVS bursts arrive six at a time on one MsgId - see
          * GS_TCP_MSG_LIMIT_PER_ID for the failures that bought this number. */
-        IsEvent = (ORRERY_MID_TABLE[i].MsgId == GS_TCP_EVT_LONG_MID ||
-                   ORRERY_MID_TABLE[i].MsgId == GS_TCP_EVT_SHORT_MID);
-        Status  = CFE_SB_SubscribeEx(CFE_SB_ValueToMsgId(ORRERY_MID_TABLE[i].MsgId),
-                                     IsEvent ? GS_TCP_AppData.EvtPipe : GS_TCP_AppData.TlmPipe,
-                                     CFE_SB_DEFAULT_QOS,
-                                     GS_TCP_MSG_LIMIT_PER_ID);
+        if (ORRERY_MID_TABLE[i].MsgId == GS_TCP_EVT_LONG_MID ||
+            ORRERY_MID_TABLE[i].MsgId == GS_TCP_EVT_SHORT_MID)
+        {
+            Sink = GS_TCP_AppData.EvtPipe;
+        }
+        else if (strncmp(ORRERY_MID_TABLE[i].Name, "BSK_LINK_", 9) == 0)
+        {
+            Sink = GS_TCP_AppData.HotPipe;
+        }
+        else
+        {
+            Sink = GS_TCP_AppData.TlmPipe;
+        }
+        Status = CFE_SB_SubscribeEx(CFE_SB_ValueToMsgId(ORRERY_MID_TABLE[i].MsgId), Sink,
+                                    CFE_SB_DEFAULT_QOS, GS_TCP_MSG_LIMIT_PER_ID);
         if (Status == CFE_SUCCESS)
         {
             Subscribed++;
@@ -947,7 +972,8 @@ void GS_TCP_AppMain(void)
     int              Rows;
     int              EvtRows;
     int              TlmRows;
-    int              WaitEvt = 1;      /* which queue takes this pass's blocking read */
+    int              WaitIdx   = 0;    /* which queue takes this pass's blocking read */
+    int              HotRows;
     uint32           GapPeekMs   = 0;  /* longest in-pass span, idle wait included  */
     uint32           AwayPeakMs  = 0;  /* longest span with the pipe NOT in hand    */
     uint32           WorkPeakMs  = 0;  /* longest post-read work span              */
@@ -1005,16 +1031,30 @@ void GS_TCP_AppMain(void)
              * boot. Separating events from telemetry doubles the room and, more
              * usefully, names the traffic that overflows: the core's notice
              * carries the pipe name, so the next drop says which class did it. */
-            EvtRows  = GS_TCP_ForwardEvents(WaitEvt ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL, &Empties,
-                                            &OddStops);
-            TlmRows  = GS_TCP_ServicePipe(GS_TCP_AppData.TlmPipe,
-                                          WaitEvt ? CFE_SB_POLL : GS_TCP_SB_TIMEOUT, &Empties,
-                                          &OddStops, true);
-            WaitEvt  = !WaitEvt;
+            int Wait = WaitIdx; /* which queue carries this pass's blocking read */
+            WaitIdx = (WaitIdx + 1) % 3;
 
-            Rows     = EvtRows > TlmRows ? EvtRows : TlmRows;
+            EvtRows = GS_TCP_ServicePipe(GS_TCP_AppData.EvtPipe,
+                                         Wait == 0 ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL, &Empties,
+                                         &OddStops, false);
+            HotRows = GS_TCP_ServicePipe(GS_TCP_AppData.HotPipe,
+                                         Wait == 1 ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL, &Empties,
+                                         &OddStops, true);
+            TlmRows = GS_TCP_ServicePipe(GS_TCP_AppData.TlmPipe,
+                                         Wait == 2 ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL, &Empties,
+                                         &OddStops, true);
+
+            Rows = EvtRows;
+            if (HotRows > Rows)
+            {
+                Rows = HotRows;
+            }
+            if (TlmRows > Rows)
+            {
+                Rows = TlmRows;
+            }
             EvtTotal += (uint64)EvtRows;
-            TlmTotal += (uint64)TlmRows;
+            TlmTotal += (uint64)(HotRows + TlmRows);
 
             clock_gettime(CLOCK_MONOTONIC, &Tread);
 
