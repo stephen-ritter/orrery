@@ -36,6 +36,14 @@ RUNTIME="${RUNTIME:-docker}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-180}"
 SCENARIO_REL="sim/scenarios/rendezvous.toml"
 SCENARIO="$REPO/$SCENARIO_REL"
+PACE="${PACE:-3}"                      # sim-s per wall-s: the ATS arming budget.
+                                       # The upload ladder costs ~8 s of WALL
+                                       # time and the first tag is at sim t=60,
+                                       # so an unpaced world (measured ~10x since
+                                       # the link dwell was bounded) arms the plan
+                                       # after its own first tag and the leg is
+                                       # correctly refused. 3x leaves ~30 s margin
+                                       # and still fits WORLD_TIMEOUT with room.
 SIM_DURATION="${SIM_DURATION:-3480}"   # t_gaze 3035 + settle 180 + window 240 + margin
 WORLD_TIMEOUT="${WORLD_TIMEOUT:-3300}" # wall-clock watchdog; 124 names the renderer
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -113,10 +121,10 @@ export ORRERY_REPO="$REPO" ORRERY_UID="$(id -u)" ORRERY_GID="$(id -g)"
 docker compose --profile camera up -d camera >/dev/null
 sleep 2
 
-echo "=== world: lockstep fleet (UNPACED, ${SIM_DURATION} sim-s, recorded, gaze chief:deputy:$ENGAGE) ==="
+echo "=== world: lockstep fleet (${PACE}x, ${SIM_DURATION} sim-s, recorded, gaze chief:deputy:$ENGAGE) ==="
 PYTHONUNBUFFERED=1 ORRERY_FIRST_TICK_WAIT_S="${ORRERY_FIRST_TICK_WAIT_S:-150}" \
     timeout "$WORLD_TIMEOUT" uv run python -m sim.forge_scenario \
-    --scenario "$SCENARIO" --duration "$SIM_DURATION" --zmq \
+    --scenario "$SCENARIO" --duration "$SIM_DURATION" --zmq --pace "$PACE" \
     --viz-record "$BIN" --gaze "$C_NAME:$D_NAME:$ENGAGE" >"$LOG" 2>&1 &
 SIM_PID=$!
 SIM_ALIVE=1

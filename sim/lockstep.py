@@ -329,7 +329,7 @@ class LockstepRig:
         lockstep: bool = False,
         ack_timeout_s: float = ACK_TIMEOUT_S,
         ack_retry_s: float = ACK_RETRY_S,
-        pace: bool = False,
+        pace: float = 0.0,
         observers: dict[str, Callable[[], bytes | list[bytes]]] | None = None,
         fit_provider: Callable[[], bytes] | None = None,
         cam_sink: Callable[[CamConfig], None] | None = None,
@@ -397,7 +397,15 @@ class LockstepRig:
         self.lockstep = lockstep
         self.ack_timeout_s = ack_timeout_s
         self.ack_retry_s = ack_retry_s
-        self.pace = pace
+        # PACE IS A RATE: sim seconds per wall second. 0 runs flat-out at the
+        # round-trip ceiling, 1 is the human watch layer, and 2 to 4 are the
+        # rates a bench declares when its own wall-clock work (an upload ladder,
+        # a table service) has to fit inside a budget the mission counts in SIM
+        # seconds. The pacer can only sleep, so a rate above the sustained
+        # ceiling degrades to flat-out - and pace_report() says so out loud
+        # rather than pretending the number was met.
+        self.pace_rate = float(pace) if pace else 0.0
+        self._pace_t0 = self._awake_now()
 
         self.frame = 0  # ONE frame counter for the whole world
         self._link_ready = False  # the first-subscriber gate has been through
@@ -771,6 +779,25 @@ class LockstepRig:
         assert applied_first is not None  # channels is non-empty by construction
         return applied_first
 
+    def pace_report(self) -> str | None:
+        """What the watch layer asked for, and what the world actually did.
+
+        The achieved rate is the number anyone would want: a declared 3x the
+        host only managed at 1.8x is a fact about the machine, and for a bench
+        that arms a stored plan it is load-bearing - the upload ladder spends
+        WALL seconds while the plan's first tag is spent in SIM seconds, so the
+        achieved rate decides whether that tag was reachable at all. None when
+        the run was unpaced, because then there is no promise to keep.
+        """
+        if not self.pace_rate:
+            return None
+        wall = self._awake_now() - self._pace_t0
+        achieved = self.sim_time_s / wall if wall > 0 else 0.0
+        return (
+            f"pace: declared {self.pace_rate:g}x, achieved {achieved:g} sim-s per wall-s "
+            f"over {wall:.0f} s of world time"
+        )
+
     def request_stop(self) -> None:
         """Ask a perpetual run to end (signal-safe: sets a flag, nothing else).
 
@@ -838,8 +865,8 @@ class LockstepRig:
                 continue  # boundary already ticked; scans never rewind, belt and braces
             prev_boundary_index = boundary_index
             self.control_tick()
-            if self.pace:
-                lag = wall_start + self.sim_time_s - self._awake_now()
+            if self.pace_rate:
+                lag = wall_start + self.sim_time_s / self.pace_rate - self._awake_now()
                 if lag > 0:
                     time.sleep(lag)
             if self._stop.is_set():

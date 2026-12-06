@@ -1,13 +1,24 @@
 #!/usr/bin/env bash
 # Hohmann-rung acceptance: fuel budgets a transfer and the orbit is the verdict.
 #
-# Same bones as check_fuel.sh with ONE deliberate difference: NO --pace.
-# A Hohmann coast is half an orbit (~48 sim-minutes) and the physics will
-# not hurry; pacing would make this a 48-minute bench for no added evidence.
-# Unpaced, lockstep still owns causality (the world advances only on acks,
-# the check trips on a stale frame exactly as paced) and runs ~2x wall:
-# expect roughly 25-30 minutes for the whole transfer, the longest bench
-# row by design. The client is sim/hohmann_ats.py: the WHOLE transfer is
+# Same bones as check_fuel.sh, with ONE deliberate addition: a declared RATE.
+# A Hohmann coast is half an orbit (~48 sim-minutes) and the physics will not
+# hurry, so this bench used to run unpaced and accept whatever speed the link's
+# poll interval allowed - measured ~2x, and the plan's arming margin quietly
+# SPENT that number without naming it. It is not free. The CFDP -> TBL ->
+# validate -> activate -> START ladder costs ~8 s of WALL time, while the plan's
+# first tag (T1 = 60 sim-s) is a budget in SIM seconds: a faster world eats the
+# margin. Measured 2026-12-05 with the link waiting a tenth of the frame period,
+# the world ran ~10 sim-s per wall-s, the table landed at sim t=51 and START at
+# t=61 - one second AFTER leg 1's tag. The sequencer correctly refused to fire a
+# past tag, the transfer ran two legs instead of three, and the bench looked
+# hung for an hour because its client then waited forever on a third burn that
+# could never arrive. An unnamed pace was the defect; the rate is the fix.
+# PACE=3 gives the ladder ~30 s of margin (the plan prices 44 s at the old ~2x)
+# and lands the transfer in roughly 20 minutes. The plant's own pace line
+# reports the achieved rate, because a rate the host failed to hold is bench
+# context, not a claim - and lockstep owns causality at any rate: the world
+# advances only on acks and the stale-frame check stays in force. The client is sim/hohmann_ats.py: the WHOLE transfer is
 # computed on the ground (rocket equation, vis-viva, half the transfer
 # period), composed as ONE ATS whose three legs carry absolute sim-second
 # tags, PUT into the craft over CFDP, and started once - then the ground
@@ -23,6 +34,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bash "$REPO/scripts/firmware.sh" check
 RUNTIME="${RUNTIME:-docker}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
+PACE="${PACE:-3}"  # sim-s per wall-s: the arming budget, see the header
 SIM_DURATION="${SIM_DURATION:-inf}"  # perpetual: the BENCH is the verdict (detumble
                                      # convergence is not this world's story - the
                                      # loop never ENABLEs; the probe is the judge)
@@ -84,14 +96,14 @@ if ! grep -q "gs_tcp downlink :$BEACON uplink :$UPLINK" <<<"$LOGS" || ! grep -q 
     exit 1
 fi
 
-echo "--- hohmann plant (lockstep, UNPACED, ${SIM_DURATION} sim-s) ---"
-uv run python -m "$SIM_MODULE" --duration "$SIM_DURATION" --zmq $SIM_ARGS >"$LOG" 2>&1 &
+echo "--- hohmann plant (lockstep, ${PACE}x, ${SIM_DURATION} sim-s) ---"
+PYTHONUNBUFFERED=1 uv run python -m "$SIM_MODULE" --duration "$SIM_DURATION" --zmq --pace "$PACE" $SIM_ARGS >"$LOG" 2>&1 &
 SIM_PID=$!
 sleep 3
 
 echo "--- hohmann acceptance ground client ---"
 rc=0
-uv run python -m sim.hohmann_ats --instance "$INSTANCE" || rc=$?
+PYTHONUNBUFFERED=1 uv run python -m sim.hohmann_ats --instance "$INSTANCE" || rc=$?
 
 sim_rc=0
 # Like the burn bench: the run mutates the plant on purpose (it burns it DRY),

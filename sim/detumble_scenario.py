@@ -276,8 +276,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--pace",
-        action="store_true",
-        help="align sim seconds to wall seconds (human watch mode; the check stays in force)",
+        nargs="?",
+        type=float,
+        const=1.0,
+        default=0.0,
+        metavar="RATE",
+        help=(
+            "align sim seconds to wall seconds (human watch mode; the check stays in force). "
+            "Optional RATE = sim seconds per wall second; bare --pace means 1x. Same law as "
+            "sim.forge_scenario - the flag must not mean two things in one yard."
+        ),
     )
     ap.add_argument(
         "--ack-timeout", type=float, default=ACK_TIMEOUT_S, help="lockstep gate timeout [s]"

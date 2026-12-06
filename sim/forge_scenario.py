@@ -1748,7 +1748,7 @@ class ForgeScenario:
         lockstep: bool = False,
         ack_timeout_s: float = ACK_TIMEOUT_S,
         ack_retry_s: float = 0.5,
-        pace: bool = False,
+        pace: float = 0.0,
         fit_override: dict[str, bool] | None = None,
         fit_digest: str | None = None,
         fit_declare_ids: dict[str, set[int]] | None = None,
@@ -1960,7 +1960,7 @@ class ForgeFleet:
         lockstep: bool = False,
         ack_timeout_s: float = ACK_TIMEOUT_S,
         ack_retry_s: float = 0.5,
-        pace: bool = False,
+        pace: float = 0.0,
         port_base: int = 0,
         fit_override: dict[str, bool] | None = None,
         fit_digest: str | None = None,
@@ -2187,8 +2187,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--pace",
-        action="store_true",
-        help="align sim seconds to wall seconds (human watch mode; the check stays in force)",
+        nargs="?",
+        type=float,
+        const=1.0,
+        default=0.0,
+        metavar="RATE",
+        help=(
+            "align sim seconds to wall seconds (human watch mode; the check stays in force). "
+            "An optional RATE runs the world at that many sim seconds per wall second: bare "
+            "--pace means 1x, --pace 4 means four. Only sleeping is available, so a RATE above "
+            "the sustained round-trip ceiling runs flat-out and says so in the pace line."
+        ),
     )
     ap.add_argument("--ack-timeout", type=float, default=ACK_TIMEOUT_S, help="check timeout [s]")
     ap.add_argument(
@@ -2285,6 +2294,20 @@ def _parse_gaze(spec: str) -> tuple[str, str, float]:
     except ValueError as exc:
         raise ValueError(f"--gaze engage second is not a number: {parts[2]!r}") from exc
     return parts[0], parts[1], engage
+
+
+def _pace_line(world: Any) -> None:  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
+    """Report the declared pace beside the run's other witness lines.
+
+    A bench's pace is bench context: two clocks share this stack (frame-paced
+    law and wall-paced services), so the rate is the number that makes a
+    wall-clock cost readable in mission terms. Printed as a fact, never an
+    argument - a rate the host failed to hold is a fact about the host.
+    """
+    rig = getattr(world, "rig", None)
+    report = rig.pace_report() if rig is not None else None
+    if report:
+        print(report, flush=True)
 
 
 def _stamp_recording(world: Any, args: argparse.Namespace, completed: bool) -> None:  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
@@ -2388,6 +2411,7 @@ def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
         for name in start_rates:
             for tick_time, rate in fleet.rate_history(name):
                 print(f"RATESERIES {name} {tick_time:.6f} {rate!r}")
+    _pace_line(fleet)
     if args.zmq:
         print(
             f"link: stale={fleet.stale_torques} foreign={fleet.foreign_frames} "
@@ -2455,6 +2479,7 @@ def _main_single(args: argparse.Namespace) -> int:
     if not args.quiet:
         print(f"final   |omega| = {final_rate:.6f} rad/s ({ratio:.3%} of initial)")
         print(f"ticks = {len(scenario.rate_history)}, peak torque = {peak_torque:.4f} N m")
+        _pace_line(scenario)
         if scenario.wheel_speeds is not None:
             print(f"wheel speeds = {np.array2string(scenario.wheel_speeds, precision=1)} rad/s")
         if args.zmq:
