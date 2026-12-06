@@ -28,42 +28,51 @@
 /** SB receive timeout in ms (bounds TCP service latency) */
 #define GS_TCP_SB_TIMEOUT 250
 
-/** SB pipe depth for the beacon's input.
+/** SB pipe depth for the beacon's input: 50, which IS the ceiling.
  *
- *  The comment here used to read "OSAL queues cap at 50, which comfortably
- *  covers the 1 Hz-class traffic plus EVS bursts (pipe drains every loop
- *  pass)". Both halves were wrong in the direction that lost data. The core's
- *  ceiling is CFE_PLATFORM_SB_MAX_PIPE_DEPTH = 256, not 50; and "drains every
- *  loop pass" meant ONE message per pass, so the drain rate was the app's wake
- *  rate and nothing more. Whenever the host stopped scheduling this process for
- *  a few seconds - llvmpipe rendering in the camera container, another gate
- *  finishing under the ladder - the queue filled and the core began dropping:
+ *  The original comment said "OSAL queues cap at 50" and that was CORRECT - I
+ *  called it wrong this morning, raised the depth to 200 and shipped it, and the
+ *  next boot answered with the app dead at init:
  *
- *    CFE_SB 25: Pipe Overflow,MsgId 0x808,pipe GS_TCP.TlmPipe,sender FCS
+ *    CFE_SB 2: CreatePipeErr:Bad Input Arg:app=GS_TCP,ptr=...,depth=200,maxdepth=50
+ *    GS_TCP 2: pipe create failed, status=CA000003
  *
- *  342 such notices across the runs of 2026-12-06, in EVERY fleet flight (21 to
- *  32 rows each, of which 10 to 17 were event messages). Most gates never
- *  noticed because their readers tolerate gaps; fleet-fly's law does not, so
- *  fleet-fly became the gate that looked flaky: a dropped FCS 27 at the enable
- *  boundary reads exactly like a control loop that entered authority by some
- *  clock other than the stamp.
+ *  The ceiling is OS_QUEUE_MAX_DEPTH, from OSAL, printed by the core in that very
+ *  line (cfe_sb_api.c passes it as maxdepth). The 256 I quoted is
+ *  CFE_PLATFORM_SB_MAX_PIPE_DEPTH in cFS/apps/sbn/examples/cFS/sample_defs -
+ *  somebody else's example tree, and not a macro this build resolves: name the
+ *  constant you actually link against, not the one you found by grep. And the
+ *  value belongs to pinned code, so depth is not a lever GS_TCP owns. The
+ *  _Static_assert below is what should have caught me: a depth this app cannot
+ *  request must be a build failure, not a 27-second red flight with an app-init
+ *  error and six of them in a row.
  *
- *  200 of the core's 256, paired with the drain below: the drain is what keeps
- *  occupancy near zero, and the depth is what survives a starvation gap longer
- *  than one wake.
+ *  What that leaves, and why it is still the fix: the real ceiling was never the
+ *  number of slots, it was that the app removed ONE row per loop pass and then
+ *  went to service eight TCP sockets. So the queue sat near full whenever traffic
+ *  pulsed, and a host that stopped scheduling this process for a second or two had
+ *  no room left to give - which is how 342 rows went missing on 2026-12-06 while
+ *  fleet-fly looked haunted. Draining the pipe on every wake (GS_TCP_DRAIN_MAX)
+ *  keeps occupancy near zero between bursts, so the full 50 is headroom instead of
+ *  whatever survived the last pulse.
  */
-#define GS_TCP_PIPE_DEPTH 200
+#define GS_TCP_PIPE_DEPTH 50
 
-/** Rows forwarded per loop pass before TCP gets the turn. It is a bound, not a
- *  target: 200 equals the queue's own depth, so one wake can empty the pipe and
- *  the socket service can never be starved by a flood. */
-#define GS_TCP_DRAIN_MAX 200
+/* The core's own ceiling, the number it prints when it refuses: CFE_SB's
+ * CreatePipeErr reports maxdepth as OS_QUEUE_MAX_DEPTH. */
+_Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
+               "the beacon's pipe cannot be deeper than OSAL's queue ceiling");
+
+/** Rows forwarded per loop pass before the sockets get the turn. It is a bound,
+ *  not a target, and it is deliberately one deeper than the queue so a single
+ *  wake can always empty the pipe. */
+#define GS_TCP_DRAIN_MAX (GS_TCP_PIPE_DEPTH + 1)
 
 /** Messages of ONE MsgId this pipe may hold at once - a different ceiling than
  *  the depth, and the one that was quietly failing.
  *
  *  The core default (CFE_PLATFORM_SB_DEFAULT_MSG_LIMIT) is 4, and it counts
- *  copies of a SINGLE MsgId, not a share of the 50-deep queue. Every EVS event
+ *  copies of a SINGLE MsgId, not a share of the queue's 50 slots. Every EVS event
  *  shares MsgId 0x808, and bsk_link's every-hundredth-frame set (onboard state,
  *  GNSS fix, ST attitude, fuel ledger, sun aspect) publishes six informational
  *  events in one pass. So a burst of six against a per-id ceiling of four drops
@@ -77,7 +86,7 @@
  *  console logs "Msg Limit Err,MsgId 0x808,pipe GS_TCP.TlmPipe,sender BSK_LINK"
  *  mid-flight.
  *
- *  32 is one burst plus margin and still sits inside the queue's own depth. The
+ *  32 is one burst plus margin, inside the queue's own 50 slots. The
  *  fix is capacity, deliberately: the acceptance laws on the ground stay exactly
  *  as strict, because a row lost to a queue depth is not a row the satellite
  *  failed to send, and loosening the ground's law to match the plumbing would
