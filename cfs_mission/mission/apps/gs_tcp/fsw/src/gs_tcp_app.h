@@ -28,9 +28,36 @@
 /** SB receive timeout in ms (bounds TCP service latency) */
 #define GS_TCP_SB_TIMEOUT 250
 
-/** SB pipe depth: OSAL queues cap at 50, which comfortably covers the
- *  1 Hz-class traffic plus EVS bursts (pipe drains every loop pass). */
-#define GS_TCP_PIPE_DEPTH 50
+/** SB pipe depth for the beacon's input.
+ *
+ *  The comment here used to read "OSAL queues cap at 50, which comfortably
+ *  covers the 1 Hz-class traffic plus EVS bursts (pipe drains every loop
+ *  pass)". Both halves were wrong in the direction that lost data. The core's
+ *  ceiling is CFE_PLATFORM_SB_MAX_PIPE_DEPTH = 256, not 50; and "drains every
+ *  loop pass" meant ONE message per pass, so the drain rate was the app's wake
+ *  rate and nothing more. Whenever the host stopped scheduling this process for
+ *  a few seconds - llvmpipe rendering in the camera container, another gate
+ *  finishing under the ladder - the queue filled and the core began dropping:
+ *
+ *    CFE_SB 25: Pipe Overflow,MsgId 0x808,pipe GS_TCP.TlmPipe,sender FCS
+ *
+ *  342 such notices across the runs of 2026-12-06, in EVERY fleet flight (21 to
+ *  32 rows each, of which 10 to 17 were event messages). Most gates never
+ *  noticed because their readers tolerate gaps; fleet-fly's law does not, so
+ *  fleet-fly became the gate that looked flaky: a dropped FCS 27 at the enable
+ *  boundary reads exactly like a control loop that entered authority by some
+ *  clock other than the stamp.
+ *
+ *  200 of the core's 256, paired with the drain below: the drain is what keeps
+ *  occupancy near zero, and the depth is what survives a starvation gap longer
+ *  than one wake.
+ */
+#define GS_TCP_PIPE_DEPTH 200
+
+/** Rows forwarded per loop pass before TCP gets the turn. It is a bound, not a
+ *  target: 200 equals the queue's own depth, so one wake can empty the pipe and
+ *  the socket service can never be starved by a flood. */
+#define GS_TCP_DRAIN_MAX 200
 
 /** Messages of ONE MsgId this pipe may hold at once - a different ceiling than
  *  the depth, and the one that was quietly failing.

@@ -841,15 +841,27 @@ void GS_TCP_AppMain(void)
     CFE_SB_Buffer_t *BufPtr;
     CFE_MSG_Size_t   PacketSize;
     CFE_Status_t     Status;
+    int              Pass;
 
     Status = GS_TCP_AppInit();
     if (Status == CFE_SUCCESS)
     {
         while (CFE_ES_RunLoop(&RunStatus))
         {
-            Status = CFE_SB_ReceiveBuffer(&BufPtr, GS_TCP_AppData.TlmPipe, GS_TCP_SB_TIMEOUT);
-            if (Status == CFE_SUCCESS)
+            /* A bridge drains its input, it does not sip it. One row per wake
+             * made the drain rate equal to this app's wake rate, so a host that
+             * stopped scheduling the process for a few seconds filled the queue
+             * and the core silently ate telemetry (see GS_TCP_PIPE_DEPTH). Take
+             * everything queued, then give the sockets their turn. */
+            for (Pass = 0; Pass < GS_TCP_DRAIN_MAX; Pass++)
             {
+                Status = CFE_SB_ReceiveBuffer(&BufPtr, GS_TCP_AppData.TlmPipe,
+                                              Pass == 0 ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL);
+                if (Status != CFE_SUCCESS)
+                {
+                    break;
+                }
+
                 CFE_MSG_GetSize(&BufPtr->Msg, &PacketSize);
                 if (PacketSize >= GS_TCP_PRIMARY_HDR &&
                     PacketSize <= CFE_MISSION_SB_MAX_SB_MSG_SIZE)

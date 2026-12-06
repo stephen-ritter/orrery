@@ -196,6 +196,45 @@ class FrameLog:
             self.evs_events.append((app, eid, text))
 
 
+def applied_event_later(client: GroundClient, log: FrameLog, window_s: float = 3.0) -> str:
+    """Say what the missing applied event did, AFTER the verdict is already red.
+
+    This never forgives anything: the caller has decided the flight failed. It
+    only separates the two readings of "loop went live without the applied
+    event", because they are different bugs in different processes:
+
+      * LATE - the craft stamped its authority and the row simply reached the
+        ground behind the first torque row: an ordering law that is too tight;
+      * LOST - the row never arrives at all, which is what a CFE_SB pipe
+        overflow does to GS_TCP.TlmPipe, and which reads exactly like a control
+        loop that entered authority by some clock other than the stamp.
+
+    A message that does not distinguish them sends the next reader hunting for a
+    control-law defect in a craft whose own console proves it sent the row.
+    """
+    before = len(log.evs_events)
+    fcs_ids = [eid for app, eid, _ in log.evs_events if app == FCS_APP]
+    floor = time.monotonic() + window_s
+    while time.monotonic() < floor:
+        pkt = client.recv_packet(min(floor, time.monotonic() + 0.5))
+        if pkt is None:
+            continue
+        log.feed(int.from_bytes(pkt[:2], "big"), pkt)
+        landed = any(
+            app == FCS_APP and eid == EVS_FCS_SET_AUTH_APPLY_EID for app, eid, _ in log.evs_events
+        )
+        if landed:
+            return (
+                f" - it arrived {len(log.evs_events) - before} event rows later: LATE, not lost, "
+                "so the stamp was honoured and the ordering law is the thing that failed"
+            )
+    return (
+        f" - nothing in the next {window_s:g} s and {len(log.evs_events) - before} further event "
+        f"rows: LOST between the craft and the ground (FCS events this side: {fcs_ids[-6:]}); "
+        "check the craft console for CFE_SB 'Pipe Overflow' on GS_TCP.TlmPipe"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the closed-loop acceptance; returns process exit code."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -346,6 +385,7 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError(
                             "loop went live without the staged-authority applied event - "
                             "authority entered by some clock other than the stamp"
+                            + applied_event_later(client, log)
                         )
                     # the beacon's first nonzero torque IS the loop going
                     # live; waiting for an FCS_HK sample to learn it would
