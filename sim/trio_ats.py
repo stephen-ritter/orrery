@@ -77,6 +77,7 @@ from sim.burn_probe import (
     IMPULSE,
     TRUTH_BURN_ID,
     BurnLog,
+    LegLedger,
     TruthWatcher,
     burn_packet,
     hk_field,
@@ -681,6 +682,10 @@ def main(argv: list[str] | None = None) -> int:
     client = GroundClient(tlm_port=block.beacon, cmd_port=block.uplink)
     log = BurnLog(pkts)
     pursuer = TruthWatcher(f"tcp://127.0.0.1:{block.truth}")
+    # The world's applied books, cut per leg (burn_probe.Ledger law: a total
+    # books clean while one leg robs the other - 2026-12-05 priced 0.4703 kg
+    # and flew 0.5150 kg with the TOTAL impulse inside band).
+    ledger = LegLedger(with_fuel=True)
     chief = TruthWatcher(f"tcp://127.0.0.1:{chief_blk.truth}")
     deputy = TruthWatcher(f"tcp://127.0.0.1:{deputy_blk.truth}")
     print(
@@ -733,6 +738,8 @@ def main(argv: list[str] | None = None) -> int:
             if pkt is not None:
                 log.feed(int.from_bytes(pkt[:2], "big"), pkt)
             latest = pursuer.latest
+            if latest is not None:
+                ledger.observe(latest)
             if latest is None:
                 if now - last_frame_wall > args.silence_s:
                     print(
@@ -913,6 +920,9 @@ def main(argv: list[str] | None = None) -> int:
                     and sim_t >= T1 + OFF_S + pl.d1 + 2.0
                 ):
                     w.leg1_verdict = True
+                    ledger.declare(1, pl.i1, pl.i1 / (ISP_S * G0))
+                    ledger.close(1, latest)
+                    print(ledger.report("1", 1))
                     require(
                         abs(latest[IMPULSE] - pl.i1) < 1.0
                         and latest[FUEL_STARVED] == 0.0
@@ -941,6 +951,10 @@ def main(argv: list[str] | None = None) -> int:
             if stage == "burn-2-read":
                 if now < w.settle_at:
                     continue
+                ledger.declare(2, pl.i2, pl.i2 / (ISP_S * G0))
+                # last era of the flight: close on the stage's settle (armed on
+                # the craft's second DONE word, waited SETTLE_S), not mid-burn.
+                ledger.close(2, latest, force=True)
                 require(
                     abs(latest[IMPULSE] - (pl.i1 + pl.i2)) < 2.0,
                     f"leg 2 fired on the plan's second and bought full service: "
@@ -952,6 +966,17 @@ def main(argv: list[str] | None = None) -> int:
                     f"fuel BUDGETED the climb: {latest[FUEL_SPENT]:.4f} kg bought both "
                     f"legs (plan {pl.kg:.4f}), {latest[FUEL_REMAINING]:.3f} kg left - books close",
                 )
+                print(ledger.report("2", 2))
+                # The two legs' N s/kg rates side by side: the 2026-12-05
+                # overshoot looked impossible from the totals alone (impulse
+                # in band, fuel 9.5 % over). Rates make a hidden split speak.
+                r1, r2 = ledger.records.get(1), ledger.records.get(2)
+                if r1 and r2 and r1.get("settled") and r2.get("settled") and r1["impulse"] > 0:
+                    print(
+                        f"leg books: L1 {r1['impulse'] / r1['fuel']:.1f} N s/kg, "
+                        f"L2 {r2['impulse'] / r2['fuel']:.1f} N s/kg "
+                        f"(plan {(pl.i1 + pl.i2) / pl.kg:.1f})"
+                    )
                 require(
                     latest[FUEL_STARVED] == 0.0 and latest[FUEL_THROTTLED] == 0.0,
                     "the tank never argued with the plan: zero starved, zero throttled ticks",

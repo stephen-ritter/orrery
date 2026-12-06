@@ -53,6 +53,7 @@ from sim.burn_probe import (
     IMPULSE,
     TRUTH_BURN_ID,
     BurnLog,
+    LegLedger,
     TruthWatcher,
     burn_packet,
     hk_field,
@@ -286,6 +287,10 @@ def main(argv: list[str] | None = None) -> int:
     client = GroundClient(tlm_port=block.beacon, cmd_port=block.uplink)
     log = BurnLog(pkts)
     truth = TruthWatcher(f"tcp://127.0.0.1:{block.truth}")
+    # the world's applied books, cut per leg (see burn_probe.LegLedger); on
+    # this plant the THIRD ask is priced above the survivors, so its fuel
+    # column is the dry-tank story itself
+    ledger = LegLedger(with_fuel=True)
     print(
         f"ground plan: dv1 {pl['dv1']:.3f} m/s buys apoapsis {pl['r_a']:.0f} m "
         f"(closed-loop era measured {APOAPSIS_EXPECT_M:.0f}); coast {pl['t_coast']:.1f} s; "
@@ -343,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             latest = truth.latest
             if latest is None:
                 continue
+            ledger.observe(latest)
             stage = w.stage
             r, v = rv(latest)
             rn = radius(r)
@@ -459,6 +465,8 @@ def main(argv: list[str] | None = None) -> int:
                 done = log.count(FCS_APP, EVS_FCS_BURN_DONE_EID)
                 if done >= 1 and hk_field(log, "last_id") == 1 and not w.leg1_done:
                     w.leg1_done = True
+                    ledger.declare(1, BURN1_N * BURN1_S, BURN1_N * BURN1_S / (ISP_S * G0))
+                    ledger.close(1, latest)  # records a gap mid-era; burn 2 makes it final
                     require(
                         abs(latest[IMPULSE] - BURN1_N * BURN1_S) < 1.0
                         and latest[FUEL_STARVED] == 0.0
@@ -524,12 +532,16 @@ def main(argv: list[str] | None = None) -> int:
                         )
                 if done >= 2 and hk_field(log, "last_id") == 2:
                     w.settle_at = now + SETTLE_S
+                    ledger.close(1, latest)  # BurnId stepped: leg 1's era is history now
                     w.stage = "burn-2-read"
                 continue
 
             if stage == "burn-2-read":  # the era's settle: HK and truth catch the door
                 if now < w.settle_at:
                     continue
+                ledger.declare(2, BURN2_N * BURN2_S, BURN2_N * BURN2_S / (ISP_S * G0))
+                ledger.close(2, latest)
+                print(ledger.report("1", 1))
                 require(
                     abs(latest[IMPULSE] - BURN1_N * BURN1_S - BURN2_N * BURN2_S) < 1.0,
                     f"leg 2 fired on the plan's second and bought full service: "
@@ -568,6 +580,7 @@ def main(argv: list[str] | None = None) -> int:
                     log.count(FCS_APP, EVS_FCS_BURN_DONE_EID) >= 3 and hk_field(log, "last_id") == 3
                 ):
                     continue
+                ledger.declare(3, BURN3_N * BURN3_S, BURN3_N * BURN3_S / (ISP_S * G0))
                 w.settle_at = now + SETTLE_S  # flight 2's race: HK still said BURNING
                 w.stage = "read-final"
                 continue
@@ -606,6 +619,12 @@ def main(argv: list[str] | None = None) -> int:
                     f"BurnId={latest[TRUTH_BURN_ID]!r}, HK burn_state="
                     f"{hk_field(log, 'burn_state')!r})",
                 )
+                # burn 3 is the flight's last era: nothing steps BurnId past it,
+                # so the close rides the stage's own settle - read-final only
+                # runs past settle_at, armed at ask-done on the craft's DONE word.
+                ledger.close(3, latest, force=True)
+                print(ledger.report("2", 2))
+                print(ledger.report("3", 3))
                 print(
                     f"TRANSFER CLOSED OPEN-LOOP: e {e_now:.1e}, claimed {claimed:.0f} N s, "
                     f"applied {applied:.0f}, tank {remaining!r} kg, {int(starved)} starved ticks"

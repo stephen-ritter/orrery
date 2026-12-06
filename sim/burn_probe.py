@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import struct
 import time
+from collections.abc import Sequence
 
 import zmq
 
@@ -172,6 +173,174 @@ def hk_field(log: BurnLog, key: str) -> float:
     if value is None:
         return -1.0
     return float(value)
+
+
+class LegLedger:
+    """The world's applied books, split per burn leg.
+
+    The truth wire carries CUMULATIVE rows - BurnImpulseAppliedNs and
+    FuelSpentKg rise since boot and never reset (fcs_app.h calls the HK twin
+    "a claim, not a measurement"; this is the measurement). A total books
+    clean while one leg robs the other, and the yard has seen exactly that:
+    the 2026-12-05 trio climb priced 0.4703 kg, flew 0.5150 kg, 9.5 % over,
+    while the total impulse sat inside its band - the miss that opened
+    TRIO-ARRIVAL-MISS. Which leg paid is invisible until the books are cut
+    by leg.
+
+    The leg boundary is the world's OWN ordinal, never a wall clock: truth
+    row 17 (BurnId) is the craft ordinal of the last APPLIED tick
+    (forge_scenario.py stamps it per tick), so a leg is exactly one BurnId
+    era. This ledger watches the cumulative rows, and when BurnId steps to a
+    new era the previous era is history: its impulse/tick/fuel/fuel-flag
+    deltas are final at the frame BEFORE the step, because the world applies
+    nothing outside a burn.
+
+    A settle arms on the craft's BURN_DONE word (bake pattern from
+    trio_ats.py:2026-12-04: the word outruns the ledger by a tick, so the
+    verdict waits until the era truly ends). A close taken mid-era is a
+    partial read, and a partial read is recorded as a gap - never as a
+    verdict.
+    """
+
+    def __init__(self, *, with_fuel: bool = True) -> None:
+        """Open the books. `with_fuel` False where the plant has no tank."""
+        self.with_fuel = with_fuel
+        self.expected: dict[int, tuple[float, float | None]] = {}
+        self.records: dict[int, dict[str, float]] = {}
+        self._open: int | None = None
+        self._base: tuple[float, ...] | None = None
+        self._prev: tuple[float, ...] | None = None
+        self._last_id: float | None = None
+        # the highest ordinal whose era is booked (or gapped): the cursor that
+        # decides whether a frame opens a NEW era - never last_seen, which the
+        # stepping frame would immediately reopen (the first synthetic flight
+        # caught it: leg 1 rebooked from its own mid-burn base)
+        self._closed_through: int = 0
+
+    def declare(self, burn_id: int, claimed_ns: float, claimed_kg: float | None = None) -> None:
+        """Attach the plan's price to the leg the craft will mint with this ordinal."""
+        self.expected[int(burn_id)] = (float(claimed_ns), claimed_kg)
+
+    def observe(self, latest: Sequence[float]) -> None:
+        """Feed one decoded truth frame; close eras the frame proves ended."""
+        burn_id = latest[TRUTH_BURN_ID]
+        row = (
+            latest[IMPULSE],
+            latest[TICKS_APPLIED],
+            latest[FUEL_SPENT] if self.with_fuel else 0.0,
+            latest[FUEL_STARVED] + latest[FUEL_THROTTLED] if self.with_fuel else 0.0,
+        )
+        if self._last_id is not None and burn_id != self._last_id and self._open is not None:
+            # The era ended. The frame BEFORE this one is the era's last word:
+            # this frame's cumulative rows already carry the new era's first
+            # tick, so reading them here would tax the new leg for the old one.
+            assert self._prev is not None and self._base is not None, (
+                "an open era always has a previous frame to read its delta from"
+            )
+            self._close(self._open, self._prev, self._base)
+            self._open = None
+        if self._open is None and burn_id > self._closed_through:
+            # A new era begins at the frame that FIRST carries it; its price
+            # in the cumulative rows is measured from the previous frame.
+            self._open = int(burn_id)
+            self._base = self._prev if burn_id > 1 else (0.0, 0.0, 0.0, 0.0)
+        self._prev = row
+        self._last_id = burn_id
+
+    def settled(self, latest: Sequence[float], burn_id: int) -> bool:
+        """True only once this leg's era has truly ended on the wire.
+
+        BurnId is ahead of the leg, or this leg never opened and the world is
+        quiet at its ordinal: either way the leg's rows can no longer move.
+        Equal to the leg means mid-burn - the word may have fired while the
+        world's last tick is still in flight, which is NOT settled.
+        """
+        burn_now = int(latest[TRUTH_BURN_ID])
+        return burn_now > int(burn_id) or (self._open is None and burn_now == int(burn_id))
+
+    def close(self, burn_id: int, latest: Sequence[float], *, force: bool = False) -> None:
+        """Record leg `burn_id`'s final numbers, if the wire says the era ended.
+
+        A close attempted before settled() is a partial read: recorded as a
+        gap, so the ledger names the hole instead of inventing a number.
+
+        force=True is for the flight's LAST leg: with no next era there is no
+        ordinal step to convict the end, so the caller owes the settle - its
+        own stage discipline must have proven the craft closed the door AND
+        given the world's last tick time to reach the wire (bake discipline,
+        trio_ats.py 2026-12-04). Forcing past an unsettled mid-burn frame
+        re-imports exactly that race, so it remains the caller's duty, not
+        this method's guess.
+        """
+        burn_id = int(burn_id)
+        if burn_id in self.records or self._prev is None:
+            return
+        if not (force or self.settled(latest, burn_id)):
+            self.records[burn_id] = {"settled": 0.0}
+            self._closed_through = max(self._closed_through, burn_id)
+            return
+        base = self.expected_base(burn_id)
+        self._close(burn_id, self._prev, base)
+
+    def expected_base(self, burn_id: int) -> tuple[float, ...]:
+        """The cumulative reading the era began from (leg 1 starts at zero)."""
+        if burn_id <= 1:
+            return (0.0, 0.0, 0.0, 0.0)
+        prev = self.records.get(burn_id - 1)
+        if prev is None or not prev.get("settled", 0.0):
+            raise AssertionError(
+                f"leg {burn_id}: the previous leg was never closed - the books must be "
+                "read in order, a skipped leg makes every later delta a guess"
+            )
+        return (
+            prev["impulse_total"],
+            prev["ticks_total"],
+            prev["fuel_total"],
+            prev["flags_total"],
+        )
+
+    def _close(self, burn_id: int, end: tuple[float, ...], base: tuple[float, ...]) -> None:
+        self._closed_through = max(self._closed_through, burn_id)
+        claim = self.expected.get(burn_id)
+        rec = {
+            "impulse": end[0] - base[0],
+            "ticks": end[1] - base[1],
+            "fuel": end[2] - base[2] if self.with_fuel else float("nan"),
+            "flags": end[3] - base[3] if self.with_fuel else float("nan"),
+            "impulse_total": end[0],
+            "ticks_total": end[1],
+            "fuel_total": end[2],
+            "flags_total": end[3],
+            "claimed_ns": claim[0] if claim else float("nan"),
+            "claimed_kg": claim[1] if claim and claim[1] is not None else float("nan"),
+            "settled": 1.0,
+        }
+        self.records[burn_id] = rec
+
+    def report(self, name: str, burn_id: int) -> str:
+        """One leg's line: what the world delivered against what the plan priced.
+
+        The per-N s fuel rate is the diagnostic the 2026-12-05 flight asked
+        for: identical claimed impulse with a different N s/kg ratio between
+        legs puts the 9.5 % overshoot on a named leg instead of on the run.
+        """
+        rec = self.records.get(burn_id)
+        if rec is None or not rec.get("settled", 0.0):
+            return f"leg {name} (burn {burn_id}): NOT BOOKED - era never closed on the wire"
+        d_ns = rec["impulse"]
+        d_kg = rec["fuel"]
+        has_kg = d_kg == d_kg  # NaN: a plant with no tank books no fuel, no rate, no flags
+        head = f"world applied {d_ns:.2f} N s"
+        if rec["claimed_ns"] == rec["claimed_ns"]:
+            head += f" of {rec['claimed_ns']:.1f} N s"
+        if has_kg and rec["claimed_kg"] == rec["claimed_kg"]:
+            head += f", {rec['claimed_kg']:.4f} kg priced"
+        fuel = f"{d_kg:.4f} kg spent" if has_kg else "fuel n/a (no tank)"
+        if has_kg and d_ns > 0:
+            fuel += f", {d_kg * 1e3 / d_ns:.1f} g/N s"
+        ticks = f"{int(rec['ticks'])} ticks"
+        flags = f"{int(rec['flags'])} starved+throttled" if has_kg else "flags n/a (no tank)"
+        return f"leg {name} (burn {burn_id}): {head}; {fuel}, {ticks}, {flags}"
 
 
 def burn_packet(
