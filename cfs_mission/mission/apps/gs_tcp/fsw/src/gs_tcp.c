@@ -842,7 +842,10 @@ void GS_TCP_AppMain(void)
     CFE_MSG_Size_t   PacketSize;
     CFE_Status_t     Status;
     int              Pass;
-    uint32           GapPeekMs   = 0;  /* longest wake-to-wake span, wait included */
+    uint32           GapPeekMs   = 0;  /* longest in-pass span, idle wait included  */
+    uint32           AwayPeakMs  = 0;  /* longest span with the pipe NOT in hand    */
+    struct timespec  Tdone;            /* when the previous pass finished            */
+    bool             First         = true;
     uint32           WorkPeakMs  = 0;  /* longest post-read work span              */
     uint64           RowsDrained = 0;  /* rows taken from the pipe overall         */
     uint32           BurstPeak   = 0;  /* most rows taken in one wake              */
@@ -858,6 +861,26 @@ void GS_TCP_AppMain(void)
         while (CFE_ES_RunLoop(&RunStatus))
         {
             clock_gettime(CLOCK_MONOTONIC, &T0);
+            if (!First)
+            {
+                uint32 Away = (uint32)((T0.tv_sec - Tdone.tv_sec) * 1000 +
+                                       (T0.tv_nsec - Tdone.tv_nsec) / 1000000);
+                if (Away > AwayPeakMs)
+                {
+                    AwayPeakMs = Away;
+                }
+                if (Away >= GS_TCP_GAP_WRN_MS && GapWarned == 0)
+                {
+                    GapWarned = 1;
+                    CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                                      "beacon was away from its pipe for %u ms (threshold %u, burst "
+                                      "peak %u rows): rows piled up while something else held the "
+                                      "process, not while this app worked",
+                                      (unsigned int)Away, (unsigned int)GS_TCP_GAP_WRN_MS,
+                                      (unsigned int)BurstPeak);
+                }
+            }
+            First = false;
 
             /* A bridge drains its input, it does not sip it. One row per wake
              * made the drain rate equal to this app's wake rate, so a host that
@@ -921,15 +944,6 @@ void GS_TCP_AppMain(void)
                 {
                     BurstPeak = Rows;
                 }
-                if (Ms >= GS_TCP_GAP_WRN_MS && GapWarned == 0)
-                {
-                    GapWarned = 1;
-                    CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                      "beacon loop gap %u ms (threshold %u, burst peak %u rows): "
-                                      "the app was not running, the queue was not the limit",
-                                      (unsigned int)Ms, (unsigned int)GS_TCP_GAP_WRN_MS,
-                                      (unsigned int)BurstPeak);
-                }
                 if (Rows >= GS_TCP_BURST_WRN && BurstWarned == 0)
                 {
                     BurstWarned = 1;
@@ -940,12 +954,15 @@ void GS_TCP_AppMain(void)
                                       (unsigned int)WorkPeakMs, (unsigned int)GS_TCP_PIPE_DEPTH);
                 }
             }
+
+            clock_gettime(CLOCK_MONOTONIC, &Tdone);
         }
     }
 
     CFE_ES_WriteToSysLog("GS_TCP exit: connects=%lu injected=%lu bad=%lu stray_beacon=%lu "
                          "gate[rows=%lu drops=%lu refused=%lu blackouts=%lu] "
-                         "loop[drained=%llu burst=%u span_peak_ms=%u work_peak_ms=%u]\n",
+                         "loop[drained=%llu burst=%u away_peak_ms=%u span_peak_ms=%u "
+                         "work_peak_ms=%u]\n",
                          (unsigned long)GS_TCP_AppData.ConnectCount,
                          (unsigned long)GS_TCP_AppData.RxTotalCount,
                          (unsigned long)GS_TCP_AppData.RxBadTotal,
@@ -955,7 +972,8 @@ void GS_TCP_AppMain(void)
                          (unsigned long)GS_TCP_AppData.UplinkRefused,
                          (unsigned long)GS_TCP_AppData.BlackoutCount,
                          (unsigned long long)RowsDrained, (unsigned int)BurstPeak,
-                         (unsigned int)GapPeekMs, (unsigned int)WorkPeakMs);
+                         (unsigned int)AwayPeakMs, (unsigned int)GapPeekMs,
+                         (unsigned int)WorkPeakMs);
 
     CFE_ES_ExitApp(RunStatus);
 }

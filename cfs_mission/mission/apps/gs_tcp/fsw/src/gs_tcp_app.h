@@ -71,16 +71,25 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  *
  *    rows drained overall          -> the arrival rate the beacon really sees
  *    rows drained in the biggest wake (burst)
- *    longest wake-to-wake span, including the wait for the first row
- *    longest post-read work span  -> broadcast + socket service, the part this
- *                                    app controls, and the only part it can trim
+ *    longest span away from the pipe (between passes) -> time that belonged to
+ *                                    bsk_link, ES, or the container's scheduler
+ *    longest in-pass span and longest post-read work span -> broadcast plus
+ *                                    socket service: what this app controls
  *
- *  The two EVS thresholds fire once per boot at the same boundaries, so a run
- *  that never overflows stays quiet while a run that does says which cause it was:
- *  a big burst with a small work span is an arrival flood; a big work span is
- *  this app holding the door shut on itself.
+ *  The first measurement taught one lesson already: a 250 ms "span" is NOT the app
+ *  being late, it is the app sitting in CFE_SB_ReceiveBuffer's idle timeout waiting
+ *  for a row, which is what an idle bridge does. The span that matters is the one
+ *  OUTSIDE the pass - from the moment this app finished its work to the moment it was
+ *  back holding the pipe again - because that interval belongs to the rest of the cFS
+ *  process (bsk_link's per-frame work, ES services) and to the container's scheduler.
+ *  So the gap threshold now measures that, and away_peak_ms is what the exit line
+ *  reports beside the in-pass span.
+ *
+ *  Both thresholds fire once per boot, so a healthy flight stays quiet and an
+ *  overflowing one says which cause it was: a big burst with a small work span is an
+ *  arrival flood, a big away span is this app losing the process to something else.
  */
-#define GS_TCP_GAP_WRN_MS   250
+#define GS_TCP_GAP_WRN_MS   1000
 #define GS_TCP_BURST_WRN    16
 
 /** Rows forwarded per loop pass before the sockets get the turn. It is a bound,
