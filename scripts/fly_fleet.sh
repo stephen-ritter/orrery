@@ -30,7 +30,12 @@ bash "$REPO/scripts/fleet.sh" down >/dev/null 2>&1 || true
 stale="$("$RUNTIME" ps -q --filter ancestor=orrery-cfs:dev || true)"
 [ -n "$stale" ] && "$RUNTIME" rm -f $stale >/dev/null || true
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
-LOG_DIR="${LOG_DIR:-/tmp/opencode}"
+# Evidence belongs where the verdict is kept. /tmp is both overwritten by the
+# next run and lost on a reboot, and this gate's failure mode is precisely the
+# kind that needs the transcript afterwards, so when the ladder names a durable
+# per-gate directory the sim log and the two flight consoles land beside it.
+LOG_DIR="${LOG_DIR:-${GATE_LOG_DIR:-/tmp/opencode}}"
+mkdir -p "$LOG_DIR"
 
 cd "$REPO"
 SCENARIO="${1:-sim/scenarios/twin_ops.toml}"

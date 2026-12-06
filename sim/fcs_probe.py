@@ -146,6 +146,11 @@ class FrameLog:
         self.sensor_count = 0
         self.max_frame = 0  # newest sim frame seen on the beacon
         self.torque_by_frame: dict[int, tuple[float, float, float]] = {}
+        # Arrival count per frame id. torque_by_frame COLLAPSES a duplicate by
+        # overwriting, and "a row was published under the wrong frame id" is one
+        # of the two explanations for an unanswered frame - so the count is kept
+        # beside the value rather than reconstructed after the fact.
+        self.torque_seen: dict[int, int] = {}
         self.last_hk: HkSnapshot | None = None
         self.evs_events: list[tuple[str, int, str]] = []
 
@@ -169,6 +174,7 @@ class FrameLog:
             ty = wire_float(pkt, self.torque.byte_offset(".TorqueSumB_1"))
             tz = wire_float(pkt, self.torque.byte_offset(".TorqueSumB_2"))
             self.torque_by_frame[frame] = (tx, ty, tz)
+            self.torque_seen[frame] = self.torque_seen.get(frame, 0) + 1
         elif msgid == self.hk.msgid:
             kx = wire_float(pkt, self.hk.byte_offset(".Kp_0"))
             ky = wire_float(pkt, self.hk.byte_offset(".Kp_1"))
@@ -392,7 +398,32 @@ def main(argv: list[str] | None = None) -> int:
                     if first_live < f < max(log.sensor_omega) - 2 and f not in log.torque_by_frame
                 ]
                 if unanswered:
-                    raise AssertionError(f"frames unanswered by flight software: {unanswered[:5]}")
+                    # Two explanations wear this one face, and the fix differs, so
+                    # say which the ledger rules out: (a) the flight law never
+                    # published for that frame, (b) the row was published and the
+                    # downlink or the reader lost it. The craft's own HK counters
+                    # settle it - SensorFramesReceived and TorqueCommandsIssued
+                    # are the onboard books, independent of what arrived here -
+                    # and a duplicated frame id names the mis-stamp directly.
+                    sensor_ids = sorted(log.sensor_omega)
+                    torque_ids = sorted(log.torque_by_frame)
+                    dupes = {f: n for f, n in log.torque_seen.items() if n > 1}
+                    hk_said = (
+                        f"HK onboard: sensor_frames={log.last_hk.sensor_frames} "
+                        f"torque_issued={log.last_hk.torque_issued}"
+                        if log.last_hk is not None
+                        else "HK never polled"
+                    )
+                    raise AssertionError(
+                        f"frames unanswered by flight software: {unanswered[:5]} - "
+                        f"beacon showed {len(sensor_ids)} sensor frames "
+                        f"({sensor_ids[0]}..{sensor_ids[-1]}) and {len(torque_ids)} torque rows"
+                        f"{f' ({torque_ids[0]}..{torque_ids[-1]})' if torque_ids else ''}"
+                        f"{f', duplicated frame ids {dupes}' if dupes else ''}; "
+                        f"{hk_said} "
+                        "(compare: onboard books complete => downlink/reader loss; "
+                        "onboard books short => the law skipped a frame)"
+                    )
                 # Echo == bus, exactly: the bytes fcs published are the bytes
                 # the dynamics integrated, frame for frame.
                 for frame, torque in log.torque_by_frame.items():
