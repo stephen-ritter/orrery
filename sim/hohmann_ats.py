@@ -97,6 +97,7 @@ FLIP_TOLERANCE_S = 60.0  # s: how near the plan's apoapsis second the flip may l
 FALL_MARGIN_M = 10.0  # m: r must sink this far below r_max before a frame counts as falling
 FALL_FRAMES = 15  # frames: CONSECUTIVE falling frames that declare apoapsis (one lie-proof vote)
 SETTLE_S = 2.0  # s the era gave HK and truth to catch up with a door-close word
+FLIGHT_GRACE_S = 600.0  # s past the plan's LAST event before a missing leg is named
 
 ATS_NAME = "SC.ATS_TBL1"
 ATS_FILE = "sc_ats_hohmann.tbl"  # 18 chars: the craft keeps 19; the name law says the rest
@@ -192,6 +193,9 @@ class Watch:
     starts: int = 0
     leg1_done: bool = False
     imp_before3: float = 0.0
+    # SIM seconds, not wall: the world's own clock is the only honest ruler for
+    # "this leg is never coming". Set once the plan exists (see main).
+    flight_deadline_s: float = float("inf")
 
 
 @dataclass
@@ -291,6 +295,12 @@ def main(argv: list[str] | None = None) -> int:
 
     fails: list[str] = []
     w = Watch()
+    # The third leg opens at T3 and runs BURN3_S; anything the stage machine can
+    # still be waiting for lives inside that plus a grace of orbit. Past it, a
+    # wait is not patience: the 2026-12-05 flight sat in ask-done for an hour on
+    # a burn that had been refused at its tag, and the ladder recorded a TIMEOUT
+    # instead of the verdict the bench already had the evidence to write.
+    w.flight_deadline_s = float(int(pl["t2"]) + COAST_TO_ASK_S + BURN3_S + FLIGHT_GRACE_S)
 
     def require(cond: bool, verdict: str) -> None:
         """Fail LOUD but keep flying: a half-run hides a ledger."""
@@ -312,7 +322,14 @@ def main(argv: list[str] | None = None) -> int:
             w.starts += 1
             _send(client, sc_start_ats(pkts["SC_CMD"]))
 
-    deadline = time.monotonic() + 3600.0  # half an orbit WILL NOT hurry
+    # Half an orbit will not hurry, but the HARNESS will: verify.sh kills a gate
+    # at GATE_TIMEOUT (3600 s) and a killed python loses whatever its stdout
+    # buffer had not carried, so a stall that runs past the gate is reported as
+    # a TIMEOUT with no testimony at all - which is exactly how the 2026-12-05
+    # failure arrived. Reporting one's own failure is the bench's job: this is
+    # deliberately shorter than the gate, and the sim-time deadline above fires
+    # long before this one on any flight that has stopped making sense.
+    deadline = time.monotonic() + 2700.0
     try:
         while time.monotonic() < deadline and w.stage not in ("done", "stuck"):
             pkt = client.recv_packet(min(deadline, time.monotonic() + 0.2))
@@ -331,6 +348,20 @@ def main(argv: list[str] | None = None) -> int:
             rn = radius(r)
             e_now = eccentricity(r, v)
             sim_t = latest[0]
+
+            if sim_t > w.flight_deadline_s:
+                burns = log.count(FCS_APP, EVS_FCS_BURN_DONE_EID)
+                require(
+                    False,
+                    f"the flight stopped making sense at stage {stage!r}: sim t={sim_t:.0f} is "
+                    f"past the plan's last event + {FLIGHT_GRACE_S:.0f} s, with {burns} burn"
+                    f"(s) closed and HK last_id={hk_field(log, 'last_id')!r} - a leg the "
+                    "schedule promised never arrived (a tag already past when the ATS started "
+                    "is refused, not fired late), so waiting further only spends the harness's "
+                    "timeout instead of saying this out loud",
+                )
+                w.stage = "stuck"
+                continue
 
             if stage == "sense":
                 if log.last_hk is not None and abs(latest[FUEL_REMAINING] - TANK_KG) < 1e-9:

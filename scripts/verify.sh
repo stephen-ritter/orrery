@@ -61,6 +61,15 @@ ALLOW_DIRTY=0
 NO_RESTORE=0
 ONLY=""
 GATE_TIMEOUT="${GATE_TIMEOUT:-3600}"
+
+# A bench's verdict IS its testimony, and a killed process keeps an unflushed
+# stdout buffer: the 2026-12-05 hohmann gate ran 3600 s and left four lines in
+# its log, because python block-buffers below ~8 KB when its stdout is a pipe
+# and `timeout` then SIGTERMed it. Unbuffered, every stage line reaches the log
+# the moment it is spoken, so a red gate can be read instead of inferred.
+# (check_rendezvous.sh already did this for its own world; now no gate can lose
+# its evidence this way.)
+export PYTHONUNBUFFERED=1
 LOG_DIR="${GATE_LOG_DIR:-/tmp/opencode/checks/$(date -u +%Y%m%d-%H%M%SZ)}"
 STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 PERPETUAL="${PERPETUAL_SCENARIO:-sim/scenarios/twin_ops.toml}"
