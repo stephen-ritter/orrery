@@ -189,7 +189,25 @@ run_probe() {
 probe_honest() {
     run_probe honest
     expect_in_console "FIT MATCHED: declared=[0-9a-f]{8} streamed=[0-9a-f]{8} registry=[0-9a-f]{8}" "FIT MATCHED"
-    expect_in_console "FIT MATCHED: declared=00000007 streamed=00000007" "a MATCHED over a FULL bus"
+    # THE FULL-BUS PIN, and why it carries four bits now. `declared=` is a
+    # HARDWARE PRESENCE MASK whose bit order is the part registry (sim/parts.py):
+    #
+    #   0x01 gnss   0x02 onboard   0x04 attitude   0x80 sunaspect
+    #
+    # so 0x87 is this plant saying "I carry these four, and all four streamed".
+    # The pin read 0x07 until 2026-12-06, written on 2026-11-23 (ca1c5c3) by the
+    # script-naming round; sunAspect rode the bus eight days later in 179d2e6
+    # ("the first frame row landed by pure selection") and the pin was never
+    # carried along, which left the honest leg red on main ever since while the
+    # craft itself stayed self-consistent (declared == streamed, registry hash
+    # agreed, no FIT alarm) - archived consoles show 0x1df 84 times, 0x87 5 times,
+    # 0x07 twice.
+    #
+    # A literal stays here on purpose, derived nothing: this line is what catches
+    # a source that silently stops streaming, and a mask computed from the
+    # scenario could not. A part that lands in future must move it deliberately,
+    # naming itself here the way sunaspect is named above.
+    expect_in_console "FIT MATCHED: declared=00000087 streamed=00000087" "a MATCHED over a FULL bus"
     refuse_in_console "FIT (SILENT|DENIED|ABORT)" "a fit alarm"
     barrier_alive
     echo "[honest] OK: one fit, three voices, and no alarm"
