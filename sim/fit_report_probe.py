@@ -142,6 +142,28 @@ class Hk:
                 return
         raise AssertionError(f"{self.name}: timed out waiting for {what}")
 
+    def wait_for_verdict(self, seconds: float = 30.0) -> None:
+        """Wait until the craft has STATED a fit verdict, not merely sent a row.
+
+        Housekeeping streams from boot while bsk_link's handshake latches seconds later
+        (measured at MET 00:00:05.6 on the fleet plant), and FIT_VERDICT 0 means "no
+        verdict yet". Waiting on the PRESENCE of a fit read - which is what
+        `bool(hk.fit)` is, since a populated dict is truthy whatever the byte inside it
+        says - therefore asserts on a value the craft had not decided yet, and the gate
+        outcome depends on how many pre-handshake rows the beacon had already put on the
+        wire when the probe connected. This yard legislates against that shape
+        elsewhere ("waits already sitting in the socket buffer PREDATE the order they
+        would grade"); this is the same law, applied here.
+
+        The verdict assertions downstream are unchanged: a craft that never reaches a
+        verdict still fails, on this named timeout instead of on a pre-verdict sample.
+        """
+        self.wait_for(
+            lambda: bool(self.fit) and self.fit["FIT_VERDICT"] != 0,
+            seconds,
+            "a stated fit verdict (every row so far carried 0 = undecided)",
+        )
+
     @property
     def presence_mask(self) -> int:
         """The presence bytes as the mask the world declared (bit = type order)."""
@@ -180,7 +202,7 @@ def declared_masks(scenario: str) -> dict[str, tuple[int, int]]:
 def check_honest(vehicles: list[Hk], digest: int, masks: dict[str, int]) -> None:
     """The honest boot: every standing byte agrees with the world's promise."""
     for hk in vehicles:
-        hk.wait_for(lambda hk=hk: bool(hk.fit), 30.0, "first OBC_HK frame")
+        hk.wait_for_verdict()
         fit = hk.fit
         assert fit["FIT_VERDICT"] == 1, f"{hk.name}: verdict {fit['FIT_VERDICT']} != MATCHED"
         assert fit["FIT_BUILT_HASH"] == digest, (
@@ -215,7 +237,7 @@ def check_unfitted(
 ) -> None:
     """The exit fly: one instrument deleted, the rows blind, the byte honest."""
     hk = vehicles[victim]
-    hk.wait_for(lambda: bool(hk.fit), 30.0, "first OBC_HK frame")
+    hk.wait_for_verdict()
     assert hk.fit["FIT_VERDICT"] == 1, (
         f"{victim}: verdict must STAY matched, got {hk.fit['FIT_VERDICT']}"
     )
@@ -236,7 +258,7 @@ def check_unfitted(
         f"{victim}: field norm {hk.mag_norm} != 0 - the zero-fill the byte replaces"
     )
     other = vehicles[witness]
-    other.wait_for(lambda: bool(other.fit), 30.0, "first OBC_HK frame")
+    other.wait_for_verdict()
     assert other.fit[mag] == 1, f"{witness}: the witness lost its own magnetometer byte"
 
 
