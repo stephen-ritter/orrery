@@ -670,8 +670,13 @@ static int32 GS_TCP_AppInit(void)
 
     for (i = 0; i < ORRERY_MID_COUNT; i++)
     {
-        Status = CFE_SB_Subscribe(CFE_SB_ValueToMsgId(ORRERY_MID_TABLE[i].MsgId),
-                                  GS_TCP_AppData.TlmPipe);
+        /* SubscribeEx, not Subscribe: the plain form takes the core's per-MsgId
+         * limit of 4, and EVS bursts arrive six at a time on one MsgId - see
+         * GS_TCP_MSG_LIMIT_PER_ID for the failures that bought this number. */
+        Status = CFE_SB_SubscribeEx(CFE_SB_ValueToMsgId(ORRERY_MID_TABLE[i].MsgId),
+                                    GS_TCP_AppData.TlmPipe,
+                                    CFE_SB_DEFAULT_QOS,
+                                    GS_TCP_MSG_LIMIT_PER_ID);
         if (Status == CFE_SUCCESS)
         {
             Subscribed++;

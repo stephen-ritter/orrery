@@ -32,6 +32,32 @@
  *  1 Hz-class traffic plus EVS bursts (pipe drains every loop pass). */
 #define GS_TCP_PIPE_DEPTH 50
 
+/** Messages of ONE MsgId this pipe may hold at once - a different ceiling than
+ *  the depth, and the one that was quietly failing.
+ *
+ *  The core default (CFE_PLATFORM_SB_DEFAULT_MSG_LIMIT) is 4, and it counts
+ *  copies of a SINGLE MsgId, not a share of the 50-deep queue. Every EVS event
+ *  shares MsgId 0x808, and bsk_link's every-hundredth-frame set (onboard state,
+ *  GNSS fix, ST attitude, fuel ledger, sun aspect) publishes six informational
+ *  events in one pass. So a burst of six against a per-id ceiling of four drops
+ *  two, and it drops whichever two the TCP drain had not reached: intermittent,
+ *  load-sensitive, and invisible to the world's own ledger.
+ *
+ *  This is how fleet-fly started failing about one run in three while the craft
+ *  testified to the opposite. The deputy's console for the 06:48Z run carries
+ *  "FCS 27: staged authority in force from frame 130: ENABLED" - sent - while
+ *  the ground's probe waited on that very event and gave up, and the same
+ *  console logs "Msg Limit Err,MsgId 0x808,pipe GS_TCP.TlmPipe,sender BSK_LINK"
+ *  mid-flight.
+ *
+ *  32 is one burst plus margin and still sits inside the queue's own depth. The
+ *  fix is capacity, deliberately: the acceptance laws on the ground stay exactly
+ *  as strict, because a row lost to a queue depth is not a row the satellite
+ *  failed to send, and loosening the ground's law to match the plumbing would
+ *  have hidden every future real frame-skip behind today's bug.
+ */
+#define GS_TCP_MSG_LIMIT_PER_ID 32
+
 /** Read chunk for one non-blocking recv() per client per cycle */
 #define GS_TCP_RX_CHUNK 4096
 
