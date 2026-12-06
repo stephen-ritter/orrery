@@ -113,6 +113,16 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  *  wake can always empty the pipe. */
 #define GS_TCP_DRAIN_MAX (GS_TCP_PIPE_DEPTH + 1)
 
+/** The two MsgIds that carry events. They are the bursty traffic on the bus -
+ *  every app in the craft writes to them, and an enable boundary or a table load
+ *  puts a dozen of them on the bus in the same microsecond - so they get their
+ *  own 50-slot queue instead of spending the telemetry queue's headroom. OSAL
+ *  pins any single queue at OS_QUEUE_MAX_DEPTH, so the only way to give the
+ *  bridge more room is to give it more queues.
+ */
+#define GS_TCP_EVT_LONG_MID  0x0808
+#define GS_TCP_EVT_SHORT_MID 0x0809
+
 /** Messages of ONE MsgId this pipe may hold at once - a different ceiling than
  *  the depth, and the one that was quietly failing.
  *
@@ -215,6 +225,7 @@ typedef struct
 typedef struct
 {
     CFE_SB_PipeId_t TlmPipe;
+    CFE_SB_PipeId_t EvtPipe;  /* event messages ride here, not in TlmPipe   */
 
     /* Fleet-resolved ports: compiled defaults unless the host env
      * names another block; every print and bind uses THESE, not the

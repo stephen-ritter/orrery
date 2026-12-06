@@ -744,6 +744,7 @@ static int32 GS_TCP_AppInit(void)
     CFE_Status_t Status;
     size_t       i;
     uint32       Subscribed = 0;
+    bool         IsEvent;
 
     memset(&GS_TCP_AppData, 0, sizeof(GS_TCP_AppData));
     GS_TCP_AppData.TlmListenFd = -1;
@@ -768,15 +769,30 @@ static int32 GS_TCP_AppInit(void)
         return Status;
     }
 
+    /* Events get their own queue (see GS_TCP_EVT_LONG_MID): one 50-slot pipe
+     * cannot be deepened, so a burst of event messages and a burst of telemetry
+     * used to compete for the same slots, and the core drops from whichever one
+     * arrived into a full queue. Two queues double the room and, far more
+     * usefully, name the culprit: a drop now says which pipe overflowed. */
+    Status = CFE_SB_CreatePipe(&GS_TCP_AppData.EvtPipe, GS_TCP_PIPE_DEPTH, "GS_TCP.EvtPipe");
+    if (Status != CFE_SUCCESS)
+    {
+        CFE_EVS_SendEvent(GS_TCP_INIT_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "event pipe create failed, status=%08X", (unsigned int)Status);
+        return Status;
+    }
+
     for (i = 0; i < ORRERY_MID_COUNT; i++)
     {
         /* SubscribeEx, not Subscribe: the plain form takes the core's per-MsgId
          * limit of 4, and EVS bursts arrive six at a time on one MsgId - see
          * GS_TCP_MSG_LIMIT_PER_ID for the failures that bought this number. */
-        Status = CFE_SB_SubscribeEx(CFE_SB_ValueToMsgId(ORRERY_MID_TABLE[i].MsgId),
-                                    GS_TCP_AppData.TlmPipe,
-                                    CFE_SB_DEFAULT_QOS,
-                                    GS_TCP_MSG_LIMIT_PER_ID);
+        IsEvent = (ORRERY_MID_TABLE[i].MsgId == GS_TCP_EVT_LONG_MID ||
+                   ORRERY_MID_TABLE[i].MsgId == GS_TCP_EVT_SHORT_MID);
+        Status  = CFE_SB_SubscribeEx(CFE_SB_ValueToMsgId(ORRERY_MID_TABLE[i].MsgId),
+                                     IsEvent ? GS_TCP_AppData.EvtPipe : GS_TCP_AppData.TlmPipe,
+                                     CFE_SB_DEFAULT_QOS,
+                                     GS_TCP_MSG_LIMIT_PER_ID);
         if (Status == CFE_SUCCESS)
         {
             Subscribed++;
@@ -835,24 +851,89 @@ static int32 GS_TCP_AppInit(void)
 
 /* -------------------------------------------------------------------------- */
 
-void GS_TCP_AppMain(void)
+/**
+ * Take everything one pipe is holding and forward it. Returns the rows handled.
+ *
+ * The exit is measured as carefully as the work: CFE_SB_TIME_OUT means the
+ * queue was empty, which is the normal way out, while any other status means the
+ * loop stopped with rows possibly still queued - the one exit that can overflow a
+ * pipe next to an app that looks perfectly healthy.
+ */
+static int GS_TCP_ServicePipe(CFE_SB_PipeId_t Pipe, int Timeout, uint64 *Empty, uint64 *Odd)
 {
-    uint32           RunStatus = CFE_ES_RunStatus_APP_RUN;
     CFE_SB_Buffer_t *BufPtr;
     CFE_MSG_Size_t   PacketSize;
     CFE_Status_t     Status;
-    int              Pass;
+    int              Rows = 0;
+
+    while (Rows < GS_TCP_DRAIN_MAX)
+    {
+        Status = CFE_SB_ReceiveBuffer(&BufPtr, Pipe, Rows == 0 ? Timeout : CFE_SB_POLL);
+        if (Status != CFE_SUCCESS)
+        {
+            if (Status == CFE_SB_TIME_OUT)
+            {
+                (*Empty)++;
+            }
+            else
+            {
+                (*Odd)++;
+                if (*Odd == 1)
+                {
+                    CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_ERROR,
+                                      "beacon drain stopped on status %08X (not a timeout) after %d "
+                                      "rows: the pipe may still hold rows, and a full queue drops "
+                                      "them without asking",
+                                      (unsigned int)Status, Rows);
+                }
+            }
+            break;
+        }
+
+        CFE_MSG_GetSize(&BufPtr->Msg, &PacketSize);
+        if (PacketSize >= GS_TCP_PRIMARY_HDR && PacketSize <= CFE_MISSION_SB_MAX_SB_MSG_SIZE)
+        {
+            /* verdict first (this row may decide its own fate), then the gate:
+             * out of contact the beacon is simply dark. */
+            GS_TCP_ServiceGateVerdict(BufPtr, PacketSize);
+            if (GS_TCP_GateOpen())
+            {
+                GS_TCP_Broadcast((const uint8 *)&BufPtr->Msg, (size_t)PacketSize);
+            }
+            else
+            {
+                GS_TCP_AppData.GateDrops++;
+            }
+        }
+        Rows++;
+    }
+
+    return Rows;
+}
+
+void GS_TCP_AppMain(void)
+{
+    uint32           RunStatus = CFE_ES_RunStatus_APP_RUN;
+    CFE_Status_t     Status;
+    int              Rows;
+    int              EvtRows;
+    int              TlmRows;
+    int              WaitEvt = 1;      /* which queue takes this pass's blocking read */
     uint32           GapPeekMs   = 0;  /* longest in-pass span, idle wait included  */
     uint32           AwayPeakMs  = 0;  /* longest span with the pipe NOT in hand    */
-    time_t         WitnessAt   = 0;    /* next witness line                        */
-    uint64         WitnessBase = 0;    /* rows drained when the last line went out   */
-    struct timespec  Tdone;            /* when the previous pass finished            */
-    bool             First         = true;
     uint32           WorkPeakMs  = 0;  /* longest post-read work span              */
-    uint64           RowsDrained = 0;  /* rows taken from the pipe overall         */
-    uint32           BurstPeak   = 0;  /* most rows taken in one wake              */
+    uint64           RowsDrained = 0;  /* rows taken from both queues overall      */
+    uint64           EvtTotal    = 0;  /* ... of which were event messages         */
+    uint64           TlmTotal    = 0;  /* ... and telemetry rows                   */
+    uint64           Empties     = 0;  /* drains that ended on an empty queue      */
+    uint64           OddStops    = 0;  /* drains that ended for any other reason   */
+    uint32           BurstPeak   = 0;  /* most rows taken from one queue at once   */
     uint32           GapWarned   = 0;  /* which thresholds have already spoken     */
     uint32           BurstWarned = 0;
+    time_t           WitnessAt   = 0;  /* next witness line                        */
+    uint64           WitnessBase = 0;  /* rows drained when the last line went out   */
+    struct timespec  Tdone;            /* when the previous pass finished            */
+    bool             First       = true;
     struct timespec  T0;
     struct timespec  Tread;
     struct timespec  T1;
@@ -884,37 +965,28 @@ void GS_TCP_AppMain(void)
             }
             First = false;
 
-            /* A bridge drains its input, it does not sip it. One row per wake
-             * made the drain rate equal to this app's wake rate, so a host that
-             * stopped scheduling the process for a few seconds filled the queue
-             * and the core silently ate telemetry (see GS_TCP_PIPE_DEPTH). Take
-             * everything queued, then give the sockets their turn. */
-            for (Pass = 0; Pass < GS_TCP_DRAIN_MAX; Pass++)
-            {
-                Status = CFE_SB_ReceiveBuffer(&BufPtr, GS_TCP_AppData.TlmPipe,
-                                              Pass == 0 ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL);
-                if (Status != CFE_SUCCESS)
-                {
-                    break;
-                }
+            /* Drain both queues, then give the sockets their turn. The blocking
+             * read alternates between them so neither can hold a delivered row
+             * back for more than one timeout (GS_TCP_SB_TIMEOUT, 50 ms); the
+             * other queue is polled on the same pass.
+             *
+             * Two queues because one queue cannot be deepened - OS_QUEUE_MAX_DEPTH
+             * is pinned with the core at 50 - and every residual drop of
+             * 2026-12-06 landed where bursts arrive: the enable boundary, and
+             * boot. Separating events from telemetry doubles the room and, more
+             * usefully, names the traffic that overflows: the core's notice
+             * carries the pipe name, so the next drop says which class did it. */
+            EvtRows  = GS_TCP_ServicePipe(GS_TCP_AppData.EvtPipe,
+                                          WaitEvt ? GS_TCP_SB_TIMEOUT : CFE_SB_POLL, &Empties,
+                                          &OddStops);
+            TlmRows  = GS_TCP_ServicePipe(GS_TCP_AppData.TlmPipe,
+                                          WaitEvt ? CFE_SB_POLL : GS_TCP_SB_TIMEOUT, &Empties,
+                                          &OddStops);
+            WaitEvt  = !WaitEvt;
 
-                CFE_MSG_GetSize(&BufPtr->Msg, &PacketSize);
-                if (PacketSize >= GS_TCP_PRIMARY_HDR &&
-                    PacketSize <= CFE_MISSION_SB_MAX_SB_MSG_SIZE)
-                {
-                    /* verdict first (this row may decide its own fate), then
-                     * the gate: out of contact the beacon is simply dark. */
-                    GS_TCP_ServiceGateVerdict(BufPtr, PacketSize);
-                    if (GS_TCP_GateOpen())
-                    {
-                        GS_TCP_Broadcast((const uint8 *)&BufPtr->Msg, (size_t)PacketSize);
-                    }
-                    else
-                    {
-                        GS_TCP_AppData.GateDrops++;
-                    }
-                }
-            }
+            Rows     = EvtRows > TlmRows ? EvtRows : TlmRows;
+            EvtTotal += (uint64)EvtRows;
+            TlmTotal += (uint64)TlmRows;
 
             clock_gettime(CLOCK_MONOTONIC, &Tread);
 
@@ -930,9 +1002,8 @@ void GS_TCP_AppMain(void)
                                      (T1.tv_nsec - T0.tv_nsec) / 1000000);
                 uint32 WorkMs = (uint32)((T1.tv_sec - Tread.tv_sec) * 1000 +
                                          (T1.tv_nsec - Tread.tv_nsec) / 1000000);
-                uint32 Rows = (uint32)Pass;
 
-                RowsDrained += (uint64)Pass;
+                RowsDrained += (uint64)(EvtRows + TlmRows);
                 if (WorkMs > WorkPeakMs)
                 {
                     WorkPeakMs = WorkMs;
@@ -942,7 +1013,7 @@ void GS_TCP_AppMain(void)
                 {
                     GapPeekMs = Ms;
                 }
-                if (Rows > BurstPeak)
+                if ((uint32)Rows > BurstPeak)
                 {
                     BurstPeak = Rows;
                 }
@@ -950,8 +1021,9 @@ void GS_TCP_AppMain(void)
                 {
                     BurstWarned = 1;
                     CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                      "beacon took %u rows in one wake (threshold %u, work peak %u ms): "
-                                      "arrivals outran a %u-slot queue while the loop was healthy",
+                                      "beacon took %u rows from one queue in one wake (threshold %u, "
+                                      "work peak %u ms): arrivals outran that queue's %u slots while "
+                                      "the loop was healthy",
                                       (unsigned int)Rows, (unsigned int)GS_TCP_BURST_WRN,
                                       (unsigned int)WorkPeakMs, (unsigned int)GS_TCP_PIPE_DEPTH);
                 }
@@ -972,12 +1044,17 @@ void GS_TCP_AppMain(void)
                 else if (Now >= WitnessAt)
                 {
                     CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                      "beacon witness: +%llu rows in %us (burst %u, away peak %u ms, "
-                                      "span peak %u ms, work peak %u ms, queue depth %u)",
+                                      "beacon witness: +%llu rows in %us (evt %llu, tlm %llu, burst %u, "
+                                      "away peak %u ms, span peak %u ms, work peak %u ms, room %u, "
+                                      "drains empty=%llu "
+                                      "odd=%llu)",
                                       (unsigned long long)(RowsDrained - WitnessBase),
-                                      (unsigned)GS_TCP_WITNESS_S, (unsigned int)BurstPeak,
+                                      (unsigned)GS_TCP_WITNESS_S, (unsigned long long)EvtTotal,
+                                      (unsigned long long)TlmTotal, (unsigned int)BurstPeak,
                                       (unsigned int)AwayPeakMs, (unsigned int)GapPeekMs,
-                                      (unsigned int)WorkPeakMs, (unsigned int)GS_TCP_PIPE_DEPTH);
+                                      (unsigned int)WorkPeakMs,
+                                      (unsigned int)(GS_TCP_PIPE_DEPTH * 2),
+                                      (unsigned long long)Empties, (unsigned long long)OddStops);
                     WitnessBase = RowsDrained;
                     WitnessAt   = Now + GS_TCP_WITNESS_S;
                 }
