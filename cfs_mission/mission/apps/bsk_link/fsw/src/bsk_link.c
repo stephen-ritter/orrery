@@ -223,14 +223,24 @@ static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
         BSK_LinkAppData.LastFrame = (uint64)FrameValue;
 
         /* Learn the tick this craft rides, in sim time (frame-exact, no host
-         * clock), and derive the pipe dwell from it: one tenth of the period,
-         * clamped. fsw 0.1 -> 10 ms, fsw 1.0 -> 100 ms. A flat 5 ms was the
-         * regression this replaces - see BSK_LINK_SB_DWELL_MIN_MS. */
+         * clock), and derive the pipe dwell from it: ONE PERIOD, clamped. The
+         * first rule divided by ten, and the clock bench convicted it: at a 1 s
+         * tick the dwell fell to 100 ms and the wake skew every frame consumer
+         * inherits rose from the measured +0.12 s to +0.72..+0.84 s, sign
+         * flipping run to run (one run read -0.90 s), which is a full tick of
+         * drift on the quantity the SC arc schedules tags against. Fixed values
+         * were tried to separate value from learning - 50, 100 and 250 ms all
+         * failed the same way while 500 ms passed - so the harm is a dwell
+         * SHORTER THAN THE TICK, not the learning: a pipe that times out two to
+         * ten times per frame puts the link's per-pass work at a phase unrelated
+         * to the frame it is supposed to be reading. One period still beats the
+         * old flat 500 ms wherever the tick is faster than 0.5 s: fsw 0.1 dwells
+         * 100 ms, not 500. See BSK_LINK_SB_DWELL_MIN_MS. */
         if ((BSK_LinkAppData.DwellPrevSimTimeS > 0.0) &&
             (BSK_LinkAppData.LastSimTimeS > BSK_LinkAppData.DwellPrevSimTimeS))
         {
             double PeriodMs = (BSK_LinkAppData.LastSimTimeS - BSK_LinkAppData.DwellPrevSimTimeS) * 1000.0;
-            double Dwell    = PeriodMs / 10.0;
+            double Dwell    = PeriodMs;
             if (Dwell < (double)BSK_LINK_SB_DWELL_MIN_MS) Dwell = (double)BSK_LINK_SB_DWELL_MIN_MS;
             if (Dwell > (double)BSK_LINK_SB_DWELL_MAX_MS) Dwell = (double)BSK_LINK_SB_DWELL_MAX_MS;
             BSK_LinkAppData.SbDwellMs = (uint32)Dwell;
