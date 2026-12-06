@@ -19,5 +19,6 @@
 #define GS_TCP_UPLINK_REFUSED_EID 12 /* command frame refused out of contact  */
 #define GS_TCP_GATE_BOOT_EID      13 /* gate boot law: enforce/forced + flag  */
 #define GS_TCP_DARK_NOTE_EID      14 /* dark reason shifted while still dark  */
+#define GS_TCP_TX_STALL_ERR_EID   15 /* downlink backlog full: reader behind  */
 
 #endif /* GS_TCP_EVENTS_H */

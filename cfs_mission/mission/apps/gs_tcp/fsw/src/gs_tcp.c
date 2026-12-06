@@ -200,6 +200,10 @@ static void GS_TCP_ServiceGateFlag(void)
                                      : "back to the verdict");
 }
 
+/* Defined with the downlink transport below; the contact law here has to be able
+ * to silence a beacon that already has rows queued. */
+static void GS_TCP_ClearAllTxFifos(void);
+
 /*
  * Read one SB packet's verdict BEFORE deciding whether this packet (or any
  * other) may cross to the ground. Ordering is the law: the row that announces
@@ -256,6 +260,7 @@ static void GS_TCP_ServiceGateVerdict(const CFE_SB_Buffer_t *BufPtr, CFE_MSG_Siz
     {
         GS_TCP_AppData.BlackoutCount++;
         GS_TCP_AppData.LastBlackout = 0; /* new blackout: re-arm the loud refusal */
+        GS_TCP_ClearAllTxFifos();        /* dark means dark, including what is queued */
         CFE_EVS_SendEvent(GS_TCP_GATE_CUT_EID, CFE_EVS_EventType_INFORMATION,
                           "LINK GATE OUT OF CONTACT (%s): beacon silenced, uplink refused "
                           "(cnr=%.1f dB, margin=%.1f dB, el=%.2f deg, range=%.0f km, "
@@ -277,27 +282,111 @@ static void GS_TCP_ServiceGateVerdict(const CFE_SB_Buffer_t *BufPtr, CFE_MSG_Siz
 
 /* -------------------------------------------------------------------------- */
 
-static int GS_TCP_SendAll(int Fd, const uint8 *Data, size_t Len)
+/**
+ * Queue one telemetry row for one beacon client. Whole row or nothing.
+ */
+static void GS_TCP_TxEnqueue(GS_TCP_Client_t *Client, const uint8 *Packet, size_t Len)
 {
-    /* Nonblocking client: a busy link drops whole packets rather than
-     * stalling the SB or corrupting a frame. COSMOS tolerates telemetry
-     * loss and resynchronizes on the next packet boundary. */
-    while (Len > 0)
+    uint16 Next = (uint16)((Client->TxTail + 1) % GS_TCP_TX_SLOTS);
+    uint16 Depth;
+
+    if (Len == 0 || Len > sizeof(((GS_TCP_TxSlot_t *)0)->Data))
     {
-        ssize_t Sent = send(Fd, Data, Len, MSG_NOSIGNAL);
+        return; /* the caller bounds by the same macro; belt and braces */
+    }
+    if (Next == Client->TxHead)
+    {
+        /* Backlog full: this reader has been behind for GS_TCP_TX_SLOTS rows,
+         * which is a dead peer rather than a stall, and the honest response is
+         * to shed load and say so once - not to grow without bound. Still a
+         * WHOLE row dropped: the stream stays framed either way. */
+        Client->TxQueueDrops++;
+        if (Client->TxQueueDrops == 1)
+        {
+            CFE_EVS_SendEvent(GS_TCP_TX_STALL_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "downlink backlog full at %u rows (peak %u): shedding whole "
+                              "rows, reader is behind",
+                              (unsigned int)GS_TCP_TX_SLOTS, (unsigned int)Client->TxQueueHigh);
+        }
+        return;
+    }
+    memcpy(Client->TxQ[Client->TxTail].Data, Packet, Len);
+    Client->TxQ[Client->TxTail].Len  = (uint16)Len;
+    Client->TxQ[Client->TxTail].Sent = 0;
+    Client->TxTail                   = Next;
+
+    Depth = (uint16)((Client->TxTail + GS_TCP_TX_SLOTS - Client->TxHead) % GS_TCP_TX_SLOTS);
+    if (Depth > Client->TxQueueHigh)
+    {
+        Client->TxQueueHigh = Depth;
+    }
+}
+
+/**
+ * Hand this client's backlog to the socket, as far as it will take.
+ *
+ * One row at a time, and a row leaves the ring only when its LAST byte has been
+ * written. A partial write is normal on a nonblocking socket and is simply
+ * resumed at its offset on the next pass; abandoning it is what put truncated
+ * frames on the wire before, see GS_TCP_TX_SLOTS.
+ */
+static void GS_TCP_TxDrain(GS_TCP_Client_t *Client)
+{
+    while (Client->TxHead != Client->TxTail)
+    {
+        GS_TCP_TxSlot_t *Slot   = &Client->TxQ[Client->TxHead];
+        size_t           Remain = (size_t)(Slot->Len - Slot->Sent);
+        ssize_t          Sent   = send(Client->Fd, Slot->Data + Slot->Sent, Remain, MSG_NOSIGNAL);
+
         if (Sent > 0)
         {
-            Data += Sent;
-            Len -= (size_t)Sent;
-            continue;
+            Slot->Sent += (uint16)Sent;
+            if ((size_t)Slot->Sent >= Slot->Len)
+            {
+                Client->TxPackets++;
+                Slot->Len  = 0;
+                Slot->Sent = 0;
+                Client->TxHead = (uint16)((Client->TxHead + 1) % GS_TCP_TX_SLOTS);
+            }
+            continue; /* keep pumping while the socket accepts */
         }
-        if (Sent < 0 && (errno == EINTR))
+        if (Sent < 0 && errno == EINTR)
         {
             continue;
         }
-        return -1; /* EAGAIN (client slow) or error: drop packet */
+        if (Sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+        {
+            return; /* peer busy: the next service pass resumes mid-row */
+        }
+        /* Hard error: the peer is gone. ServiceTcp reaps the socket; a backlog
+         * for a dead fd is only memory meanwhile. */
+        Client->TxHead = 0;
+        Client->TxTail = 0;
+        return;
     }
-    return 0;
+}
+
+/** Abandon everything queued for one client (peer closed). */
+static void GS_TCP_TxClear(GS_TCP_Client_t *Client)
+{
+    Client->TxHead = 0;
+    Client->TxTail = 0;
+}
+
+/**
+ * Abandon every downlink backlog. Used when the contact gate closes: rows
+ * buffered before loss-of-signal must not reach the ground after the beacon has
+ * gone dark, or "out of contact the beacon is silent" becomes a statement about
+ * the average rather than about any given packet.
+ */
+static void GS_TCP_ClearAllTxFifos(void)
+{
+    size_t Slot;
+
+    for (Slot = 0; Slot < GS_TCP_MAX_CLIENTS; Slot++)
+    {
+        GS_TCP_TxClear(&GS_TCP_AppData.TlmClients[Slot]);
+    }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -315,10 +404,8 @@ static void GS_TCP_Broadcast(const uint8 *Packet, size_t Len)
         if (Client->Fd >= 0)
         {
             HadPeer = true;
-            if (GS_TCP_SendAll(Client->Fd, Packet, Len) == 0)
-            {
-                Client->TxPackets++;
-            }
+            GS_TCP_TxEnqueue(Client, Packet, Len);
+            GS_TCP_TxDrain(Client); /* the common case still leaves immediately */
         }
     }
 
@@ -379,6 +466,7 @@ static void GS_TCP_CloseClient(GS_TCP_Client_t *Client, const char *Role, const 
     close(Client->Fd);
     Client->Fd      = -1;
     Client->Backlog = 0;
+    GS_TCP_TxClear(Client);
     (*PoolCount)--;
 }
 
@@ -555,6 +643,18 @@ static void GS_TCP_ServiceTcp(void)
                           &GS_TCP_AppData.TlmClientCount);
     GS_TCP_AcquireClients(GS_TCP_AppData.CmdListenFd, GS_TCP_AppData.CmdClients, "uplink",
                           &GS_TCP_AppData.CmdClientCount);
+
+    /* Drain the beacons whether or not a new row arrived this pass: a peer that
+     * was busy at the last row still owes everything queued before it. The loop
+     * wakes at least 4x/s on the SB timeout, so a descheduled reader catches up
+     * within a quarter second. */
+    for (Slot = 0; Slot < GS_TCP_MAX_CLIENTS; Slot++)
+    {
+        if (GS_TCP_AppData.TlmClients[Slot].Fd >= 0)
+        {
+            GS_TCP_TxDrain(&GS_TCP_AppData.TlmClients[Slot]);
+        }
+    }
 
     for (Slot = 0; Slot < GS_TCP_MAX_CLIENTS; Slot++)
     {

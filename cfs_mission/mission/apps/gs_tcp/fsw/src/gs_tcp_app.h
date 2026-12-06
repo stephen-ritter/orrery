@@ -72,11 +72,59 @@
 
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Downlink backlog: whole packets, bounded, FIFO, one ring per beacon client.
+ *
+ * The beacon used to hand each row straight to send() on a nonblocking socket
+ * and, on EAGAIN, abandon it - which does two different things depending on
+ * where the kernel's buffer was:
+ *
+ *   - nothing written: one row lost, stream still framed;
+ *   - PARTIAL write: a truncated CCSDS frame on a stream the reader parses by
+ *     length, so the reader is misaligned from there until it resynchronizes
+ *     and every row in between is lost too.
+ *
+ * The second is what made fleet-fly fail about one run in three with a missing
+ * torque row here and a missing staged-authority event there, on a world whose
+ * own ledger was clean, and the craft's console proved the row was sent. The
+ * old comment called this tolerable because "COSMOS resynchronizes on the next
+ * packet boundary" - true of a tuner with a resync loop, and this bench's
+ * readers do resync; they simply lose the rows in between, which several gates
+ * read as the satellite failing to answer.
+ *
+ * So a row now goes into the ring and leaves the ring only when every byte of
+ * it has been written. A partial send resumes at its own offset instead of
+ * being abandoned mid-frame, and the backlog is drained on every pass of the
+ * TCP service (the loop wakes at least 4x/s on the SB timeout), so a peer that
+ * was descheduled for a few hundred ms loses nothing.
+ *
+ * GS_TCP_TX_SLOTS of 8 is ~8 s of 1 Hz beacon traffic: a transient stall is
+ * absorbed and a genuinely dead reader is distinguished from one, which is what
+ * a bound is for. Memory is 8 x CFE_MISSION_SB_MAX_SB_MSG_SIZE per beacon slot,
+ * demand-paged, and only the rows actually queued touch it.
+ */
+#define GS_TCP_TX_SLOTS 8
+
+typedef struct
+{
+    uint16 Len;  /* bytes queued in Data; 0 = slot free                     */
+    uint16 Sent; /* bytes already handed to the socket (frame resumes here) */
+    uint8  Data[CFE_MISSION_SB_MAX_SB_MSG_SIZE];
+} GS_TCP_TxSlot_t;
+
 typedef struct
 {
     int  Fd;      /* -1 = slot free                                        */
     int  Backlog; /* bytes of a partially received packet (uplink only)    */
     uint8 Partial[CFE_MISSION_SB_MAX_SB_MSG_SIZE];
+
+    /* Beacon pool only: see GS_TCP_TX_SLOTS. Unused by the uplink pool, where
+     * a half-received frame is already handled by Partial/Backlog. */
+    GS_TCP_TxSlot_t TxQ[GS_TCP_TX_SLOTS];
+    uint16          TxHead;       /* next slot to drain                      */
+    uint16          TxTail;       /* next slot to fill                       */
+    uint32          TxQueueHigh;  /* deepest backlog seen, in packets        */
+    uint32          TxQueueDrops; /* whole rows dropped because it was full  */
 
     uint32 TxPackets; /* CCSDS packets streamed to this client (downlink)  */
     uint32 RxPackets; /* CCSDS packets injected from this client (uplink)  */
