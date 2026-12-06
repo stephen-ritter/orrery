@@ -912,7 +912,11 @@ static int GS_TCP_ServicePipe(CFE_SB_PipeId_t Pipe, int Timeout, uint64 *Empty, 
         Status = CFE_SB_ReceiveBuffer(&BufPtr, Pipe, Rows == 0 ? Timeout : CFE_SB_POLL);
         if (Status != CFE_SUCCESS)
         {
-            if (Status == CFE_SB_TIME_OUT)
+            /* Two ordinary ways to find a queue empty, and this instrument once
+             * mistook one of them for a fault: CFE_SB_TIME_OUT ends a blocking
+             * read, CFE_SB_NO_MESSAGE (0xCA000002) ends a poll. Only a third
+             * status means rows may have been left behind. */
+            if (Status == CFE_SB_TIME_OUT || Status == CFE_SB_NO_MESSAGE)
             {
                 (*Empty)++;
             }
@@ -922,9 +926,9 @@ static int GS_TCP_ServicePipe(CFE_SB_PipeId_t Pipe, int Timeout, uint64 *Empty, 
                 if (*Odd == 1)
                 {
                     CFE_EVS_SendEvent(GS_TCP_PACE_INF_EID, CFE_EVS_EventType_ERROR,
-                                      "beacon drain stopped on status %08X (not a timeout) after %d "
-                                      "rows: the pipe may still hold rows, and a full queue drops "
-                                      "them without asking",
+                                      "beacon drain stopped on status %08X after %d rows: neither a "
+                                      "wait timeout nor an empty poll, so the queue may still hold "
+                                      "rows, and a full queue drops them without asking",
                                       (unsigned int)Status, Rows);
                 }
             }
@@ -1121,7 +1125,7 @@ void GS_TCP_AppMain(void)
                                       (unsigned long long)TlmTotal, (unsigned int)BurstPeak,
                                       (unsigned int)AwayPeakMs, (unsigned int)GapPeekMs,
                                       (unsigned int)WorkPeakMs,
-                                      (unsigned int)(GS_TCP_PIPE_DEPTH * 2),
+                                      (unsigned int)(GS_TCP_PIPE_DEPTH * 3),
                                       (unsigned long long)Empties, (unsigned long long)OddStops);
                     WitnessBase = RowsDrained;
                     WitnessAt   = Now + GS_TCP_WITNESS_S;
