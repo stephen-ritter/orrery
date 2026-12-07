@@ -21,6 +21,18 @@
 #   force-link releases    the cut re-forms, and the indicator goes silent
 #                          with the wire - absence IS enforce
 #
+# COMMAND-COUNT C3 rides the SAME flight: every frame this bench writes already
+# carries its ground count (GroundClient stamps since C0), so the scripted dark
+# is the only place in the yard where the door and the count law meet. The probe
+# grades three pairings off the craft's own ledger (GS_TCP_VCC_TLM, pulled like
+# any command, so out of window it cannot even be read): a swallow is not a
+# refusal (the dark's frames leave no accepts, no rejects, no resyncs); a RESYNC
+# aimed at a blackout re-baselines nothing; and the first frame out of the dark
+# is an ordinary frame, which after a dark means out of window - healed by the
+# operator's two-step, and the row that answers the heal testifies to the
+# refusal that preceded it. The flight is longer (130 sim-s) because it now
+# carries more legs, not because a threshold moved.
+#
 # SEAT SINCERITY: entry asserts enforce (a flag file left by any earlier run
 # FAILS this bench - an inherited bypass must never quietly pass), every
 # toggle is fleet.sh's own doing, and the trap removes the flag files this
@@ -103,8 +115,8 @@ ORRERY_LINK_GATE_FILE="$FLAG" uv run python -m sim.truth_gateway --instance 0 --
     >"$GATEWAY_LOG" 2>&1 &
 GATEWAY_PID=$!
 
-echo "--- basilisk door plant (lockstep, paced, 110 sim-s) ---"
-PYTHONUNBUFFERED=1 uv run python -m sim.forge_scenario --duration 110 --zmq --pace \
+echo "--- basilisk door plant (lockstep, paced, 130 sim-s: the count legs need the room) ---"
+PYTHONUNBUFFERED=1 uv run python -m sim.forge_scenario --duration 130 --zmq --pace \
     --scenario "$SCENARIO" >"$SIM_LOG" 2>&1 &
 SIM_PID=$!
 sleep 3
@@ -125,6 +137,29 @@ for PHRASE in "armed: the bus" "OUT OF CONTACT" "IN CONTACT" "refused an uplink"
         echo "[console] \"$PHRASE\": $N"
     else
         echo "[console] MISSING \"$PHRASE\" - the door did not speak"
+        rc=1
+    fi
+done
+
+# COMMAND-COUNT C3: the count law's own testimony. The events above say the
+# horizon moved; these say the arithmetic spoke - the first stamped frame the
+# craft read, the refusal that came out of the dark, and the two heals the
+# probe performed (AOS and force-link). The minima are what the probe's legs
+# DESIGN, so a missing line names a law that stopped firing, not a bench that
+# stopped looking. The words are the craft's format strings, and
+# tests/test_gcc_door.py pins each one against gs_tcp.c.
+echo "--- mission console: the count law's own words ---"
+"$RUNTIME" logs "$CONTAINER" 2>&1 | grep -E "ground command count|CMD REJECTED" | tail -8 || true
+for CLAIM in "ground command count: first stamped uplink frame read=1" \
+    "CMD REJECTED gcc==1" \
+    "ground command count re-baselined: vcc==2"; do
+    PHRASE="${CLAIM%=*}"
+    WANT="${CLAIM##*=}"
+    N="$("$RUNTIME" logs "$CONTAINER" 2>&1 | grep -cF "$PHRASE" || true)"
+    if [ "${N:-0}" -ge "$WANT" ]; then
+        echo "[console] \"$PHRASE\": $N (wanted >= $WANT)"
+    else
+        echo "[console] MISSING \"$PHRASE\" (wanted >= $WANT, got ${N:-0}) - the count law did not speak"
         rc=1
     fi
 done

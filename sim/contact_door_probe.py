@@ -17,6 +17,39 @@ answer BY CONSTRUCTION (that is the radio), so "refused" is proven on the
 mission console (gs_tcp's loud EVS), which the bench script greps; what the
 probe honestly grades is that answers ARRIVE at AOS and under force-link,
 and never arrive in the dark.
+
+COMMAND-COUNT C3: the door and the count law, in the same flight
+----------------------------------------------------------------
+This probe speaks through `GroundClient`, so since C0 every frame it writes has
+carried a ground command count - and this bench has been firing frames into a
+blackout since before the count existed. The two laws were each witnessed
+separately (`command-count` flies the arithmetic entirely in contact; the legs
+below flew the horizon with pre-count traffic) and never together. The pairing
+has three consequences that only a door can show, and they are now graded off
+the craft's own ledger (`GS_TCP_VCC_TLM`, which this probe pulls like any other
+command, and which therefore only answers IN WINDOW: out of the window, the
+ground cannot even read its own account - the operator's experience exactly):
+
+  * A SWALLOW IS NOT A REFUSAL. Frames fired into the dark reach the ground
+    station's socket and die at the door, ahead of the count law: no accept, no
+    reject, no resync. The dark's numbers must be ZERO in the ledger, whatever
+    the ground's own counter got up to - the ground pays a count for a frame
+    nobody read, and the craft's window does not move.
+  * YOU CANNOT RE-BASELINE A LINK YOU CANNOT REACH. A RESYNC aimed at a blackout
+    is swallowed like any other frame. It must not re-baseline: the proof is the
+    row that answers the NEXT, in-contact heal, which counts one resync, not two.
+  * THE FIRST FRAME OUT OF THE DARK IS AN ORDINARY FRAME. The silence does not
+    quietly advance either window, so the frame that follows it is subject to the
+    plain law - and after a dark the ground's counter has run ahead, so that
+    frame is OUT OF WINDOW and dies. The cure is the designed two-step, and the
+    row that answers the heal testifies to the refusal that preceded it.
+
+ONE ASSUMPTION, STATED WHERE IT IS GRADED: this session is the only ground on
+the craft's uplink for the length of the flight. The yard's COSMOS station can
+dial the same port block while a bench owns it; it writes nothing unsolicited,
+and resync is never automatic (C1 ruling ii), so the ledger's `Accepted` and
+`GccStation` columns are the witness that the assumption held - a foreign ground
+would show up there and take its receipt from this bench, not a silent pass.
 """
 
 from __future__ import annotations
@@ -33,6 +66,7 @@ from pathlib import Path
 import zmq
 
 from codegen.eds2cosmos import build_eds
+from sim import gcc_link
 from sim.contact_probe import (
     _SKY_AMBIENT_CAP_K,
     derive_system_temp_k,
@@ -59,10 +93,41 @@ class Watch:
     )  # (sim_t, visible, cnr_db, margin_db, dark_code)
     beacon_count: int = 0
     hk_replies: int = 0
+    hk_answers: int = 0  # rows that MOVED the command watermark: a pull's receipts
     truth_tcp_rows: int = 0
     gate_packets: list[tuple[int, int, int]] = field(default_factory=list)  # force,src,vis
     source_rows_dark: int = 0  # contact rows seen on ZMQ while the wires were closed
     last_packet: tuple[int, float | None] | None = None  # (msgid, sim_t) of the last read
+    # COMMAND-COUNT: every GS_TCP_VCC_TLM row, in arrival order, as the craft's
+    # own ledger. The row is PULLED (SEND_VCC) or answered by a RESYNC's own
+    # dispatch, so a row's presence is itself evidence that a frame was obeyed.
+    # A pull's answer is graded the same way the burn bench grades its own: an
+    # FCS_HK_TLM row ARRIVES only as the reply to FCS_SEND_HK (one publish site,
+    # one command, pinned in tests/test_gcc_door.py), so a row is a receipt.
+    ledger_rows: list[dict[str, int]] = field(default_factory=list)
+
+    LEDGER_FIELDS = (
+        "vcc",
+        "accepted",
+        "rej_tagged",
+        "rej_bare",
+        "station_next",
+        "gcc_station",
+        "gcc_lost",
+        "resyncs",
+        "law",
+    )
+
+    @property
+    def ledger(self) -> dict[str, int] | None:
+        """The newest ledger the wire has reported, or None while it never has."""
+        return self.ledger_rows[-1] if self.ledger_rows else None
+
+    def ledger_line(self, row: dict[str, int] | None) -> str:
+        """One row as the operator reads it: the whole account on one line."""
+        if row is None:
+            return "no ledger row yet"
+        return " ".join(f"{name}={row[name]}" for name in self.LEDGER_FIELDS)
 
 
 class Doors:
@@ -90,6 +155,15 @@ class Doors:
         self._contact_msgid = contact.msgid
         self._hk_msgid = pkts["FCS_HK_TLM"].msgid
         self._send_hk_msgid = pkts["FCS_SEND_HK"].msgid
+        self._fcs_hk = pkts["FCS_HK_TLM"]
+        # COMMAND-COUNT: the two commands this probe needs to speak the count law
+        # (a heal, and a pull of the account) and the row that carries it. The
+        # msgids come from the EDS, never from a number typed from memory.
+        self._gs_cmd_msgid = pkts["GS_TCP_CMD"].msgid
+        self._resync_msgid = pkts["GS_TCP_RESYNC"].msgid
+        self._vcc_msgid = pkts["GS_TCP_VCC_TLM"].msgid
+        self._vcc_tlm = pkts["GS_TCP_VCC_TLM"]
+        self.SEND_VCC_FC = 1  # gs_tcp.xml: FC 1 asks for one fresh row now
 
         self._dial_deadline = time.monotonic() + 180.0
         self._truth_addr = ("127.0.0.1", block.truth_tcp)
@@ -166,6 +240,9 @@ class Doors:
             elif msgid == self._hk_msgid:
                 w.hk_replies += 1
                 w.last_packet = (msgid, None)
+            elif msgid == self._vcc_msgid:
+                w.ledger_rows.append(self._ledger_row(pkt))
+                w.last_packet = (msgid, None)
             else:
                 w.last_packet = (msgid, None)
         # 3. the truth TCP (what COSMOS dials): [id][rsv][u16 len] + payload
@@ -186,10 +263,55 @@ class Doors:
                 force, src, vis, _t, _rows, _drops = struct.unpack(GATE_FMT, payload)
                 w.gate_packets.append((int(force), int(src), int(vis)))
 
-    def send_hk_pull(self, note: str) -> None:
-        """Demand evidence: the burn bench's law - HK is PULLED."""
+    def _ledger_row(self, pkt: bytes) -> dict[str, int]:
+        """One GS_TCP_VCC_TLM row, read through the model: the craft's account."""
+        g = self._vcc_tlm.wire_get
+        return {
+            "vcc": int(g(pkt, ".Vcc")),
+            "accepted": int(g(pkt, ".Accepted")),
+            "rej_tagged": int(g(pkt, ".RejectedTagged")),
+            "rej_bare": int(g(pkt, ".RejectedBare")),
+            "station_next": int(g(pkt, ".StationNext")),
+            "gcc_station": int(g(pkt, ".GccStation")),
+            "gcc_lost": int(g(pkt, ".GccLost")),
+            "resyncs": int(g(pkt, ".Resyncs")),
+            "law": int(g(pkt, ".Enforcement")),
+        }
+
+    def send_hk_pull(self, note: str) -> int:
+        """Demand evidence: the burn bench's law - HK is PULLED.
+
+        Returns the count the frame left with. The door's ledger speaks in
+        numbers, so a bench that means to grade it has to say what it stamped.
+        """
         self.client.send_packet(build_cmd(self._send_hk_msgid, 0))
-        print(f"  [{note}] FCS_SEND_HK uplinked", flush=True)
+        print(f"  [{note}] FCS_SEND_HK uplinked (gcc={self.client.gcc})", flush=True)
+        return self.client.gcc
+
+    def heal(self, note: str) -> int:
+        """Re-baseline the window - the operator's cure, the exempt command.
+
+        `GroundClient.resync` writes GS_TCP_RESYNC as an ordinary STAMPED frame
+        (the door law stands over the heal too: a blackout swallows it, which is
+        what the dark legs grade) and the craft lets its tag BECOME vcc. The
+        resync's own dispatch then answers with a fresh ledger row, so the cure
+        is also the reading: what the operator heals to is what the operator
+        sees, in the same frame.
+        """
+        announced = self.client.resync(self._resync_msgid)
+        print(f"  [{note}] GS_TCP_RESYNC uplinked: window announced at gcc={announced}", flush=True)
+        return announced
+
+    def pull_ledger(self, note: str) -> int:
+        """Ask for the account: an ordinary counted frame, so it lands IN WINDOW only.
+
+        This is the ground going blind on purpose: out of the window the ask is
+        refused and no row comes back, which is the operator's experience and
+        the reason the heal, not the ask, is the way to read a damaged window.
+        """
+        self.client.send_packet(build_cmd(self._gs_cmd_msgid, self.SEND_VCC_FC))
+        print(f"  [{note}] GS_TCP_CMD/SEND_VCC uplinked (gcc={self.client.gcc})", flush=True)
+        return self.client.gcc
 
 
 def link_gate(veh: str, state: str, note: str) -> None:
@@ -264,10 +386,14 @@ def main(argv: list[str] | None = None) -> int:
 
     # LEG 1 - the dark before AOS: no beacon rows, and a pulled HK that
     # never comes back (during a blackout the uplink IS the refused thing).
-    doors.send_hk_pull("dark, pre-AOS")
+    # C3: that frame is a STAMPED frame, and it is what the count law gets
+    # graded against first - the ground paid a number for a command nobody read,
+    # and the craft's window must not have moved by one.
+    dark_gcc = doors.send_hk_pull("dark, pre-AOS")
     pump(args.aos_s - 6)
     require(not w.beacon_rows, f"dark before AOS: no beacon rows ({len(w.beacon_rows)} seen)")
     require(w.hk_replies == 0, "uplink in the dark: SEND_HK went unanswered")
+    require(not w.ledger_rows, "the ledger is telemetry too: the dark carries no count row")
 
     # LEG 2 - real AOS: the wire opens BY ITSELF, the first row announces
     # contact at the predicted instant, and an HK pull is now answered.
@@ -352,9 +478,86 @@ def main(argv: list[str] | None = None) -> int:
             f"noise is PHYSICAL: implied T_S {min(t_sys):.0f}..{max(t_sys):.0f} K over the "
             f"declared receiver {hw['rx_noise_temp_k']:.0f} K (a real sky rides the budget)",
         )
-    doors.send_hk_pull("lit, in contact")
-    pump(args.aos_s + 14)
+    # C3, LEG 2a - the window at AOS, opened the operator's way. This probe has
+    # already spent `dark_gcc` count(s) into the blackout and the door swallowed
+    # them AHEAD of the count law, so the account the first heal returns has to
+    # read zero where the dark should have left nothing behind: a swallow is not
+    # a refusal. RESYNC is the exempt command, so this reading works whatever the
+    # dark did to the arithmetic - which is what makes it the witness rather than
+    # another victim of the accident it is grading.
+    mark = len(w.ledger_rows)
+    announced = doors.heal("lit, at AOS")
+    pump(args.aos_s + 12)
+    rows = w.ledger_rows[mark:]
+    require(bool(rows), f"the heal at AOS answers a ledger row (announced gcc={announced})")
+    if rows:
+        first = rows[-1]
+        print(f"  ledger at the AOS heal: {w.ledger_line(first)}", flush=True)
+        require(first["law"] == 1, "the row declares the law strict (Enforcement=1)")
+        require(
+            first["vcc"] == announced,
+            f"the heal moved the window to what was announced "
+            f"(vcc={first['vcc']}, announced gcc={announced})",
+        )
+        require(first["resyncs"] == 1, f"one resync on the account so far ({first['resyncs']})")
+        require(
+            first["accepted"] == 0,
+            f"a swallow is not a refusal: {dark_gcc} stamped send(s) into the dark left "
+            f"accepted={first['accepted']} and vcc untouched",
+        )
+        require(
+            first["rej_tagged"] == 0 and first["rej_bare"] == 0,
+            f"the dark charged nothing to the reject ledger either "
+            f"(tagged={first['rej_tagged']} bare={first['rej_bare']})",
+        )
+        require(
+            first["gcc_lost"] == 0,
+            f"nothing refused out of window yet (gcc_lost={first['gcc_lost']})",
+        )
+        require(
+            first["gcc_station"] == 0,
+            "this ground never writes bare, and nothing else wrote either "
+            f"(gcc_station={first['gcc_station']})",
+        )
+        require(
+            first["station_next"] == announced + 1,
+            f"the heal re-anchors the station's shadow (station_next={first['station_next']}, "
+            f"announced={announced})",
+        )
+
+    # C3, LEG 2b - and the first frame IN WINDOW after the heal lands: the cure
+    # is worth a command, not a theory.
+    doors.send_hk_pull("lit, in window")
+    pump(args.aos_s + 18)
     require(w.hk_replies > before, "uplink at AOS LANDS: HK answered")
+
+    # C3, LEG 2c - and the account reads back the ordinary way: a counted SEND_VCC
+    # in window brings a row. This is the pair of LEG 3's silence (the dark answers
+    # no ask), and it is the only place the yard's own session model can be checked
+    # against the craft through an OPEN door: the shadow rests at the heal's
+    # announcement and advances once per frame the door READS, so two frames after
+    # the heal it must sit exactly where gcc_link says it does.
+    mark = len(w.ledger_rows)
+    asked = doors.pull_ledger("lit, reading the account")
+    pump(args.aos_s + 24)
+    rows = w.ledger_rows[mark:]
+    require(bool(rows), f"an in-window SEND_VCC answers a row (gcc={asked})")
+    if rows:
+        read = rows[-1]
+        print(f"  ledger after the ask: {w.ledger_line(read)}", flush=True)
+        require(
+            read["vcc"] == asked,
+            f"the ask was obeyed and became the window (vcc={read['vcc']}, gcc={asked})",
+        )
+        require(
+            read["accepted"] == 2,
+            f"two frames obeyed so far - the in-window pull and the ask ({read['accepted']})",
+        )
+        require(
+            read["station_next"] == gcc_link.station_model(announced, 2),
+            f"the shadow is the recurrence even through an open door: the yard's model says "
+            f"{gcc_link.station_model(announced, 2)}, the craft says {read['station_next']}",
+        )
     doors.wire_open = True  # from here, source rows arriving while the wire
     # is closed again would mean the door leaked - or lied.
 
@@ -369,10 +572,29 @@ def main(argv: list[str] | None = None) -> int:
         f"(predicted {args.los_s} s)",
     )
     require(silent(6.0), "the beacon stays dark after LOS (6 s of true silence)")
+    # C3, LEG 3 - the dark again, and this time the ground keeps paying counts
+    # it cannot spend: a housekeeping pull AND a heal, both aimed at a blackout.
+    # The window they describe must be the one frozen at LOS, which is graded on
+    # the account after the wire comes back (LEG 4b), because the dark answers
+    # nothing - including the account itself.
     at = w.hk_replies
-    doors.send_hk_pull("dark, pre-bypass")
+    pre_dark = w.ledger
+    require(pre_dark is not None, "the account was readable before the dark (LEG 2a got its row)")
+    ledger_before = len(w.ledger_rows)
+    dark_pull = doors.send_hk_pull("dark, pre-bypass")
+    dark_heal = doors.heal("dark, pre-bypass")
     pump(args.engage_s - 1)
     require(w.hk_replies == at, "uplink in the dark stays unanswered (console EVS says REFUSED)")
+    require(
+        len(w.ledger_rows) == ledger_before,
+        "the account is silent with the wire: a SEND_VCC or a RESYNC fired into the "
+        "dark brings no row back",
+    )
+    require(
+        dark_heal == dark_pull + 1,
+        f"the ground paid a count for BOTH dark frames anyway ({dark_pull} -> {dark_heal}): "
+        "a swallowed frame still costs its writer a number",
+    )
 
     # LEG 4 - force-link engages MID-DARK: the wire resumes within a
     # second-ish, every row it carries reads visible=0, and the gateway's
@@ -407,10 +629,71 @@ def main(argv: list[str] | None = None) -> int:
         w.truth_tcp_rows > tcp_before,
         f"the truth TCP (COSMOS's view) resumed too ({w.truth_tcp_rows} rows total)",
     )
+    # C3, LEG 4a - the first frame out of the dark is an ORDINARY frame: the
+    # plain law still owns it. The dark ran this ground's counter ahead of the
+    # window, so that frame is out of window and dies - the silence did not
+    # quietly advance anybody's account, on either side of the airgap.
     at = w.hk_replies
-    doors.send_hk_pull("force-linked")
-    pump(args.engage_s + 12)
-    require(w.hk_replies > at, "uplink LANDS under force-link")
+    naive = doors.send_hk_pull("force-linked, straight out of the dark")
+    pump(args.engage_s + 10)
+    require(
+        w.hk_replies == at,
+        f"the first frame out of the dark is still subject to the count law: gcc={naive} "
+        "came after a blackout and no HK came back",
+    )
+
+    # C3, LEG 4b - the cure, and the row that testifies to the refusal.
+    mark = len(w.ledger_rows)
+    announced = doors.heal("force-linked")
+    pump(args.engage_s + 16)
+    rows = w.ledger_rows[mark:]
+    require(
+        bool(rows), f"the heal under force-link answers a ledger row (announced gcc={announced})"
+    )
+    if rows and pre_dark is not None:
+        now = rows[-1]
+        print(f"  ledger after the dark: {w.ledger_line(now)}", flush=True)
+        require(
+            now["vcc"] == announced,
+            f"the heal moved the window (vcc={now['vcc']}, announced={announced})",
+        )
+        require(
+            now["resyncs"] == pre_dark["resyncs"] + 1,
+            f"you cannot re-baseline a link you cannot reach: the RESYNC aimed at the blackout "
+            f"is not on the account ({pre_dark['resyncs']} -> {now['resyncs']}, one heal, not two)",
+        )
+        require(
+            now["accepted"] == pre_dark["accepted"],
+            f"the dark moved no accepts ({pre_dark['accepted']} -> {now['accepted']}), and a "
+            "heal is not an accept either",
+        )
+        require(
+            now["rej_tagged"] == pre_dark["rej_tagged"] + 1,
+            f"exactly one new refusal across the whole dark, and it is the frame out of it "
+            f"({pre_dark['rej_tagged']} -> {now['rej_tagged']})",
+        )
+        require(
+            now["gcc_lost"] == pre_dark["gcc_lost"] + 1,
+            f"and it is priced OUT OF WINDOW - the column no stamper saves "
+            f"(gcc_lost {pre_dark['gcc_lost']} -> {now['gcc_lost']})",
+        )
+        require(
+            now["rej_bare"] == pre_dark["rej_bare"] and now["gcc_station"] == 0,
+            "the dark added no bare refusals: the door outranks the count law, and this "
+            f"ground never writes bare (bare={now['rej_bare']} gcc_station={now['gcc_station']})",
+        )
+        require(
+            now["station_next"] == announced + 1,
+            f"the heal re-anchors the shadow again, whatever the dark read "
+            f"(station_next={now['station_next']}, announced={announced})",
+        )
+
+    # C3, LEG 4c - healed, the very same command lands: the cure is the
+    # operator's, not a bench trick.
+    at = w.hk_replies
+    doors.send_hk_pull("force-linked, in window")
+    pump(args.engage_s + 22)
+    require(w.hk_replies > at, "uplink LANDS under force-link, once the window is healed")
 
     # LEG 5 - release: the cut re-forms, and the indicator goes silent with
     # the wire (its absence is the honest reading of enforce-out-of-contact).
@@ -433,10 +716,17 @@ def main(argv: list[str] | None = None) -> int:
         f"  rows in the dark on the source: {w.source_rows_dark}; "
         f"beacon rows delivered: {len(w.beacon_rows)}; gate packets: {len(w.gate_packets)}"
     )
+    print(
+        f"  the count law through the door: this ground wrote {doors.client.gcc} frames and "
+        f"read {len(w.ledger_rows)} ledger rows; final account: {w.ledger_line(w.ledger)}"
+    )
     if fails:
         print(f"CONTACT DOOR VERDICT: FAIL ({len(fails)})")
         return 1
-    print("CONTACT DOOR VERDICT: PASS - the wire obeys the horizon, the bypass obeys the shell")
+    print(
+        "CONTACT DOOR VERDICT: PASS - the wire obeys the horizon, the bypass obeys the "
+        "shell, and the count law keeps its books across both"
+    )
     return 0
 
 
