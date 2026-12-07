@@ -24,8 +24,9 @@ What is proved here, rather than asserted:
   * the count law's minima (one first-stamped read, one reject out of the dark, two
     heals) are the numbers the probe's legs design, and the resync minimum is TWO
     because the third heal is aimed at a blackout and must not appear;
-  * a housekeeping row is a receipt: FCS publishes FCS_HK_TLM from exactly one site,
-    reached from exactly one command, so "a row arrived" means "a frame was obeyed";
+  * a housekeeping row is NOT a receipt: the mission scheduler polls FCS_SEND_HK
+    onboard every 7.8 s, so the stream flows with the ground silent and the ledger at
+    `Accepted=0`; the ledger is the receipt, and the probe is pinned to that rule;
   * the door probe is a lawful ground: it never writes a bare frame, never replays a
     count, and heals only through `GroundClient.resync`;
   * the flight got longer because it carries more legs - the geometry the legs are
@@ -40,7 +41,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 GATE_C = REPO / "cfs_mission/mission/apps/gs_tcp/fsw/src/gs_tcp.c"
+GS_APP_H = REPO / "cfs_mission/mission/apps/gs_tcp/fsw/src/gs_tcp_app.h"
 FCS_C = REPO / "cfs_mission/mission/apps/fcs/fsw/src/fcs_app.c"
+SCH_TABLE = REPO / "cfs_mission/mission/orrery_defs/tables/sch_lab_table.c"
 DOOR_SH = REPO / "scripts/check_contact.sh"
 PROBE = REPO / "sim/contact_door_probe.py"
 
@@ -156,27 +159,56 @@ def test_the_count_laws_minima_are_the_legs_that_are_fired() -> None:
     )
 
 
-def test_a_housekeeping_row_is_a_receipt() -> None:
-    """The door probe grades answers off FCS_HK_TLM, so HK must be PULLED, not broadcast.
+def test_the_ledger_is_the_receipt_and_housekeeping_is_not() -> None:
+    """A housekeeping row arrives with the ground silent: the scheduler pulls FCS HK.
 
-    If a second publisher or a timer ever appears, "a row arrived" stops meaning
-    "the craft obeyed my frame" and the uplink legs become decoration - the exact
-    failure that let this bench pass while the count law refused its traffic.
+    `orrery_defs/tables/sch_lab_table.c` schedules `FCS_SEND_HK` onboard every 7.8 s,
+    the craft answers, `gs_tcp` forwards the row - all without a frame from the ground
+    and therefore without a ledger entry. FCS itself still publishes housekeeping from
+    one site reached by one command, and that is what the first version of this pin
+    proved; proving THAT and reading it as a receipt is exactly how the door bench flew
+    green while the count law refused its traffic. Both halves are pinned now: the
+    stream runs on a schedule, the ledger runs on a schedule too (so an operator reads
+    the account before healing, even out of window), and a leg may take an answer only
+    from `Accepted`.
     """
+    table = SCH_TABLE.read_text(encoding="utf-8")
+    entry = re.search(r"\{CFE_SB_MSGID_WRAP_VALUE\(FCS_SEND_HK_MID\),\s*(\d+)", table)
+    assert entry, "the scheduler no longer polls FCS_SEND_HK: re-derive what an HK row means"
+    assert int(entry.group(1)) > 0, (
+        "the FCS poll entry is inert, so the stream has no period to reason about"
+    )
+
     source = FCS_C.read_text(encoding="utf-8")
     published = re.findall(
         r"CFE_SB_TransmitMsg\(CFE_MSG_PTR\(FCS_AppData\.HkTlm\.TelemetryHeader\)", source
     )
     assert len(published) == 1, (
-        f"FCS publishes HK from {len(published)} sites: a row is no longer a receipt"
+        f"FCS publishes HK from {len(published)} sites: the author is no longer one app"
     )
-    call = re.findall(r"\bFCS_SendHk\(\);", source)
-    assert len(call) == 1, f"FCS_SendHk is called from {len(call)} sites, expected the one command"
-    site = re.search(
-        r"case FCS_SEND_HK_MID:\s*\n\s*FCS_SendHk\(\);",
-        source,
+    assert re.search(r"case FCS_SEND_HK_MID:\s*\n\s*FCS_SendHk\(\);", source), (
+        "the single FCS_SendHk call is not the FCS_SEND_HK command's handler"
     )
-    assert site, "the single FCS_SendHk call is not the FCS_SEND_HK command's handler"
+
+    header = GS_APP_H.read_text(encoding="utf-8")
+    cadence = re.search(r"^#define\s+GS_TCP_VCC_ROW_SECS\s+(\d+)u?", header, re.MULTILINE)
+    assert cadence and int(cadence.group(1)) >= 1, (
+        "the ledger must stream on a cadence: the ground reads VCC before it heals, "
+        "including while it is out of window"
+    )
+
+    probe = PROBE.read_text(encoding="utf-8")
+    assert "hk_replies" not in probe, "the old counter name lied about what it counted"
+    assert probe.count('["accepted"]') >= 3, (
+        "receipts come from the ledger; the probe hardly consults it"
+    )
+    for match in re.finditer(r"require\(", probe):
+        window = probe[match.end() : match.end() + 600]
+        if "hk_rows" in window.split(")", 1)[0]:
+            assert re.search(r"liveness|silenc|silent", window), (
+                "a leg takes its answer from the housekeeping stream; the scheduler drives "
+                "that stream too, so the receipt has to be the ledger's Accepted"
+            )
 
 
 def test_the_door_probe_is_a_lawful_ground() -> None:

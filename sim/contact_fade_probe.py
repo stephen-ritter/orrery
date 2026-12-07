@@ -92,7 +92,11 @@ def main() -> int:
     doors.send_hk_pull("dark, pre-AOS")
     pump(AOS_S + 2)
     require(not w.beacon_rows, "dark before AOS: the wire carries nothing")
-    require(w.hk_replies == 0, "uplink in the dark: SEND_HK went unanswered")
+    require(
+        w.hk_rows == 0,
+        "uplink in the dark: SEND_HK went unanswered, and the door holds the "
+        "housekeeping stream silent too",
+    )
 
     # LEG 2 - THE TEETH. The horizon opened; the margin did not.
     pump(ENGAGE_S)
@@ -105,10 +109,14 @@ def main() -> int:
         "and the link still MEASURES: 0 is not the story",
     )
     require(not w.beacon_rows, "the door says NO: visible=1 crossed nothing (the margin decides)")
-    at = w.hk_replies
+    at = w.hk_rows
     doors.send_hk_pull("in contact, refused by margin")
     pump(ENGAGE_S + 3)
-    require(w.hk_replies == at, "an HK pull INSIDE contact is refused - by margin, not horizon")
+    require(
+        w.hk_rows == at,
+        "an HK pull INSIDE contact is refused - by margin, not horizon: "
+        "no row came, and none could (the door holds the stream down)",
+    )
 
     # LEG 3 - the bypass outranks even a verdict this sure: force-link
     # mid-pass, and the rows it lets through keep telling the whole truth.

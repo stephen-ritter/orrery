@@ -24,14 +24,17 @@
 # COMMAND-COUNT C3 rides the SAME flight: every frame this bench writes already
 # carries its ground count (GroundClient stamps since C0), so the scripted dark
 # is the only place in the yard where the door and the count law meet. The probe
-# grades three pairings off the craft's own ledger (GS_TCP_VCC_TLM, pulled like
-# any command, so out of window it cannot even be read): a swallow is not a
-# refusal (the dark's frames leave no accepts, no rejects, no resyncs); a RESYNC
-# aimed at a blackout re-baselines nothing; and the first frame out of the dark
-# is an ordinary frame, which after a dark means out of window - healed by the
-# operator's two-step, and the row that answers the heal testifies to the
-# refusal that preceded it. The flight is longer (130 sim-s) because it now
-# carries more legs, not because a threshold moved.
+# grades three pairings off the craft's own ledger (GS_TCP_VCC_TLM, which gs_tcp
+# publishes every 5 s as well as on request - so the ground reads its account
+# BEFORE healing, even out of window): a swallow is not a refusal (the dark's
+# frames leave no accepts, no rejects, no resyncs); a RESYNC aimed at a blackout
+# re-baselines nothing; and the first frame out of the dark is an ordinary frame,
+# which after a dark means out of window - refused, read, and healed with the
+# operator's two-step. Receipts come from the ledger's Accepted, never from a
+# housekeeping row arriving: orrery_defs/tables/sch_lab_table.c polls FCS_SEND_HK
+# onboard every 7.8 s, so that stream flows with the ground silent - the lie this
+# bench was built on, caught by the two craft witnesses disagreeing. The flight is
+# longer (130 sim-s) because it carries more legs, not because a threshold moved.
 #
 # SEAT SINCERITY: entry asserts enforce (a flag file left by any earlier run
 # FAILS this bench - an inherited bypass must never quietly pass), every
