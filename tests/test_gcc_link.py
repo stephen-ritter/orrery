@@ -100,6 +100,37 @@ def test_the_craft_reads_the_same_wire_the_ground_writes() -> None:
     assert "0x0Fu" in read, "the craft must mask the tag nibble out of the counter"
 
 
+def test_the_bench_grades_events_the_craft_owns() -> None:
+    """17 and 18 exist, in this header, spoken by this C, in the words the bench listens for.
+
+    The append rung learned this the expensive way: a bench graded EID 82, a number no
+    one in the craft owns, and passed twice before the console was read. The same rule
+    applies to a brand-new event, so the ids are resolved through the header that
+    builds AND the ``CFE_EVS_SendEvent`` call that carries them, and the phrases the
+    bench searches for are checked against the format string the craft prints.
+    """
+    header = (REPO / "cfs_mission/mission/apps/gs_tcp/fsw/src/gs_tcp_events.h").read_text(
+        encoding="utf-8"
+    )
+    source = GATE_C.read_text(encoding="utf-8")
+    bench = (REPO / "sim/command_count.py").read_text(encoding="utf-8")
+    for symbol, want, needle, bench_name in (
+        ("GS_TCP_GCC_STAMP_EID", 17, "ground command count", "EID_STAMP"),
+        ("GS_TCP_GCC_BARE_INF_EID", 18, "no ground command count", "EID_BARE"),
+    ):
+        assert _define(header, symbol) == want, f"{symbol} is not {want} in gs_tcp_events.h"
+        spoken = re.search(rf"CFE_EVS_SendEvent\(\s*{symbol}.*?\);", source, re.DOTALL)
+        assert spoken, f"nothing sends {symbol}: the event exists only on paper"
+        assert needle in " ".join(spoken.group(0).split()), (
+            f"{symbol} does not say {needle!r}: the bench is listening for words the craft "
+            "stopped saying"
+        )
+        hardcoded = re.search(rf"^{bench_name} = (\d+)", bench, re.MULTILINE)
+        assert hardcoded and int(hardcoded.group(1)) == want, (
+            f"sim/command_count.py does not pin {bench_name} = {want}"
+        )
+
+
 def test_the_law_is_a_leaf() -> None:
     """`gcc_link` imports nothing but struct, so any ground can carry it.
 
