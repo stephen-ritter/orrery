@@ -21,5 +21,7 @@
 #define GS_TCP_DARK_NOTE_EID      14 /* dark reason shifted while still dark  */
 #define GS_TCP_TX_STALL_ERR_EID   15 /* downlink backlog full: reader behind  */
 #define GS_TCP_PACE_INF_EID       16 /* beacon loop: longest gap and biggest burst */
+#define GS_TCP_GCC_STAMP_EID      17 /* first uplink frame carrying a ground count  */
+#define GS_TCP_GCC_BARE_INF_EID   18 /* uplink frame with no ground count (observe) */
 
 #endif /* GS_TCP_EVENTS_H */

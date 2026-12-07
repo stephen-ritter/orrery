@@ -82,6 +82,14 @@ static union
  * boot env ORRERY_LINK_GATE > enforce. A missing file falls through to the
  * env; garbage in a present file is enforce - forgetting can only ever make
  * the bench MORE honest.
+ *
+ * This file carries TWO message-aware exceptions, and both are deliberate. The
+ * door above decides on the world's verdict without asking the mission; the
+ * ground command count below (COMMAND-COUNT) decides, from the bytes themselves,
+ * whether a frame identifies itself as the ground's next frame. Neither is the
+ * SB side's business: the craft's FSW sees the same injected packets either way,
+ * and what changes is whether the bridge obeys a frame and what it says when it
+ * does not. A third exception here would want a very good reason.
  */
 
 /* Door law (GROUND-LINK c): the world's why-dark is the one authority.
@@ -544,6 +552,66 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
     /* peel every complete packet off the accumulation buffer */
     while ((size_t)Client->Backlog >= GS_TCP_PRIMARY_HDR)
     {
+        /*
+         * Ground command count (COMMAND-COUNT, observe only). The tag is the
+         * leading nibble of the first byte, so ONE comparison says whether a
+         * count is present - and it cannot be a false positive from a real
+         * frame, whose first byte is a 14-bit message id and so never exceeds
+         * 0x3F. Strip the four bytes BEFORE the boundary is computed: length
+         * belongs to the CCSDS frame, and the count rides outside the counted
+         * region, so no length anywhere in the system changes.
+         */
+        if (((Client->Partial[0] & GS_TCP_GCC_TAG_MASK) == GS_TCP_GCC_TAG) &&
+            ((size_t)Client->Backlog >= GS_TCP_GCC_PREFIX_BYTES))
+        {
+            GS_TCP_AppData.GccLast = ((uint32)(Client->Partial[0] & 0x0Fu) << 24) |
+                                      ((uint32)Client->Partial[1] << 16) |
+                                      ((uint32)Client->Partial[2] << 8) | (uint32)Client->Partial[3];
+            GS_TCP_AppData.GccPrefixed++;
+            memmove(Client->Partial, &Client->Partial[GS_TCP_GCC_PREFIX_BYTES],
+                    (size_t)Client->Backlog - GS_TCP_GCC_PREFIX_BYTES);
+            Client->Backlog -= GS_TCP_GCC_PREFIX_BYTES;
+            if (!GS_TCP_AppData.GccStampBeat)
+            {
+                /* First stamped frame of the boot: the byte law crossing the airgap.
+                 * The value is quoted so the ground can compare what it stamped with
+                 * what the vehicle read - endianness has no other witness. */
+                GS_TCP_AppData.GccStampBeat = true;
+                CFE_EVS_SendEvent(GS_TCP_GCC_STAMP_EID, CFE_EVS_EventType_INFORMATION,
+                                  "ground command count: first stamped uplink frame accepted "
+                                  "(gcc=%lu, stamped so far=%lu)",
+                                  (unsigned long)GS_TCP_AppData.GccLast,
+                                  (unsigned long)GS_TCP_AppData.GccPrefixed);
+            }
+            if ((size_t)Client->Backlog < GS_TCP_PRIMARY_HDR)
+            {
+                return; /* the count landed a moment before its frame */
+            }
+        }
+        else
+        {
+            /* No tag: an unstamped ground. Obeyed for now - the station is a second
+             * ground and its stamper is a later slice - but counted every time and
+             * named once, by msgid, so "who is still writing bare" is a question the
+             * console answers instead of a mystery that ends in a refused burn.
+             *
+             * INFORMATION, deliberately, while the law only observes: the craft DID
+             * obey, so calling it an ERROR would be a false report, and a yard whose
+             * error ledger contains non-faults is a yard that stops reading it. The
+             * ERROR belongs to enforcement, to the reject that quotes gcc and vcc. */
+            GS_TCP_AppData.GccBare++;
+            if (!GS_TCP_AppData.GccBareBeat)
+            {
+                GS_TCP_AppData.GccBareBeat = true;
+                CFE_EVS_SendEvent(GS_TCP_GCC_BARE_INF_EID, CFE_EVS_EventType_INFORMATION,
+                                  "uplink frame carried no ground command count (msgid=%04X):"
+                                  " obeyed in observe mode (stamped=%lu bare=%lu)",
+                                  (unsigned int)((Client->Partial[0] << 8) | Client->Partial[1]),
+                                  (unsigned long)GS_TCP_AppData.GccPrefixed,
+                                  (unsigned long)GS_TCP_AppData.GccBare);
+            }
+        }
+
         Total = GS_TCP_PacketLength(Client->Partial);
         if (Total > sizeof(Client->Partial))
         {
