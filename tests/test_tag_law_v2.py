@@ -137,8 +137,11 @@ def test_the_dictionary_describes_the_same_wire() -> None:
     names = re.findall(r'name="(\w+)" type="([\w/]+)"', entry)
     assert names[:1] == [("TimeTag_Secs", "BASE_TYPES/uint32")] or names[0][0] == "TimeTag_Secs"
     assert [n for n, _ in names] == ["TimeTag_Secs", "CmdNumber", "TimeTag_Frac"]
-    assert 'type="SC/AbsTimeTag" name="NextAtsTime"' in xml
-    assert 'type="SC/AbsTimeTag" name="NewTime"' in xml
+    # BASE_TYPES/uint64, not the package atom: edstool emits typedefs in FILE
+    # ORDER and the atom is declared below the packets - the fleet sync's
+    # edstool core-dump of 2026-12-07 is the receipt for why
+    assert 'type="BASE_TYPES/uint64" name="NextAtsTime"' in xml
+    assert 'type="BASE_TYPES/uint64" name="NewTime"' in xml
 
 
 def test_the_jump_evs_prints_through_the_law_not_by_hand() -> None:

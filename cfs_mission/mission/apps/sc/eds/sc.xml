@@ -145,7 +145,10 @@
           <Entry type="BASE_TYPES/uint32" name="AtpCmdNumber" shortDescription="Current command number" />
           <Entry name="AtpFreeBytes" type="AtpFreeBytes"  shortDescription="Free Bytes in each ATS" />
           <Entry type="BASE_TYPES/uint32" name="NextRtsWakeupCnt" shortDescription="Next RTS Command Absolute Wakeup Count" />
-          <Entry type="SC/AbsTimeTag" name="NextAtsTime" shortDescription="Next ATS Command Time (packed tag, ORRERY law v2)" />
+          <!-- ORRERY law v2: BASE_TYPES/uint64, NOT SC/AbsTimeTag - edstool emits C typedefs
+     in file order and the atom is declared below the packets (fleet sync's first
+     compile named it: unknown type EdsDataType_SC_AbsTimeTag_t). Same 64 wire bits. -->
+          <Entry type="BASE_TYPES/uint64" name="NextAtsTime" shortDescription="Next ATS Command Time (packed tag, ORRERY law v2)" />
           <Entry name="RtsExecutingStatusBits" type="RtsStatusBits"  shortDescription="RTS disabled status bit map">
             <LongDescription>
              Each entry represents 8 RTS numbers.  Note: array
@@ -181,7 +184,7 @@
       </ContainerDataType>
       <ContainerDataType name="JumpAtsCmd_Payload" shortDescription="Jump running ATS to a new time Command Payload">
         <EntryList>
-          <Entry type="SC/AbsTimeTag" name="NewTime" shortDescription="the time to jump to (packed tag, ORRERY law v2)" />
+          <Entry type="BASE_TYPES/uint64" name="NewTime" shortDescription="the time to jump to (packed tag, ORRERY law v2)" />
         </EntryList>
       </ContainerDataType>
       <ContainerDataType name="ContinueAtsOnFailureCmd_Payload" shortDescription="Continue ATS on failure command Payload">
