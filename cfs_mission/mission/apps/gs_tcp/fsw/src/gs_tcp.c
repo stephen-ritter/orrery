@@ -816,6 +816,14 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             uint32 Old = GS_TCP_AppData.Vcc;
             GS_TCP_AppData.Vcc = Gcc;
             GS_TCP_AppData.GccResyncs++;
+            /* The station's shadow is anchored by the announcement, not by the
+             * last accepted frame: a station restarts its counter when its
+             * session restarts and says so with RESYNC, so the count after the
+             * announcement is this one plus one - whatever was refused before
+             * it belongs to a window that no longer exists. Without this line
+             * the model reads an honest resync as three losses, which the
+             * first enforcement flight promptly did. */
+            GS_TCP_AppData.StationNext = (Gcc + 1u) & GS_TCP_GCC_MAX;
             CFE_EVS_SendEvent(GS_TCP_GCC_RESYNC_ERR_EID, CFE_EVS_EventType_ERROR,
                               "ground command count re-baselined: vcc=%lu -> %lu (resync=%lu),"
                               " next frame must carry %lu",

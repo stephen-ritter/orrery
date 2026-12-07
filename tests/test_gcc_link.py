@@ -129,6 +129,11 @@ def test_the_cost_model_is_the_same_law_in_both_languages() -> None:
     assert "GS_TCP_AppData.StationNext + 1u" in source, (
         "the shadow must advance once per bare frame - that is the whole model"
     )
+    assert "GS_TCP_AppData.StationNext = (Gcc + 1u) & GS_TCP_GCC_MAX" in source, (
+        "a resync must re-anchor the shadow: the station's counter is what it "
+        "ANNOUNCED, not what the vehicle last accepted, and a model that forgets "
+        "that reads an honest heal as three losses (its first flight did)"
+    )
 
 
 def test_the_bench_grades_events_the_craft_owns() -> None:

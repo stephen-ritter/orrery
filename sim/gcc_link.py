@@ -112,13 +112,16 @@ def station_model(refused: int, vcc: int) -> int:
 
     A bare frame carries no number, so the vehicle cannot test one - it can only
     model the writer: one command, one count, no retransmission. Under that
-    model the station's next count is the last number the vehicle accepted plus
-    however many of the station's frames the door has refused since. The vehicle
-    keeps this in ``StationNext`` and grades each bare refusal with it: agree ->
-    the refusal cost nothing but the missing number (C2's scoreboard); disagree
-    -> the station restarted or skipped, and the frame would have been lost
-    whatever it carried. The model is stated in the row's own field notes
-    because a report is only as honest as its assumptions.
+    model the station's next count is the number it ANNOUNCED at its last resync
+    plus however many frames it has written since. A station restarts its
+    counter when its session restarts and says so with RESYNC, so the
+    announcement is what anchors the book: the vehicle resets the shadow to
+    ``gcc + 1`` there and advances it once per bare refusal afterward (one
+    recurrence, two places - the pin keeps them one law). Agree -> the refusal
+    cost nothing but the missing number (C2's scoreboard). Disagree -> the
+    station restarted WITHOUT announcing, or skipped, and the frame would have
+    been lost whatever it carried. The model is stated in the row's own field
+    notes because a report is only as honest as its assumptions.
     """
     return (vcc + refused + 1) & GCC_MAX
 
