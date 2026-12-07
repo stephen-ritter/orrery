@@ -44,9 +44,17 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bash "$REPO/scripts/firmware.sh" check
 RUNTIME="${RUNTIME:-docker}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
-# The last appended row is due at 200; the client grades at 208. Duration is
-# ELAPSED world time on the 1 Hz paced grid, no clock origin for this one.
-SIM_DURATION="${SIM_DURATION:-230}"
+# RUNG=good flies the merge (the last appended row is due at 200, graded at 208);
+# RUNG=refusals flies the three doors that say no - sim/append_refusals needs no
+# firing at all, so its world is short. Duration is ELAPSED world time on the
+# 1 Hz paced grid, no clock origin for either.
+RUNG="${RUNG:-good}"
+case "$RUNG" in
+    good) CLIENT="sim.append_flight"; DEFAULT_DURATION=230 ;;
+    refusals) CLIENT="sim.append_refusals"; DEFAULT_DURATION=145 ;;
+    *) echo "RUNG must be good or refusals (got '$RUNG')" >&2; exit 2 ;;
+esac
+SIM_DURATION="${SIM_DURATION:-$DEFAULT_DURATION}"
 LOG="${LOG:-/tmp/opencode/append_scenario_forge.log}"
 
 INSTANCE=0
@@ -128,12 +136,15 @@ uv run python -m sim.forge_scenario --duration "$SIM_DURATION" --zmq --pace --sc
 SIM_PID=$!
 sleep 3  # let the sim bind and pace a couple of ticks before ground connects
 
-echo "--- append ground client ---"
+echo "--- append ground client ($RUNG: $CLIENT) ---"
 rc=0
-uv run python -m sim.append_flight --instance "$INSTANCE" || rc=$?
+uv run python -m "$CLIENT" --instance "$INSTANCE" || rc=$?
 
-# On a PASS let the scenario FINISH: the trajectory sha256 is this bench's own
-# determinism artifact, and the appended burns must still be in it.
+# On a PASS let the scenario FINISH. For RUNG=good the trajectory sha256 is a
+# determinism artifact (the fires hang on their tags) and is anchored by two
+# identical flights. For RUNG=refusals it is NOT a digest: the control loop is
+# enabled from the ground at a connect-dependent moment, so the trajectory moves
+# between runs and only the event identities and numbers are the receipts.
 sim_rc=0
 if kill -0 "$SIM_PID" 2>/dev/null; then
     if [ "$rc" -eq 0 ]; then
@@ -159,7 +170,7 @@ echo "--- mission console tail (SC/TBL append lifecycle) ---"
 
 if [ "$rc" -eq 0 ]; then
     grep -E "trajectory" "$LOG" | tail -1
-    echo "APPEND RUN OK"
+    echo "APPEND RUN OK ($RUNG)"
 else
     echo "APPEND RUN FAILED"
 fi

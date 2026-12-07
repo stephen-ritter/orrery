@@ -49,6 +49,7 @@ LOADS = (SC_DIR / "fsw/src/sc_loads.c").read_text(encoding="utf-8")
 ATSRQ = (SC_DIR / "fsw/src/sc_atsrq.c").read_text(encoding="utf-8")
 INT_CFG = (SC_DIR / "fsw/inc/sc_internal_cfg.h").read_text(encoding="utf-8")
 IFACE_CFG = (SC_DIR / "fsw/inc/sc_interface_cfg.h").read_text(encoding="utf-8")
+APP_H = (SC_DIR / "fsw/src/sc_app.h").read_text(encoding="utf-8")
 
 APPEND_NAME = APPEND_TABLE_NAME  # the composer owns the name; this file just uses it
 
@@ -175,6 +176,32 @@ def test_the_segment_measure_is_what_the_craft_merges() -> None:
     body = seq.image()[116:]
     assert body[segment:] == b"\x00" * (APPEND_BUFF_BYTES - segment)
     assert body[:segment].rstrip(b"\x00") == body[:segment]  # no hole inside the segment
+
+
+def test_the_refusal_law_is_pinned_where_the_bench_reads_it() -> None:
+    """Guard order, and the one comment the whole units finding rests on.
+
+    The refusal bench (sim/append_refusals.py) grades three things offline-first:
+    that the TARGET guard precedes the SOURCE guard in the craft's own function -
+    an operator told "append table is empty" when the real problem is that there
+    is no ladder would be sent to the wrong screen - and that the numbers EID 102
+    quotes are documented as WORDS. The second is the sentence that makes the
+    flight's receipt legible: the craft prints 3960/108/4000 where the ground
+    moved 15840/432/16000 bytes, and housekeeping's AtpFreeBytes speaks bytes.
+    """
+    handler = ATSRQ.split("SC_AppendAtsCmd", 1)[1]
+    target = handler.find("ATS table is empty")
+    source = handler.find("Append table is empty")
+    fit = handler.find("ATS size = %d, Append size = %d, ATS buffer = %d")
+    assert 0 < target < source < fit, "the append guards changed order"
+
+    # the craft's own documentation of the number it prints: words, not bytes
+    assert "size in 32-bit WORDS" in LOADS
+    # and the buffer it prints against is the same buffer the ground sized its image by
+    size32 = re.search(r"#define SC_ATS_BUFF_SIZE32\s+\(SC_ATS_BUFF_SIZE\s*/\s*2\)", APP_H)
+    assert size32 is not None, "ATS_BUFF_SIZE32 no longer derives from ATS_BUFF_SIZE"
+    # DEFAULT 8000 (uint16 units) -> 4000 words -> 16 000 B, which is ATS_BUFF_BYTES
+    assert int(_define(IFACE_CFG, "DEFAULT_SC_INTERFACE_ATS_BUFF_SIZE")) * 2 == ATS_BUFF_BYTES
 
 
 def test_the_merge_law_is_what_the_bench_grades_against() -> None:
