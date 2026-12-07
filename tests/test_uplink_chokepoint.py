@@ -91,6 +91,8 @@ SOCKET_WRITERS: dict[str, str] = {
 #: name.
 UPLINK_OUTLETS: dict[str, str] = {
     "send_packet": "stamps the count, then writes: every mission command leaves here",
+    "send_replay": "rewrites the same bytes under an OLD count: the only way to prove "
+    "the door refuses a duplicate",
     "send_unstamped": "writes bare, on purpose, so a bench can prove the craft notices",
 }
 
@@ -287,6 +289,39 @@ def test_the_stamped_outlet_stamps_and_the_bare_outlet_does_not() -> None:
         isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "stamp"
         for node in ast.walk(bare)
     ), "send_unstamped proves the craft notices a bare frame; stamping makes it a lie"
+
+
+def test_the_replay_outlet_replays_and_never_counts() -> None:
+    """A replay must be byte-honest: the caller's stamp, same bytes, counter untouched.
+
+    Enforcement makes this a law and not a nicety: if `send_replay` advanced the
+    session counter, the bench's "duplicate" would be a legal new frame and the
+    gate would grade a fiction. The counter is the door's memory; refusing to
+    touch it is what makes a replay a replay. And `resync()` announces THROUGH
+    the door - a numbered command like any other - never around it.
+    """
+    tree = ast.parse((REPO / DOOR).read_text(encoding="utf-8"))
+    replay = _function(tree, "send_replay")
+    assert _writes_in(replay) == ["self.cmd.sendall(gcc_link.stamp(counter) + data)"], (
+        f"send_replay writes {_writes_in(replay)}: it must stamp the CALLER'S count, "
+        "the one the original frame carried - stamping a fresh one is not a replay"
+    )
+    # attribute nodes, not source text: the docstring MENTIONS self.gcc to say
+    # it stays untouched, and a law that misreads its own prose is a law that
+    # gets widened away
+    touched = [
+        ast.unparse(node)
+        for node in ast.walk(replay)
+        if isinstance(node, ast.Attribute) and node.attr == "gcc"
+    ]
+    assert not touched, f"send_replay must never touch the session counter: {touched}"
+
+    resync = _function(tree, "resync")
+    assert _writes_in(resync) == [], "resync() must not write the socket itself"
+    calls = [ast.unparse(node) for node in ast.walk(resync) if isinstance(node, ast.Call)]
+    assert any(c.startswith("self.send_packet") for c in calls), (
+        f"resync() must announce as a numbered command via send_packet: {calls}"
+    )
 
 
 def test_the_beacon_is_still_only_proved_refused() -> None:

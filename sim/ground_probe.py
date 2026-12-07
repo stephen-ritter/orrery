@@ -83,11 +83,19 @@ class GroundClient:
 
     The counter starts at 1 for a new session and counts up. A *reconnect* therefore
     restarts it while the vehicle remembers the last count it heard: that is not a
-    bug to hide, it is the failure resync exists for, and a bench that reconnects
-    mid-boot must expect the vehicle to disagree until the link is re-baselined.
+    bug to hide, it is the failure resync exists for. The cure is explicit by
+    ruling - pass ``resync_msgid`` (the EDS's GS_TCP_RESYNC msgid) or call
+    ``resync()`` yourself; a session that says nothing is a session guessing, and
+    the vehicle refuses guessers.
     """
 
-    def __init__(self, host: str = "127.0.0.1", tlm_port: int = 5050, cmd_port: int = 5051) -> None:
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        tlm_port: int = 5050,
+        cmd_port: int = 5051,
+        resync_msgid: int | None = None,
+    ) -> None:
         """Connect the downlink and uplink sessions to the gateway."""
         self.tlm = socket.create_connection((host, tlm_port), timeout=5)
         self.tlm.settimeout(1.0)
@@ -95,6 +103,13 @@ class GroundClient:
         self.tlm_port = tlm_port
         self._buf = b""
         self.gcc = 0  # the last count stamped on this session; 0 means "not yet"
+        if resync_msgid is not None:
+            # The opt-in the ruling named: a session that reconnects to a live
+            # craft ANNOUNCES itself instead of silently restarting at 1. The
+            # default stays silent-on-connect because a second hand guessing at
+            # the counter must be REJECTED - the accident the rung exists to
+            # prevent, not a bug to route around.
+            self.resync(resync_msgid)
 
     def close(self) -> None:
         """Close both TCP sessions."""
@@ -127,6 +142,32 @@ class GroundClient:
         """
         self.gcc = (self.gcc + 1) & gcc_link.MAX_COUNTER
         self.cmd.sendall(gcc_link.stamp(self.gcc) + data)
+
+    def resync(self, msgid: int) -> int:
+        """Announce this session's counter as the vehicle's new baseline.
+
+        The frame is an ordinary stamped command - it leaves through
+        ``send_packet``, so the door law holds and the announcement itself is
+        numbered - but the vehicle treats GS_TCP_RESYNC as exempt: its tag
+        BECOMES vcc, and this session's next frame (gcc + 1) lands. Returns the
+        count announced, because the bench that heals should say what it healed
+        to. The WARNING the craft fires names old and new; the pair is the
+        receipt.
+        """
+        self.send_packet(build_cmd(msgid, 0))
+        return self.gcc
+
+    def send_replay(self, data: bytes, counter: int) -> None:
+        """Write the same frame again under the count it already carried.
+
+        The ONLY way a bench can prove the door refuses a duplicate: a real
+        retransmission is the same four bytes plus the same frame, and nothing
+        on the ground is allowed to invent that by re-calling send_packet
+        (which would advance the counter - the whole point). Never touches
+        self.gcc; named in the test that guards the door; nothing in a mission
+        plan should ever call it.
+        """
+        self.cmd.sendall(gcc_link.stamp(counter) + data)
 
     def send_unstamped(self, data: bytes) -> None:
         """Write a command frame with NO ground count, on purpose.
