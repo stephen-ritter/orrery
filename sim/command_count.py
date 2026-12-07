@@ -23,12 +23,12 @@ Five legs and a ledger row, each one a sentence the design owes the operator:
               counter, rejected reads exactly 2, bare exactly 1, resyncs exactly
               1, the last offender is the gapped count, and the boot marker is
               on the row - a stale ground reads as a boot, not a mystery. The row
-              carries what enforcement COST, too: refusing an in-sequence bare
-              frame is the station being UNNUMBERED (the C2 gap), while a loss
-              would be a frame no stamper could ever save. This session is an
-              orderly station, so the yard grades cost = 1 held, 0 lost, and
-              checks the vehicle's shadow count against its own python mirror
-              in sim/gcc_link.py.
+              carries what enforcement COSTS, column by column: frames refused
+              for WANT of a number (the station's bill to C2 - here, the one
+              bare frame) never share a column with frames refused OUT OF
+              WINDOW (a fault no stamper would save - here, the replay and the
+              gap). The vehicle's modelled station shadow is graded against
+              its own anchor recurrence in sim/gcc_link.py.
 
 What this bench does NOT prove, stated plainly: the station is a second ground and
 still writes bare, so between this gate and C2 the station's traffic is refused -
@@ -311,10 +311,22 @@ def main(argv: list[str] | None = None) -> int:
                 ask_hk()
                 ask_vcc()
                 verdict = {"base": base, "land": after_land, "heal": after_heal}
+                # the shadow's receipt: five frames have reached the door since
+                # the resync anchored it (@7, @8, bare, @9, @10) - counted here,
+                # where the stage list is in scope, not remembered later
+                reads_since_resync = 5
                 stage, moved_at = "grade", now
             elif stage == "grade" and now >= moved_at + 1.0 and fresh():
                 reason = _grade(
-                    verdict, ctr, row, client.gcc, dup_at, gap_at, resync_to, fcs_cmd.msgid
+                    verdict,
+                    ctr,
+                    row,
+                    client.gcc,
+                    dup_at,
+                    gap_at,
+                    resync_to,
+                    fcs_cmd.msgid,
+                    reads_since_resync,
                 )
                 ok = reason is None
                 break
@@ -343,6 +355,7 @@ def _grade(
     gap_at: int,
     resync_to: int,
     msgid: int,
+    reads_since_resync: int,
 ) -> str | None:
     """The ledger closes, or the story has a hole in it."""
     if ctr is None or not row:
@@ -360,23 +373,24 @@ def _grade(
         "bad_gcc": gap_at,  # the newest offender is the gap
         "bad_mid": msgid,  # ... and it knows which command lied
         "law": 1,  # strict, and the row says so
-        # the COST of the law, while the station writes bare. This session is
-        # itself an orderly station - one legal command per count - so its one
-        # bare refusal belongs in the in-sequence column and the loss column
-        # stays empty: enforcement held a frame back for want of a number, it
-        # did not eat a command.
+        # the COST of the law, column by column. The frame refused for WANT of
+        # a number is the yard's one bare frame (the station's bill to C2); the
+        # frames refused OUT OF WINDOW are the replay and the gap - a fault no
+        # stamper would ever have saved. The gate deliberately stages both: the
+        # columns must not just exist, they must separate.
         "gcc_station": 1,
-        "gcc_lost": 0,
+        "gcc_lost": 2,
     }
     for key, value in want.items():
         if row.get(key) != value:
             return f"row.{key}={row.get(key)!r}, expected {value}: the bridge's books do not close"
     shadow = row.get("station_next")
-    model = gcc_link.station_model(int(row.get("gcc_station") or 0), gcc_end)
+    model = gcc_link.station_model(resync_to, reads_since_resync)
     if shadow != model:
         return (
-            f"row.station_next={shadow!r}, but the orderly-station model says {model}: "
-            "the vehicle and the yard disagree about the station's book"
+            f"row.station_next={shadow!r}, but the anchor recurrence says "
+            f"{model} (announced {resync_to}, {reads_since_resync} frames read since): "
+            "the vehicle and the yard disagree about the station's shadow"
         )
     boot = row.get("boot_met")
     if boot is None or int(boot) < 0:
@@ -391,8 +405,8 @@ def _grade(
         f"({verdict['base']} -> {ctr.command}).\n"
         f"  the row closes the books: vcc={gcc_end} accepted={accepted} rejected=2 bare=1\n"
         f"  resyncs=1 last offender={gap_at}@{msgid:#06x} boot marker={boot}s law=strict.\n"
-        f"  the cost column: held-in-sequence=1, lost=0, shadow={shadow}: a frame\n"
-        f"  held back for want of a number is not a frame eaten.\n"
+        f"  the cost columns: want-of-a-number=1 (the station's bill to C2),\n"
+        f"  out-of-window=2 (a fault no stamper saves), shadow={shadow} at the anchor.\n"
         f"  the station still writes bare: those refusals are the ruling, and C2's scoreboard."
     )
     return None

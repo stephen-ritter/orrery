@@ -672,7 +672,6 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
         bool   Stamped  = false; /* did this frame arrive numbered? */
         bool   Obey     = true;  /* may it reach the Software Bus?  */
         uint32 Gcc      = 0;
-        uint32 Expected;         /* what an orderly station would be on */
         uint16 LawMsgId;
 
         /*
@@ -730,6 +729,15 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
         LawMsgId = (uint16)(((uint16)Client->Partial[0] << 8 | Client->Partial[1]) &
                             GS_TCP_GCC_MSGID_MASK);
 
+        /* The station's shadow advances once per frame it WRITES - which is
+         * once per frame this door reads, obeyed or refused: a refused command
+         * still cost its writer a count. One line, one place, at the top of
+         * the chain, so the shadow names the frame being decided (per-branch
+         * arithmetic is how this model was wrong on each of its first two
+         * flights, and the pin in tests/test_gcc_link.py counts occurrences). */
+        GS_TCP_AppData.StationNext =
+            (GS_TCP_AppData.StationNext + 1u) & GS_TCP_GCC_MAX;
+
         if (!GS_TCP_GateOpen())
         {
             /* Out of contact, commands do not arrive - and nothing says why:
@@ -764,36 +772,27 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
              * per boot, because a CF burst is a storm and an event queue is not
              * a log file. */
             GS_TCP_AppData.GccBare++;
-            /* What this refusal COST, while the station writes bare. A bare
-             * frame carries no number, so the vehicle cannot test one; it can
-             * model the writer instead. An orderly station - one command, one
-             * count, no retransmission - sends one number per frame it writes,
-             * so its next count is the last one the vehicle took plus however
-             * many of its frames the door has refused since. On that model this
-             * frame IS in sequence: the refusal is about the missing number and
-             * nothing else, which is C2's scoreboard and the answer to "did
-             * enforcement eat a command?". If the shadow disagrees, the model
-             * is broken - the station restarted under this boot, or skipped
-             * numbers - and the frame goes to the cost column. A model is not a
-             * proof: this ledger says what enforcement COST *under the orderly-
-             * station assumption*, and the assumption belongs to the row, not
-             * to the operator's memory.
-             * (The door outranks this branch already: an out-of-contact frame
-             * never reaches it, so a swallow is never counted as a cost.) */
-            Expected = (GS_TCP_AppData.Vcc + GS_TCP_AppData.GccStation + 1u) &
-                       GS_TCP_GCC_MAX;
-            if (GS_TCP_AppData.StationNext != Expected)
-            {
-                /* behind: the station restarted under this boot and frames this
-                 * boot never saw are gone; ahead: it skipped numbers. Either
-                 * way this frame was not the next legal one, number or no
-                 * number, so it goes to the cost column. */
-                GS_TCP_AppData.GccLost++;
-            }
-            else
-            {
-                GS_TCP_AppData.GccStation++;
-            }
+            /* What the law COST, while the station writes bare. A bare frame
+             * carries no number, so the vehicle cannot test one - it can only
+             * model the writer (one command, one count, no retransmission,
+             * restarts ANNOUNCED by resync), and StationNext is that model:
+             * the anchored count, +1 per frame read, obeyed or refused, since
+             * a refused command still costs its writer a number. It is not a
+             * drift detector and pretends to be nothing else: the vehicle
+             * writes nothing that could disagree with it while the station is
+             * bare. The pricing therefore stands on what the door knows:
+             * GccStation counts the frames refused for WANT of a number (the
+             * station's bill to C2); GccLost counts frames refused for being
+             * OUT OF WINDOW, which no stamper would ever have saved. Today
+             * every writer but the yard is bare, so the columns are exactly
+             * bare-refusals and tagged-refusals; once C2 numbers the station,
+             * its refusals move from the first column to the second, and a
+             * row that reads GccStation=0 says the station owes C2 nothing
+             * more. The orderly-station assumption is the row's to state, not
+             * the operator's to guess.
+             * (The door outranks this branch already: a swallowed frame is
+             * never counted as a cost.) */
+            GS_TCP_AppData.GccStation++;
             if (!GS_TCP_BareNamed(LawMsgId))
             {
                 CFE_EVS_SendEvent(GS_TCP_GCC_BARE_INF_EID, CFE_EVS_EventType_ERROR,
@@ -816,13 +815,10 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             uint32 Old = GS_TCP_AppData.Vcc;
             GS_TCP_AppData.Vcc = Gcc;
             GS_TCP_AppData.GccResyncs++;
-            /* The station's shadow is anchored by the announcement, not by the
-             * last accepted frame: a station restarts its counter when its
-             * session restarts and says so with RESYNC, so the count after the
-             * announcement is this one plus one - whatever was refused before
-             * it belongs to a window that no longer exists. Without this line
-             * the model reads an honest resync as three losses, which the
-             * first enforcement flight promptly did. */
+            /* RESYNC re-anchors BOTH shadows: a station restarts its counter
+             * when its session restarts and says so here, so the count after
+             * the announcement is this one plus one, and whatever the shadows
+             * carried before belongs to a window that no longer exists. */
             GS_TCP_AppData.StationNext = (Gcc + 1u) & GS_TCP_GCC_MAX;
             CFE_EVS_SendEvent(GS_TCP_GCC_RESYNC_ERR_EID, CFE_EVS_EventType_ERROR,
                               "ground command count re-baselined: vcc=%lu -> %lu (resync=%lu),"
@@ -840,8 +836,8 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
              * is refusing to obey, and the two quoted numbers are what the
              * operator reads before healing the window. */
             GS_TCP_AppData.GccRejected++;
-            /* numbered but out of window: a stamper would not have saved this
-             * one, so the cost book calls it lost whatever the writer is */
+            /* numbered and out of window: a stamper would not have saved this
+             * one, so the cost book calls it lost whoever the writer is */
             GS_TCP_AppData.GccLost++;
             GS_TCP_AppData.GccLastBad    = Gcc;
             GS_TCP_AppData.GccLastBadMsgId = LawMsgId;
@@ -858,13 +854,6 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             GS_TCP_AppData.Vcc = Gcc;
             GS_TCP_AppData.GccAccepted++;
         }
-
-        /* The shadow advances once per frame the door READ, tagged or bare,
-         * accepted or refused: a station consumes a count whenever it WRITES,
-         * and a refused command still cost it a number. Anchored at RESYNC.
-         * One line, one place - the recurrence is the model, so it must not be
-         * spelled out per branch (the first two flights each missed a branch). */
-        GS_TCP_AppData.StationNext = (GS_TCP_AppData.StationNext + 1u) & GS_TCP_GCC_MAX;
 
         if (Obey)
         {

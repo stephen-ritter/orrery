@@ -107,24 +107,23 @@ def read(prefix: bytes) -> int | None:
     return struct.unpack(_WIRE, bytes(prefix[:PREFIX_BYTES]))[0] & _COUNTER_MASK
 
 
-def station_model(refused: int, vcc: int) -> int:
-    """The count an ORDERLY station would be writing, given the vehicle's books.
+def station_model(announced: int, reads_since_anchor: int) -> int:
+    """The count an ORDERLY station is writing, anchored at its last announcement.
 
     A bare frame carries no number, so the vehicle cannot test one - it can only
-    model the writer: one command, one count, no retransmission. Under that
-    model the station's next count is the number it ANNOUNCED at its last resync
-    plus however many frames it has written since. A station restarts its
-    counter when its session restarts and says so with RESYNC, so the
-    announcement is what anchors the book: the vehicle resets the shadow to
-    ``gcc + 1`` there and advances it once per frame the door READS after it -
-    a refused command still costs its writer a number (one recurrence, two
-    places - the pin keeps them one law). Agree -> the refusal
-    cost nothing but the missing number (C2's scoreboard). Disagree -> the
-    station restarted WITHOUT announcing, or skipped, and the frame would have
-    been lost whatever it carried. The model is stated in the row's own field
-    notes because a report is only as honest as its assumptions.
+    model the writer: one command, one count, no retransmission, restarts
+    ANNOUNCED by resync. The anchor is the number announced at the last resync
+    (boot, before any station frame is read, is count 0); the ANNOUNCEMENT is
+    itself one frame written, so the shadow rests at ``announced + 1`` there
+    and advances once per further frame the door READS, obeyed or refused,
+    because a refused command still costs its writer a count. The vehicle keeps
+    StationNext at exactly this recurrence (the pin in tests/test_gcc_link.py
+    holds the two together).
+    It is a MODEL, not a measurement, and deliberately not a drift detector -
+    nothing the vehicle writes could disagree with it while the station is
+    bare, and a flight app may not carry machinery that can never fire.
     """
-    return (vcc + refused + 1) & GCC_MAX
+    return (announced + 1 + reads_since_anchor) & GCC_MAX
 
 
 def vector_text() -> str:

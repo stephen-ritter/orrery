@@ -321,16 +321,12 @@ typedef struct
     uint32 GccAccepted;      /* stamped frames obeyed                        */
     uint32 GccRejected;      /* stamped frames refused: count was not vcc+1  */
     uint32 GccBare;          /* frames refused for carrying no count         */
-    uint32 StationNext;      /* the station's count, MODELLED: one per frame  */
-                             /* it writes, from the last number the vehicle   */
-                             /* took. A bare frame carries no count, so the   */
-                             /* vehicle cannot test one - it can only keep a  */
-                             /* book of what an orderly station would send.   */
-    uint32 GccStation;       /* bare refusals the model calls in-sequence:    */
-                             /* only the number was missing (C2's scoreboard) */
-    uint32 GccLost;          /* refusals the model calls out-of-sequence - or */
-                             /* stamped frames refused, which no stamper      */
-                             /* would ever have saved                         */
+    uint32 StationNext;      /* the station's count, MODELLED: +1 for every   */
+                             /* frame it writes, whatever the door decides.   */
+    uint32 GccStation;       /* bare refusals: held for want of a number,     */
+                             /* which is what the station owes C2             */
+    uint32 GccLost;          /* numbered frames refused: out of window, a     */
+                             /* fault no stamper would ever have saved        */
     uint32 GccLast;          /* newest count read, refused or not            */
     uint32 GccLastBad;       /* offender of the newest refusal               */
     uint16 GccLastBadMsgId;  /* ... and its message id                       */

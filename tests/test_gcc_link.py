@@ -101,19 +101,23 @@ def test_the_craft_reads_the_same_wire_the_ground_writes() -> None:
 
 
 def test_the_cost_model_is_the_same_law_in_both_languages() -> None:
-    """The shadow of the station is one law, stated in C and mirrored in python.
+    """The shadow of the station is one recurrence, in C and in python.
 
-    Enforcement makes refusals routine, and the row answers the only question
-    that matters about a refusal: what did it COST? The vehicle answers with a
-    modelled station counter (one command, one count, no retransmission); the
-    bench answers with ``gcc_link.station_model``. If the two drift, the gate
-    grades a fiction - the row would close against the wrong arithmetic and say
-    the law cost nothing when it ate a command. So the arithmetic is pinned to
-    the C that computes it, wrap and all.
+    Enforcement makes refusals routine, and the row answers the operator's real
+    question about a refusal - was it refused for WANT of a number (the
+    station's bill to C2) or OUT OF WINDOW (a fault no stamper saves)? The
+    vehicle keeps the station's modelled count at one recurrence: the number
+    ANNOUNCED at the last resync, plus one per frame the door reads. The yard
+    mirrors it, and the pin keeps the mirror from aging out: the gate grades
+    the row against this function, so a drifted mirror means the gate grades a
+    fiction.
     """
-    assert gcc_link.station_model(0, 0) == 1, "a fresh boot's orderly station is on 1"
-    assert gcc_link.station_model(2, 0) == 3, "two refusals under an empty window: the next is 3"
-    assert gcc_link.station_model(0, gcc_link.MAX_COUNTER) == 0, (
+    assert gcc_link.station_model(0, 0) == 1, "the boot anchor: the station's first frame is 1"
+    assert gcc_link.station_model(6, 0) == 7, (
+        "the announcement IS a frame written: the shadow rests at announced + 1"
+    )
+    assert gcc_link.station_model(6, 5) == 12, "announced 6, five frames read since: 12"
+    assert gcc_link.station_model(gcc_link.MAX_COUNTER, 0) == 0, (
         "the shadow wraps with the counter, or one frame past the top it aliases"
     )
 
@@ -122,19 +126,19 @@ def test_the_cost_model_is_the_same_law_in_both_languages() -> None:
         "the craft's window and the ground's are not the same width"
     )
     source = GATE_C.read_text(encoding="utf-8")
-    assert "GS_TCP_AppData.Vcc + GS_TCP_AppData.GccStation + 1u" in source, (
-        "gs_tcp.c no longer derives the station's expected count from vcc + refused + 1: "
-        "if the model moved, sim/gcc_link.station_model moves with it, in the same commit"
+    assert source.count("GS_TCP_AppData.StationNext =") == 2, (
+        "the shadow advances at exactly ONE place (a frame read) and re-anchors "
+        "at exactly ONE place (a resync): per-branch arithmetic is how this "
+        "model was wrong on each of its first two flights"
     )
-    assert source.count("GS_TCP_AppData.StationNext = (GS_TCP_AppData.StationNext + 1u) &") == 1, (
-        "the shadow advances once per frame the door READS - tagged or bare, obeyed "
-        "or refused - and only at one place; per-branch arithmetic is how this model "
-        "missed a branch on each of its first two flights"
-    )
-    assert "GS_TCP_AppData.StationNext = (Gcc + 1u) & GS_TCP_GCC_MAX" in source, (
+    assert "= (Gcc + 1u) & GS_TCP_GCC_MAX;" in source, (
         "a resync must re-anchor the shadow: the station's counter is what it "
-        "ANNOUNCED, not what the vehicle last accepted, and a model that forgets "
-        "that reads an honest heal as three losses (its first flight did)"
+        "ANNOUNCED, not what the vehicle last accepted"
+    )
+    assert "StationExpected" not in source and "StationRestarts" not in source, (
+        "the vehicle must not carry drift machinery it can never fire: while "
+        "the station is bare the shadow and any twin of it move together by "
+        "construction - dead code in a flight app is a lie about what is watched"
     )
 
 
