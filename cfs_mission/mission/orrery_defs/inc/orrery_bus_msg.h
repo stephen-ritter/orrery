@@ -754,6 +754,10 @@ typedef struct
     uint32 Accepted;       /* stamped frames obeyed since boot             */
     uint32 RejectedTagged; /* stamped frames refused: count was not VCC+1  */
     uint32 RejectedBare;   /* unnumbered frames refused (station till C2)  */
+    uint32 StationNext;    /* the station's count, MODELLED: what an orderly */
+                           /* station would be writing right now           */
+    uint32 GccStation;     /* bare refusals the model calls in-sequence    */
+    uint32 GccLost;        /* refusals a stamper would not have saved      */
     uint32 LastBadGcc;     /* offending count of the newest refusal        */
     uint16 LastBadMsgId;   /* message id of the newest refusal             */
     uint16 Resyncs;        /* rebaselines granted since boot               */
@@ -767,6 +771,6 @@ typedef struct
     GsTcpVccTlm_Payload_t     Payload;
 } GsTcpVccTlm_t;
 
-_Static_assert(sizeof(GsTcpVccTlm_Payload_t) == 29, "VccTlm payload drift vs gs_tcp.xml");
+_Static_assert(sizeof(GsTcpVccTlm_Payload_t) == 41, "VccTlm payload drift vs gs_tcp.xml");
 
 #endif /* ORRERY_BUS_MSG_H */

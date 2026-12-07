@@ -100,6 +100,37 @@ def test_the_craft_reads_the_same_wire_the_ground_writes() -> None:
     assert "0x0Fu" in read, "the craft must mask the tag nibble out of the counter"
 
 
+def test_the_cost_model_is_the_same_law_in_both_languages() -> None:
+    """The shadow of the station is one law, stated in C and mirrored in python.
+
+    Enforcement makes refusals routine, and the row answers the only question
+    that matters about a refusal: what did it COST? The vehicle answers with a
+    modelled station counter (one command, one count, no retransmission); the
+    bench answers with ``gcc_link.station_model``. If the two drift, the gate
+    grades a fiction - the row would close against the wrong arithmetic and say
+    the law cost nothing when it ate a command. So the arithmetic is pinned to
+    the C that computes it, wrap and all.
+    """
+    assert gcc_link.station_model(0, 0) == 1, "a fresh boot's orderly station is on 1"
+    assert gcc_link.station_model(2, 0) == 3, "two refusals under an empty window: the next is 3"
+    assert gcc_link.station_model(0, gcc_link.MAX_COUNTER) == 0, (
+        "the shadow wraps with the counter, or one frame past the top it aliases"
+    )
+
+    header = APP_H.read_text(encoding="utf-8")
+    assert _define(header, "GS_TCP_GCC_MAX") == gcc_link.GCC_MAX, (
+        "the craft's window and the ground's are not the same width"
+    )
+    source = GATE_C.read_text(encoding="utf-8")
+    assert "GS_TCP_AppData.Vcc + GS_TCP_AppData.GccStation + 1u" in source, (
+        "gs_tcp.c no longer derives the station's expected count from vcc + refused + 1: "
+        "if the model moved, sim/gcc_link.station_model moves with it, in the same commit"
+    )
+    assert "GS_TCP_AppData.StationNext + 1u" in source, (
+        "the shadow must advance once per bare frame - that is the whole model"
+    )
+
+
 def test_the_bench_grades_events_the_craft_owns() -> None:
     """17 and 18 exist, in this header, spoken by this C, in the words the bench listens for.
 

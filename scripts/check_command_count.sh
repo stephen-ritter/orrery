@@ -19,7 +19,12 @@
 #   THE ROW     a fresh GS_TCP_VCC_TLM answers SEND_VCC and the bridge's books
 #               close against the ground's: vcc == the session counter,
 #               rejected=2, bare=1, resyncs=1, offender = the gapped count,
-#               boot marker present, law byte = strict.
+#               boot marker present, law byte = strict - AND the row says what
+#               enforcement COST: the station's bare refusal is graded against
+#               a modelled station counter, so "held back for want of a number"
+#               (cost 1, loss 0 - C2's job) is never confused with "a stamper
+#               would not have saved it" (loss +1 - a fault). The bench checks
+#               the vehicle's shadow against its own python mirror.
 #
 # Why this seat exists when nothing is enforced yet: the rung's whole risk is the
 # byte law, and a byte law that only two source files agree about offline has never

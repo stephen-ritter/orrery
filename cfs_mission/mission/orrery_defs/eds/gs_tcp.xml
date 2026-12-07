@@ -58,6 +58,20 @@
           <Entry name="Accepted" type="BASE_TYPES/uint32" shortDescription="stamped frames obeyed since boot" />
           <Entry name="RejectedTagged" type="BASE_TYPES/uint32" shortDescription="stamped frames refused: count was not vcc + 1" />
           <Entry name="RejectedBare" type="BASE_TYPES/uint32" shortDescription="unnumbered frames refused (the station until C2 stamps it)" />
+          <!-- What a refusal COST. A bare frame carries no number, so the
+               vehicle cannot test one: it models the writer instead (one
+               command, one count, no retransmission) and grades each bare
+               refusal against StationNext. GccStation rising while GccLost
+               stays at zero means the station is orderly and enforcement cost
+               only the missing number - C2's scoreboard. GccLost rising means
+               a stamper would not have saved the frame. The model disagrees
+               with itself after a station restart, which is why the shadow
+               rides the row: the assumption is the row's to state, not the
+               operator's to guess. The move on either is read-only first:
+               SEND_VCC, read Vcc, resync to it, resend. -->
+          <Entry name="StationNext" type="BASE_TYPES/uint32" shortDescription="the station's count, MODELLED: what an orderly station would be writing now; disagrees after a station restart" />
+          <Entry name="GccStation" type="BASE_TYPES/uint32" shortDescription="bare refusals the model calls in-sequence: only the number was missing" />
+          <Entry name="GccLost" type="BASE_TYPES/uint32" shortDescription="refusals a stamper would not have saved: out of window, or the station model disagrees" />
           <Entry name="LastBadGcc" type="BASE_TYPES/uint32" shortDescription="offending count of the newest refusal" />
           <Entry name="LastBadMsgId" type="BASE_TYPES/uint16" shortDescription="message id of the newest refusal" />
           <Entry name="Resyncs" type="BASE_TYPES/uint16" shortDescription="rebaselines granted since boot" />

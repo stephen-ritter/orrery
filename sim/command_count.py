@@ -22,7 +22,13 @@ Five legs and a ledger row, each one a sentence the design owes the operator:
               the ground's own books, frame for frame: vcc equals the session's
               counter, rejected reads exactly 2, bare exactly 1, resyncs exactly
               1, the last offender is the gapped count, and the boot marker is
-              on the row - a stale ground reads as a boot, not a mystery.
+              on the row - a stale ground reads as a boot, not a mystery. The row
+              carries what enforcement COST, too: refusing an in-sequence bare
+              frame is the station being UNNUMBERED (the C2 gap), while a loss
+              would be a frame no stamper could ever save. This session is an
+              orderly station, so the yard grades cost = 1 held, 0 lost, and
+              checks the vehicle's shadow count against its own python mirror
+              in sim/gcc_link.py.
 
 What this bench does NOT prove, stated plainly: the station is a second ground and
 still writes bare, so between this gate and C2 the station's traffic is refused -
@@ -168,6 +174,9 @@ def main(argv: list[str] | None = None) -> int:
                     "bad_gcc": vcc_tlm.wire_get(pkt, ".LastBadGcc"),
                     "bad_mid": vcc_tlm.wire_get(pkt, ".LastBadMsgId"),
                     "resyncs": vcc_tlm.wire_get(pkt, ".Resyncs"),
+                    "station_next": vcc_tlm.wire_get(pkt, ".StationNext"),
+                    "gcc_station": vcc_tlm.wire_get(pkt, ".GccStation"),
+                    "gcc_lost": vcc_tlm.wire_get(pkt, ".GccLost"),
                     "boot_met": vcc_tlm.wire_get(pkt, ".MetSecsAtBoot"),
                     "law": vcc_tlm.wire_get(pkt, ".Enforcement"),
                 }
@@ -351,10 +360,24 @@ def _grade(
         "bad_gcc": gap_at,  # the newest offender is the gap
         "bad_mid": msgid,  # ... and it knows which command lied
         "law": 1,  # strict, and the row says so
+        # the COST of the law, while the station writes bare. This session is
+        # itself an orderly station - one legal command per count - so its one
+        # bare refusal belongs in the in-sequence column and the loss column
+        # stays empty: enforcement held a frame back for want of a number, it
+        # did not eat a command.
+        "gcc_station": 1,
+        "gcc_lost": 0,
     }
     for key, value in want.items():
         if row.get(key) != value:
             return f"row.{key}={row.get(key)!r}, expected {value}: the bridge's books do not close"
+    shadow = row.get("station_next")
+    model = gcc_link.station_model(int(row.get("gcc_station") or 0), gcc_end)
+    if shadow != model:
+        return (
+            f"row.station_next={shadow!r}, but the orderly-station model says {model}: "
+            "the vehicle and the yard disagree about the station's book"
+        )
     boot = row.get("boot_met")
     if boot is None or int(boot) < 0:
         return f"row.boot_met={boot!r}: the boot marker must be on every row"
@@ -368,6 +391,8 @@ def _grade(
         f"({verdict['base']} -> {ctr.command}).\n"
         f"  the row closes the books: vcc={gcc_end} accepted={accepted} rejected=2 bare=1\n"
         f"  resyncs=1 last offender={gap_at}@{msgid:#06x} boot marker={boot}s law=strict.\n"
+        f"  the cost column: held-in-sequence=1, lost=0, shadow={shadow}: a frame\n"
+        f"  held back for want of a number is not a frame eaten.\n"
         f"  the station still writes bare: those refusals are the ruling, and C2's scoreboard."
     )
     return None

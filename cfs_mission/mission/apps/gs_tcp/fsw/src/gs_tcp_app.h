@@ -179,6 +179,16 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  * is a deadbolt. The door still outranks all of this: out of contact every frame
  * is swallowed untouched, including RESYNC, because you cannot re-baseline a
  * link you cannot reach.
+ *
+ * TWO GROUNDS, TWO BOOKS. The yard writes numbered frames (sim/gcc_link.py) and
+ * the operator's station writes them bare until C2, so a refusal has to say
+ * whether it COST anything: GccStation counts refusals that would have been
+ * LEGAL by count, GccLost counts frames that would have been lost even with a
+ * number (out of window). "The station is unnumbered but orderly" and "the
+ * station is disorderly" are different findings with the same surface, and a
+ * bare refusal counted once is one finding while a bare refusal counted BOTH
+ * ways is two. The operator's move on any refusal is read-only first: SEND_VCC,
+ * read Vcc, resync to it, resend.
  */
 #define GS_TCP_GCC_PREFIX_BYTES 4
 #define GS_TCP_GCC_TAG          0xA0u /* leading nibble, tested under GS_TCP_GCC_TAG_MASK */
@@ -311,6 +321,16 @@ typedef struct
     uint32 GccAccepted;      /* stamped frames obeyed                        */
     uint32 GccRejected;      /* stamped frames refused: count was not vcc+1  */
     uint32 GccBare;          /* frames refused for carrying no count         */
+    uint32 StationNext;      /* the station's count, MODELLED: one per frame  */
+                             /* it writes, from the last number the vehicle   */
+                             /* took. A bare frame carries no count, so the   */
+                             /* vehicle cannot test one - it can only keep a  */
+                             /* book of what an orderly station would send.   */
+    uint32 GccStation;       /* bare refusals the model calls in-sequence:    */
+                             /* only the number was missing (C2's scoreboard) */
+    uint32 GccLost;          /* refusals the model calls out-of-sequence - or */
+                             /* stamped frames refused, which no stamper      */
+                             /* would ever have saved                         */
     uint32 GccLast;          /* newest count read, refused or not            */
     uint32 GccLastBad;       /* offender of the newest refusal               */
     uint16 GccLastBadMsgId;  /* ... and its message id                       */

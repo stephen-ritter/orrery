@@ -52,6 +52,7 @@ PREFIX_BYTES = 4
 #: Leading nibble of the leading byte. A real frame cannot wear it: its first byte is
 #: the high 8 bits of a 14-bit message id, so it never exceeds 0x3F.
 TAG_NIBBLE = 0xA
+GCC_MAX = 0x0FFFFFFF  # 28-bit window; mirrors GS_TCP_GCC_MAX in gs_tcp_app.h
 _TAG_SHIFT = 28
 _COUNTER_MASK = (1 << _TAG_SHIFT) - 1
 
@@ -104,6 +105,22 @@ def read(prefix: bytes) -> int | None:
     if not tagged(prefix):
         return None
     return struct.unpack(_WIRE, bytes(prefix[:PREFIX_BYTES]))[0] & _COUNTER_MASK
+
+
+def station_model(refused: int, vcc: int) -> int:
+    """The count an ORDERLY station would be writing, given the vehicle's books.
+
+    A bare frame carries no number, so the vehicle cannot test one - it can only
+    model the writer: one command, one count, no retransmission. Under that
+    model the station's next count is the last number the vehicle accepted plus
+    however many of the station's frames the door has refused since. The vehicle
+    keeps this in ``StationNext`` and grades each bare refusal with it: agree ->
+    the refusal cost nothing but the missing number (C2's scoreboard); disagree
+    -> the station restarted or skipped, and the frame would have been lost
+    whatever it carried. The model is stated in the row's own field notes
+    because a report is only as honest as its assumptions.
+    """
+    return (vcc + refused + 1) & GCC_MAX
 
 
 def vector_text() -> str:

@@ -563,6 +563,9 @@ static void GS_TCP_EmitVccTlm(void)
     Row.Payload.Accepted       = GS_TCP_AppData.GccAccepted;
     Row.Payload.RejectedTagged = GS_TCP_AppData.GccRejected;
     Row.Payload.RejectedBare   = GS_TCP_AppData.GccBare;
+    Row.Payload.StationNext    = GS_TCP_AppData.StationNext;
+    Row.Payload.GccStation     = GS_TCP_AppData.GccStation;
+    Row.Payload.GccLost        = GS_TCP_AppData.GccLost;
     Row.Payload.LastBadGcc     = GS_TCP_AppData.GccLastBad;
     Row.Payload.LastBadMsgId   = GS_TCP_AppData.GccLastBadMsgId;
     Row.Payload.Resyncs        = GS_TCP_AppData.GccResyncs;
@@ -666,9 +669,10 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
     /* peel every complete packet off the accumulation buffer */
     while ((size_t)Client->Backlog >= GS_TCP_PRIMARY_HDR)
     {
-        bool   Stamped = false; /* did this frame arrive numbered? */
-        bool   Obey    = true;  /* may it reach the Software Bus?  */
-        uint32 Gcc     = 0;
+        bool   Stamped  = false; /* did this frame arrive numbered? */
+        bool   Obey     = true;  /* may it reach the Software Bus?  */
+        uint32 Gcc      = 0;
+        uint32 Expected;         /* what an orderly station would be on */
         uint16 LawMsgId;
 
         /*
@@ -760,6 +764,36 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
              * per boot, because a CF burst is a storm and an event queue is not
              * a log file. */
             GS_TCP_AppData.GccBare++;
+            /* What this refusal COST, while the station writes bare. A bare
+             * frame carries no number, so the vehicle cannot test one; it can
+             * model the writer instead. An orderly station - one command, one
+             * count, no retransmission - sends one number per frame it writes,
+             * so its next count is the last one the vehicle took plus however
+             * many of its frames the door has refused since. On that model this
+             * frame IS in sequence: the refusal is about the missing number and
+             * nothing else, which is C2's scoreboard and the answer to "did
+             * enforcement eat a command?". If the shadow disagrees, the model
+             * is broken - the station restarted under this boot, or skipped
+             * numbers - and the frame goes to the cost column. A model is not a
+             * proof: this ledger says what enforcement COST *under the orderly-
+             * station assumption*, and the assumption belongs to the row, not
+             * to the operator's memory.
+             * (The door outranks this branch already: an out-of-contact frame
+             * never reaches it, so a swallow is never counted as a cost.) */
+            Expected = (GS_TCP_AppData.Vcc + GS_TCP_AppData.GccStation + 1u) &
+                       GS_TCP_GCC_MAX;
+            if (GS_TCP_AppData.StationNext != Expected)
+            {
+                /* behind: the station restarted under this boot and frames this
+                 * boot never saw are gone; ahead: it skipped numbers. Either
+                 * way a number would not have rescued this frame. */
+                GS_TCP_AppData.GccLost++;
+            }
+            else
+            {
+                GS_TCP_AppData.GccStation++;
+            }
+            GS_TCP_AppData.StationNext = (GS_TCP_AppData.StationNext + 1u) & GS_TCP_GCC_MAX;
             if (!GS_TCP_BareNamed(LawMsgId))
             {
                 CFE_EVS_SendEvent(GS_TCP_GCC_BARE_INF_EID, CFE_EVS_EventType_ERROR,
@@ -798,6 +832,9 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
              * is refusing to obey, and the two quoted numbers are what the
              * operator reads before healing the window. */
             GS_TCP_AppData.GccRejected++;
+            /* numbered but out of window: a stamper would not have saved this
+             * one, so the cost book calls it lost whatever the writer is */
+            GS_TCP_AppData.GccLost++;
             GS_TCP_AppData.GccLastBad    = Gcc;
             GS_TCP_AppData.GccLastBadMsgId = LawMsgId;
             CFE_EVS_SendEvent(GS_TCP_GCC_REJ_ERR_EID, CFE_EVS_EventType_ERROR,
