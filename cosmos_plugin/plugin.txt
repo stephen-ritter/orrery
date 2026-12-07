@@ -26,6 +26,11 @@ INTERFACE GS_TCP_INT openc3/interfaces/tcpip_client_interface.py <%= gs_tcp_host
   # total octets = field + 7; fill on write). No per-packet protocol code.
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 True None
+  # COMMAND-COUNT C2: the station numbers its own commands, LAST in the WRITE
+  # chain so the tag rides outside the length-counted frame (order is law;
+  # tests/test_gcc_stamp.py pins it). Without this line the vehicle refuses
+  # every frame this interface writes - no count, no obey.
+  PROTOCOL WRITE lib/gcc_stamp_protocol.py
 
 # ---------------------------------------------------------------------------
 # Fleet: the SAME generated defs, twice. Vehicle deputy (instance 1)
@@ -46,6 +51,9 @@ INTERFACE GS_TCP2_INT openc3/interfaces/tcpip_client_interface.py <%= gs_tcp2_ho
   MAP_TARGET <%= sat_deputy_target_name %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 True None
+  # C2: the deputy is a second window; its own protocol instance owns its
+  # own counter - two satellites must never share a number line.
+  PROTOCOL WRITE lib/gcc_stamp_protocol.py
 
 # ---------------------------------------------------------------------------
 # Truth: one TELEMETRY-ONLY interface per vehicle, born instance-aware.

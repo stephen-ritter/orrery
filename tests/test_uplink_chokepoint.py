@@ -104,13 +104,20 @@ BEACON_WRITERS: dict[str, str] = {
     DOOR: "send_on_beacon, called once by the ground round trip to prove the beacon refuses",
 }
 
-#: The uplink interfaces and their WRITE protocol chain, IN ORDER. C0b appends the
+#: The uplink interfaces and their WRITE protocol chain, IN ORDER. C2 appended the
 #: GCC stamper to the END of each list - never the front - because a field-patching
 #: protocol runs against the buffer it is handed, so a prepend ahead of it moves the
-#: CCSDS length field off-frame.
+#: CCSDS length field off-frame. The appended line is the station's numbering law
+#: (COMMAND-COUNT): a chain without it is a station the vehicle refuses.
 UPLINK_WRITE_PROTOCOLS: dict[str, list[str]] = {
-    "GS_TCP_INT": ["openc3/interfaces/protocols/length_protocol.py"],
-    "GS_TCP2_INT": ["openc3/interfaces/protocols/length_protocol.py"],
+    "GS_TCP_INT": [
+        "openc3/interfaces/protocols/length_protocol.py",
+        "lib/gcc_stamp_protocol.py",
+    ],
+    "GS_TCP2_INT": [
+        "openc3/interfaces/protocols/length_protocol.py",
+        "lib/gcc_stamp_protocol.py",
+    ],
 }
 
 
