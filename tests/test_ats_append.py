@@ -53,6 +53,69 @@ APP_H = (SC_DIR / "fsw/src/sc_app.h").read_text(encoding="utf-8")
 
 APPEND_NAME = APPEND_TABLE_NAME  # the composer owns the name; this file just uses it
 
+# Every .c the SC graft builds from: an event id's meaning lives in the call that
+# sends it, not only in the number.
+SC_SRC = {p.name: p.read_text(encoding="utf-8") for p in (SC_DIR / "fsw/src").glob("*.c")}
+
+
+def _event_message(symbol: str) -> str:
+    """The words the craft sends with this event id, from its own SendEvent call.
+
+    Adjacent literals are ONE message in C (the skip voice is written across two),
+    so every literal inside the call is joined.
+    """
+    for text in SC_SRC.values():
+        for hit in re.finditer(rf"CFE_EVS_SendEvent\(\s*{symbol}\b", text):
+            depth, index = 1, hit.end()
+            while index < len(text) and depth:
+                if text[index] == "(":
+                    depth += 1
+                elif text[index] == ")":
+                    depth -= 1
+                index += 1
+            call = text[hit.start() : index]
+            literals = re.findall(r'"((?:[^"\\]|\\.)*)"', call)
+            if literals:
+                # the symbol is an identifier, not a literal: every literal in the
+                # call belongs to the message (adjacent ones are concatenated by C)
+                return "".join(literals)
+    raise AssertionError(f"nothing sends {symbol}: the bench grades an event that does not exist")
+
+
+def _bench_eids(text: str) -> dict[str, int]:
+    """The EID constants a bench declares at module level (single or tuple form)."""
+    declared: dict[str, int] = {}
+    pattern = re.compile(
+        r"^(EID[A-Z_]+(?:\s*,\s*EID[A-Z_]+)*)\s*=\s*(\d+(?:\s*,\s*\d+)*)\s*(?:#.*)?$"
+    )
+    for line in text.splitlines():
+        hit = pattern.match(line)
+        if hit:
+            names = [n.strip() for n in hit.group(1).split(",")]
+            numbers = [int(n) for n in hit.group(2).split(",")]
+            declared.update(zip(names, numbers, strict=True))
+    return declared
+
+
+# bench constant -> (the craft's own symbol, the phrase that bench listens for)
+FLIGHT_IDS = {
+    "EID_SKIP_VOICE": ("SC_ATS_SKIPPED_ROWS_INF_EID", "overtaken by the clock"),
+}
+REFUSAL_IDS = {
+    "EID_TGT_EMPTY": ("SC_APPEND_CMD_TGT_ERR_EID", "ATS table is empty"),
+    "EID_SRC_EMPTY": ("SC_APPEND_CMD_SRC_ERR_EID", "Append table is empty"),
+    "EID_FIT": ("SC_APPEND_CMD_FIT_ERR_EID", "ATS size ="),
+    "EID_COUNTED": ("SC_UPDATE_APPEND_EID", "Update Append ATS Table"),
+    "EID_MERGED": ("SC_APPEND_CMD_INF_EID", "ATS entries appended"),
+}
+ROLLOVER_IDS = {
+    "EID_SWITCH_PEND": ("SC_SWITCH_ATS_CMD_INF_EID", "Switch ATS is Pending"),
+    "EID_SWITCHED": ("SC_ATS_SERVICE_SWTCH_INF_EID", "ATS Switched from"),
+    "EID_APPEND_MERGED": ("SC_APPEND_CMD_INF_EID", "ATS entries appended"),
+    "EID_COUNTED": ("SC_UPDATE_APPEND_EID", "Update Append ATS Table"),
+    "EID_SKIP_VOICE": ("SC_ATS_SKIPPED_ROWS_INF_EID", "overtaken by the clock"),
+}
+
 
 def _define(header: str, name: str) -> str:
     hit = re.search(rf"#define {name}\s+(\S+)", header)
@@ -176,6 +239,52 @@ def test_the_segment_measure_is_what_the_craft_merges() -> None:
     body = seq.image()[116:]
     assert body[segment:] == b"\x00" * (APPEND_BUFF_BYTES - segment)
     assert body[:segment].rstrip(b"\x00") == body[:segment]  # no hole inside the segment
+
+
+def test_no_bench_grades_an_invented_event_id() -> None:
+    """Every EID the append benches hardcode is the craft's number AND its words.
+
+    The rollover bench's first flight came back "switch ledger wrong: pend=1,
+    switched=0" while the console plainly read ``SC 34: ATS Switched from A to B``:
+    the bench had been written from memory and graded EID 82, a number invented
+    for a switch that never had one. The failure was loud only because the bench
+    counts identities rather than substrings - and it should not take a flight to
+    catch a number that was never true. So the number is read from the header that
+    builds, and the WORDS from the ``CFE_EVS_SendEvent`` call that carries it: a
+    renamed event, a renumbered one, or a bench listening for phrasing the craft
+    stopped saying all stop the ladder here, offline, in seconds.
+
+    The teeth are exercised inline, because a pin nobody has seen fail is a rumour:
+    the number that shipped wrong (82) must be rejected by this very law.
+    """
+    for bench, law in (
+        ("sim/append_flight.py", FLIGHT_IDS),
+        ("sim/append_refusals.py", REFUSAL_IDS),
+        ("sim/append_rollover.py", ROLLOVER_IDS),
+    ):
+        declared = _bench_eids((REPO / bench).read_text(encoding="utf-8"))
+        for const, (symbol, phrase) in law.items():
+            if const not in declared:
+                raise AssertionError(f"{bench} no longer declares {const}: the pin is adrift")
+            want = int(_define(EVENTS, symbol))
+            got = declared[const]
+            if got != want:
+                raise AssertionError(
+                    f"{bench} grades {const}={got} but the craft's {symbol} is {want}"
+                )
+            words = _event_message(symbol)
+            if phrase not in words:
+                raise AssertionError(
+                    f"{bench} listens for {phrase!r}, but {symbol} ({want}) says {words!r}"
+                )
+
+    # the mistake this pin exists to make impossible
+    wrong = dict(ROLLOVER_IDS)
+    wrong["EID_SWITCHED"] = ("SC_ATS_SERVICE_SWTCH_INF_EID", "ATS Switched from")
+    assert _bench_eids("EID_SWITCHED = 82")["EID_SWITCHED"] == 82
+    assert _bench_eids("EID_SWITCHED = 82")["EID_SWITCHED"] != int(
+        _define(EVENTS, wrong["EID_SWITCHED"][0])
+    )
 
 
 def test_the_refusal_law_is_pinned_where_the_bench_reads_it() -> None:

@@ -46,12 +46,14 @@ RUNTIME="${RUNTIME:-docker}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
 # RUNG=good flies the merge (the last appended row is due at 200, graded at 208);
 # RUNG=refusals flies the three doors that say no - sim/append_refusals needs no
-# firing at all, so its world is short. Duration is ELAPSED world time on the
-# 1 Hz paced grid, no clock origin for either.
+# firing at all, so its world is short; RUNG=rollover hands the ATP from ATS A to
+# ATS B mid-mission and grades what A leaves behind (its last row is due at 230).
+# Duration is ELAPSED world time on the 1 Hz paced grid, no clock origin for any.
 RUNG="${RUNG:-good}"
 case "$RUNG" in
     good) CLIENT="sim.append_flight"; DEFAULT_DURATION=230 ;;
     refusals) CLIENT="sim.append_refusals"; DEFAULT_DURATION=145 ;;
+    rollover) CLIENT="sim.append_rollover"; DEFAULT_DURATION=270 ;;
     *) echo "RUNG must be good or refusals (got '$RUNG')" >&2; exit 2 ;;
 esac
 SIM_DURATION="${SIM_DURATION:-$DEFAULT_DURATION}"
