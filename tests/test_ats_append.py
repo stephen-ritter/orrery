@@ -36,9 +36,12 @@ from sim.ats_compose import (
     APPEND_TABLE_NAME,
     ATS_BUFF_BYTES,
     ATS_HDR_BYTES,
+    ATS_TAG_FRAC_SCALE,
+    ATS_TAG_MAX_SECS,
     AtsComposeError,
     AtsSequence,
     build_command,
+    pack_tag,
 )
 from sim.parts import REPO
 
@@ -58,12 +61,13 @@ APPEND_NAME = APPEND_TABLE_NAME  # the composer owns the name; this file just us
 SC_SRC = {p.name: p.read_text(encoding="utf-8") for p in (SC_DIR / "fsw/src").glob("*.c")}
 
 
-def _event_message(symbol: str) -> str:
-    """The words the craft sends with this event id, from its own SendEvent call.
+def _event_messages(symbol: str) -> list[str]:
+    """Every message the craft sends with this event id, from its own SendEvent calls.
 
     Adjacent literals are ONE message in C (the skip voice is written across two),
     so every literal inside the call is joined.
     """
+    found: list[str] = []
     for text in SC_SRC.values():
         for hit in re.finditer(rf"CFE_EVS_SendEvent\(\s*{symbol}\b", text):
             depth, index = 1, hit.end()
@@ -78,8 +82,12 @@ def _event_message(symbol: str) -> str:
             if literals:
                 # the symbol is an identifier, not a literal: every literal in the
                 # call belongs to the message (adjacent ones are concatenated by C)
-                return "".join(literals)
-    raise AssertionError(f"nothing sends {symbol}: the bench grades an event that does not exist")
+                found.append("".join(literals))
+    if not found:
+        raise AssertionError(
+            f"nothing sends {symbol}: the bench grades an event that does not exist"
+        )
+    return found
 
 
 def _bench_eids(text: str) -> dict[str, int]:
@@ -107,6 +115,14 @@ REFUSAL_IDS = {
     "EID_FIT": ("SC_APPEND_CMD_FIT_ERR_EID", "ATS size ="),
     "EID_COUNTED": ("SC_UPDATE_APPEND_EID", "Update Append ATS Table"),
     "EID_MERGED": ("SC_APPEND_CMD_INF_EID", "ATS entries appended"),
+}
+JUMP_IDS = {
+    "EID_STOPPED": ("SC_JUMPATS_CMD_STOPPED_ERR_EID", "All ATS commands were skipped"),
+    "EID_RESUMED": ("SC_JUMP_ATS_INF_EID", "Next ATS command time in the ATP"),
+    "EID_NOT_ACT": ("SC_JUMPATS_CMD_NOT_ACT_ERR_EID", "ATS Jump Failed"),
+    "EID_LIST_ENTRY": ("SC_JUMPATS_CMD_LIST_INF_EID", "Jump time less than or equal"),
+    # the same voice the restart law uses, at its OTHER site: a jump that passes rows
+    "EID_SKIP_VOICE": ("SC_ATS_SKIPPED_ROWS_INF_EID", "row(s) passed by"),
 }
 ROLLOVER_IDS = {
     "EID_SWITCH_PEND": ("SC_SWITCH_ATS_CMD_INF_EID", "Switch ATS is Pending"),
@@ -241,6 +257,54 @@ def test_the_segment_measure_is_what_the_craft_merges() -> None:
     assert body[:segment].rstrip(b"\x00") == body[:segment]  # no hole inside the segment
 
 
+def test_the_jump_door_speaks_the_crafts_packed_tag() -> None:
+    """``pack_tag`` IS ``SC_PackAbsTime`` - the aim of a JUMP_ATS is that arithmetic.
+
+    JUMP_ATS carries ONE number and the craft compares it against entry tags
+    (``SC_CompareAbsTime``), so the ground's encoding is not a detail, it IS the
+    aim: send plain seconds and the jump lands 65536x away, where the ladder
+    "happily" accepts it, skips everything and stops. Three things are pinned
+    together here for that reason - the craft's own pack and saturation law, the
+    widened payload the struct actually carries, and the fact that the ground's
+    jump encoder and its ROW encoder are the same one, so a jump aimed at a row
+    lands on that row's tag by construction rather than by two formulas agreeing
+    by luck.
+    """
+    utils = (SC_DIR / "fsw/src/sc_utils.c").read_text(encoding="utf-8")
+    assert "(Seconds << 16)" in utils, "SC_PackAbsTime no longer shifts seconds by 16"
+    # the inverse is exact at the same 1/65536 s scale, so a packed tag round-trips
+    assert "Time.Seconds    = (uint32)(Tag >> 16)" in utils
+    assert "Time.Subseconds = (uint32)(Tag & 0xFFFF) << 16" in utils
+    assert "Seconds  = SC_ATS_TAG_MAX_SECS;" in utils, "the pack's saturation law is gone"
+    # and the jump's payload is wide enough to carry it (v2 widened u32 -> u64)
+    msgdefs = (SC_DIR / "config/default_sc_msgdefs.h").read_text(encoding="utf-8")
+    jump = msgdefs.split("SC_JumpAtsCmd_Payload_t", 1)[0]
+    assert "uint64 NewTime;" in jump, "the jump payload is not carrying the widened tag"
+
+    # the ground agrees with itself: the jump's tag and the row's tag come from ONE
+    # encoder, and the pair really is in the image the craft would load - so a jump
+    # aimed at a row lands on that row's tag by construction, not by luck
+    for moment in (0.0, 22.0, 22.5, 90.25, 60.0 - 1.0 / ATS_TAG_FRAC_SCALE):
+        secs, frac = AtsSequence._encode_tag(moment)
+        assert pack_tag(moment) == (secs << 16) | frac, f"tag drift at {moment}"
+        row = AtsSequence()
+        row.add_command(moment, "FCS_CMD.NoopCmd")
+        assert struct.pack("<IHH", secs, 1, frac) in row.image(description="t"), (
+            f"a row tagged {moment} does not carry the pair pack_tag({moment}) sends"
+        )
+
+    # ordering survives packing: the craft compares packed values, so a pack that
+    # inverted time would silently reorder the whole plan
+    assert pack_tag(90.0) < pack_tag(90.0 + 1.0 / ATS_TAG_FRAC_SCALE) < pack_tag(91.0)
+
+    # saturation, not wraparound: a tag that wrapped would read as the past and be
+    # skipped, so the craft clamps and so must the ground
+    ceiling = (ATS_TAG_MAX_SECS << 16) | (ATS_TAG_FRAC_SCALE - 1)
+    assert pack_tag(float(ATS_TAG_MAX_SECS)) == (ATS_TAG_MAX_SECS << 16)
+    assert pack_tag(float(ATS_TAG_MAX_SECS + 1)) == ceiling
+    assert pack_tag(5e9) == ceiling, "a beyond-ceiling jump must saturate, never wrap"
+
+
 def test_no_bench_grades_an_invented_event_id() -> None:
     """Every EID the append benches hardcode is the craft's number AND its words.
 
@@ -261,6 +325,7 @@ def test_no_bench_grades_an_invented_event_id() -> None:
         ("sim/append_flight.py", FLIGHT_IDS),
         ("sim/append_refusals.py", REFUSAL_IDS),
         ("sim/append_rollover.py", ROLLOVER_IDS),
+        ("sim/append_jump.py", JUMP_IDS),
     ):
         declared = _bench_eids((REPO / bench).read_text(encoding="utf-8"))
         for const, (symbol, phrase) in law.items():
@@ -272,10 +337,10 @@ def test_no_bench_grades_an_invented_event_id() -> None:
                 raise AssertionError(
                     f"{bench} grades {const}={got} but the craft's {symbol} is {want}"
                 )
-            words = _event_message(symbol)
-            if phrase not in words:
+            speeches = _event_messages(symbol)
+            if not any(phrase in words for words in speeches):
                 raise AssertionError(
-                    f"{bench} listens for {phrase!r}, but {symbol} ({want}) says {words!r}"
+                    f"{bench} listens for {phrase!r}, but {symbol} ({want}) says {speeches!r}"
                 )
 
     # the mistake this pin exists to make impossible

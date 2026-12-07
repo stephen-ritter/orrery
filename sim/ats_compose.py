@@ -412,3 +412,29 @@ class AtsSequence:
         assert len(head) == _CFE_HDR_LEN, "FS header drifted from the measured image"
         tbl = struct.pack(">3I", 0, 0, self.buffer_bytes) + name
         return head + tbl + body
+
+
+def pack_tag(time_s: float) -> int:
+    """The PACKED u64 tag the craft compares against - ``SC_PackAbsTime`` in Python.
+
+    Rows carry ``[Secs u32][CmdNum u16][Frac u16]`` on the wire, but the sequencer's
+    own arithmetic - the comparison a JUMP_ATS is decided by, ``NextAtsTime`` in
+    housekeeping, the time-index list - runs on ONE 64-bit value:
+
+        tag = (secs << 16) | (subseconds >> 16)
+
+    with the fraction in 1/65536 s (``sc_utils.c``; the unpack is the exact inverse).
+    So a ground that speaks a jump in plain seconds, or in ``CFE_TIME``'s own 2^-32
+    fraction, is off by a factor of 65536 - and the craft would accept the command
+    and jump to a year nobody asked for. Saturation is the craft's law too: past
+    ``ATS_TAG_MAX_SECS`` the pair becomes (max, 65535), because a tag that wrapped
+    would read as a time in the past and silently become a skipped row.
+
+    The (secs, frac) pair comes from the SAME encoder that stamps the rows, so a
+    jump aimed at a row lands on that row's tag by construction, not by two bits of
+    arithmetic agreeing by luck.
+    """
+    secs, frac = AtsSequence._encode_tag(time_s)
+    if secs > ATS_TAG_MAX_SECS:
+        return (ATS_TAG_MAX_SECS << 16) | (ATS_TAG_FRAC_SCALE - 1)
+    return (secs << 16) | frac
