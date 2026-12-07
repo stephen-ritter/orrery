@@ -1,0 +1,619 @@
+"""ATS APPEND acceptance: a stored ladder is EXTENDED while it runs, and the new rows fire.
+
+The second door into the future. sim/scheduled_flight proved the craft can hold a
+ladder and fire it; this bench proves the ladder is not a cage - after the first
+rung has already fired, the ground can hand the sequencer MORE work and it joins
+the queue by TIME, not by arrival order.
+
+Append in this SC revision is a TABLE, not an inline payload: the ground composes
+an image for SC.APPEND_TBL (registered at 8 000 B, half the ATS - sim/ats_compose
+reads both numbers from the craft's headers), carries it into /cf over CFDP, and
+walks the same LOAD/VALIDATE/ACTIVATE ladder the ATS door taught. Upon activation
+the table services notify sc, SC_UpdateAppend counts the rows (EID 97), and
+SC_APPEND_ATS {AtsNum=A} (CC 11) merges them into ATS A (EID 98).
+
+The flight, on a 1 Hz lockstep world (times are labeled sim seconds):
+
+  base ladder (SC.ATS_TBL1)         FCS ENABLE @22, FCS NOOP @180
+  appended segment (SC.APPEND_TBL)  FCS SET_GAIN @150, FCS NOOP @200   (numbered 3, 4)
+
+so the merged queue reads 22 (base), 150 (APPENDED), 180 (base), 200 (APPENDED):
+an appended row sits BETWEEN two original rows, which is what the witnesses below
+are built to see rather than assume. The first row is deliberately EARLY: the
+upload ladder spends about 19 s of sim time carrying a segment from CFDP to a
+merge, and an append that means to overtake a fired row has to arrive after it.
+
+  1. the refusal rung FIRST: APPEND_ATS is offered while APPEND_TBL has never been
+     loaded. sc refuses it by name - "Append ATS A error: Append table is empty"
+     (EID 101) - and charges CmdErrCtr. A door that answers an empty append with
+     silence would answer a truncated one the same way;
+  2. the append table is judged FORM at the craft ("Verify ATS Table: command
+     count"), then counted by sc itself (EID 97 names the load count, command
+     count and byte count);
+  3. the merge (EID 98: "2 ATS entries appended") grows the live ATS: AtpFreeBytes
+     falls by EXACTLY the segment's own cost (AtsSequence.segment_bytes - headers,
+     images, word padding, nothing else), which is the arithmetic the ground and
+     the craft must never disagree about;
+  4. SC_HK's NextAtsTime walks the merged, TIME-SORTED queue: it reads the
+     appended tag 150 before the original tag 180, and 180 before the appended
+     200. That ordering on the beacon is the interleave witness - an append that
+     merely got tacked on the end would read 180 then 200 then 150;
+  5. the restart law, which is the part no upstream comment lets you skip: merging
+     into an EXECUTING ATP calls SC_BeginAts(now), so every row now in the past -
+     INCLUDING the ENABLE that already fired - is re-marked SKIPPED, and the
+     graft's skip voice (EID 140) names the range. The double-fire check is the
+     point of that: FCS took four commands in total, one of them ENABLE;
+  6. the appended rows FIRE on their own frames: the gain switch (Kp 60/50/45 ->
+     25/25/25) appears no earlier than frame 150 - the causality floor every fire
+     obeys - and the sequencer's own AtsCmdCtr counts four transmissions, skips
+     included never.
+
+Numbering is the ground's duty (cmd_start=3): the merge keys rows by COMMAND
+NUMBER, so a reused number silently replaces the live entry's offset record
+instead of adding a row.
+
+Every rung waits for a line this craft was measured saying, and a rung whose word
+never arrives says what that silence means.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import struct
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from codegen.eds2cosmos import build_eds
+from codegen.eds_model import Packet
+from sim import cf_put
+from sim.ats_compose import (
+    APPEND_BUFF_BYTES,
+    APPEND_TABLE_NAME,
+    ATS_BUFF_BYTES,
+    AtsSequence,
+)
+from sim.fcs_probe import FrameLog
+from sim.fleet import ports
+from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
+from sim.scheduled_flight import (
+    ATS_NAME,
+    DEFAULT_KP,
+    GAP,
+    NEW_KP,
+    RUNG_WAIT,
+    START_WAIT,
+    FcsCounters,
+    Rung,
+    event_digest,
+    said,
+    sc_start_ats,
+    tbl_abort,
+    tbl_activate,
+    tbl_load,
+    tbl_validate,
+)
+
+# The merged queue: base, APPENDED, base, APPENDED. The gaps are generous because
+# the upload ladder runs at the table service's pace (it breathes every 4.8 s), and
+# an appended row that turns out to lie in the past at the merge would be SKIPPED
+# by the restart law rather than fired - which this bench grades, but does not want.
+#
+# Measured on the first flight: PUT to "2 ATS entries appended" took the sim 19 s
+# (t 6 -> 25), most of it the table service's own cycle. That number is the whole
+# reason T_ENABLE sits at 22 and not 60: an append meant to overtake a row has to
+# land AFTER that row's tag, and a row scheduled a minute out simply has not fired
+# yet when the merge arrives. Flight one scheduled ENABLE at 60, merged at 25, and
+# the skip voice was silent - correctly, because nothing had been overtaken.
+T_ENABLE = 22  # base row 1: fires while the append segment is still climbing the ladder
+T_APPEND_GAIN = 150  # appended row 3: the interleave witness and the effect witness
+T_BASE_NOOP = 180  # base row 2: must survive the merge and fire on its own frame
+T_APPEND_NOOP = 200  # appended row 4: last rung, the queue is empty after it
+
+BASE_FILE = "sc_append_base.tbl"
+APPEND_FILE = "sc_append_seg.tbl"
+APPEND_EIDS = (97, 98, 99, 100, 101, 102)  # the append door's whole vocabulary
+EID_SKIP_VOICE = 140  # SC_ATS_SKIPPED_ROWS_INF_EID: the graft's voice for lost rows
+
+
+def sc_append_ats(sc_cmd: Packet, ats_num: int = 1) -> bytes:
+    """SC APPEND_ATS (CC 11): {AtsNum u16, Padding u16} - the rows ride in the TABLE.
+
+    The same 12 B shape the START command taught: sc_dispatch measures the buffer
+    against sizeof(SC_AppendAtsCmd_t), so the payload is the 4 B pair padded out to
+    the struct the craft counts, not the 2 B the dictionary's payload alone suggests.
+    """
+    return build_cmd(sc_cmd.msgid, 11, struct.pack("<HH", ats_num, 0))
+
+
+@dataclass
+class AppendFlight:
+    """What the bench has witnessed, so the report can be written from facts."""
+
+    stage: str = "idle"
+    due_at: float = math.inf
+    deadline: float = math.inf
+    mark: int = 0
+    starts: int = 0
+    start_refusals: int = 0
+    reloads: int = 0
+    append_mark: int = 0  # where in the event stream the APPEND story begins
+    refusal_word: str | None = None  # EID 101, quoted
+    count_word: str | None = None  # EID 97, quoted
+    merge_word: str | None = None  # EID 98, quoted
+    skip_words: list[str] = field(default_factory=list)  # EID 140 after the merge
+    free_last: int | None = None  # the newest AtpFreeBytes[A] the beacon has shown
+    free_before: int | None = None  # that reading AT THE MOMENT the merge was sent
+    free_after: int | None = None  # and after the merge's word
+    next_tags: list[int] = field(default_factory=list)  # NextAtsTime ledger, in order
+    merged_at: int = -1  # sim frame the craft said "entries appended"
+
+
+def _fits(torque: tuple, omega: tuple, kp: tuple) -> bool:
+    return all(abs(t - (-k * w)) <= 1e-9 for t, k, w in zip(torque, kp, omega, strict=True))
+
+
+def _gain_frame(log: FrameLog) -> int | None:
+    """First torque frame that fits the NEW gains and not the defaults (SET_GAIN's effect)."""
+    for frame in sorted(f for f, t in log.torque_by_frame.items() if any(t)):
+        omega = log.sensor_omega.get(frame)
+        if omega is None:
+            continue
+        if _fits(log.torque_by_frame[frame], omega, NEW_KP) and not _fits(
+            log.torque_by_frame[frame], omega, DEFAULT_KP
+        ):
+            return frame
+    return None
+
+
+def _order_seen(tags: list[int], wanted: list[int]) -> bool:
+    """Did the ledger show the wanted tags in order (others interleaved, repeats collapsed)?"""
+    index = 0
+    for tag in tags:
+        if index < len(wanted) and tag == wanted[index]:
+            index += 1
+    return index == len(wanted)
+
+
+LADDER: dict[str, Rung] = {
+    r.name: r
+    for r in (
+        Rung(
+            "load-base",
+            "load-base",
+            ("Successful load into working buffer",),
+            "verified-base",
+            "the table service said nothing about the base image CFDP already delivered",
+            "already in progress",
+        ),
+        Rung(
+            "verified-base",
+            "validate-base",
+            ("Verify ATS Table: command count",),
+            "updated-base",
+            "sc refused the base ladder: nothing to extend later",
+        ),
+        Rung(
+            "updated-base",
+            "activate-base",
+            ("Successfully Updated",),
+            "start",
+            "the validated base ladder never became sc's active ATS",
+        ),
+        Rung(
+            "refuse-append",
+            "append-empty",
+            ("Append table is empty",),
+            "stage-append",
+            "sc accepted an append with nothing in the append table: the door has no keeper",
+        ),
+        Rung(
+            "load-append",
+            "load-append",
+            ("Successful load into working buffer",),
+            "verified-append",
+            "the append segment never reached a working buffer",
+            "already in progress",
+        ),
+        Rung(
+            "verified-append",
+            "validate-append",
+            ("Verify ATS Table: command count",),
+            "updated-append",
+            "sc refused the append segment's FORM - the composer wrote rows sc will not run",
+        ),
+        Rung(
+            "updated-append",
+            "activate-append",
+            ("Successfully Updated",),
+            "counted",
+            "the validated append segment never reached sc's memory",
+        ),
+        Rung(
+            "counted",
+            "",  # no command: the table services notify sc, and sc counts the rows itself
+            ("Update Append ATS Table",),
+            "merge",
+            "sc never counted the activated segment: APPEND_ATS would be refused as empty",
+        ),
+    )
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Fly the append rung; returns the process exit code."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--instance", type=int, default=0, help="fleet port block to address")
+    ap.add_argument(
+        "--duration",
+        type=float,
+        default=235.0,
+        help="wall seconds to observe (the paced sim must outlast T_APPEND_NOOP)",
+    )
+    args = ap.parse_args(argv)
+    block = ports(args.instance)
+
+    eds = build_eds(CFS, MISSION_DEFS)
+    pkts = {p.name: p for p in eds.packets()}
+    tbl_cmd = pkts["CFE_TBL_CMD"]
+    sc_cmd = pkts["SC_CMD"]
+    sc_hk = pkts["SC_HK_TLM"]
+    fcs_hk = pkts["FCS_HK_TLM"]
+
+    client = GroundClient(tlm_port=block.beacon, cmd_port=block.uplink)
+    log = FrameLog(pkts)
+    fl = AppendFlight()
+    fcs_ctr: FcsCounters | None = None
+    sc_now: dict[str, int] = {}  # the newest SC_HK ledger the beacon showed
+    segment = 0  # bytes the appended rows cost: computed from the composed segment
+    base_cost = 0  # and the same for the base ladder: the merge's baseline is read off it
+
+    def send(data: bytes) -> None:
+        """Inject one command on the uplink."""
+        client.send_packet(data)
+
+    rungs = {
+        "load-base": tbl_load(tbl_cmd, f"/cf/{BASE_FILE}"),
+        "validate-base": tbl_validate(tbl_cmd, ATS_NAME),
+        "activate-base": tbl_activate(tbl_cmd, ATS_NAME),
+        "start": sc_start_ats(sc_cmd),
+        "append-empty": sc_append_ats(sc_cmd),
+        "load-append": tbl_load(tbl_cmd, f"/cf/{APPEND_FILE}"),
+        "validate-append": tbl_validate(tbl_cmd, APPEND_TABLE_NAME),
+        "activate-append": tbl_activate(tbl_cmd, APPEND_TABLE_NAME),
+        "append": sc_append_ats(sc_cmd),
+    }
+
+    def climb(stage: str) -> None:
+        """Step onto a rung: put its command on the bus (if it has one), then listen."""
+        if stage == "start":
+            fl.starts += 1
+            send(rungs["start"])
+            fl.stage = "running"
+            fl.due_at = time.monotonic() + GAP
+            fl.deadline = time.monotonic() + GAP + START_WAIT
+            fl.mark = len(log.evs_events)
+            return
+        if stage not in LADDER:
+            # "merge" has no Rung: it is a command the bench sends on its own branch,
+            # not a table-service step, and "stage-append" only moves files.
+            fl.stage = stage
+            fl.due_at = time.monotonic() + GAP
+            fl.deadline = time.monotonic() + GAP + RUNG_WAIT
+            fl.mark = len(log.evs_events)
+            return
+        rung = LADDER[stage]
+        if rung.command:
+            send(rungs[rung.command])
+        fl.stage = stage
+        fl.due_at = time.monotonic() + GAP
+        fl.deadline = time.monotonic() + GAP + RUNG_WAIT
+        fl.mark = len(log.evs_events)
+
+    def put(name: str, data: bytes) -> str:
+        """Carry one image into /cf over CFDP and return the craft's own verdict line."""
+        token = cf_put.login()
+        with tempfile.TemporaryDirectory(prefix="append_uplink_") as ground:
+            src = Path(ground) / name
+            src.write_bytes(data)
+            verdict = cf_put.put(src, f"/cf/{name}", token=token)
+        return (
+            f"{name}: CFDP txn {verdict.get('transaction_id')} landed {len(data)} bytes "
+            f"({verdict.get('condition_code')}/{verdict.get('file_status')}/"
+            f"{verdict.get('delivery_code')})"
+        )
+
+    print(
+        f"connected; CFE_TBL_CMD=0x{tbl_cmd.msgid:04X} SC_CMD=0x{sc_cmd.msgid:04X} "
+        f"SC_HK_TLM=0x{sc_hk.msgid:04X} append table {APPEND_TABLE_NAME}"
+    )
+
+    ok = False
+    reason = "deadline expired"
+    deadline = time.monotonic() + args.duration
+
+    try:
+        while time.monotonic() < deadline:
+            pkt = client.recv_packet(min(deadline, time.monotonic() + 0.5))
+            if pkt is None:
+                continue
+            msgid = int.from_bytes(pkt[:2], "big")
+            log.feed(msgid, pkt)
+            if msgid == fcs_hk.msgid:
+                fcs_ctr = FcsCounters(pkt, fcs_hk)
+            elif msgid == sc_hk.msgid:
+                sc_now = {
+                    "cmd": sc_hk.wire_get(pkt, ".CmdCtr"),
+                    "err": sc_hk.wire_get(pkt, ".CmdErrCtr"),
+                    "ats": sc_hk.wire_get(pkt, ".AtsCmdCtr"),
+                    "free": sc_hk.wire_get(pkt, ".AtpFreeBytes_0"),
+                    "append_rows": sc_hk.wire_get(pkt, ".AppendEntryCount"),
+                    "append_loads": sc_hk.wire_get(pkt, ".AppendLoadCount"),
+                    "next": int.from_bytes(pkt[sc_hk.byte_offset(".NextAtsTime") :][:8], "little"),
+                }
+                fl.next_tags.append(sc_now["next"])
+                fl.free_last = sc_now["free"]
+
+            now = time.monotonic()
+
+            if fl.stage == "idle" and log.sensor_count >= 3:
+                base = AtsSequence()
+                base.add_command(T_ENABLE, "FCS_CMD.EnableCmd")
+                base.add_command(T_BASE_NOOP, "FCS_CMD.NoopCmd")
+                base_cost = base.segment_bytes()
+                try:
+                    print(put(BASE_FILE, base.image(description="orrery append rung: base ladder")))
+                except (cf_put.CfPutError, cf_put.CraftRefused) as held:
+                    reason = f"the airgap held the base ladder: {held}"
+                    break
+                print(
+                    f"base ladder uplinked at sim t~{log.max_frame}: ENABLE@{T_ENABLE}, "
+                    f"NOOP@{T_BASE_NOOP}; {base_cost} B inside, and the segment follows"
+                )
+                climb("load-base")
+
+            elif fl.stage in LADDER and now >= fl.due_at:
+                rung = LADDER[fl.stage]
+                # the append story's needles search from where that story began: the
+                # table services' notification can arrive before the ACTIVATE word does.
+                mark = fl.append_mark if fl.stage in ("counted", "merge") else fl.mark
+                words = next((w for w in rung.words if said(log, w, mark) is not None), None)
+                stuck = said(log, rung.stuck_word, fl.mark) if rung.stuck_word else None
+                if words:
+                    line = said(log, words, mark)
+                    print(f"{fl.stage}: {line!r}")
+                    if fl.stage == "counted":
+                        fl.count_word = line
+                    climb(rung.after)
+                elif stuck and fl.reloads < 3:
+                    fl.reloads += 1
+                    # a refused load stays pending and answers every later LOAD "load in
+                    # progress" (scheduled_flight's measured law): withdraw, then offer.
+                    table = ATS_NAME if fl.stage.endswith("base") else APPEND_TABLE_NAME
+                    send(tbl_abort(tbl_cmd, table))
+                    print(
+                        f"{fl.stage}: {stuck!r} - withdrew {table}, offering again ({fl.reloads}/3)"
+                    )
+                    climb("load-base" if fl.stage.endswith("base") else "load-append")
+                elif stuck:
+                    print(
+                        f"{fl.stage}: refused three times over ({stuck!r}) - climbing on "
+                        "would only hide that"
+                    )
+                    fl.stage = "stuck"
+                elif now >= fl.deadline:
+                    print(
+                        f"{fl.stage}: the craft never said {' or '.join(rung.words)!r} within "
+                        f"{RUNG_WAIT:.0f} s - {rung.refusal}"
+                    )
+                    fl.stage = "stuck"
+
+            elif fl.stage == "running" and now >= fl.due_at:
+                words = said(log, "Execution Started", fl.mark)
+                refusal = said(log, "Not Loaded", fl.mark)
+                if words:
+                    print(f"{words!r} at sim t~{log.max_frame}; free bytes read {fl.free_last}")
+                    climb("refuse-append")
+                elif refusal:
+                    fl.start_refusals += 1
+                    if fl.starts < 5:
+                        print(f"start refused ({fl.start_refusals}): {refusal!r} - asking again")
+                        climb("start")
+                    else:
+                        print(
+                            "ATS never started after 5 asks: the activated table never "
+                            "became sc's ATS"
+                        )
+                        fl.stage = "stuck"
+                elif now >= fl.deadline:
+                    print(
+                        f"no answer to START_ATS within {START_WAIT:.0f} s - sc said neither word"
+                    )
+                    fl.stage = "stuck"
+
+            elif fl.stage == "stage-append":
+                # between rungs: the refusal rung closed, so compose and uplink the segment
+                seg = AtsSequence(
+                    table_name=APPEND_TABLE_NAME, buffer_bytes=APPEND_BUFF_BYTES, cmd_start=3
+                )
+                gains = {"Kp_0": NEW_KP[0], "Kp_1": NEW_KP[1], "Kp_2": NEW_KP[2]}
+                seg.add_command(T_APPEND_GAIN, "FCS_SET_GAIN", gains)
+                seg.add_command(T_APPEND_NOOP, "FCS_CMD.NoopCmd")
+                segment = seg.segment_bytes()
+                try:
+                    print(put(APPEND_FILE, seg.image(description="orrery append rung: segment")))
+                except (cf_put.CfPutError, cf_put.CraftRefused) as held:
+                    reason = f"the airgap held the append segment: {held}"
+                    break
+                fl.append_mark = len(log.evs_events)
+                print(
+                    f"append segment uplinked at sim t~{log.max_frame}: SET_GAIN@{T_APPEND_GAIN}, "
+                    f"NOOP@{T_APPEND_NOOP}, numbered from 3, {segment} B to merge"
+                )
+                climb("load-append")
+
+            elif fl.stage == "merge" and now >= fl.due_at:
+                if not fl.merge_word:
+                    fl.free_before = fl.free_last
+                    send(rungs["append"])
+                    fl.stage = "merging"
+                    fl.due_at = time.monotonic() + GAP
+                    fl.deadline = time.monotonic() + GAP + RUNG_WAIT
+                    continue
+            elif fl.stage == "merging" and now >= fl.due_at:
+                words = said(log, "entries appended", fl.append_mark)
+                empty = said(log, "Append table is empty", fl.mark)
+                fit = said(log, "ATS size =", fl.mark)
+                if words:
+                    fl.merge_word = words
+                    fl.merged_at = log.max_frame
+                    print(f"{words!r} at sim t~{fl.merged_at}")
+                    fl.stage = "live"
+                elif empty or fit:
+                    print(f"the merge was refused: {(empty or fit)!r}")
+                    fl.stage = "stuck"
+                elif now >= fl.deadline:
+                    print(
+                        f"sc never answered APPEND_ATS within {RUNG_WAIT:.0f} s - "
+                        "no merge, no witness"
+                    )
+                    fl.stage = "stuck"
+
+            if fl.stage == "live" and log.max_frame >= T_APPEND_NOOP + 8:
+                fl.free_after = fl.free_last
+                fl.skip_words = [
+                    text
+                    for app, eid, text in log.evs_events
+                    if app == "SC" and eid == EID_SKIP_VOICE and "overtaken by the clock" in text
+                ]
+                reason = _verify(log, fl, fcs_ctr, sc_now, base_cost, segment)
+                ok = reason is None
+                break
+    finally:
+        client.close()
+
+    if not ok:
+        print(
+            f"flight: stage={fl.stage} starts={fl.starts} merged_at={fl.merged_at} "
+            f"frames={log.max_frame} free={fl.free_before}->{fl.free_after}"
+        )
+        print(f"NextAtsTime ledger (distinct): {_distinct(fl.next_tags)}")
+        print(f"events (distinct, with counts): {event_digest(log)}")
+        if fcs_ctr:
+            print(f"fcs counters: command={fcs_ctr.command} error={fcs_ctr.error}")
+        if sc_now:
+            print(f"sc hk: {sc_now}")
+        print(f"APPEND RUN FAILED: {reason}")
+        return 1
+    print("APPEND RUN OK")
+    return 0
+
+
+def _distinct(values: list[int]) -> list[int]:
+    """Repeats collapsed, order kept - the NextAtsTime ledger in readable form."""
+    out: list[int] = []
+    for value in values:
+        if not out or out[-1] != value:
+            out.append(value)
+    return out
+
+
+def _verify(
+    log: FrameLog,
+    fl: AppendFlight,
+    fcs_ctr: FcsCounters | None,
+    sc: dict[str, int],
+    base_segment: int,
+    segment: int,
+) -> str | None:
+    """The acceptance arithmetic, over nothing but what the beacon showed."""
+    if fcs_ctr is None or not sc:
+        return "no housekeeping: nothing to grade"
+
+    refused = said(log, "Append table is empty", 0)
+    if refused is None:
+        return "the empty append table was never refused (no EID 101): the door has no keeper"
+    if fl.count_word is None or "command count = 2" not in fl.count_word:
+        return f"sc never counted the two appended rows (EID 97 word: {fl.count_word!r})"
+    if fl.merge_word is None or "2 ATS entries appended" not in fl.merge_word:
+        return f"the merge never named two entries (EID 98 word: {fl.merge_word!r})"
+
+    if fl.free_before is None or fl.free_after is None:
+        return f"AtpFreeBytes unread around the merge ({fl.free_before} -> {fl.free_after})"
+    if fl.free_before != ATS_BUFF_BYTES - base_segment:
+        return (
+            f"the baseline the merge is graded from reads {fl.free_before}, expected "
+            f"{ATS_BUFF_BYTES - base_segment} with the base ladder's own {base_segment} B "
+            "inside: a housekeeping packet older than the table activation is not a baseline"
+        )
+    spent = fl.free_before - fl.free_after
+    if spent != segment:
+        return (
+            f"AtpFreeBytes fell {spent} B, the composed segment costs {segment} B: ground and "
+            "craft disagree about what a row costs"
+        )
+
+    wanted = [T_APPEND_GAIN << 16, T_BASE_NOOP << 16, T_APPEND_NOOP << 16]
+    if not _order_seen(fl.next_tags, wanted):
+        return (
+            f"NextAtsTime never walked the merged queue in time order {wanted}; it read "
+            f"{_distinct(fl.next_tags)}: the appended rows did not interleave"
+        )
+
+    gain = _gain_frame(log)
+    if gain is None:
+        return "the appended SET_GAIN never moved the gains: no torque frame fits 25/25/25"
+    if gain < T_APPEND_GAIN:
+        return f"the gain switch appeared at frame {gain}, before its own tag {T_APPEND_GAIN}"
+
+    if fcs_ctr.command != 4:
+        return (
+            f"FCS took {fcs_ctr.command} commands, expected 4 (ENABLE, appended SET_GAIN, "
+            f"base NOOP, appended NOOP): a skipped row fired or a real one did not"
+        )
+    if fcs_ctr.error != 0:
+        return f"FCS refused {fcs_ctr.error} of the stored commands: every FC here exists"
+    if sc["ats"] != 4:
+        return f"sc put {sc['ats']} entries on the bus, expected 4"
+
+    # The restart's skip voice is conditional BY LAW, and flight one measured why:
+    # SC_BeginAts(now) marks rows skipped that the clock has already passed, so the
+    # voice speaks only when the merge landed after a row's tag. Schedule the first
+    # rung inside the upload window and silence is the CORRECT answer, not a gap.
+    overtook = fl.merged_at > T_ENABLE
+    if overtook and not fl.skip_words:
+        return (
+            f"the merge (frame {fl.merged_at}) restarted the ATP with the ENABLE row (tag "
+            f"{T_ENABLE}) already in the past and no skip voice spoke (EID 140): either the "
+            "restart did not happen or the voice is broken"
+        )
+    if not overtook and fl.skip_words:
+        return (
+            f"the skip voice spoke ({fl.skip_words[-1]!r}) although the merge landed at frame "
+            f"{fl.merged_at}, before any row was due: rows were skipped that no clock overtook"
+        )
+    if sc["err"] < 1:
+        return f"CmdErrCtr={sc['err']}: the empty-append refusal was never charged"
+    if "Aborted" in str(event_digest(log)):
+        return "the sequence aborted somewhere: a stored command failed at the fire"
+
+    skip_said = fl.skip_words[-1] if fl.skip_words else "silent (no row had been overtaken)"
+    print(
+        f"  refused empty append: {refused!r}\n"
+        f"  counted: {fl.count_word!r}\n"
+        f"  merged: {fl.merge_word!r} at frame {fl.merged_at}\n"
+        f"  free bytes {fl.free_before} -> {fl.free_after} (the segment's own {segment} B)\n"
+        f"  queue walked: {wanted[0] >> 16}s(APPENDED) -> {wanted[1] >> 16}s(base) -> "
+        f"{wanted[2] >> 16}s(APPENDED)\n"
+        f"  gain switch at frame {gain} (tag {T_APPEND_GAIN}, causality floor kept)\n"
+        f"  skip voice after the restart: {skip_said!r}\n"
+        f"  fcs took 4 commands, 0 refused; sc fired 4 entries; append loads read "
+        f"{sc['append_loads']}, rows {sc['append_rows']}"
+    )
+    return None
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

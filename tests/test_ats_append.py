@@ -38,6 +38,7 @@ from sim.ats_compose import (
     ATS_HDR_BYTES,
     AtsComposeError,
     AtsSequence,
+    build_command,
 )
 from sim.parts import REPO
 
@@ -152,6 +153,28 @@ def test_capacity_is_honest_per_door() -> None:
         assert APPEND_NAME in str(held) and "8000" in str(held)
     else:
         raise AssertionError("an over-buffer append composed: the append door is open")
+
+
+def test_the_segment_measure_is_what_the_craft_merges() -> None:
+    """AtpFreeBytes falls by the rows' own cost: no table header, no terminator, padding counted.
+
+    The live bench grades the merge on this number, so it is pinned against the
+    IMAGE the ground sends rather than against a constant someone typed: the
+    image is the segment followed by pure zero padding to the registered size.
+    """
+    gains = {"Kp_0": 25.0, "Kp_1": 25.0, "Kp_2": 25.0}
+    seq = AtsSequence(table_name=APPEND_NAME, buffer_bytes=APPEND_BUFF_BYTES, cmd_start=3)
+    seq.add_command(150.0, "FCS_SET_GAIN", gains)
+    seq.add_command(200.0, "FCS_CMD.NoopCmd")
+    segment = seq.segment_bytes()
+
+    gain_img = build_command("FCS_SET_GAIN", gains)
+    noop_img = build_command("FCS_CMD.NoopCmd")
+    assert segment == (ATS_HDR_BYTES + len(gain_img)) + (ATS_HDR_BYTES + len(noop_img))
+
+    body = seq.image()[116:]
+    assert body[segment:] == b"\x00" * (APPEND_BUFF_BYTES - segment)
+    assert body[:segment].rstrip(b"\x00") == body[:segment]  # no hole inside the segment
 
 
 def test_the_merge_law_is_what_the_bench_grades_against() -> None:

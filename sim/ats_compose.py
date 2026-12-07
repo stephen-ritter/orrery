@@ -362,6 +362,20 @@ class AtsSequence:
         frac = math.floor((time_s - secs) * ATS_TAG_FRAC_SCALE)
         return secs, frac
 
+    def segment_bytes(self) -> int:
+        """Bytes the CRAFT merges from these rows: headers, images, word padding.
+
+        The number an APPEND is graded by: SC_ProcessAppend grows AtsSize by the
+        segment it copies, so AtpFreeBytes must fall by exactly this - no
+        terminator (the craft writes its own), no table header (the ground's).
+        The arithmetic is image()'s, kept in one place so the two can never
+        disagree about what a row costs.
+        """
+        total = 0
+        for _time_s, packet in self.entries:
+            total += ATS_HDR_BYTES + len(packet) + (-len(packet) % 4)
+        return total
+
     def image(self, description: str = "orrery ground-composed ATS") -> bytes:
         """CFE table file for this sequence, padded to the full ATS buffer."""
         body = bytearray()
