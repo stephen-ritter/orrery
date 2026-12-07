@@ -117,6 +117,8 @@ def test_the_bench_grades_events_the_craft_owns() -> None:
     for symbol, want, needle, bench_name in (
         ("GS_TCP_GCC_STAMP_EID", 17, "ground command count", "EID_STAMP"),
         ("GS_TCP_GCC_BARE_INF_EID", 18, "no ground command count", "EID_BARE"),
+        ("GS_TCP_GCC_REJ_ERR_EID", 19, "CMD REJECTED", "EID_REJECT"),
+        ("GS_TCP_GCC_RESYNC_ERR_EID", 20, "re-baselined", "EID_RESYNC"),
     ):
         assert _define(header, symbol) == want, f"{symbol} is not {want} in gs_tcp_events.h"
         spoken = re.search(rf"CFE_EVS_SendEvent\(\s*{symbol}.*?\);", source, re.DOTALL)

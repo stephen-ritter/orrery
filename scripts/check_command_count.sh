@@ -1,6 +1,25 @@
 #!/usr/bin/env bash
-# COMMAND-COUNT, observe only: the four-byte ground command count crosses the airgap
-# and the vehicle reports what it read.
+# COMMAND-COUNT, ENFORCEMENT (C1): every branch of the count law, flown.
+#
+# The law at the door: accept iff gcc == vcc + 1; no count, no obey; one resync
+# heals. This gate is the inversion of C0's observe witness - and a green here
+# after a green there is the receipt that the law arrived without the yard ever
+# going dark. Six legs, all graded by sim/command_count.py:
+#   LAND        a stamped NOOP obeys, and EID 17 quotes the count the craft read.
+#   REPLAY      the same bytes under their old count REFUSED (EID 19 quoting
+#               gcc, vcc, msgid), FCS counter unmoved - the rung's whole payoff:
+#               a retransmission dies at the door instead of firing twice.
+#   GAP         a frame two counts ahead REFUSED: the gap is the vehicle
+#               noticing a command nobody received.
+#   RESYNC      ONE resync heals: EID 20 loud with old and new, then the frame
+#               the gap killed lands (FCS +1). The everyday cure, bench-proven.
+#   BARE        the unnumbered frame REFUSED (owner ruling 2026-12-07), named by
+#               msgid. The station still writes bare: its refusals are the
+#               ruling, and the bare tally is C2's scoreboard.
+#   THE ROW     a fresh GS_TCP_VCC_TLM answers SEND_VCC and the bridge's books
+#               close against the ground's: vcc == the session counter,
+#               rejected=2, bare=1, resyncs=1, offender = the gapped count,
+#               boot marker present, law byte = strict.
 #
 # Why this seat exists when nothing is enforced yet: the rung's whole risk is the
 # byte law, and a byte law that only two source files agree about offline has never
@@ -42,4 +61,4 @@ if [ "$rc" -ne 0 ]; then
     exit "$rc"
 fi
 grep -q "COMMAND COUNT OK" "$LOG" || { echo "no OK line in $LOG: the client never finished"; exit 1; }
-echo "COMMAND COUNT GATE OK (observe only: both frames obeyed, the count quoted back)"
+echo "COMMAND COUNT GATE OK (law enforced: land, replay-dies, gap-dies, one heal, bare-dies, books close)"
