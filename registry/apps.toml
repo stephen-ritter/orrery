@@ -154,6 +154,10 @@ short = "GS_TCP"
 priority = 60
 stack = 65536
 when = "baseline"
+# COMMAND-COUNT gave the bridge a packet set of its own: the row it answers
+# with and the two commands it obeys. Before that it really owned no EDS -
+# the scope door now says so rather than letting GS_TCP_VCC_TLM roam unclaimed.
+eds_packages = ["GS_TCP"]
 
 [[app]]
 name = "cf"

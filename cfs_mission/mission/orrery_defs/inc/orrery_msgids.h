@@ -52,6 +52,19 @@
  * SetGain law - an argument-bearing command is its own interface) */
 #define FCS_BURN_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_FCS_BURN_TOPICID)
 
+/** \brief gs_tcp bridge commands: NOOP / SEND_VCC (ground only;
+ * COMMAND-COUNT - the bridge's first command channel) */
+#define GS_TCP_CMD_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_GS_TCP_CMD_TOPICID)
+
+/** \brief gs_tcp window rebaseline (ground only; payloadless - the new
+ * baseline rides the frame's GCC tag, see gs_tcp.xml) */
+#define GS_TCP_RESYNC_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_GS_TCP_RESYNC_TOPICID)
+
+/** \brief ground command count ledger (gs_tcp -> beacon; the bridge's first
+ * telemetry row - the EDS carries it into rs_mid_table and the beacon without
+ * a hand-written subscription line anywhere) */
+#define GS_TCP_VCC_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_GS_TCP_VCC_TLM_TOPICID)
+
 /** \brief OBC housekeeping telemetry (hk_app -> beacon) */
 #define OBC_HK_TLM_MID (SAMPLE_CPU1_TLM_MID_BASE + CFE_MISSION_OBC_HK_TLM_TOPICID)
 

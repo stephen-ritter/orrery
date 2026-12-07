@@ -728,4 +728,45 @@ _Static_assert(sizeof(BskCamStorage_Payload_t) == 96, "CamStorage payload drift 
 _Static_assert(sizeof(BskCamState_Payload_t) == 64, "CamState payload drift vs bsk_link.xml row");
 _Static_assert(sizeof(BskImageChunkHeader_t) == 24, "IMG chunk header drift vs sim framing");
 
+/* gs_tcp ground command count (COMMAND-COUNT). The three command structs are
+ * payloadless BY LAW (gs_tcp.xml): the resync baseline rides the frame's own
+ * GCC tag, so the packet that re-baselines the window cannot contradict it.
+ * The row is the bridge's first telemetry and the operator's only window into
+ * the count: read Vcc here before resyncing, never from memory. */
+typedef struct
+{
+    CFE_MSG_CommandHeader_t CommandHeader;
+} GsTcpNoopCmd_t;
+
+typedef struct
+{
+    CFE_MSG_CommandHeader_t CommandHeader;
+} GsTcpSendVccCmd_t;
+
+typedef struct
+{
+    CFE_MSG_CommandHeader_t CommandHeader;
+} GsTcpResyncCmd_t;
+
+typedef struct
+{
+    uint32 Vcc;            /* last ground count accepted (28 bits)         */
+    uint32 Accepted;       /* stamped frames obeyed since boot             */
+    uint32 RejectedTagged; /* stamped frames refused: count was not VCC+1  */
+    uint32 RejectedBare;   /* unnumbered frames refused (station till C2)  */
+    uint32 LastBadGcc;     /* offending count of the newest refusal        */
+    uint16 LastBadMsgId;   /* message id of the newest refusal             */
+    uint16 Resyncs;        /* rebaselines granted since boot               */
+    uint32 MetSecsAtBoot;  /* MET when this boot's window opened           */
+    uint8  Enforcement;    /* 1 = strict (accept iff gcc == vcc + 1)       */
+} __attribute__((packed)) GsTcpVccTlm_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_TelemetryHeader_t TelemetryHeader;
+    GsTcpVccTlm_Payload_t     Payload;
+} GsTcpVccTlm_t;
+
+_Static_assert(sizeof(GsTcpVccTlm_Payload_t) == 29, "VccTlm payload drift vs gs_tcp.xml");
+
 #endif /* ORRERY_BUS_MSG_H */

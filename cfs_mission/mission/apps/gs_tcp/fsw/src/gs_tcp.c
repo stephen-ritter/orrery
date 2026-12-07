@@ -42,6 +42,8 @@
 #include "cfe.h"
 #include "gs_tcp_events.h"
 #include "orrery_bus_msg.h"
+#include "orrery_msgids.h"
+#include "cfe_time.h"
 #include "orrery_part_msgids.h"
 
 #include <stdio.h>
@@ -517,6 +519,118 @@ static void GS_TCP_ServiceDownlinkRx(GS_TCP_Client_t *Client)
 /* -------------------------------------------------------------------------- */
 
 /**
+ * Has the no-count refusal event already named this message id this boot?
+ * The ring is small on purpose: "who is still writing bare" is a short list,
+ * and an ERROR is not a heartbeat. Repeats count forever in GccBare and in
+ * GS_TCP_VCC_TLM - the tally keeps the truth even when the console stays quiet.
+ */
+static bool GS_TCP_BareNamed(uint16 MsgId)
+{
+    uint8 I;
+    for (I = 0; I < GS_TCP_AppData.BareSeenCount; I++)
+    {
+        if (GS_TCP_AppData.BareSeenMsgIds[I] == MsgId)
+        {
+            return true;
+        }
+    }
+    if (GS_TCP_AppData.BareSeenCount < GS_TCP_BARE_SEEN_MAX)
+    {
+        GS_TCP_AppData.BareSeenMsgIds[GS_TCP_AppData.BareSeenCount++] = MsgId;
+    }
+    return false;
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Emit one GS_TCP_VCC_TLM row: the bridge's first telemetry, and the operator's
+ * only window into the count. Emitted at boot, on every resync, on SEND_VCC,
+ * and every GS_TCP_VCC_ROW_SECS - the periodic row is what makes "read VCC
+ * before resyncing" possible without asking, and the boot marker is what makes
+ * a stale ground counter read as A BOOT instead of an eternal mystery mismatch.
+ * The row rides its own EDS entry into rs_mid_table and the beacon, so no
+ * hand-written forwarding line exists to forget.
+ */
+static void GS_TCP_EmitVccTlm(void)
+{
+    GsTcpVccTlm_t Row;
+
+    memset(&Row, 0, sizeof(Row));
+    CFE_MSG_Init(CFE_MSG_PTR(Row.TelemetryHeader),
+                 CFE_SB_ValueToMsgId(GS_TCP_VCC_TLM_MID), sizeof(Row));
+    Row.Payload.Vcc            = GS_TCP_AppData.Vcc;
+    Row.Payload.Accepted       = GS_TCP_AppData.GccAccepted;
+    Row.Payload.RejectedTagged = GS_TCP_AppData.GccRejected;
+    Row.Payload.RejectedBare   = GS_TCP_AppData.GccBare;
+    Row.Payload.LastBadGcc     = GS_TCP_AppData.GccLastBad;
+    Row.Payload.LastBadMsgId   = GS_TCP_AppData.GccLastBadMsgId;
+    Row.Payload.Resyncs        = GS_TCP_AppData.GccResyncs;
+    Row.Payload.MetSecsAtBoot  = GS_TCP_AppData.GccMetAtBoot;
+    Row.Payload.Enforcement    = 1; /* strict; a declaration, not a knob */
+
+    GS_TCP_AppData.GccRowSecs = CFE_TIME_GetMETseconds();
+    CFE_SB_TransmitMsg(CFE_MSG_PTR(Row.TelemetryHeader), true);
+}
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Dispatch the bridge's own commands. First command channel gs_tcp ever had:
+ * a wire that enforces a law has to be able to be TOLD things (resync) and to
+ * ANSWER (SEND_VCC). The baseline itself was already applied at the peel site
+ * - resync cannot wait on a pipe read, or the next frame would race the
+ * healing - so what dispatch adds is the audible receipt: the row.
+ */
+static void GS_TCP_ServiceCommands(void)
+{
+    CFE_SB_Buffer_t       *BufPtr;
+    CFE_SB_MsgId_t         Id;
+    CFE_SB_MsgId_Atom_t    IdValue;
+    CFE_MSG_FcnCode_t      FcnCode = 0;
+
+    while (CFE_SB_ReceiveBuffer(&BufPtr, GS_TCP_AppData.CmdPipe, CFE_SB_POLL) == CFE_SUCCESS)
+    {
+        CFE_MSG_GetMsgId(&BufPtr->Msg, &Id);
+        IdValue = CFE_SB_MsgIdToValue(Id);
+        switch (IdValue)
+        {
+            case GS_TCP_RESYNC_MID:
+                /* the baseline itself was applied at the peel site; this is
+                 * the audible receipt of it */
+                GS_TCP_EmitVccTlm();
+                break;
+
+            case GS_TCP_CMD_MID:
+                CFE_MSG_GetFcnCode(&BufPtr->Msg, &FcnCode);
+                if (FcnCode == 1) /* SEND_VCC: the answer cannot predate the ask */
+                {
+                    GS_TCP_EmitVccTlm();
+                }
+                else
+                {
+                    CFE_EVS_SendEvent(GS_TCP_NOOP_INF_EID, CFE_EVS_EventType_INFORMATION,
+                                      "GS_TCP No-op: vcc=%lu accepted=%lu rejected=%lu bare=%lu"
+                                      " resyncs=%lu",
+                                      (unsigned long)GS_TCP_AppData.Vcc,
+                                      (unsigned long)GS_TCP_AppData.GccAccepted,
+                                      (unsigned long)GS_TCP_AppData.GccRejected,
+                                      (unsigned long)GS_TCP_AppData.GccBare,
+                                      (unsigned long)GS_TCP_AppData.GccResyncs);
+                }
+                break;
+
+            default:
+                /* Nothing else is subscribed on this pipe; a wrong MsgId here
+                 * is a routing defect, not an event storm (the fcs idiom). */
+                break;
+        }
+    }
+}
+
+/* -------------------------------------------------------------------------- */
+
+/*
  * Service one UPLINK client: accumulate frames, inject every whole one.
  */
 static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
@@ -552,8 +666,13 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
     /* peel every complete packet off the accumulation buffer */
     while ((size_t)Client->Backlog >= GS_TCP_PRIMARY_HDR)
     {
+        bool   Stamped = false; /* did this frame arrive numbered? */
+        bool   Obey    = true;  /* may it reach the Software Bus?  */
+        uint32 Gcc     = 0;
+        uint16 LawMsgId;
+
         /*
-         * Ground command count (COMMAND-COUNT, observe only). The tag is the
+         * Ground command count (COMMAND-COUNT). The tag is the
          * leading nibble of the first byte, so ONE comparison says whether a
          * count is present - and it cannot be a false positive from a real
          * frame, whose first byte is a 14-bit message id and so never exceeds
@@ -568,6 +687,8 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
                                       ((uint32)Client->Partial[1] << 16) |
                                       ((uint32)Client->Partial[2] << 8) | (uint32)Client->Partial[3];
             GS_TCP_AppData.GccPrefixed++;
+            Stamped = true;
+            Gcc     = GS_TCP_AppData.GccLast;
             memmove(Client->Partial, &Client->Partial[GS_TCP_GCC_PREFIX_BYTES],
                     (size_t)Client->Backlog - GS_TCP_GCC_PREFIX_BYTES);
             Client->Backlog -= GS_TCP_GCC_PREFIX_BYTES;
@@ -575,10 +696,12 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             {
                 /* First stamped frame of the boot: the byte law crossing the airgap.
                  * The value is quoted so the ground can compare what it stamped with
-                 * what the vehicle read - endianness has no other witness. */
+                 * what the vehicle read - endianness has no other witness. READ, not
+                 * accepted: whether this frame obeys is decided below, and under the
+                 * law a first frame can absolutely be refused. */
                 GS_TCP_AppData.GccStampBeat = true;
                 CFE_EVS_SendEvent(GS_TCP_GCC_STAMP_EID, CFE_EVS_EventType_INFORMATION,
-                                  "ground command count: first stamped uplink frame accepted "
+                                  "ground command count: first stamped uplink frame read "
                                   "(gcc=%lu, stamped so far=%lu)",
                                   (unsigned long)GS_TCP_AppData.GccLast,
                                   (unsigned long)GS_TCP_AppData.GccPrefixed);
@@ -586,29 +709,6 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             if ((size_t)Client->Backlog < GS_TCP_PRIMARY_HDR)
             {
                 return; /* the count landed a moment before its frame */
-            }
-        }
-        else
-        {
-            /* No tag: an unstamped ground. Obeyed for now - the station is a second
-             * ground and its stamper is a later slice - but counted every time and
-             * named once, by msgid, so "who is still writing bare" is a question the
-             * console answers instead of a mystery that ends in a refused burn.
-             *
-             * INFORMATION, deliberately, while the law only observes: the craft DID
-             * obey, so calling it an ERROR would be a false report, and a yard whose
-             * error ledger contains non-faults is a yard that stops reading it. The
-             * ERROR belongs to enforcement, to the reject that quotes gcc and vcc. */
-            GS_TCP_AppData.GccBare++;
-            if (!GS_TCP_AppData.GccBareBeat)
-            {
-                GS_TCP_AppData.GccBareBeat = true;
-                CFE_EVS_SendEvent(GS_TCP_GCC_BARE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                                  "uplink frame carried no ground command count (msgid=%04X):"
-                                  " obeyed in observe mode (stamped=%lu bare=%lu)",
-                                  (unsigned int)((Client->Partial[0] << 8) | Client->Partial[1]),
-                                  (unsigned long)GS_TCP_AppData.GccPrefixed,
-                                  (unsigned long)GS_TCP_AppData.GccBare);
             }
         }
 
@@ -623,13 +723,22 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
         {
             return; /* wait for the rest */
         }
+        LawMsgId = (uint16)(((uint16)Client->Partial[0] << 8 | Client->Partial[1]) &
+                            GS_TCP_GCC_MSGID_MASK);
+
         if (!GS_TCP_GateOpen())
         {
             /* Out of contact, commands do not arrive - and nothing says why:
              * a real radio refuses no explanations, it just stops answering.
              * The frame is consumed (the bytes did reach the ground station);
              * the peer's own timeout is the news. The first refusal of each
-             * blackout is said LOUD on the console, where the yard reads it. */
+             * blackout is said LOUD on the console, where the yard reads it.
+             *
+             * The door outranks the count law ON PURPOSE, and RESYNC included:
+             * a swallowed frame advances nothing and refuses nothing, because
+             * you cannot re-baseline a link you cannot reach. The ground-side
+             * sequence - wait for AOS, read VCC, resync, resend - starts here,
+             * with the silence. */
             GS_TCP_AppData.UplinkRefused++;
             if (GS_TCP_AppData.LastBlackout == 0)
             {
@@ -642,7 +751,70 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
                                   (unsigned long)GS_TCP_AppData.UplinkRefused);
             }
         }
+        else if (!Stamped)
+        {
+            /* No count, no obey (owner ruling 2026-12-07). Until C2 stamps the
+             * station, the frames this catches are the station's - the refusal
+             * is not an oversight of C1, it IS C1, and the bare tally is C2's
+             * scoreboard. Counted every frame; the ERROR names each msgid once
+             * per boot, because a CF burst is a storm and an event queue is not
+             * a log file. */
+            GS_TCP_AppData.GccBare++;
+            if (!GS_TCP_BareNamed(LawMsgId))
+            {
+                CFE_EVS_SendEvent(GS_TCP_GCC_BARE_INF_EID, CFE_EVS_EventType_ERROR,
+                                  "uplink frame carried no ground command count (msgid=%04X):"
+                                  " refused, no count no obey (bare=%lu stamped=%lu)",
+                                  (unsigned int)LawMsgId,
+                                  (unsigned long)GS_TCP_AppData.GccBare,
+                                  (unsigned long)GS_TCP_AppData.GccPrefixed);
+            }
+            Obey = false;
+        }
+        else if (LawMsgId == (GS_TCP_RESYNC_MID & GS_TCP_GCC_MSGID_MASK))
+        {
+            /* The exempt command, exempt BY MSGID at the peel site: it re-baselines
+             * the window FROM ITS OWN TAG (the packet is payloadless by law, so the
+             * tag cannot be contradicted), and still rides on to the bridge's own
+             * pipe, whose dispatch emits the row that proves the new window. Loud
+             * by design: the most guarded command on the bus is the one that
+             * silences every guard. */
+            uint32 Old = GS_TCP_AppData.Vcc;
+            GS_TCP_AppData.Vcc = Gcc;
+            GS_TCP_AppData.GccResyncs++;
+            CFE_EVS_SendEvent(GS_TCP_GCC_RESYNC_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "ground command count re-baselined: vcc %lu -> %lu (resync=%lu),"
+                              " next frame must carry %lu",
+                              (unsigned long)Old, (unsigned long)Gcc,
+                              (unsigned long)GS_TCP_AppData.GccResyncs,
+                              (unsigned long)((Gcc + 1u) & GS_TCP_GCC_MAX));
+        }
+        else if (Gcc != ((GS_TCP_AppData.Vcc + 1u) & GS_TCP_GCC_MAX))
+        {
+            /* The rung's whole purpose in five lines: a duplicate would fire a
+             * second time, a gap would slip past a command nobody received, and
+             * for a burn either one is not a nuisance but the accident. ERROR
+             * EVERY refusal - the design says a reject is loud because the craft
+             * is refusing to obey, and the two quoted numbers are what the
+             * operator reads before healing the window. */
+            GS_TCP_AppData.GccRejected++;
+            GS_TCP_AppData.GccLastBad    = Gcc;
+            GS_TCP_AppData.GccLastBadMsgId = LawMsgId;
+            CFE_EVS_SendEvent(GS_TCP_GCC_REJ_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "CMD REJECTED gcc=%lu vcc=%lu (msgid=%04X): expected %lu (rejected=%lu)",
+                              (unsigned long)Gcc, (unsigned long)GS_TCP_AppData.Vcc,
+                              (unsigned int)LawMsgId,
+                              (unsigned long)((GS_TCP_AppData.Vcc + 1u) & GS_TCP_GCC_MAX),
+                              (unsigned long)GS_TCP_AppData.GccRejected);
+            Obey = false;
+        }
         else
+        {
+            GS_TCP_AppData.Vcc = Gcc;
+            GS_TCP_AppData.GccAccepted++;
+        }
+
+        if (Obey)
         {
             GS_TCP_InjectCommand(Client, Client->Partial, Total);
         }
@@ -899,6 +1071,37 @@ static int32 GS_TCP_AppInit(void)
         }
     }
 
+    /* COMMAND-COUNT: the bridge's own commands ride their own pipe. The two
+     * subscriptions are hand-written because the generated table carries
+     * TELEMETRY only (commands are not forwarded to the beacon - there is
+     * nowhere to forward a frame the ground just wrote). */
+    Status = CFE_SB_CreatePipe(&GS_TCP_AppData.CmdPipe, GS_TCP_PIPE_DEPTH, "GS_TCP.CmdPipe");
+    if (Status != CFE_SUCCESS)
+    {
+        CFE_EVS_SendEvent(GS_TCP_INIT_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "command pipe create failed, status=%08X", (unsigned int)Status);
+        return Status;
+    }
+    for (i = 0; i < 2; i++)
+    {
+        CFE_SB_MsgId_t CmdId = CFE_SB_ValueToMsgId(i == 0 ? GS_TCP_CMD_MID : GS_TCP_RESYNC_MID);
+        Status = CFE_SB_SubscribeEx(CmdId, GS_TCP_AppData.CmdPipe, CFE_SB_DEFAULT_QOS,
+                                    GS_TCP_MSG_LIMIT_PER_ID);
+        if (Status != CFE_SUCCESS)
+        {
+            CFE_EVS_SendEvent(GS_TCP_SUBSCRIBE_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "command subscribe 0x%04X failed, status=%08X",
+                              (unsigned int)(i == 0 ? GS_TCP_CMD_MID : GS_TCP_RESYNC_MID),
+                              (unsigned int)Status);
+        }
+    }
+
+    /* The window opens empty and the boot marker rides every row: a ground
+     * that disagrees with vcc reads the MET and learns it is arguing with a
+     * BOOT, not with a lost frame. */
+    GS_TCP_AppData.GccMetAtBoot = CFE_TIME_GetMETseconds();
+    GS_TCP_EmitVccTlm();
+
     GS_TCP_AppData.TlmPort = GS_TCP_ResolvePort("ORRERY_TLM_PORT", GS_TCP_TLM_PORT);
     GS_TCP_AppData.CmdPort = GS_TCP_ResolvePort("ORRERY_CMD_PORT", GS_TCP_CMD_PORT);
 
@@ -1131,6 +1334,16 @@ void GS_TCP_AppMain(void)
             clock_gettime(CLOCK_MONOTONIC, &Tread);
 
             GS_TCP_ServiceTcp();
+            GS_TCP_ServiceCommands();
+
+            /* the ledger row, so the console is never stale when an operator
+             * needs VCC before healing the window (the MET may sit at 0 until
+             * the world sets it; the cadence simply starts with it) */
+            if ((uint32)(CFE_TIME_GetMETseconds() - GS_TCP_AppData.GccRowSecs) >=
+                GS_TCP_VCC_ROW_SECS)
+            {
+                GS_TCP_EmitVccTlm();
+            }
 
             /* Witness, not verdict: this app's queue cannot go deeper than
              * OS_QUEUE_MAX_DEPTH, so "the ground dropped a row" has exactly two

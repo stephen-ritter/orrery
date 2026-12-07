@@ -168,14 +168,29 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  * second wraps in 8 years), and it belongs to the GROUND - the vehicle's job is
  * to notice a repeat or a gap, not to keep its own opinion of the sequence.
  *
- * OBSERVE ONLY as of this landing: a bare frame is obeyed, counted, and named
- * once by msgid, because the station is a second ground and its stamper lands in
- * a later slice. Enforcement changes what happens to a bare or repeated frame, not
- * what these counters mean - which is the point of counting them first.
+ * ENFORCEMENT (C1, owner ruling 2026-12-07): accept iff gcc == (vcc + 1) mod
+ * 2^28; a repeat or a gap is REFUSED with an ERROR quoting both numbers, and a
+ * frame with NO count is REFUSED too - no count, no obey. The unnumbered frames
+ * this catches today are the station's, and that refusal is load-bearing until
+ * C2 stamps the station: a ground that cannot number its commands is a ground
+ * whose commands cannot be trusted to fire once. RESYNC (GS_TCP_RESYNC_MID) is
+ * the exempt command that re-baselines the window, and it is exempt BY MSGID,
+ * at the peel site, before any arithmetic - a counter that cannot be re-baselined
+ * is a deadbolt. The door still outranks all of this: out of contact every frame
+ * is swallowed untouched, including RESYNC, because you cannot re-baseline a
+ * link you cannot reach.
  */
 #define GS_TCP_GCC_PREFIX_BYTES 4
 #define GS_TCP_GCC_TAG          0xA0u /* leading nibble, tested under GS_TCP_GCC_TAG_MASK */
 #define GS_TCP_GCC_TAG_MASK     0xF0u
+#define GS_TCP_GCC_MAX          0x0FFFFFFFu /* 28-bit window; wrap is modular, and
+                                             * everything beyond it is resync's job */
+#define GS_TCP_GCC_MSGID_MASK   0x3FFFu     /* message id out of the first two bytes */
+#define GS_TCP_BARE_SEEN_MAX    8           /* msgids the bare-refusal event names once
+                                             * per boot: "who still writes bare" is a
+                                             * short list, not a heartbeat            */
+#define GS_TCP_VCC_ROW_SECS     5u          /* GS_TCP_VCC_TLM cadence; SEND_VCC and
+                                             * every resync add rows outside it       */
 
 /** Max flag-file path length (env ORRERY_LINK_GATE_FILE; container-visible
  *  path, e.g. /work/state/plants/<scenario>/<vehicle>/link_gate) */
@@ -249,6 +264,9 @@ typedef struct
     CFE_SB_PipeId_t TlmPipe;
     CFE_SB_PipeId_t EvtPipe;  /* event messages ride here, not in TlmPipe   */
     CFE_SB_PipeId_t HotPipe;  /* bsk_link's per-step rows ride here          */
+    CFE_SB_PipeId_t CmdPipe;  /* COMMAND-COUNT: the bridge's own commands,
+                               * GS_TCP_CMD and GS_TCP_RESYNC, dispatched in
+                               * the pump. First command channel this app had. */
 
     /* Fleet-resolved ports: compiled defaults unless the host env
      * names another block; every print and bind uses THESE, not the
@@ -283,15 +301,25 @@ typedef struct
     uint32   UplinkRefused;  /* command frames refused out of contact         */
     uint32   BlackoutCount;  /* edges into silence, this boot                 */
 
-    /* --- ground command count (COMMAND-COUNT, observe only): see the prefix
-     * law above. GccLast is the vehicle's memory of what the ground's counter
-     * has to be, and the day enforcement lands it is the number a reject
-     * message quotes. ------------------------------------------------------ */
-    uint32 GccPrefixed;   /* uplink frames that arrived stamped              */
-    uint32 GccBare;       /* uplink frames that arrived bare: obeyed, named  */
-    uint32 GccLast;       /* newest count accepted, 28 bits                  */
-    bool   GccStampBeat;  /* the "first stamped frame" event is spent        */
-    bool   GccBareBeat;   /* the "first bare frame" event is spent           */
+    /* --- ground command count LAW (COMMAND-COUNT C1; see the prefix law
+     * above): accept iff gcc == (vcc + 1) mod 2^28, RESYNC exempt by msgid,
+     * no count no obey. These are the numbers a reject quotes and a row
+     * carries; the operator heals the window by reading them, never by
+     * remembering them. ---------------------------------------------------- */
+    uint32 Vcc;              /* last count accepted: the vehicle's memory    */
+    uint32 GccPrefixed;      /* stamped frames read, whatever they became    */
+    uint32 GccAccepted;      /* stamped frames obeyed                        */
+    uint32 GccRejected;      /* stamped frames refused: count was not vcc+1  */
+    uint32 GccBare;          /* frames refused for carrying no count         */
+    uint32 GccLast;          /* newest count read, refused or not            */
+    uint32 GccLastBad;       /* offender of the newest refusal               */
+    uint16 GccLastBadMsgId;  /* ... and its message id                       */
+    uint16 GccResyncs;       /* rebaselines granted                          */
+    uint32 GccMetAtBoot;     /* MET when this boot opened the window         */
+    uint32 GccRowSecs;       /* MET-seconds of the last VCC_TLM row          */
+    bool   GccStampBeat;     /* the "first stamped frame" event is spent     */
+    uint8  BareSeenCount;    /* how many msgids the refusal event named      */
+    uint16 BareSeenMsgIds[GS_TCP_BARE_SEEN_MAX];
 
     GS_TCP_Client_t TlmClients[GS_TCP_MAX_CLIENTS];
     GS_TCP_Client_t CmdClients[GS_TCP_MAX_CLIENTS];

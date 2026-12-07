@@ -573,7 +573,7 @@ def test_topicids_header_mirrors_xml() -> None:
     xml_topics = {
         f"{pkg}_{topic}": int(value)
         for pkg, topic, value in re.findall(
-            r'Define name="(BSK_LINK|FCS|OBC|CAM)_(\w+)_TOPICID"'
+            r'Define name="(BSK_LINK|FCS|OBC|CAM|GS_TCP)_(\w+)_TOPICID"'
             r'\s+value="\$\{CFE_MISSION/\w+\} \+ (\d+)"',
             xml,
         )
@@ -596,7 +596,7 @@ def test_topicids_header_mirrors_xml() -> None:
     # row + the electrical budget row + the two TIME AUTHORITY commands (the
     # mirror count grows exactly when a row or a command lands, which is the
     # test saying so)
-    assert len(xml_topics) == len(c_topics) == 33
+    assert len(xml_topics) == len(c_topics) == 36
     # sps's four topics left BOTH sides (Phase 3) and stay out: a retired ID
     # is not a free ID, so neither the XML nor the C mirror may hand it out.
     assert not [n for n in c_topics if n.startswith("SPS")]

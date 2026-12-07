@@ -22,6 +22,13 @@
 #define GS_TCP_TX_STALL_ERR_EID   15 /* downlink backlog full: reader behind  */
 #define GS_TCP_PACE_INF_EID       16 /* beacon loop: longest gap and biggest burst */
 #define GS_TCP_GCC_STAMP_EID      17 /* first uplink frame carrying a ground count  */
-#define GS_TCP_GCC_BARE_INF_EID   18 /* uplink frame with no ground count (observe) */
+#define GS_TCP_GCC_BARE_INF_EID   18 /* no ground count: REFUSED, once per msgid    */
+#define GS_TCP_GCC_REJ_ERR_EID    19 /* stamped frame refused: gcc was not vcc + 1  */
+#define GS_TCP_GCC_RESYNC_ERR_EID 20 /* window re-baselined: the design's WARNING.
+                                     * cFE has no WARNING level, and the rung says
+                                     * this one must be loud, so ERROR carries it -
+                                     * loudness is the guard for the command that
+                                     * silences the guards.                         */
+#define GS_TCP_NOOP_INF_EID       21 /* gs_tcp NOOP: the bridge states its vcc      */
 
 #endif /* GS_TCP_EVENTS_H */

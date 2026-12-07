@@ -69,6 +69,14 @@
  * second ground copy of the handshake (TM+217, see cfe-topicids.xml). */
 #define CFE_MISSION_BSK_LINK_FIT_STATE_TLM_TOPICID 217
 
+/* COMMAND-COUNT (gs_tcp): the bridge's first command ports and its first
+ * telemetry row. RESYNC is payloadless by law: the new baseline rides the
+ * frame's own GCC tag (gs_tcp.xml says why). Fresh tops: CMD space was 218,
+ * TLM space 217 - retired IDs stay retired, these are new ground. */
+#define CFE_MISSION_GS_TCP_CMD_TOPICID 219
+#define CFE_MISSION_GS_TCP_RESYNC_TOPICID 220
+#define CFE_MISSION_GS_TCP_VCC_TLM_TOPICID 218
+
 /* cFS TIME service command port, block-relative (cfe-topicids.xml:
  * TIME_CMD = TELECOMMAND_BASE_TOPICID + 5). The link slaves mission MET to
  * the sim timecode over this port. */
