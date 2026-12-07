@@ -1,0 +1,172 @@
+"""ATS APPEND: the second door into a stored ladder (ground law + craft law pins).
+
+Append is a TABLE wearing a different label: compose an image for
+``SC.APPEND_TBL`` (registered at 8 000 B - half the ATS, read from the craft's
+headers), walk the SAME put/LOAD/VALIDATE/ACTIVATE ladder, and upon activation
+the table services themselves send sc a Manage-Table request that runs
+``SC_UpdateAppend`` (EID 97). Then ``SC_APPEND_ATS {AtsNum}`` (CC 11) merges it
+into the target ATS (EID 98), or refuses the whole thing with words:
+
+  * 100 - the target ATS is empty;
+  * 101 - the append table is empty (a load cannot even VALIDATE empty:
+    the shared verifier says "table is empty" first);
+  * 102 - it does not fit, naming all four numbers.
+
+The merge (``SC_ProcessAppend``) copies the segment to the end of the ATS
+buffer, grows AtsSize (AtpFreeBytes follows), rebuilds the TIME-SORTED index -
+appended rows interleave by time, they do not have to come after - and if the
+target was executing, restarts it from NOW: every past entry is marked SKIPPED,
+the already-executed ones included (upstream's own comment says so), and the
+graft's skip voice (EID 140) names the whole range the restart lost. Refused
+whole, fired whole; the bench (sim/append_flight.py) flies it.
+
+Numbering is the ground's duty: the merge keys rows by COMMAND NUMBER, and a
+reused number silently replaces the live entry's offset record ("count only
+new commands, not replaced commands") - so an append image numbers from
+``cmd_start`` clear of the running ladder's used numbers.
+"""
+
+from __future__ import annotations
+
+import re
+import struct
+
+from sim.ats_compose import (
+    APPEND_BUFF_BYTES,
+    APPEND_TABLE_NAME,
+    ATS_BUFF_BYTES,
+    ATS_HDR_BYTES,
+    AtsComposeError,
+    AtsSequence,
+)
+from sim.parts import REPO
+
+SC_DIR = REPO / "cfs_mission/mission/apps/sc"
+FCNCODES = (SC_DIR / "fsw/inc/sc_fcncodes.h").read_text(encoding="utf-8")
+EVENTS = (SC_DIR / "fsw/inc/sc_events.h").read_text(encoding="utf-8")
+LOADS = (SC_DIR / "fsw/src/sc_loads.c").read_text(encoding="utf-8")
+ATSRQ = (SC_DIR / "fsw/src/sc_atsrq.c").read_text(encoding="utf-8")
+INT_CFG = (SC_DIR / "fsw/inc/sc_internal_cfg.h").read_text(encoding="utf-8")
+IFACE_CFG = (SC_DIR / "fsw/inc/sc_interface_cfg.h").read_text(encoding="utf-8")
+
+APPEND_NAME = APPEND_TABLE_NAME  # the composer owns the name; this file just uses it
+
+
+def _define(header: str, name: str) -> str:
+    hit = re.search(rf"#define {name}\s+(\S+)", header)
+    if hit is None:
+        raise AssertionError(f"{name} is gone from the craft header")
+    return hit.group(1)
+
+
+def test_the_append_door_reads_its_numbers_from_the_craft() -> None:
+    """CC, EIDs, name, size: the ground's constants are the craft's constants."""
+    assert _define(FCNCODES, "SC_APPEND_ATS_CC") == "11"
+    for name, want in {
+        "SC_UPDATE_APPEND_EID": "97",
+        "SC_APPEND_CMD_INF_EID": "98",
+        "SC_APPEND_CMD_ARG_ERR_EID": "99",
+        "SC_APPEND_CMD_TGT_ERR_EID": "100",
+        "SC_APPEND_CMD_SRC_ERR_EID": "101",
+        "SC_APPEND_CMD_FIT_ERR_EID": "102",
+    }.items():
+        assert _define(EVENTS, name) == want, name
+
+    # the registered name is the singleton APPEND_TBL (no %d suffix - unlike
+    # ATS_TBL1/2, there is exactly one append table), prefixed by the app.
+    assert 'DEFAULT_SC_INTERNAL_APPEND_TABLE_NAME "APPEND_TBL"' in INT_CFG
+    registered = _define(INT_CFG, "DEFAULT_SC_INTERNAL_APPEND_TABLE_NAME").strip('"')
+    assert APPEND_TABLE_NAME == f"SC.{registered}"  # the ground's name IS the craft's
+    # ... and the size the craft REGISTERS is what a LOAD's NumBytes must equal:
+    # SC_APPEND_BUFF_SIZE32 * 4, SC_APPEND_BUFF_SIZE32 = SC_APPEND_BUFF_SIZE / 2.
+    default = int(_define(IFACE_CFG, "DEFAULT_SC_INTERFACE_APPEND_BUFF_SIZE"))
+    assert (default // 2) * 4 == APPEND_BUFF_BYTES == 8000
+    # the craft's header says the append buffer is "Half of ATS_BUFF_SIZE"; the
+    # ground's two constants must keep that ratio or one door is lying about its size.
+    assert default * 2 == int(_define(IFACE_CFG, "DEFAULT_SC_INTERFACE_ATS_BUFF_SIZE"))
+    assert APPEND_BUFF_BYTES * 2 == ATS_BUFF_BYTES
+
+
+def test_an_append_image_is_the_same_format_wearing_another_label() -> None:
+    """8116 B total, the label claims SC.APPEND_TBL, the v2 header wire is unchanged."""
+    seq = AtsSequence(table_name=APPEND_NAME, buffer_bytes=APPEND_BUFF_BYTES, cmd_start=4)
+    seq.add_command(20.5, "FCS_CMD.EnableCmd")
+    img = seq.image(description="append law pin")
+    assert len(img) == 116 + APPEND_BUFF_BYTES
+    assert img[:4] == b"cFE1"  # the loader's magic is the file's, not the app's
+    # the measured image layout: 64 B FS header, then a 12 B table preamble
+    # (three u32s: 0, 0, data length), then the 40 B table name. 64+12+40 = 116.
+    assert img[76:116].rstrip(b"\x00") == b"SC.APPEND_TBL"
+    # the v2 wire shape at the same offset as the ATS door: [Secs u32][CmdNumber u16][Frac u16]
+    secs, num, frac = struct.unpack_from("<IHH", img, 116)
+    assert (secs, num, frac) == (20, 4, 32768)
+    # the table header's data length equals the REGISTERED size, as ATS taught:
+    # a LOAD whose length disagrees with CFE_TBL_Register is refused on the craft.
+    assert struct.unpack_from(">I", img, 72)[0] == APPEND_BUFF_BYTES
+
+
+def test_the_numbering_door_is_the_grounds_duty() -> None:
+    """cmd_start numbers rows clear of the live ladder; the default numbers from 1.
+
+    The replace law is the reason (pinned from the craft's own comment): the
+    merge keys by command number and a reused number REPLACES the live entry's
+    offset record rather than adding a row. So the append image above starts
+    at 4, and the ATS door - flown by every bench - still starts at 1.
+    """
+    assert "count only new commands, not replaced commands" in LOADS
+    base = AtsSequence()
+    base.add_command(20.0, "FCS_CMD.NoopCmd")
+    assert struct.unpack_from("<IHH", base.image(), 116)[1] == 1
+    append = AtsSequence(table_name=APPEND_NAME, buffer_bytes=APPEND_BUFF_BYTES, cmd_start=2)
+    append.add_command(30.5, "FCS_CMD.NoopCmd")
+    assert struct.unpack_from("<IHH", append.image(), 116)[1] == 2  # would replace live row 1!
+
+
+def test_capacity_is_honest_per_door() -> None:
+    """The append door refuses at ITS 8 000 B, and names which buffer it means.
+
+    A row is 16 B here (8 B v2 header + an 8 B FCS Noop image), so 500 rows land
+    exactly on the buffer: the door must hear "no room for the terminator" one
+    row before it hears "past the buffer", and the second refusal must say
+    WHICH table it means - an append that silently sized itself as an ATS would
+    sail through here and be refused on the craft with a stranger message.
+    """
+    room = (APPEND_BUFF_BYTES - ATS_HDR_BYTES) // (ATS_HDR_BYTES + 8)  # 499 rows of 16 B
+    seq = AtsSequence(table_name=APPEND_NAME, buffer_bytes=APPEND_BUFF_BYTES)
+    for k in range(room):
+        seq.add_command(10.0 + k, "FCS_CMD.NoopCmd")
+    assert len(seq.image()) == 116 + APPEND_BUFF_BYTES
+
+    seq.add_command(9000.0, "FCS_CMD.NoopCmd")  # body lands on 8 000 B exactly
+    try:
+        seq.image()
+    except AtsComposeError as held:
+        assert "terminating entry" in str(held)
+    else:
+        raise AssertionError("a full-to-the-last-byte append composed: no terminator room?")
+
+    seq.add_command(9999.0, "FCS_CMD.NoopCmd")  # one row more: past the buffer itself
+    try:
+        seq.image()
+    except AtsComposeError as held:
+        assert APPEND_NAME in str(held) and "8000" in str(held)
+    else:
+        raise AssertionError("an over-buffer append composed: the append door is open")
+
+
+def test_the_merge_law_is_what_the_bench_grades_against() -> None:
+    """ProcessAppend's promises, pinned at the source: interleave, restart, re-skip.
+
+    The flight (sim/append_flight.py) is the proof; these strings are the law it
+    proves - if the source changes under the bench, these pins stop the change
+    quietly becoming a different law.
+    """
+    assert "rebuild time sorted list of commands" in LOADS  # interleave by time
+    assert "re-start the ats" in LOADS  # a running ATP is restarted from NOW
+    # the restart's own comment, quoted as it is written (wrapped in the source)
+    assert "past due entries" in LOADS
+    assert "been executed and all of the new entries with an old time" in LOADS
+    # the fit refusal names all four numbers (the bench quotes them back on a refusal)
+    assert "Append ATS %c error: ATS size = %d, Append size = %d, ATS buffer = %d" in ATSRQ
+    # the empty-target refusal, which the bench flies as its refusal rung
+    assert "Append ATS %c error: ATS table is empty" in ATSRQ

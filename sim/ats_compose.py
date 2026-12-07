@@ -57,6 +57,17 @@ SC_MAX_ATS_CMDS = 1000
 ATS_BUFF_BYTES = 8000 * 2
 ATS_HDR_BYTES = 8  # SC_AtsEntryHeader_t v2: TimeTag_Secs(u32), CmdNumber(u16), TimeTag_Frac(u16)
 ATS_TAG_MAX_SECS = 2**32 - 1  # the seconds half's own u32 limit (~136 y of MET, ORRERY law v2)
+# The Append ATS table (SC.APPEND_TBL): the craft registers it at
+# SC_APPEND_BUFF_SIZE32 * 4 bytes, where SC_APPEND_BUFF_SIZE32 = SC_APPEND_BUFF_SIZE / 2
+# and the mission's DEFAULT_SC_INTERFACE_APPEND_BUFF_SIZE = 4000 uint16s (half the ATS,
+# mission/apps/sc/fsw/inc/sc_interface_cfg.h). LOAD's NumBytes must equal the
+# registration, so - like ATS_BUFF_BYTES - this number is read from the craft, not guessed.
+APPEND_BUFF_BYTES = 4000 * 2
+# The table object's name, exactly as the craft registers it: the ATS pair gets
+# an index suffix at registration (ATS_TBL1, ATS_TBL2), the append table is a
+# singleton - no suffix. "SC." is the ground's prefix for a fully qualified
+# table name in CFE_TBL LOAD/VALIDATE/ACTIVATE.
+APPEND_TABLE_NAME = "SC.APPEND_TBL"
 ATS_TAG_FRAC_SCALE = 65536  # the fraction half's units: 1/65536 s per count
 
 # CFE table image header, measured from the fleet's own table files
@@ -264,13 +275,26 @@ class AtsSequence:
 
     entries: list[tuple[float, bytes]] = field(default_factory=list)
     table_name: str = "SC.ATS_TBL1"
+    buffer_bytes: int = ATS_BUFF_BYTES
+    cmd_start: int = 1
+    """The table an image claims to be, and the buffer it must fill.
+
+    The DEFAULTS are the flown ATS: name SC.ATS_TBL1, 16 000 B of data,
+    commands numbered from 1. An APPEND image is the same format wearing a
+    different label: name SC.APPEND_TBL, buffer_bytes=APPEND_BUFF_BYTES (the
+    craft registers 8 000 B), and cmd_start MUST clear the running ATS's used
+    numbers - SC_ProcessAppend keys each merged row by its command number, so
+    a reused number REPLACES the live entry's offset record rather than
+    adding a row (sc_loads.c: "count only new commands, not replaced
+    commands"). Unique numbering is the ground's duty.
+    """
 
     def add(self, time_s: float, image: bytes) -> None:
         """Append (absolute SCT second, wire image); the time law is checked here.
 
-        The time law (ORRERY tag law): a tag is absolute seconds and may
-        carry a fraction; the seconds half is a u16, so the ceiling is
-        65535 s and a tag past it is refused here - the wire cannot
+        The time law (ORRERY tag law v2): a tag is absolute seconds and may
+        carry a fraction; the seconds half is a u32, so the ceiling is
+        2^32-1 s (~136 y) and a tag past it is refused here - the wire cannot
         express it and the craft cannot misread it, but a ground that
         shipped it would be shipping a lie. Negative tags and non-numbers
         are refused the same way. Ties remain legal (same-instant FIFO,
@@ -341,20 +365,21 @@ class AtsSequence:
     def image(self, description: str = "orrery ground-composed ATS") -> bytes:
         """CFE table file for this sequence, padded to the full ATS buffer."""
         body = bytearray()
-        for num, (time_s, packet) in enumerate(self.entries, start=1):
+        for num, (time_s, packet) in enumerate(self.entries, start=self.cmd_start):
             if len(packet) % 4:
                 raise AtsComposeError(f"entry {num}: image not word-aligned")
             secs, frac = self._encode_tag(time_s)
             body += struct.pack("<IHH", secs, num, frac)  # ORRERY law v2 wire shape, 8 B
             body += packet
             body += b"\x00" * (-len(packet) % 4)
-        if len(body) > ATS_BUFF_BYTES:
+        if len(body) > self.buffer_bytes:
             raise AtsComposeError(
-                f"sequence is {len(body)} B, the ATS buffer holds {ATS_BUFF_BYTES} B"
+                f"sequence is {len(body)} B, the {self.table_name} buffer "
+                f"holds {self.buffer_bytes} B"
             )
-        if len(body) > ATS_BUFF_BYTES - ATS_HDR_BYTES:
+        if len(body) > self.buffer_bytes - ATS_HDR_BYTES:
             raise AtsComposeError("sequence leaves no room for the terminating entry")
-        body += b"\x00" * (ATS_BUFF_BYTES - len(body))
+        body += b"\x00" * (self.buffer_bytes - len(body))
 
         desc = description.encode()[:_DESC_BYTES].ljust(_DESC_BYTES, b"\x00")
         name = self.table_name.encode()[:_TBL_NAME_BYTES].ljust(_TBL_NAME_BYTES, b"\x00")
@@ -371,5 +396,5 @@ class AtsSequence:
         )
         head += desc
         assert len(head) == _CFE_HDR_LEN, "FS header drifted from the measured image"
-        tbl = struct.pack(">3I", 0, 0, ATS_BUFF_BYTES) + name
+        tbl = struct.pack(">3I", 0, 0, self.buffer_bytes) + name
         return head + tbl + body
