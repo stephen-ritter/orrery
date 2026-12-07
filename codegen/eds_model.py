@@ -682,9 +682,19 @@ def load_eds(cfs_root: Path, mission_def_files: list[Path], extra_files: list[Pa
 
     The checkout file list comes from :func:`codegen.eds_sources.core_xml_files`,
     the same enumeration the EdsLib runtime-database build in ``edslink/`` uses.
+
+    A mission app package passed in ``extra_files`` SHADOWS the core file of
+    the same name (the rule :func:`codegen.eds_sources.all_xml_files` states):
+    the mission rewrites an app's wire law together with its dictionary, and
+    this runtime model is what every ground decoder builds from - if it still
+    read the core's copy, the craft's widened SC_HK row would misparse two
+    fields deep while every pin said v2 (TAG-LAW v2, 2026-12-07).
     """
     eds = Eds()
+    shadowed = {path.name for path in extra_files}
     for path in core_xml_files(cfs_root):
+        if path.name in shadowed:
+            continue
         eds.load_xml(path)
     for path in extra_files:
         eds.load_xml(path)

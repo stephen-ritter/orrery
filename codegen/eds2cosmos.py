@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from codegen.eds_model import Eds, Item, Packet, Padding, humanize_field, load_eds
+from codegen.eds_sources import mission_app_xml_files
 
 TARGET = "SAT_CHIEF"
 
@@ -444,7 +445,9 @@ def build_eds(cfs: Path, mission_defs: Path) -> Eds:
     mission_files = sorted(mission_defs.glob("*.xml"))
     if not mission_files:
         raise SystemExit(f"no mission define XMLs under {mission_defs}")
-    return load_eds(cfs, mission_files, extra_files=[])
+    # mission/apps/<APP>/eds packages shadow their core namesakes INSIDE load_eds;
+    # passing them here is how the ground's runtime model speaks the graft's wire
+    return load_eds(cfs, mission_files, extra_files=mission_app_xml_files())
 
 
 # ---------------------------------------------------------------------------

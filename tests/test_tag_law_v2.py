@@ -151,6 +151,28 @@ def test_the_jump_evs_prints_through_the_law_not_by_hand() -> None:
     )
 
 
+def test_the_runtime_model_door_speaks_the_graft_wire() -> None:
+    """The shadow rule must bite the DECODER, not just the generated files.
+
+    Every ground client builds its model through build_eds; if that door kept
+    reading the core's sc.xml while the firmware sends u64 NextAtsTime, the
+    SC_HK row would misparse two fields deep and every text pin above would
+    still pass. This is the pin that makes the bypass loud.
+    """
+    from codegen.eds2cosmos import build_eds
+    from sim.ground_probe import CFS, MISSION_DEFS
+
+    eds = build_eds(CFS, MISSION_DEFS)
+    pkts = {p.name: p for p in eds.packets()}
+    hk = pkts["SC_HK_TLM"]
+    nxt = next(i for i in hk.items if i.name.endswith(".NextAtsTime"))
+    assert nxt.bits == 64, f"the decoder still holds NextAtsTime at {nxt.bits} bits"
+    # the leaf BEFORE it is the u32 wakeup count - walking the model in order,
+    # a stale 32-bit NextAtsTime would shift every field after it by 4 bytes
+    names = [i.name for i in hk.items]
+    assert names[names.index(nxt.name) - 1].endswith(".NextRtsWakeupCnt")
+
+
 def test_pack_and_unpack_agree_at_the_ceiling_and_the_corner() -> None:
     """The C law restated in python: pack(unpack(tag)) == tag for legal tags.
 
