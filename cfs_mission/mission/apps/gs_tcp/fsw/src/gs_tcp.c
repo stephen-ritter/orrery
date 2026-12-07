@@ -783,7 +783,7 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             GS_TCP_AppData.Vcc = Gcc;
             GS_TCP_AppData.GccResyncs++;
             CFE_EVS_SendEvent(GS_TCP_GCC_RESYNC_ERR_EID, CFE_EVS_EventType_ERROR,
-                              "ground command count re-baselined: vcc %lu -> %lu (resync=%lu),"
+                              "ground command count re-baselined: vcc=%lu -> %lu (resync=%lu),"
                               " next frame must carry %lu",
                               (unsigned long)Old, (unsigned long)Gcc,
                               (unsigned long)GS_TCP_AppData.GccResyncs,
