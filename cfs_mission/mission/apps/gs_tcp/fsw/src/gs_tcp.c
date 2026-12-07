@@ -786,14 +786,14 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             {
                 /* behind: the station restarted under this boot and frames this
                  * boot never saw are gone; ahead: it skipped numbers. Either
-                 * way a number would not have rescued this frame. */
+                 * way this frame was not the next legal one, number or no
+                 * number, so it goes to the cost column. */
                 GS_TCP_AppData.GccLost++;
             }
             else
             {
                 GS_TCP_AppData.GccStation++;
             }
-            GS_TCP_AppData.StationNext = (GS_TCP_AppData.StationNext + 1u) & GS_TCP_GCC_MAX;
             if (!GS_TCP_BareNamed(LawMsgId))
             {
                 CFE_EVS_SendEvent(GS_TCP_GCC_BARE_INF_EID, CFE_EVS_EventType_ERROR,
@@ -858,6 +858,13 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             GS_TCP_AppData.Vcc = Gcc;
             GS_TCP_AppData.GccAccepted++;
         }
+
+        /* The shadow advances once per frame the door READ, tagged or bare,
+         * accepted or refused: a station consumes a count whenever it WRITES,
+         * and a refused command still cost it a number. Anchored at RESYNC.
+         * One line, one place - the recurrence is the model, so it must not be
+         * spelled out per branch (the first two flights each missed a branch). */
+        GS_TCP_AppData.StationNext = (GS_TCP_AppData.StationNext + 1u) & GS_TCP_GCC_MAX;
 
         if (Obey)
         {

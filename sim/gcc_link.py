@@ -116,8 +116,9 @@ def station_model(refused: int, vcc: int) -> int:
     plus however many frames it has written since. A station restarts its
     counter when its session restarts and says so with RESYNC, so the
     announcement is what anchors the book: the vehicle resets the shadow to
-    ``gcc + 1`` there and advances it once per bare refusal afterward (one
-    recurrence, two places - the pin keeps them one law). Agree -> the refusal
+    ``gcc + 1`` there and advances it once per frame the door READS after it -
+    a refused command still costs its writer a number (one recurrence, two
+    places - the pin keeps them one law). Agree -> the refusal
     cost nothing but the missing number (C2's scoreboard). Disagree -> the
     station restarted WITHOUT announcing, or skipped, and the frame would have
     been lost whatever it carried. The model is stated in the row's own field

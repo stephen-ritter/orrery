@@ -126,8 +126,10 @@ def test_the_cost_model_is_the_same_law_in_both_languages() -> None:
         "gs_tcp.c no longer derives the station's expected count from vcc + refused + 1: "
         "if the model moved, sim/gcc_link.station_model moves with it, in the same commit"
     )
-    assert "GS_TCP_AppData.StationNext + 1u" in source, (
-        "the shadow must advance once per bare frame - that is the whole model"
+    assert source.count("GS_TCP_AppData.StationNext = (GS_TCP_AppData.StationNext + 1u) &") == 1, (
+        "the shadow advances once per frame the door READS - tagged or bare, obeyed "
+        "or refused - and only at one place; per-branch arithmetic is how this model "
+        "missed a branch on each of its first two flights"
     )
     assert "GS_TCP_AppData.StationNext = (Gcc + 1u) & GS_TCP_GCC_MAX" in source, (
         "a resync must re-anchor the shadow: the station's counter is what it "
