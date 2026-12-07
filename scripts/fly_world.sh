@@ -134,7 +134,12 @@ rc=0
 CLIENT_ARGS=()
 [ -n "${START_FRAME:-}" ] && CLIENT_ARGS+=(--start-frame "$START_FRAME")
 [ -n "${GAIN_FRAME:-}" ] && CLIENT_ARGS+=(--gain-frame "$GAIN_FRAME")
-uv run python -m sim.fcs_probe --instance "$INSTANCE" "${CLIENT_ARGS[@]}" || rc=$?
+# A gate that grades a different law flies a different client through this same
+# world (sim/command_count.py does exactly that). The frame anchors above belong to
+# fcs_probe, so a client that is not fcs_probe must not be handed them.
+CLIENT="${CLIENT:-sim.fcs_probe}"
+if [ "$CLIENT" != "sim.fcs_probe" ]; then CLIENT_ARGS=(); fi
+uv run python -m "$CLIENT" --instance "$INSTANCE" "${CLIENT_ARGS[@]}" || rc=$?
 
 # A lockstep gate that died exits the scenario with rc=2 within ack-timeout;
 # surface that as the headline, not as a downstream "stuck in stage" timeout.
