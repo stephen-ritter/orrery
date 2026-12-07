@@ -116,6 +116,14 @@ REFUSAL_IDS = {
     "EID_COUNTED": ("SC_UPDATE_APPEND_EID", "Update Append ATS Table"),
     "EID_MERGED": ("SC_APPEND_CMD_INF_EID", "ATS entries appended"),
 }
+DRAIN_IDS = {
+    "EID_NOT_LDED": ("SC_SWITCH_ATS_CMD_NOT_LDED_ERR_EID", "Destination ATS Not Loaded"),
+    "EID_PEND": ("SC_SWITCH_ATS_CMD_INF_EID", "Switch ATS is Pending"),
+    "EID_IDLE": ("SC_SWITCH_ATS_CMD_IDLE_ERR_EID", "Switch ATS Rejected"),
+    "EID_SWITCHED": ("SC_ATS_SERVICE_SWTCH_INF_EID", "ATS Switched from"),
+    "EID_COMPLETED": ("SC_ATS_COMPL_INF_EID", "Execution Completed"),
+    "EID_SKIP_VOICE": ("SC_ATS_SKIPPED_ROWS_INF_EID", "overtaken by the clock"),
+}
 JUMP_IDS = {
     "EID_STOPPED": ("SC_JUMPATS_CMD_STOPPED_ERR_EID", "All ATS commands were skipped"),
     "EID_RESUMED": ("SC_JUMP_ATS_INF_EID", "Next ATS command time in the ATP"),
@@ -326,6 +334,7 @@ def test_no_bench_grades_an_invented_event_id() -> None:
         ("sim/append_refusals.py", REFUSAL_IDS),
         ("sim/append_rollover.py", ROLLOVER_IDS),
         ("sim/append_jump.py", JUMP_IDS),
+        ("sim/switch_drain.py", DRAIN_IDS),
     ):
         declared = _bench_eids((REPO / bench).read_text(encoding="utf-8"))
         for const, (symbol, phrase) in law.items():

@@ -44,6 +44,8 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bash "$REPO/scripts/firmware.sh" check
 RUNTIME="${RUNTIME:-docker}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
+# RUNG=drain asks for a rollover against a DRAINING ladder - the one window where
+# the craft cancels the switch in silence - so its world ends past B's last row.
 # RUNG=jump re-plans a RUNNING ladder from the ground (JUMP_ATS: resume, stop,
 # refuse) and its world ends at the last row's tag plus damping room.
 # RUNG=good flies the merge (the last appended row is due at 200, graded at 208);
@@ -57,6 +59,7 @@ case "$RUNG" in
     refusals) CLIENT="sim.append_refusals"; DEFAULT_DURATION=145 ;;
     rollover) CLIENT="sim.append_rollover"; DEFAULT_DURATION=270 ;;
     jump) CLIENT="sim.append_jump"; DEFAULT_DURATION=205 ;;
+    drain) CLIENT="sim.switch_drain"; DEFAULT_DURATION=185 ;;
     *) echo "RUNG must be good or refusals (got '$RUNG')" >&2; exit 2 ;;
 esac
 SIM_DURATION="${SIM_DURATION:-$DEFAULT_DURATION}"

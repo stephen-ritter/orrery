@@ -167,13 +167,13 @@ def tbl_abort(tbl_cmd: Packet, name: str) -> bytes:
     return build_cmd(tbl_cmd.msgid, 9, name.encode().ljust(40, b"\x00"))
 
 
-def sc_start_ats(sc_cmd: Packet) -> bytes:
-    """SC START_ATS, ATS 1.
+def sc_start_ats(sc_cmd: Packet, ats_num: int = 1) -> bytes:
+    """SC START_ATS for one ATS (1 = A, 2 = B).
 
     AtsNum u16 LE + u16 pad, padded to the 12 B struct that sc_dispatch measures by (the
     honest subtype length the defs carry).
     """
-    return build_cmd(sc_cmd.msgid, 2, struct.pack("<HH", 1, 0))
+    return build_cmd(sc_cmd.msgid, 2, struct.pack("<HH", ats_num, 0))
 
 
 class FcsCounters:
