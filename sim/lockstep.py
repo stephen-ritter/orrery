@@ -854,7 +854,11 @@ class LockstepRig:
         """
         if self._stop.is_set():
             return
-        horizon = None if math.isinf(sim_time_s) else macros.sec2nano(sim_time_s)
+        # the target is a LABEL (run_to's contract on the labeled clock); CurrentNanos
+        # is raw - the horizon must be the target's elapsed equivalent or origin never ends
+        horizon = (
+            None if math.isinf(sim_time_s) else macros.sec2nano(sim_time_s - self.time_origin_s)
+        )
         period_ns = macros.sec2nano(self.control_period_s)
         wall_start = self._awake_now()
         prev_boundary_index = -1
@@ -880,7 +884,12 @@ class LockstepRig:
             prev_boundary_index = boundary_index
             self.control_tick()
             if self.pace_rate:
-                lag = wall_start + self.sim_time_s / self.pace_rate - self._awake_now()
+                # ELAPSED over pace, never the label: origin+1 s is a month of sleep
+                lag = (
+                    wall_start
+                    + (self.sim_time_s - self.time_origin_s) / self.pace_rate
+                    - self._awake_now()
+                )
                 if lag > 0:
                     time.sleep(lag)
             if self._stop.is_set():

@@ -49,3 +49,13 @@ def test_the_clock_origin_labels_the_wire_never_the_plant() -> None:
         "pace divides LABEL by wall-clock: an offset world would report millions "
         "of sim-seconds achieved on the first tick"
     )
+    # and inside run_to: the FIRST months flight measured both of these as a
+    # world that ticked once and then slept for a month, ending never
+    assert "macros.sec2nano(sim_time_s - self.time_origin_s)" in LOCKSTEP_SRC, (
+        "the run_to horizon compares a LABEL against raw CurrentNanos: an "
+        "offset world never reaches its stop line"
+    )
+    assert "(self.sim_time_s - self.time_origin_s) / self.pace_rate" in LOCKSTEP_SRC, (
+        "the pacer sleeps on the LABEL: origin+1 s is a 30-day time.sleep "
+        "(the measured failure of months flight one)"
+    )
