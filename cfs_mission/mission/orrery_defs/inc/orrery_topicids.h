@@ -75,7 +75,7 @@
  * TLM space 217 - retired IDs stay retired, these are new ground. */
 #define CFE_MISSION_GS_TCP_CMD_TOPICID 219
 #define CFE_MISSION_GS_TCP_RESYNC_TOPICID 220
-#define CFE_MISSION_GS_TCP_VCC_TLM_TOPICID 218
+#define CFE_MISSION_GS_TCP_VCC_TLM_TOPICID 221
 
 /* cFS TIME service command port, block-relative (cfe-topicids.xml:
  * TIME_CMD = TELECOMMAND_BASE_TOPICID + 5). The link slaves mission MET to

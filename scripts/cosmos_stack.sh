@@ -161,7 +161,7 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         widget an item that exists in the generated defs). The first
 #         screen the ground does not hand-write: what a bird carries is
 #         one row's fact, so the row says it (FACTORY 3b).
-GEM_VERSION=0.1.33
+GEM_VERSION=0.1.36
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \

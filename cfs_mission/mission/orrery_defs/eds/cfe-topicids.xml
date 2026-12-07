@@ -242,7 +242,13 @@
          (CMD 218, TLM 217); retired IDs stay retired, this is new ground. -->
     <Define name="GS_TCP_CMD_TOPICID"                 value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 219"/>
     <Define name="GS_TCP_RESYNC_TOPICID"              value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 220"/>
-    <Define name="GS_TCP_VCC_TLM_TOPICID"             value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 218"/>
+    <!-- 218 was GS_TCP_VCC_TLM once, and it was ALSO BSK_LINK_CONTACT_STATE_TLM:
+         two packets, one MsgId, both publishers, one decode (the station's read
+         of its own ledger came back as contact-state fields). The audit that
+         picked 218 miscounted the top of the heap; the uniqueness law in
+         tests/test_eds2cosmos.py now recomputes it. 218 stays CONTACT_STATE's;
+         VCC_TLM lives at 221, and a retired id stays retired. -->
+    <Define name="GS_TCP_VCC_TLM_TOPICID"             value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 221"/>
 
     <!-- BEGIN GENERATED (codegen/emit_frames.py): registered part topics -->
     <Define name="BSK_LINK_NAV_STATE_TLM_TOPICID"      value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 207" />

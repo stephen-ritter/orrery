@@ -20,5 +20,5 @@ Gem::Specification.new do |s|
   s.version = ENV['VERSION'] || ('0.1.0.' + Time.now.strftime('%Y%m%d%H%M%S'))
   # lib/ carries the station's command-count stamper (C2): a PROTOCOL line that
   # names a file the gem does not ship is an interface that never connects.
-  s.files = Dir.glob('targets/**/*') + Dir.glob('lib/**/*') + %w(plugin.txt README.md)
+  s.files = Dir.glob('targets/**/*') + Dir.glob('lib/**/*') + %w(plugin.txt README.md pyproject.toml requirements.txt)
 end

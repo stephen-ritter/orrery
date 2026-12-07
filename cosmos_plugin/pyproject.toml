@@ -1,0 +1,33 @@
+# The orrery plugin's Python package: the station's command-count stamper (C2).
+#
+# This file is why the PROTOCOL line can name a plugin-local file at all. The
+# interface microservice resolves `PROTOCOL WRITE lib/gcc_stamp_protocol.py`
+# with a plain Python import of module `lib.gcc_stamp_protocol` (OpenC3 turns
+# the path into dots - no path searching), and the ONLY way a plugin's python
+# reaches that import is the per-plugin venv the runtime builds and puts on
+# PYTHONPATH when the gem carries a pyproject.toml (plugin_model.rb; the venv
+# is /gems/plugin_venvs/<plugin>/.venv, applied per-microservice by
+# microservice_model.rb). A gem with lib/ but no pyproject installs NOTHING:
+# the microservice dies on ModuleNotFoundError('lib') and the interface never
+# even registers - which is precisely how this file's first load failed.
+#
+# The package is deliberately named `lib` so the import path matches the
+# PROTOCOL line character for character. Renaming either side detaches the
+# other; tests/test_gcc_stamp.py pins the manifest line, and the live gate
+# flies the frame. The plugin must NOT declare openc3 as a dependency: a
+# plugin-supplied openc3 would shadow the runtime's own library (the runtime
+# purges it for exactly this reason - do not fight it, do not re-add it).
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openc3-cosmos-orrery-lib"
+version = "0.1.0"
+description = "orrery station protocols: the ground command count stamper (COMMAND-COUNT C2)"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+packages = ["lib"]
+package-dir = { "lib" = "lib" }

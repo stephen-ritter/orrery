@@ -1,0 +1,24 @@
+# The orrery plugin's own Python package: the station's command-count stamper.
+#
+# WHY THIS FILE EXISTS AT ALL. The interface microservice resolves
+# `PROTOCOL WRITE lib/gcc_stamp_protocol.py` with a plain Python import of the
+# module `lib.gcc_stamp_protocol` - OpenC3 turns the path into dots and calls
+# import_module; it does not search paths or download files. The only way a
+# plugin's python reaches that import is the per-plugin venv the runtime builds
+# at load and puts on the interface's PYTHONPATH (plugin_model.rb sees this
+# file, runs /openc3/bin/uvinstall, and microservice_operator.rb wires the
+# venv in). A gem carrying lib/ but no installable package installs NOTHING:
+# uv reads zero dependencies off pyproject.toml's [project], says
+# "installed successfully", and the interface dies on ModuleNotFoundError('lib')
+# without ever registering - the exact, silent, loud failure of the first load.
+#
+# `file:./` is the whole trick: uvinstall runs `uv pip install` with the CWD at
+# the extracted gem, and uv resolves a relative file URL against that CWD -
+# verified inside this deployment's own operator container before it was trusted.
+# requirements.txt (not pyproject alone) is what selects the install path; the
+# pyproject.toml beside it is the package's own metadata. Do not convert this
+# to a bare `.`: pip reads that as relative to the requirements FILE's own
+# directory, uv wants a URL, and both readings have been tested here - this
+# spelling is the one that installs.
+
+file:./

@@ -565,6 +565,59 @@ def test_time_command_twins_match_the_model(packets: list[Packet]) -> None:
     assert _pkt(packets, "BSK_LINK_TIME_SYNC").byte_offset(".Mode") == 8
 
 
+# Core app pairs that SHARE MsgIds by upstream design (a lab build swaps one
+# for the other; both are never booted). Anything else sharing a number is a
+# defect, not an alias, and the list here is the whole permission.
+SHARED_TOPIC_ALIASES: dict[str, set[frozenset[str]]] = {
+    "TELECOMMAND_BASE_TOPICID": {
+        frozenset({"TO_CMD", "TO_LAB_CMD"}),
+        frozenset({"TO_SEND_HK", "TO_LAB_SEND_HK"}),
+        frozenset({"CI_CMD", "CI_LAB_CMD"}),
+        frozenset({"CI_SEND_HK", "CI_LAB_SEND_HK"}),
+        frozenset({"CI_READ_UPLINK", "CI_LAB_READ_UPLINK"}),
+    },
+    "TELEMETRY_BASE_TOPICID": {
+        frozenset({"TO_HK_TLM", "TO_LAB_HK_TLM"}),
+        frozenset({"TO_DATA_TYPES", "TO_LAB_DATA_TYPES"}),
+        frozenset({"CI_HK_TLM", "CI_LAB_HK_TLM"}),
+        frozenset({"ES_SHELL_TLM", "TESTCASE_HK_TLM"}),
+    },
+}
+
+
+def test_no_two_packets_share_a_topic() -> None:
+    """One number, one packet - the collision the C1a audit walked into.
+
+    GS_TCP_VCC_TLM was allocated 218 above "the top of the heap"; 218 was also
+    BSK_LINK_CONTACT_STATE_TLM. Both apps published 0x08DA, the beacon forwarded
+    one packet's bytes under the other's name, and the station's read of its own
+    command ledger came back as contact-state fields. NOTHING offline noticed:
+    the mirrors all agreed, because the EDS said the lie consistently. A count
+    pin cannot catch a collision - only a set can. Hence this door: every topic
+    number belongs to exactly one packet, and the exceptions are named upstream
+    alias pairs, listed, finite, and checkable.
+    """
+    import re
+
+    xml = (MISSION_DEFS / "cfe-topicids.xml").read_text()
+    per_base: dict[str, dict[int, list[str]]] = {}
+    for name, base, value in re.findall(
+        r'<Define name="([A-Z0-9_]+)_TOPICID"\s+'
+        r'value="\$\{CFE_MISSION/(TELE\w+_BASE_TOPICID)\} \+ (\d+)"',
+        xml,
+    ):
+        per_base.setdefault(base, {}).setdefault(int(value), []).append(name)
+
+    for base, by_value in per_base.items():
+        allowed = SHARED_TOPIC_ALIASES.get(base, set())
+        for number, names in sorted(by_value.items()):
+            if len(names) > 1:
+                assert frozenset(names) in allowed, (
+                    f"{base} + {number} is claimed by {sorted(names)}: not a listed alias pair. "
+                    "Renumber the newer packet (a retired id stays retired - the field remembers)"
+                )
+
+
 def test_topicids_header_mirrors_xml() -> None:
     """orrery_topicids.h == the topic <Define> values in cfe-topicids.xml."""
     import re
