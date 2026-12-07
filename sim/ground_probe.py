@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from codegen.eds2cosmos import build_eds
+from sim import gcc_link
 
 REPO = Path(__file__).resolve().parents[1]
 CFS = REPO / "cfs_mission/cFS"
@@ -73,6 +74,17 @@ class GroundClient:
 
     Two connections, mirroring the satellite: telemetry arrives on the beacon
     port, commands leave on the uplink port.
+
+    Every command leaving this class carries the ground command count (COMMAND-COUNT,
+    `sim/gcc_link.py`): four bytes ahead of the frame, stamped here and nowhere else,
+    one counter per session. That is the single point the rung depends on - the count
+    is stamped AT SEND, the only moment the ground knows it sent - and
+    `tests/test_uplink_chokepoint.py` is what keeps it the single point.
+
+    The counter starts at 1 for a new session and counts up. A *reconnect* therefore
+    restarts it while the vehicle remembers the last count it heard: that is not a
+    bug to hide, it is the failure resync exists for, and a bench that reconnects
+    mid-boot must expect the vehicle to disagree until the link is re-baselined.
     """
 
     def __init__(self, host: str = "127.0.0.1", tlm_port: int = 5050, cmd_port: int = 5051) -> None:
@@ -82,6 +94,7 @@ class GroundClient:
         self.cmd = socket.create_connection((host, cmd_port), timeout=5)
         self.tlm_port = tlm_port
         self._buf = b""
+        self.gcc = 0  # the last count stamped on this session; 0 means "not yet"
 
     def close(self) -> None:
         """Close both TCP sessions."""
@@ -106,7 +119,24 @@ class GroundClient:
         return None
 
     def send_packet(self, data: bytes) -> None:
-        """Inject one complete CCSDS command packet (uplink port)."""
+        """Inject one complete CCSDS command packet (uplink port), counted.
+
+        The prefix is prepended here and not inside `build_cmd`, so every command
+        definition, checksum and stored ATS row stays byte-identical: the count rides
+        outside the frame it labels.
+        """
+        self.gcc = (self.gcc + 1) & gcc_link.MAX_COUNTER
+        self.cmd.sendall(gcc_link.stamp(self.gcc) + data)
+
+    def send_unstamped(self, data: bytes) -> None:
+        """Write a command frame with NO ground count, on purpose.
+
+        This exists for one reason: a bench has to be able to prove the vehicle
+        *notices* an unstamped ground, the same way `send_on_beacon` exists to prove
+        the beacon refuses. It is the door's second and only other outlet, it is
+        named in the test that guards the door, and nothing in a mission plan should
+        ever call it.
+        """
         self.cmd.sendall(data)
 
     def send_on_beacon(self, data: bytes) -> None:

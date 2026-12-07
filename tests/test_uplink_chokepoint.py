@@ -84,6 +84,16 @@ SOCKET_WRITERS: dict[str, str] = {
     "tests/test_truth_client.py": "sends a gate packet to a fake truth client",
 }
 
+#: The door's own outlets to the uplink, and what each one is for. `send_packet` is
+#: the law: it stamps. `send_unstamped` is the experiment that proves the vehicle
+#: notices a ground without a law - the same shape as `send_on_beacon`, which exists
+#: only to prove the beacon refuses. A third outlet is a second door with a better
+#: name.
+UPLINK_OUTLETS: dict[str, str] = {
+    "send_packet": "stamps the count, then writes: every mission command leaves here",
+    "send_unstamped": "writes bare, on purpose, so a bench can prove the craft notices",
+}
+
 #: Files allowed to write to the BEACON port, which must not work. One exists so the
 #: refusal is proven rather than assumed; a second means someone started using the
 #: beacon as a door, and the craft is the one that will tell us, in flight, by
@@ -210,41 +220,73 @@ def test_no_command_frame_bypasses_the_door() -> None:
     )
 
 
-def test_the_door_writes_the_uplink_in_exactly_one_line() -> None:
-    """The uplink write is one ``sendall`` on the cmd socket, and nothing else.
+def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
+    """One named function in a module, failing loudly if it is not exactly one."""
+    found = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name]
+    assert len(found) == 1, f"{name} must be defined exactly once"
+    return found[0]
 
-    This is the claim the rung is built on: the GCC prefix is ONE line in ONE
-    function, so no sender can drift out of it and `build_cmd` stays byte-identical.
-    If the door ever grows a second write, or starts framing inside itself before the
-    stamping slice owns the byte law, this fails and says why that matters.
-    """
-    tree = ast.parse((REPO / DOOR).read_text(encoding="utf-8"))
-    stampers = [
-        n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "send_packet"
-    ]
-    assert len(stampers) == 1, f"{DOOR} must define send_packet exactly once"
-    writes = [
+
+def _writes_in(func: ast.FunctionDef) -> list[str]:
+    """Every socket write inside a function, as source text."""
+    return [
         ast.unparse(node)
-        for node in ast.walk(stampers[0])
+        for node in ast.walk(func)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr in WRITERS
     ]
-    assert writes == ["self.cmd.sendall(data)"], (
-        f"the uplink door writes {writes}, expected one sendall on self.cmd: the ground command "
-        "count must be attached in one place, and this test is what keeps it there"
+
+
+def test_the_door_has_exactly_the_outlets_on_the_record() -> None:
+    """The uplink leaves the yard through two named functions, and no others.
+
+    This is the claim the rung is built on: the ground command count is attached in
+    ONE place, so no sender can drift out of it and `build_cmd` stays
+    byte-identical. The one exception is the bare outlet a bench uses to prove the
+    craft notices - named on the record rather than discovered in a flight.
+    """
+    tree = ast.parse((REPO / DOOR).read_text(encoding="utf-8"))
+    owners = sorted(
+        func.name
+        for func in ast.walk(tree)
+        if isinstance(func, ast.FunctionDef) and any("self.cmd." in w for w in _writes_in(func))
     )
-    framing = [
-        ast.unparse(node)
-        for node in ast.walk(stampers[0])
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in {"pack", "pack_into"}
+    assert owners == sorted(UPLINK_OUTLETS), (
+        f"functions writing the uplink socket: {owners}, recorded: {sorted(UPLINK_OUTLETS)}. A "
+        "third one is a second door that skips the count"
+    )
+
+
+def test_the_stamped_outlet_stamps_and_the_bare_outlet_does_not() -> None:
+    """The stamped outlet's wire shape is one expression; the bare one stays bare."""
+    tree = ast.parse((REPO / DOOR).read_text(encoding="utf-8"))
+
+    stamped = _function(tree, "send_packet")
+    assert _writes_in(stamped) == ["self.cmd.sendall(gcc_link.stamp(self.gcc) + data)"], (
+        f"send_packet writes {_writes_in(stamped)}: the count must be prepended in this one "
+        "expression, which is what turns 'every command is counted' into a fact about the code"
+    )
+    # the counter advances AND wraps: a stuck counter is a duplicate waiting to be
+    # refused, and a counter that cannot wrap is a ground that crashes at frame
+    # 268,435,456 instead of announcing a resync.
+    advances = [
+        ast.unparse(node.value)
+        for node in ast.walk(stamped)
+        if isinstance(node, ast.Assign)
+        and any(getattr(target, "attr", "") == "gcc" for target in node.targets)
     ]
-    assert not framing, (
-        f"send_packet already frames ({framing}) before COMMAND-COUNT lands; the prefix belongs "
-        "to the stamping slice, which owns the byte law and its golden vector"
+    assert len(advances) == 1, f"send_packet must advance the counter exactly once: {advances}"
+    assert "&" in advances[0], f"the counter must wrap by the law, not overflow: {advances[0]}"
+
+    bare = _function(tree, "send_unstamped")
+    assert _writes_in(bare) == ["self.cmd.sendall(data)"], (
+        f"the bare outlet must write bare: {_writes_in(bare)}"
     )
+    assert not any(
+        isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "stamp"
+        for node in ast.walk(bare)
+    ), "send_unstamped proves the craft notices a bare frame; stamping makes it a lie"
 
 
 def test_the_beacon_is_still_only_proved_refused() -> None:
