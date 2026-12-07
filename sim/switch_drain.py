@@ -327,8 +327,15 @@ def main(argv: list[str] | None = None) -> int:
                     if hk["state"] == STATE_IDLE:
                         dr.state_after_drain = hk["state"]
                         dr.curr_after_drain = hk["curr"]
-                if dr.stage == "watch-b" and hk["state"] == STATE_EXECUTING:
-                    dr.curr_after_recovery = hk["curr"]
+                # "watch-b" closes when the Started event surfaces, which can beat
+                # the answer to the recovery ask by a packet. The row is still the
+                # transient if it postdates the START and shows B executing - and
+                # only the window 85..110 can show state 5, so nothing else can
+                # stamp this field. The GRADE itself is unmoved: EXECUTING with
+                # CurrAtsId=2, exactly as before.
+                if dr.stage in ("watch-b", "grade") and sim_now >= START_B_AT:
+                    if hk["state"] == STATE_EXECUTING:
+                        dr.curr_after_recovery = hk["curr"]
 
             now = time.monotonic()
 
@@ -493,6 +500,15 @@ def main(argv: list[str] | None = None) -> int:
             elif dr.stage == "recover" and sim_now >= START_B_AT:
                 dr.starts += 1
                 send(rungs["start-b"])
+                # The recovery transient is only observable if ASKED FOR inside its
+                # window. Nothing pulled SC_HK between the drain tail (t=75) and the
+                # grade pull (t=118), so the state-5 row that stamps
+                # curr_after_recovery arrived only by the luck of other pollers on
+                # this slot (the digest re-fly 2026-12-07 caught the miss: the craft
+                # ran B honestly - final HK read curr=2 - and the witness blinked).
+                # START-B is already injected, and injection is ordered, so the
+                # answer to this ask cannot predate the START it describes.
+                pull(force=True)
                 print(f"recovery: START {ATS_B} at craft t={sim_now:.1f}")
                 go("watch-b")
 
