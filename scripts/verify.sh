@@ -96,6 +96,7 @@ GATES=(
     "live|hohmann|a ground-computed transfer flies as ONE stored ATS: predicted apoapsis, circularized orbit, a stranded thin-tank ask|bash scripts/check_hohmann.sh|"
     "live|clock|the mission clock is the sensor feed's: wake-time skew under half a tick at BOTH paces|bash scripts/check_clock.sh|"
     "live|subsecond|a tag carrying a fraction of a second fires on the frame whose timecode reads it: three-frame effect spacing at fsw 0.1, graded in frames AND the sensor frames' own SimTimeS|bash scripts/check_subsecond.sh|"
+    "live|months-tag|a 30-day tag FIRES on its own frame and the 31-day rung stays stored: the clock-origin knob labels MET while physics integrates from zero, NextAtsTime reads the u64 tag whole|bash scripts/fly_months_tag.sh|"
     "live|sc-boot|the revived sequencer boots, stores nothing, refuses the phantom, answers ground|bash scripts/check_sc.sh|"
     "live|fit-handshake|the four boot verdicts: matched, silent, denied, abort|bash scripts/check_fit_handshake.sh|"
     "live|fit-report|the standing fit report: presence bytes the rows cannot see, ages that read the world's silence|bash scripts/check_fit_report.sh|"

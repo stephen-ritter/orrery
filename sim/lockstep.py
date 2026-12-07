@@ -335,6 +335,7 @@ class LockstepRig:
         cam_sink: Callable[[CamConfig], None] | None = None,
         burn_sink: Callable[[BurnCommand], None] | None = None,
         truth_contact_provider: Callable[[], bytes] | None = None,
+        time_origin_s: float = 0.0,
     ) -> None:
         """Wire the channels; the plant(s) must already be built and initialized.
 
@@ -383,6 +384,8 @@ class LockstepRig:
         self.sim = sim
         self.channels = channels
         self.control_period_s = control_period_s
+        # the labeled clock's origin (see sim_time_s): label-only, physics-blind
+        self.time_origin_s = float(time_origin_s)
         # The awake clock: monotonic time with frozen intervals subtracted.
         # ``docker pause`` (the fit report's freeze leg) stops THIS process
         # while the wall clock keeps running; a deadline or a pacer billed on
@@ -475,13 +478,22 @@ class LockstepRig:
 
     @property
     def sim_time_s(self) -> float:
-        """The sim instant this process is commanding at.
+        """The sim instant this process is commanding at - the LABELED clock.
 
         A scan sets ``CurrentNanos`` to the boundary it just fired at, which is
         the instant of the tick that follows it (see ``run_to``: fire, then
         command). This is also exactly where chunk stepping left the clock.
+
+        ``time_origin_s`` shifts the LABEL, never the physics: Basilisk still
+        integrates from zero, every dt is unchanged, but every consumer of
+        the timecode - the craft's MET sync, the sensor frames, the truth
+        row - reads a world that started at the origin. With the default 0
+        nothing anywhere moves; the offset exists so a bench can witness an
+        ATS tag months into a mission without the bench months of wall clock
+        (TAG-LAW v2's fire receipt), and pace/elapsed math must use
+        ``sim_time_s - time_origin_s``, never the bare label.
         """
-        return self.sim.TotalSim.CurrentNanos * 1e-9
+        return self.sim.TotalSim.CurrentNanos * 1e-9 + self.time_origin_s
 
     def attach_link(self, sockets: dict[str, zmq.Socket]) -> None:
         """Publish every link frame on the given bound sockets - channel 0.
@@ -792,7 +804,9 @@ class LockstepRig:
         if not self.pace_rate:
             return None
         wall = self._awake_now() - self._pace_t0
-        achieved = self.sim_time_s / wall if wall > 0 else 0.0
+        # pace is ELAPSED world time, not the label: an offset origin
+        # must not report a billion sim-seconds achieved on tick one
+        achieved = (self.sim_time_s - self.time_origin_s) / wall if wall > 0 else 0.0
         return (
             f"pace: declared {self.pace_rate:g}x, achieved {achieved:g} sim-s per wall-s "
             f"over {wall:.0f} s of world time"

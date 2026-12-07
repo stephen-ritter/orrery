@@ -1741,6 +1741,7 @@ class ForgeScenario:
         self,
         scenario_path: str | Path = DEFAULT_SCENARIO,
         control_period_s: float | None = None,
+        clock_offset_s: float = 0.0,
         seed: int = 20261120,
         gyro_noise_sigma_rads: float = GYRO_NOISE_SIGMA_RADS,
         gyro_bias_rads: np.ndarray = GYRO_BIAS_RADS,
@@ -1781,6 +1782,12 @@ class ForgeScenario:
         built = ScenarioRunner(config).build()
         ctx = built.context
         self.name = sc_cfg.name
+        self.clock_offset_s = float(clock_offset_s)
+        if self.clock_offset_s:
+            print(
+                f"clock origin: timecodes read from +{self.clock_offset_s:.0f} s - "
+                "labels only; the world integrates from 0 and every dt is unchanged"
+            )
         self.sim = ctx.sim
         self.body = ForgeBody(
             ctx,
@@ -1801,6 +1808,7 @@ class ForgeScenario:
         # needs, so nothing here choreographs the player's startup.
         rig = LockstepRig(
             ctx.sim,
+            time_origin_s=self.clock_offset_s,
             control_period_s=control_period_s,
             gyro=self.body.gyro,
             apply_torque=self.body.write_torque,
@@ -1953,6 +1961,7 @@ class ForgeFleet:
         self,
         scenario_path: str | Path,
         control_period_s: float | None = None,
+        clock_offset_s: float = 0.0,
         seed: int = 20261120,
         gyro_noise_sigma_rads: float = GYRO_NOISE_SIGMA_RADS,
         gyro_bias_rads: np.ndarray = GYRO_BIAS_RADS,
@@ -1992,6 +2001,12 @@ class ForgeFleet:
         built = ScenarioRunner(config).build()
         ctx = built.context
         self.scenario_path = str(scenario_path)
+        self.clock_offset_s = float(clock_offset_s)
+        if self.clock_offset_s:
+            print(
+                f"clock origin: timecodes read from +{self.clock_offset_s:.0f} s - "
+                "labels only; the world integrates from 0 and every dt is unchanged"
+            )
         self.vehicles = scenario_vehicles(scenario_path, port_base=port_base)
         if [v.name for v in self.vehicles] != [sc.name for sc in config.spacecraft]:
             raise ForgeError(
@@ -2038,6 +2053,7 @@ class ForgeFleet:
         # falsified greeters).
         rig = LockstepRig(
             ctx.sim,
+            time_origin_s=self.clock_offset_s,
             control_period_s=control_period_s,
             channels=[
                 RigChannel(
@@ -2243,6 +2259,13 @@ def main(argv: list[str] | None = None) -> int:
         help="record the world's the previous renderer stream to PATH (.bin + .manifest.json sidecar);"
         " a recording world NEEDS the renderer on the socket - boot it first",
     )
+    ap.add_argument(
+        "--clock-offset",
+        type=float,
+        default=0.0,
+        help="start the timecodes at this origin (labels only; physics integrates "
+        "from 0). TAG-LAW v2 fire witness: ~2.59e6 makes a 30-day ATS tag ordinary",
+    )
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
     try:
@@ -2340,6 +2363,7 @@ def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
     fleet = ForgeFleet(
         args.scenario,
         control_period_s=args.control_period,
+        clock_offset_s=args.clock_offset,
         fit_override=args.fit_override or None,
         fit_digest=args.fit_digest,
         fit_declare_ids=args.fit_id_inject or None,
@@ -2382,7 +2406,9 @@ def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
     announce_fit_injections(args, args.quiet)
     install_stop_handlers(fleet.rig)
     try:
-        fleet.run_to(args.duration)
+        # duration is ELAPSED world time; run_to reads the labeled clock, so a
+        # seeded origin moves the stop line along with the label (TAG-LAW v2)
+        fleet.run_to(args.clock_offset + args.duration)
     except LockStalled as exc:
         print(f"LOCKSTEP STALL: {exc}", flush=True)
         fleet.close()
@@ -2429,6 +2455,7 @@ def _main_single(args: argparse.Namespace) -> int:
     scenario = ForgeScenario(
         args.scenario,
         control_period_s=args.control_period,
+        clock_offset_s=args.clock_offset,
         fit_override=args.fit_override or None,
         fit_digest=args.fit_digest,
         fit_declare_ids=args.fit_id_inject or None,
@@ -2461,7 +2488,7 @@ def _main_single(args: argparse.Namespace) -> int:
     announce_fit_injections(args, args.quiet)
     install_stop_handlers(scenario.rig)
     try:
-        scenario.run_to(args.duration)
+        scenario.run_to(args.clock_offset + args.duration)  # elapsed + origin, as above
     except LockStalled as exc:
         print(f"LOCKSTEP STALL: {exc}", flush=True)
         scenario.close()
