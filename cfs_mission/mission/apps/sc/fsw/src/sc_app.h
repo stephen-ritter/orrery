@@ -316,7 +316,9 @@ typedef struct
 
     bool EnableHeaderUpdate; /**< \brief whether to update headers in outgoing messages */
 
-    uint32 NextCmdTime[2]; /**< \brief The overall next command time for ATP (0) and command wakeup count for RTP (1) */
+    SC_AbsTimeTag_t NextCmdTime[2]; /**< \brief The overall next command time for ATP (0) and command
+           wakeup count for RTS (1). ORRERY tag law v2: slot 0 carries a packed tag and widened
+           with the law; slot 1 is SC_MAX_WAKEUP_CNT-bounded, a u32 living comfortably in a u64. */
     SC_AbsTimeTag_t CurrentTime; /**< \brief this is the current time for SC - packed (secs, frac) per the ORRERY tag law */
     uint32          CurrentWakeupCount; /**< \brief this is the current wakeup count for SC */
     SC_RtsNum_t     AutoStartRTS;       /**< \brief Start selected auto-exec RTS after init */

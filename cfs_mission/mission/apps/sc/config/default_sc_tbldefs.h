@@ -35,26 +35,37 @@
 /**
  *  \brief Absolute Value time tag for ATS entries
  *
- *  ORRERY tag law (mission graft - see README.md): a PACKED PAIR.
- *  Seconds live in the high 16 bits; the low 16 bits carry the fraction
- *  of a second in units of 1/65536 s (~15.3 us resolution). The ceiling
- *  is #SC_ATS_TAG_MAX_SECS (~18.2 h); the ground composer refuses tags
- *  past it and SC_PackAbsTime saturates rather than wraps. Unsigned
- *  integer order of packed tags is lexicographic (seconds, fraction)
- *  order, so #SC_MAX_TIME (0xFFFFFFFF) still ranks above every legal
- *  tag as the "no next command" sentinel.
+ *  ORRERY tag law v2 (mission graft - see README.md): a PACKED PAIR,
+ *  widened 2026-12-07 at owner direction ("We should be planning weeks
+ *  to months in terms of the mission time"). Seconds live in the high
+ *  32 bits - the same width CFE_TIME's own seconds already carry - so
+ *  the ceiling is #SC_ATS_TAG_MAX_SECS (~136 years) and the craft can
+ *  hold a whole ladder of months, not an 18.2-h window. The low 16 bits
+ *  carry the fraction of a second in units of 1/65536 s (~15.3 us),
+ *  UNCHANGED from v1: the sub-second ruler and the frame-exact wake are
+ *  untouched, only the reach moved.
+ *
+ *  Unsigned integer order of packed tags is still lexicographic
+ *  (seconds, fraction) order - the fraction is strictly below 2^16 - so
+ *  #SC_MAX_TIME (all 64 bits set) still ranks above every legal tag as
+ *  the "no next command" sentinel.
+ *
+ *  Hard cutover #2: a table encoded under v1 (u16 seconds in bits
+ *  16..31) misreads under v2 BY DESIGN; every producer re-encodes
+ *  (sim/ats_compose.py, staged tables, unit tests - see README.md).
  */
-typedef uint32 SC_AbsTimeTag_t;
+typedef uint64 SC_AbsTimeTag_t;
 
 /**
  *  \brief Ceiling of the seconds half of an absolute time tag
  *
- *  The seconds half is a uint16, so no legal tag can exceed this; the
- *  composer (sim/ats_compose.py) refuses to build one, and packing a
- *  CFE time past it saturates at (this value, 0xFFFF) instead of
- *  wrapping into the past.
+ *  The seconds half is a uint32 - CFE_TIME's own width - so no legal
+ *  tag exceeds this; the composer (sim/ats_compose.py) refuses to build
+ *  one, and packing saturates at (this value, 0xFFFF) instead of
+ *  wrapping into the past. With 32 seconds-bits the saturation point is
+ *  ~136 years of MET: reachable in arithmetic, not in a mission.
  */
-#define SC_ATS_TAG_MAX_SECS 65535U
+#define SC_ATS_TAG_MAX_SECS 0xFFFFFFFFU
 
 /**
  *  \brief Relative wakeup count
@@ -80,22 +91,33 @@ typedef uint16 SC_SeqIndex_t;
 
 /**
  *  \brief ATS Table Entry Header Type
+ *
+ *  ORRERY tag law v2 wire shape (8 bytes, naturally aligned, no pad):
+ *
+ *      offset 0  uint32  TimeTag_Secs   whole seconds, 0..SC_ATS_TAG_MAX_SECS
+ *      offset 4  uint16  CmdNumber      range 1..SC_MAX_ATS_CMDS
+ *      offset 6  uint16  TimeTag_Frac   fraction of a second, 1/65536 s
+ *
+ *  v1 was [Pad u16][CmdNumber u16][Secs u16][Frac u16]. The pad is
+ *  consumed by the widened seconds and the header stays 8 bytes, so the
+ *  buffer math and the load-time byte-count identity survive; v1's
+ *  TimeTag_MS/TimeTag_LS names retired with their meaning long ago and a
+ *  field that lies about what it holds is the one kind of documentation
+ *  this tree does not keep.
+ *
+ *  A table encoded under v1 misreads BY DESIGN, and misreads BIG: v1
+ *  carried seconds in bits 16..31, v2 reads seconds from bits 16..47, so
+ *  a v1 tag lands ~65 536x further in the future - never fired, never
+ *  falsely fired as a past time. The boot line (SC_TAG_LAW_INF_EID)
+ *  names the law this binary was built with; every producer re-encodes
+ *  (hard cutover #2 - see README.md).
  */
 typedef struct
 {
-    uint16 Pad; /**< \brief Structure padding */
+    uint32 TimeTag_Secs; /**< \brief whole seconds, range = 0 to SC_ATS_TAG_MAX_SECS */
 
     SC_CommandNum_t CmdNumber; /**< \brief command number, range = 1 to SC_MAX_ATS_CMDS */
 
-    /* ORRERY tag law: the two halves carry (seconds, fraction of a
-       second in 1/65536 s) - not the halves of a u32 second count.
-       Upstream named these TimeTag_MS/TimeTag_LS ("most/least
-       significant"); the position names survived the meaning change,
-       the meaning names did not - a field that lies about what it
-       holds is the one kind of documentation this tree does not keep.
-       A legacy table encoded under the old law misreads by design
-       (hard cutover; every producer re-encodes - see README.md). */
-    uint16 TimeTag_Secs; /**< \brief whole seconds, range = 0 to SC_ATS_TAG_MAX_SECS */
     uint16 TimeTag_Frac; /**< \brief fraction of a second, units of 1/65536 s */
 
     /*
@@ -104,6 +126,12 @@ typedef struct
      *       comes directly after the time tag
      */
 } SC_AtsEntryHeader_t;
+
+/* the wire identity the load-time byte counts are built on: widening the
+   seconds half must not move the header off 8 bytes, and the reorder is
+   only pad-free because uint32 leads. If either stops being true, this
+   binary must not build. */
+_Static_assert(sizeof(SC_AtsEntryHeader_t) == 8, "ORRERY ATS entry header must stay 8 bytes");
 
 /**
  * \brief ATS header and message header

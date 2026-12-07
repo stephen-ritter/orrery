@@ -132,7 +132,7 @@ def bad_ats_image() -> bytes:
     ORRERY tag law; the one lie in the image is the command number, and only the command
     number - nothing else about the bytes is ambiguous about what the craft should do.
     """
-    entry = struct.pack("<4H", 0, 7000, 10, 0) + build_cmd(0x18C8, 0)
+    entry = struct.pack("<IHH", 10, 7000, 0) + build_cmd(0x18C8, 0)  # ORRERY law v2 shape
     body = entry + b"\x00" * (ATS_BUFF_BYTES - len(entry))
     head = struct.pack(">8I", 0x63464531, 8, 64, 66, 1, 0, 0, 0)
     head += b"bench malformed ATS".ljust(32, b"\x00")

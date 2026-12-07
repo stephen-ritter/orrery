@@ -691,9 +691,11 @@ CFE_Status_t SC_JumpAtsCmd(const SC_JumpAtsCmd_t *Cmd)
 
             SC_OperData.HkPacket.Payload.CmdCtr++;
 
-            /* print out the date in a readable format */
-            NewTime.Seconds    = ListCmdTime;
-            NewTime.Subseconds = 0;
+            /* print out the date in a readable format. ORRERY fix while
+               widening the tag: this assigned the PACKED tag straight to
+               .Seconds - under v1 it printed secs*65536+frac as seconds,
+               under v2 a u64 tag would truncate. Ask the law itself. */
+            NewTime = SC_UnpackAbsTime(ListCmdTime);
 
             CFE_TIME_Print((char *)&TimeBuffer, NewTime);
 

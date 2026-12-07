@@ -95,9 +95,14 @@ def test_the_malformed_image_dies_on_form_not_on_bytes() -> None:
     image = bad_ats_image()
     assert image[:4] == b"cFE1"  # the loader's file magic: the load itself must succeed
     assert b"SC.ATS_TBL1" in image[64:116]  # the table it claims to be
-    entry_len = 8 + 8  # ATS entry header + an 8-byte command image
+    entry_len = 8 + 8  # ATS entry header (8 B under law v2) + an 8-byte command image
     entry = image[116 : 116 + entry_len]
-    cmd_number = int.from_bytes(entry[2:4], "little")
+    # ORRERY law v2 wire shape: [Secs u32][CmdNumber u16][Frac u16] - the command
+    # number moved from offset 2 (v1, behind a pad) to offset 4 (v2, behind the
+    # widened seconds). This offset IS the wire; when the law moves, this pin moves
+    # with it or the bench starts reading the wrong half and lying confidently.
+    assert int.from_bytes(entry[0:4], "little") == 10  # the honest tag (secs, frac 0)
+    cmd_number = int.from_bytes(entry[4:6], "little")
     assert cmd_number == 7000  # outside sc's 1..1000: the one thing that is wrong
     fold = 0xFF
     for byte in entry[8:]:

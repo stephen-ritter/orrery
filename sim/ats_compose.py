@@ -26,9 +26,10 @@ second count, so a tag of T+0.3 fires on the frame whose timecode reads
 T+0.3 instead of the one after it. The fraction is encoded by FLOOR: a tag
 never encodes later than requested, and whole-second tags - every legacy
 client - are the fraction-zero case, unchanged in meaning from the old
-law's integers. The ceiling is 65535 s (~18.2 h), the seconds half's own
-u16 limit: a tag past it is refused here, the only door that can refuse
-it, because the wire cannot even express it.
+law's integers. LAW v2 (2026-12-07): the seconds half is a u32 - CFE_TIME's
+own width - so the ceiling is 2^32-1 s (~136 y) and a stored ladder spans
+weeks-to-months, the owner's reach. A tag past even THAT is refused here,
+the only door that can refuse it, because the wire cannot express it.
 
 The Phase 0 clock law still makes SCT equal sim seconds on this testbed
 (STCF pinned 0, MET set to the frame timecode with microsecond resolution
@@ -54,8 +55,8 @@ SC_MAX_ATS_CMDS = 1000
 # registered size is what a LOAD's NumBytes must equal, so this number is not
 # a guess: upstream's staged sc_ats1.tbl is 16116 B = 116 header + 16000 data.
 ATS_BUFF_BYTES = 8000 * 2
-ATS_HDR_BYTES = 8  # SC_AtsEntryHeader_t: pad, CmdNumber, TimeTag_Secs, TimeTag_Frac
-ATS_TAG_MAX_SECS = 2**16 - 1  # the seconds half's own u16 limit (~18.2 h of MET)
+ATS_HDR_BYTES = 8  # SC_AtsEntryHeader_t v2: TimeTag_Secs(u32), CmdNumber(u16), TimeTag_Frac(u16)
+ATS_TAG_MAX_SECS = 2**32 - 1  # the seconds half's own u32 limit (~136 y of MET, ORRERY law v2)
 ATS_TAG_FRAC_SCALE = 65536  # the fraction half's units: 1/65536 s per count
 
 # CFE table image header, measured from the fleet's own table files
@@ -292,7 +293,7 @@ class AtsSequence:
         if time_s > ATS_TAG_MAX_SECS:
             raise AtsComposeError(
                 f"time tag {time_s} is past the {ATS_TAG_MAX_SECS} s ceiling of the "
-                "seconds half (u16, ~18.2 h): the tag law cannot express it"
+                "seconds half (u32, ~136 y): the tag law cannot express it"
             )
         if len(image) < 8:
             raise AtsComposeError(f"entry image is {len(image)} B: shorter than a command header")
@@ -344,7 +345,7 @@ class AtsSequence:
             if len(packet) % 4:
                 raise AtsComposeError(f"entry {num}: image not word-aligned")
             secs, frac = self._encode_tag(time_s)
-            body += struct.pack("<4H", 0, num, secs, frac)
+            body += struct.pack("<IHH", secs, num, frac)  # ORRERY law v2 wire shape, 8 B
             body += packet
             body += b"\x00" * (-len(packet) % 4)
         if len(body) > ATS_BUFF_BYTES:

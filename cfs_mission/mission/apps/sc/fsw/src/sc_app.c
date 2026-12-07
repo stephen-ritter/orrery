@@ -250,14 +250,17 @@ CFE_Status_t SC_AppInit(void)
                       SC_MISSION_REV);
 
     /* ORRERY: name the tag law this binary was built with, once per boot.
-       The ceiling is a fact of the seconds half (u16); the resolution is
-       a fact of the fraction half (1/65536 s). A legacy table encoded
-       under the old law (u32 seconds split across the halves) misreads
-       under this law by design - the ground composer re-encodes every
-       image, and this line is how the boot log says which law is flying. */
+       LAW v2: the ceiling is a fact of the seconds half (u32, ~136 y of
+       MET - weeks-to-months ladders fit with 3 orders of margin); the
+       resolution is a fact of the fraction half (1/65536 s), unchanged
+       from v1. Tables encoded under EITHER older law - v1's secs u16 at
+       bits 16..31, or upstream's whole-seconds MS/LS pair - misread under
+       v2 by design, landing ~65 536x in the future: never fired, never
+       fired early. The ground composer re-encodes every image, and this
+       line is how the boot log says which law is flying. */
     CFE_EVS_SendEvent(SC_TAG_LAW_INF_EID,
                       CFE_EVS_EventType_INFORMATION,
-                      "ATS tag law: secs u16 (max %u) + frac u16 @ 1/65536 s - subsecond fire armed",
+                      "ATS tag law: secs u32 (max %u) + frac u16 @ 1/65536 s - subsecond fire armed",
                       (unsigned int)SC_ATS_TAG_MAX_SECS);
 
     return CFE_SUCCESS;

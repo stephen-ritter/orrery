@@ -173,7 +173,10 @@ typedef struct
     uint32      AtpCmdNumber;     /**< \brief Current command number */
     uint32      AtpFreeBytes[SC_NUMBER_OF_ATS]; /**< \brief Free Bytes in each ATS  */
     uint32      NextRtsWakeupCnt;               /**< \brief Next RTS Command Absolute Wakeup Count */
-    uint32      NextAtsTime;                    /**< \brief Next ATS Command Time (seconds) */
+    /* ORRERY: this carries the PACKED tag verbatim (sc_cmds.c direct assignment), and
+       tag law v2 packs seconds u32 + frac u16 into a uint64 - the field widened with
+       the law, so a 30-day NextCmdTime reads back on the beacon whole. */
+    uint64      NextAtsTime;                    /**< \brief Next ATS Command Time (packed tag, ORRERY law v2) */
 
     uint8 RtsExecutingStatusBits[(SC_NUMBER_OF_RTS + 7) / 8];
     /**< \brief RTS executing status bit map where each uint16 represents 16 RTS numbers.  Note: array
@@ -222,7 +225,9 @@ typedef struct
  */
 typedef struct
 {
-    uint32 NewTime; /**< \brief the time to 'jump' to */
+    /* ORRERY tag law v2: the jump lands on a PACKED tag (sc_atsrq.c compares it to
+       entry tags), so it carries the widened uint64 - months of seconds included. */
+    uint64 NewTime; /**< \brief the time to 'jump' to (packed tag, ORRERY law v2) */
 } SC_JumpAtsCmd_Payload_t;
 
 /**

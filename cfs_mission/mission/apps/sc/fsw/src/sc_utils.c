@@ -69,21 +69,25 @@ SC_TimeAccessor_t SC_LookupTimeAccessor(SC_TimeRef_Enum_t TimeRef)
 /*                                                                 */
 /* ORRERY TAG LAW (mission graft - see README.md):                 */
 /*                                                                 */
-/*   An SC_AbsTimeTag_t is a PACKED PAIR: seconds in the high 16   */
-/*   bits, fraction of a second in the low 16 bits, in units of    */
-/*   1/65536 s (~15.3 us). Upstream truncated the CFE clock to     */
-/*   whole seconds and split those seconds across the two header   */
-/*   halves; this mission's MET is slaved to the world frame with  */
-/*   microsecond resolution every frame, so the fraction is kept.  */
+/*   An SC_AbsTimeTag_t (LAW v2, 2026-12-07) is a PACKED PAIR:     */
+/*   seconds u32 in the high 32 bits, fraction of a second in the  */
+/*   low 16, in units of 1/65536 s (~15.3 us). Upstream truncated  */
+/*   the CFE clock to whole seconds and split those across the     */
+/*   header halves; law v1 carried seconds u16 (ceiling 18.2 h);   */
+/*   the owner asked for weeks-to-months, and CFE_TIME's own       */
+/*   seconds were always u32 - only the wire capped the reach.     */
+/*   The fraction is UNCHANGED: the sub-second ruler and the       */
+/*   frame-exact wake carry over verbatim; only the reach moved.    */
 /*                                                                 */
 /*   Consequences, all pinned:                                     */
-/*     - the ceiling is 65535 s (~18.2 h); the ground composer     */
+/*     - the ceiling is 2^32-1 s (~136 y); the ground composer     */
 /*       (sim/ats_compose.py) refuses tags past it, and packing    */
-/*       saturates at the ceiling rather than wrapping;            */
+/*       saturates at the ceiling rather than wrapping - now       */
+/*       saturation is arithmetic, not mission-reachable;          */
 /*     - unsigned integer order of packed tags IS lexicographic    */
 /*       (seconds, fraction) order - seconds dominate, the         */
 /*       fraction is strictly below 2^16 - so the SC_MAX_TIME      */
-/*       sentinel (0xFFFFFFFF) still outranks every legal tag;     */
+/*       sentinel (all 64 bits) still outranks every legal tag;    */
 /*     - comparisons still delegate to CFE_TIME_Compare on the     */
 /*       unpacked pair: the TIME app stays the one comparison      */
 /*       authority, and the unit tests' stub hooks keep steering.  */
@@ -92,7 +96,7 @@ SC_TimeAccessor_t SC_LookupTimeAccessor(SC_TimeRef_Enum_t TimeRef)
 
 SC_AbsTimeTag_t SC_PackAbsTime(CFE_TIME_SysTime_t Time)
 {
-    uint32 Seconds  = Time.Seconds;
+    uint64 Seconds  = Time.Seconds; /* CFE carries u32 - it fits the widened half exactly */
     uint32 Fraction = Time.Subseconds >> 16; /* top 16 bits of the 2^-32 s subseconds */
 
     if (Seconds > SC_ATS_TAG_MAX_SECS)
@@ -103,15 +107,15 @@ SC_AbsTimeTag_t SC_PackAbsTime(CFE_TIME_SysTime_t Time)
         Fraction = 0xFFFF;
     }
 
-    return (SC_AbsTimeTag_t)((Seconds << 16) | (Fraction & 0xFFFF));
+    return (SC_AbsTimeTag_t)((Seconds << 16) | (uint64)(Fraction & 0xFFFF));
 }
 
 CFE_TIME_SysTime_t SC_UnpackAbsTime(SC_AbsTimeTag_t Tag)
 {
     CFE_TIME_SysTime_t Time;
 
-    Time.Seconds    = Tag >> 16;
-    Time.Subseconds = (Tag & 0xFFFF) << 16; /* back into the 2^-32 s units */
+    Time.Seconds    = (uint32)(Tag >> 16); /* the ceiling keeps this in u32: CFE's own width */
+    Time.Subseconds = (uint32)(Tag & 0xFFFF) << 16; /* back into the 2^-32 s units */
 
     return Time;
 }
@@ -143,7 +147,8 @@ SC_AbsTimeTag_t SC_GetAtsEntryTime(SC_AtsEntryHeader_t *Entry)
     **    uint16 Pad;
     **    uint16 CmdNumber;
     **
-    **    uint16 TimeTag_Secs;  ** whole seconds (ORRERY tag law)
+    **    uint32 TimeTag_Secs;  ** whole seconds (ORRERY tag law v2, leads the header)
+    **    uint16 TimeTag_Cmd... ** (command number sits between the halves)
     **    uint16 TimeTag_Frac;  ** fraction of a second, 1/65536 s
     **
     **    CFE_SB_Buffer_t Buffer;
@@ -158,7 +163,7 @@ SC_AbsTimeTag_t SC_GetAtsEntryTime(SC_AtsEntryHeader_t *Entry)
     ** here by design (hard cutover; every producer re-encodes).
     */
 
-    return (SC_AbsTimeTag_t)(((uint32)Entry->TimeTag_Secs << 16) | (uint32)Entry->TimeTag_Frac);
+    return (SC_AbsTimeTag_t)(((uint64)Entry->TimeTag_Secs << 16) | (uint64)Entry->TimeTag_Frac);
 }
 
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */

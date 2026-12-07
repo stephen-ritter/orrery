@@ -36,7 +36,9 @@
 #include "sc_msgdefs.h"
 #include "sc_msgstruct.h"
 
-#define SC_MAX_TIME       0xFFFFFFFF /**< \brief Maximum time in SC */
+/* ORRERY tag law v2: the sentinel must outrank every legal tag; the tag is a
+   uint64 now, so all 64 bits are set (0xFFFFFFFFFFFFFFFF > any seconds<<16|frac). */
+#define SC_MAX_TIME       0xFFFFFFFFFFFFFFFFULL /**< \brief Maximum time in SC */
 #define SC_MAX_WAKEUP_CNT 0xFFFFFFFF /**< \brief Maximum wakeup count in SC */
 
 #endif

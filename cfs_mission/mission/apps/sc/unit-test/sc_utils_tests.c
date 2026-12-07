@@ -101,18 +101,37 @@ void SC_PackAbsTime_Test(void)
 
     /* the fraction is the top 16 bits of the 2^-32 s subseconds */
     Time = (CFE_TIME_SysTime_t) { 1234, ((uint32)5678 << 16) };
-    UtAssert_UINT32_EQ(SC_PackAbsTime(Time), (((SC_AbsTimeTag_t)1234 << 16) | 5678));
+    UtAssert_UINT64_EQ(SC_PackAbsTime(Time), (((SC_AbsTimeTag_t)1234 << 16) | 5678));
 
     /* the ceiling saturates, never wraps: a wrapped tag would read as
-       a time in the past and fire commands it owes */
-    Time = (CFE_TIME_SysTime_t) { SC_ATS_TAG_MAX_SECS + 1, 0 };
-    UtAssert_UINT32_EQ(SC_PackAbsTime(Time), 0xFFFFFFFF);
+       a time in the past and fire commands it owes. LAW v2: the ceiling
+       is the u32 seconds max - 2^32-1 s, ~136 y - reachable in
+       arithmetic only. */
+    /* v2 makes saturation UNREACHABLE through a CFE_TIME pair (its u32
+       seconds top out exactly at the ceiling) - the branch stays as
+       defensive law, and this is the far corner it guards. */
+    Maxed = (CFE_TIME_SysTime_t) { SC_ATS_TAG_MAX_SECS, (uint32)0xFFFF << 16 };
+    UtAssert_UINT64_EQ(SC_PackAbsTime(Maxed), 0xFFFFFFFFFFFFFFFFULL);
+}
 
-    /* the last legal instant packs to the sentinel too - both are "as
-       far as the law goes", and the sentinel ranks above every tag
-       below the ceiling */
-    Maxed = (CFE_TIME_SysTime_t) { SC_ATS_TAG_MAX_SECS, 0xFFFF << 16 };
-    UtAssert_UINT32_EQ(SC_PackAbsTime(Maxed), 0xFFFFFFFF);
+void SC_PackAbsTime_MonthsScale_Test(void)
+{
+    /* the point of law v2 (owner-directed 2026-12-06): a 30-day tag is an
+       ordinary citizen of the tag space, where v1's 18.2-h ceiling had
+       refused it outright */
+    CFE_TIME_SysTime_t Month = (CFE_TIME_SysTime_t) { 30u * 86400u, ((uint32)32768 << 16) };
+    SC_AbsTimeTag_t    Tag   = SC_PackAbsTime(Month);
+    CFE_TIME_SysTime_t Back;
+
+    UtAssert_UINT64_EQ(Tag, (((SC_AbsTimeTag_t)(30u * 86400u)) << 16) | 32768);
+    Back = SC_UnpackAbsTime(Tag);
+    UtAssert_UINT32_EQ(Back.Seconds, 30u * 86400u);
+    UtAssert_UINT32_EQ(Back.Subseconds, ((uint32)32768 << 16));
+
+    /* order survives the widening at every magnitude: the old ceiling is
+       mid-range, and the sentinel outranks the whole legal space */
+    UtAssert_TRUE(((SC_AbsTimeTag_t)(65535u * 65536u)) < Tag);
+    UtAssert_TRUE(Tag < SC_MAX_TIME);
 }
 
 void SC_UnpackAbsTime_Test(void)
@@ -128,7 +147,7 @@ void SC_UnpackAbsTime_Test(void)
 
     /* round trip: pack(unpack(tag)) == tag for every legal tag */
     RoundTrip = SC_PackAbsTime(Time);
-    UtAssert_UINT32_EQ(RoundTrip, Tag);
+    UtAssert_UINT64_EQ(RoundTrip, Tag);
 }
 
 void SC_GetCurrentTime_Test(void)
@@ -142,7 +161,7 @@ void SC_GetCurrentTime_Test(void)
     /* Verify results - the ORRERY law: the fraction rides, it is not
        truncated away the way upstream's "we don't care about
        subseconds" did */
-    UtAssert_UINT32_EQ(SC_AppData.CurrentTime, (((SC_AbsTimeTag_t)1234 << 16) | 5678));
+    UtAssert_UINT64_EQ(SC_AppData.CurrentTime, (((SC_AbsTimeTag_t)1234 << 16) | 5678));
 }
 
 void SC_GetAtsEntryTime_Test(void)
@@ -153,7 +172,7 @@ void SC_GetAtsEntryTime_Test(void)
     Entry.TimeTag_Secs = 1;
     Entry.TimeTag_Frac = 32768; /* half a second */
 
-    UtAssert_UINT32_EQ(SC_GetAtsEntryTime(&Entry), (((SC_AbsTimeTag_t)1 << 16) | 32768));
+    UtAssert_UINT64_EQ(SC_GetAtsEntryTime(&Entry), (((SC_AbsTimeTag_t)1 << 16) | 32768));
 
     /* a whole-second tag is the fraction-zero case: the old law's
        integer tables stay expressible, bit for bit */
@@ -258,6 +277,7 @@ void UtTest_Setup(void)
 {
     UtTest_Add(SC_LookupTimeAccessor_Test, SC_Test_Setup, SC_Test_TearDown, "SC_LookupTimeAccessor_Test");
     UtTest_Add(SC_PackAbsTime_Test, SC_Test_Setup, SC_Test_TearDown, "SC_PackAbsTime_Test");
+    UtTest_Add(SC_PackAbsTime_MonthsScale_Test, SC_Test_Setup, SC_Test_TearDown, "SC_PackAbsTime_MonthsScale_Test");
     UtTest_Add(SC_UnpackAbsTime_Test, SC_Test_Setup, SC_Test_TearDown, "SC_UnpackAbsTime_Test");
     UtTest_Add(SC_GetCurrentTime_Test, SC_Test_Setup, SC_Test_TearDown, "SC_GetCurrentTime_Test");
     UtTest_Add(SC_GetAtsEntryTime_Test, SC_Test_Setup, SC_Test_TearDown, "SC_GetAtsEntryTime_Test");

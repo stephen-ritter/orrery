@@ -63,13 +63,28 @@ def mission_define_files(mission_eds_dir: Path = MISSION_DEFS_EDS) -> list[Path]
     return sorted(mission_eds_dir.glob("*.xml"))
 
 
+def mission_app_xml_files() -> list[Path]:
+    """Graft EDS packages under mission/apps/<APP>/eds: shadows of core apps.
+
+    A mission that rewrites an app's wire law must rewrite its DICTIONARY too -
+    otherwise firmware and ground describe two wires and nothing fails loudly
+    (the SC wake divergence of 2026-12 sat exactly there). So when this
+    directory holds ``<name>.xml``, it replaces the core's ``<name>.xml`` in
+    every generated artifact: COSMOS defs, the gs_tcp MsgId table, the EdsLib
+    runtime DB, and the fsw's eds_* profile. Widening is not graft-local
+    (TAG-LAW v2 finding, 2026-12-07).
+    """
+    return sorted((REPO / "cfs_mission/mission/apps").glob("*/eds/*.xml"))
+
+
 def all_xml_files(
     cfs_root: Path = CFS,
     mission_eds_dir: Path = MISSION_DEFS_EDS,
 ) -> list[Path]:
-    """Every EDS XML file this mission is built from."""
-    core = core_xml_files(cfs_root)
-    return core + mission_define_files(mission_eds_dir)
+    """Every EDS XML file this mission is built from, graft shadows applied."""
+    shadows = {path.name for path in mission_app_xml_files()}
+    core = [path for path in core_xml_files(cfs_root) if path.name not in shadows]
+    return core + mission_define_files(mission_eds_dir) + mission_app_xml_files()
 
 
 def db_source_dirs(

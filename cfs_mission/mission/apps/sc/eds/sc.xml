@@ -145,7 +145,7 @@
           <Entry type="BASE_TYPES/uint32" name="AtpCmdNumber" shortDescription="Current command number" />
           <Entry name="AtpFreeBytes" type="AtpFreeBytes"  shortDescription="Free Bytes in each ATS" />
           <Entry type="BASE_TYPES/uint32" name="NextRtsWakeupCnt" shortDescription="Next RTS Command Absolute Wakeup Count" />
-          <Entry type="BASE_TYPES/uint32" name="NextAtsTime" shortDescription="Next ATS Command Time (seconds)" />
+          <Entry type="SC/AbsTimeTag" name="NextAtsTime" shortDescription="Next ATS Command Time (packed tag, ORRERY law v2)" />
           <Entry name="RtsExecutingStatusBits" type="RtsStatusBits"  shortDescription="RTS disabled status bit map">
             <LongDescription>
              Each entry represents 8 RTS numbers.  Note: array
@@ -181,7 +181,7 @@
       </ContainerDataType>
       <ContainerDataType name="JumpAtsCmd_Payload" shortDescription="Jump running ATS to a new time Command Payload">
         <EntryList>
-          <Entry type="BASE_TYPES/uint32" name="NewTime" shortDescription="the time to jump to" />
+          <Entry type="SC/AbsTimeTag" name="NewTime" shortDescription="the time to jump to (packed tag, ORRERY law v2)" />
         </EntryList>
       </ContainerDataType>
       <ContainerDataType name="ContinueAtsOnFailureCmd_Payload" shortDescription="Continue ATS on failure command Payload">
@@ -366,8 +366,11 @@
 
 
       <!-- TABLE DEFINITIONS -->
+      <!-- ORRERY tag law v2: seconds u32 + frac u16 packed in a uint64; widened with
+           the firmware (config/default_sc_tbldefs.h) so the ground dictionary and the
+           craft describe ONE wire. Hard cutover #2: a v1 table misreads by design. -->
       <IntegerDataType name="AbsTimeTag" shortDescription="#SC_AbsTimeTag_t">
-        <IntegerDataEncoding sizeInBits="32" encoding="unsigned" />
+        <IntegerDataEncoding sizeInBits="64" encoding="unsigned" />
       </IntegerDataType>
 
       <IntegerDataType name="RelTimeTag" shortDescription="#SC_RelTimeTag_t">
@@ -375,12 +378,11 @@
       </IntegerDataType>
 
 
-      <ContainerDataType name="AtsEntryHeader" shortDescription="ATS Entry">
+      <ContainerDataType name="AtsEntryHeader" shortDescription="ATS Entry (ORRERY tag law v2: [Secs u32][CmdNumber u16][Frac u16], 8 bytes)">
         <EntryList>
-          <Entry name="Pad" type="BASE_TYPES/uint16" shortDescription="Structure padding" />
+          <Entry name="TimeTag_Secs" type="BASE_TYPES/uint32" shortDescription="ORRERY tag law v2: whole seconds, range 0 to 2^32-1 (~136 y)" />
           <Entry name="CmdNumber" type="CommandNum" shortDescription="ATS Command Number, range = 1 to SC_MAX_ATS_CMDS" />
-          <Entry name="TimeTag_Secs" type="BASE_TYPES/uint16" shortDescription="ORRERY tag law: whole seconds (high half of the packed tag), range 0 to SC_ATS_TAG_MAX_SECS" />
-          <Entry name="TimeTag_Frac" type="BASE_TYPES/uint16" shortDescription="ORRERY tag law: fraction of a second in 1/65536 s (low half of the packed tag)" />
+          <Entry name="TimeTag_Frac" type="BASE_TYPES/uint16" shortDescription="ORRERY tag law v2: fraction of a second in 1/65536 s" />
         </EntryList>
       </ContainerDataType>
 
