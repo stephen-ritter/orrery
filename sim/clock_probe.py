@@ -40,9 +40,15 @@ import struct
 import time
 
 from codegen.eds2cosmos import build_eds
+
+# A reconnect restarts the ground command count at 1 while the vehicle remembers the last count
+# it heard, so the second leg of this seat had every TIME SET/FREEZE frame refused at the gs_tcp
+# door. Announce instead (the count law's own cure); the default stays silent-on-connect.
 from codegen.eds_model import Packet
 from sim.fleet import ports
 from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
+
+RESYNC_MID = {q.name: q for q in build_eds(CFS, MISSION_DEFS).packets()}["GS_TCP_RESYNC"].msgid
 
 SKEW_BOUND_S = 0.75  # the law's real divide: honoured ordering measures
 # hundredths of a second - but a PACED world is not a metronome: barrier
@@ -60,16 +66,6 @@ WARMUP_S = 5.0  # let boot-phase wakes settle before any sample counts
 def wire_float(pkt: bytes, offset: int) -> float:
     """Payload float64 at a model offset: payload bytes are target-native LE."""
     return float(struct.unpack_from("<d", pkt, offset)[0])
-
-
-# A reconnect restarts the ground command count at 1 while the vehicle remembers the last count
-# it heard, so the second leg of this seat had every TIME SET/FREEZE frame refused at the gs_tcp
-# door. Announce instead (the count law's own cure); the default stays silent-on-connect.
-from codegen.eds2cosmos import build_eds as _build_eds  # noqa: E402
-from sim.ground_probe import CFS as _CFS
-from sim.ground_probe import MISSION_DEFS as _MISSION_DEFS
-
-RESYNC_MID = {q.name: q for q in _build_eds(_CFS, _MISSION_DEFS).packets()}["GS_TCP_RESYNC"].msgid
 
 
 def main(argv: list[str] | None = None) -> int:
