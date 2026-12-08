@@ -146,6 +146,35 @@ install() {
     # unallocated, HK shows a sequencer with nothing stored. Sequences
     # arrive from the ground (CFE_TBL load + SC switch) or not at all.
     rm -f "$BUILD_DIR"/exe/cpu*/cf/sc_ats1.tbl "$BUILD_DIR"/exe/cpu*/cf/sc_rts00[1-4].tbl
+    # The same lie one directory up. cmake prunes NOTHING when an app leaves the
+    # list, so a plane rebuilt after its bird lost an organ keeps that organ's
+    # OBJECT tree even though the install dir is honest - and a census that reads
+    # the plane rather than the image then testifies to hardware the fragment
+    # refused (measured: an orphan apps/cam five days older than the run, sitting
+    # in a deputy plane whose 7-app list named no imager). Only mission organs
+    # are candidates: core apps are every plane's birthright and sit in no
+    # mission/apps directory, so the union's own organs are never in question.
+    prune_orphan_organs
+}
+
+prune_orphan_organs() {
+    local frag apps dir name
+    frag="$MISSION_DIR/orrery_defs/mission_applist.cmake"
+    if [ -f "$BUILD_DIR/orrery_applist_choice" ]; then
+        frag="$MISSION_DIR/orrery_defs/$(cat "$BUILD_DIR/orrery_applist_choice")"
+    fi
+    [ -f "$frag" ] || return 0
+    apps=$(sed -n 's/^set(ORRERY_SCENARIO_APPLIST \(.*\))$/\1/p' "$frag")
+    [ -n "$apps" ] || return 0
+    for dir in "$BUILD_DIR"/native/default_cpu*/apps/*/; do
+        [ -d "$dir" ] || continue
+        name=$(basename "$dir")
+        [ -d "$MISSION_DIR/apps/$name" ] || continue
+        case " $apps " in
+            *" $name "*) ;;
+            *) rm -rf "$dir" ;;
+        esac
+    done
 }
 run()     { cd "$BUILD_DIR/exe/cpu1" && ./container-start; }
 
