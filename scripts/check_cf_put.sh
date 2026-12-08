@@ -179,7 +179,8 @@ elif mode in ("load", "validate", "activate"):
     image in a working buffer and says nothing about whether the sequencer will run
     it. The gap between the two is where a bad table used to hide.
     """
-    packet = {p.name: p for p in build_eds(CFS, MISSION_DEFS).packets()}["CFE_TBL_CMD"]
+    pkts = {p.name: p for p in build_eds(CFS, MISSION_DEFS).packets()}
+    packet = pkts["CFE_TBL_CMD"]
     funccode = {"load": 2, "validate": 4, "activate": 5}[mode]
     # LOAD names a FILE (LoadFilename[64]); VALIDATE names a buffer plus a TABLE
     # (BufferSelect u16 + TableName[40]); ACTIVATE names the TABLE alone. The table is
@@ -196,8 +197,16 @@ elif mode in ("load", "validate", "activate"):
         # u16 kept on, the core answers "CFE_TBL 52: Invalid msg length -- ID =
         # 0x1804, CC = 5, Len = 50, Expected = 48" and does nothing else.
         body = name.encode().ljust(40, b"\x00")
+    # A fresh session restarts the ground command count at 1 while the vehicle remembers the last
+    # count it heard, so an unannounced reconnect is refused by design (measured: GS_TCP 19: CMD
+    # REJECTED gcc=1 vcc=1 (msgid=1804): expected 2 - the CFE_TBL VALIDATE never reached SC, and
+    # the leg timed out waiting for an event that could not fire). The sanctioned cure is to
+    # announce: GS_TCP_RESYNC is exempt by msgid and its tag re-baselines the window. The door
+    # still refuses a silent reconnect, still counts every frame, and SC still runs its real
+    # validator - nothing here is loosened except the bench's silence.
     client = GroundClient(
-        tlm_port=int(os.environ["BEACON"]), cmd_port=int(os.environ["UPLINK"])
+        tlm_port=int(os.environ["BEACON"]), cmd_port=int(os.environ["UPLINK"]),
+        resync_msgid=pkts["GS_TCP_RESYNC"].msgid,
     )
     client.send_packet(build_cmd(packet.msgid, funccode, body))
     time.sleep(1.0)  # the gateway has to take the frame before the session goes away
