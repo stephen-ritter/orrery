@@ -106,6 +106,11 @@ say "preconditions (the stamp must name the paced bridge)"
 bash "$REPO/scripts/firmware.sh" check
 bash "$REPO/scripts/firmware.sh" hash
 
+# Fail fast, not slow: the engine's transaction ids travel in a field whose width is a MIB value,
+# and a counter that outruns it makes every transfer look like the craft lost the file. One read,
+# no writes, and it names the cliff before this seat spends two minutes walking toward it.
+bash "$REPO/scripts/cfdp_seq_width.sh" --check || exit 1
+
 say "quieting the yard (cf_tcp serves one peer on :5060)"
 bash scripts/fleet.sh down >/dev/null 2>&1 || true
 stale="$("$RUNTIME" ps -q --filter ancestor=orrery-cfs:dev || true)"
