@@ -139,7 +139,14 @@ def wait_mid(client, mid: int, want: bytes | None, deadline: float) -> bytes | N
 
 def main() -> int:
     action, tlm, cmd = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-    client = GroundClient(tlm_port=tlm, cmd_port=cmd)
+    # Each action of this seat is its own process, and a fresh ground session restarts the
+    # command count at 1 while the vehicle remembers the last count it heard - so the door
+    # refused every command after the craft boot's first (dropped before injection: CF was
+    # never ordered to send, so no EOT ever came). The cure is the sanctioned, loud one:
+    # announce with GS_TCP_RESYNC, exempt by msgid. The default stays silent-on-connect and
+    # still refuses a guesser; the EOT wait itself is untouched.
+    client = GroundClient(tlm_port=tlm, cmd_port=cmd,
+                          resync_msgid=PKTS["GS_TCP_RESYNC"].msgid)
     try:
         if action == "request":
             src, dst = sys.argv[4].encode(), sys.argv[5].encode()
