@@ -94,7 +94,13 @@ def main() -> int:
     assert onboard > 0, f"OBC HK saw no onboard frames within the arming window: {onboard}"
     assert 10e-6 < field_t < 60e-6, f"|B| off dipole scale: {field_t}"
     assert -0.001 < sun <= 1.001, f"sun cosine out of range: {sun}"
-    assert int(str(hk["FCS_MODE"])) == 0, "fcs mirror should read DISABLED (nobody enabled it)"
+    # FCS_MODE carries a state table (DISABLED=0, ENABLED=1, SAFE=2), so a decoded row answers
+    # the LABEL and not the number: this line used to call int() on "DISABLED" and die on
+    # the arithmetic instead of reporting the mission. The law is the same one it always
+    # stated - nobody enabled the fcs mirror - read off the meaning, with the numeric form
+    # accepted only so a station loaded without states cannot hide a real ENABLED.
+    mode = str(hk["FCS_MODE"]).strip().upper()
+    assert mode in ("DISABLED", "0"), f"fcs mirror should read DISABLED (nobody enabled it): {mode}"
     print(f"OBC_HK_TLM fresh: onboard={onboard} frames, |B|={field_t * 1e6:.2f} uT, sun={sun:.2f}")
 
     # 3) the knowledge frame decodes, and agrees with the OBC mirror
