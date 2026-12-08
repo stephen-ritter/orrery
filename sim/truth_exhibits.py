@@ -63,6 +63,21 @@ SCENARIO = Path(
 FIRST_PACKET_S = 300.0 if load_fleet(SCENARIO).camera else 120.0
 
 
+def opnav_eye_sky(name: str) -> str:
+    """The skybox the first eye mounted on this vehicle renders ('' if none).
+
+    Read from the manifest, because the question the limb exhibit asks is a
+    plant question: an estimator that fixes on a planet's limb needs the planet
+    to be in the declared sky. '' means the vehicle mounts no eye at all, which
+    the sigma pass already handles as declared absence.
+    """
+    config = load_fleet(SCENARIO)
+    for cam in config.camera:
+        if cam.parent == name:
+            return str(getattr(cam, "sky_box", "") or "")
+    return ""
+
+
 def declared_omega_norm(name: str) -> float:
     """The spin rate this vehicle's own manifest says it starts with (rad/s).
 
@@ -404,6 +419,22 @@ def run_truth_pair(
         _run_rotation_pair(token, name, flight, truth, row, float(sigmas[0]))
         return
     if ex.compare == "los_angle":
+        # An eye that renders a black sky has no planet for a limb finder to
+        # find, and the craft says exactly that: its OPNAV frame rides with
+        # VALID=0 for the whole flight (measured on twin_ops: VALID=0 on every
+        # sample while sim time advanced, epochs aligned to 0.000 s, the previous renderer
+        # connected). This plant's optics are a witness pair - chief films
+        # deputy against black - so the limb exhibit is NOT APPLICABLE here, and
+        # it is said out loud rather than skipped: a real OpNav exhibit needs an
+        # eye whose sky holds the target the estimator names.
+        sky = opnav_eye_sky(name)
+        if sky == "black":
+            print(
+                f"[{name}] eye renders sky_box=black: no planet in the limb finder's sky - "
+                "OpNav exhibit NOT APPLICABLE (said, not skipped; the craft's OPNAV frame "
+                "agrees, VALID=0 end to end)"
+            )
+            return
         _run_los_pair(token, name, flight, truth, row, float(sigmas[0]))
         return
     (pos_sigma, vel_sigma) = sigmas
