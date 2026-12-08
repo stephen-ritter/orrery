@@ -63,6 +63,26 @@ SCENARIO = Path(
 FIRST_PACKET_S = 300.0 if load_fleet(SCENARIO).camera else 120.0
 
 
+def declared_omega_norm(name: str) -> float:
+    """The spin rate this vehicle's own manifest says it starts with (rad/s).
+
+    Expectations come from the plant, never from a number an older plant lived
+    by: the truth fence below used 0.001 < |omega| < 0.5, folklore of a tumbling
+    LEO twin, and it called the re-missioned zero-rate world (TWIN-MISSION:
+    "Zero rate: nothing to detumble, everything to hold") garbage for reporting
+    honestly. A manifest that declares no rate is a refusal, not a silent zero.
+    """
+    for sc in load_fleet(SCENARIO).spacecraft:
+        if sc.name != name:
+            continue
+        initial = getattr(getattr(sc, "attitude", None), "initial", None)
+        omega = getattr(initial, "omega_BN_B", None)
+        if omega is None:
+            raise AssertionError(f"{SCENARIO}: {name} declares no initial omega_BN_B")
+        return math.sqrt(sum(float(x) ** 2 for x in omega))
+    raise AssertionError(f"{SCENARIO} declares no vehicle {name!r}")
+
+
 def fleet_rows(path: Path = SCENARIO) -> list[tuple[str, str, str, str, str]]:
     """(name, flight target, flight iface, truth target, truth iface) per block."""
     return [
@@ -506,12 +526,19 @@ def check_vehicle(
     t0 = wait_stream(token, truth, "TRUTH_STATE_TLM", FIRST_PACKET_S, f"{name} truth")
     w_truth = omega_norm(t0)
     r_norm = sum(num(t0, f"R_BN_N_{a}") ** 2 for a in range(3)) ** 0.5
-    # sanity fence, not a vehicle spec: the twin's deputy tumbles hotter than
-    # chief by design (0.076 initial), so the old 0.075 ceiling was one
-    # plant's folklore, not a boundary rule. Garbage/NaN/zero streams still
-    # die here; the REAL per-vehicle proofs are the truth-vs-knowledge gap
-    # and the commanded decay below.
-    assert 0.001 < w_truth < 0.5, f"{name}: truth |omega| implausible: {w_truth}"
+    # sanity fence, and now it is the PLANT's promise rather than a dead plant's
+    # folklore: the old 0.001 < |ω| < 0.5 window was written for a tumbling LEO
+    # twin and refused the re-missioned zero-rate world for reporting the truth
+    # (measured: the wire honestly carried |ω| = 0.000e+00, exactly the declared
+    # [0.0, 0.0, 0.0]). Zero is no longer the same thing as garbage: NaN, a
+    # frozen stream, or a truth feed that drifts from the world it claims to
+    # watch all still die here. The REAL per-vehicle proofs remain the
+    # truth-vs-knowledge gap and the commanded decay below.
+    declared_w = declared_omega_norm(name)
+    assert math.isfinite(w_truth), f"{name}: truth |omega| is not a number: {w_truth}"
+    assert abs(w_truth - declared_w) < 0.05, (
+        f"{name}: truth |omega| {w_truth} disagrees with the plant's declared {declared_w}"
+    )
     assert r_norm > 1e5, f"{name}: truth |r| not orbit-scale: {r_norm}"
 
     # the boundary, measured: differ (two wires) yet agree (one world).
@@ -560,15 +587,25 @@ def check_vehicle(
     # ID_PARAMETER, not item names - "EnableCmd" as a key is unknown item.)
     rpc(token, "cmd", flight, "FCS_CMD", {"FUNCCODE": 1})
     start = omega_norm(sample(token, truth, "TRUTH_STATE_TLM"))
-    end = time.monotonic() + 90.0
-    now = start
-    while time.monotonic() < end and now > 0.5 * start:
-        time.sleep(2)
-        now = omega_norm(sample(token, truth, "TRUTH_STATE_TLM"))
-    assert now <= 0.5 * start, (
-        f"{name}: truth |ω| {start:.5f} -> {now:.5f}, commanded damp did not happen"
-    )
-    print(f"[{name}] FCS via {flight}: TRUTH |ω| {start:.5f} -> {now:.5f} - physics obeyed")
+    if declared_omega_norm(name) <= 1e-9:
+        # Said, not skipped. A plant that declares zero rate has nothing for a
+        # damp command to remove, and `now <= 0.5 * start` passes on 0 <= 0 -
+        # a leg that graded nothing while printing "physics obeyed". A real
+        # damp exhibit belongs on a plant that declares a rate, not on this one.
+        print(
+            f"[{name}] plant declares zero rate: damp exhibit NOT APPLICABLE "
+            f"(the command still flew through {flight}; |ω| stays {start:.5f})"
+        )
+    else:
+        end = time.monotonic() + 90.0
+        now = start
+        while time.monotonic() < end and now > 0.5 * start:
+            time.sleep(2)
+            now = omega_norm(sample(token, truth, "TRUTH_STATE_TLM"))
+        assert now <= 0.5 * start, (
+            f"{name}: truth |ω| {start:.5f} -> {now:.5f}, commanded damp did not happen"
+        )
+        print(f"[{name}] FCS via {flight}: TRUTH |ω| {start:.5f} -> {now:.5f} - physics obeyed")
 
     # the truth target cannot be commanded: no defs, no wire, no way
     try:
