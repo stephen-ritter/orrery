@@ -138,10 +138,19 @@ def test_the_command_count_screen_is_the_account(
     blank cell this file exists to catch, and the interesting ones (GCC_LOST vs
     GCC_STATION, LAST_BAD_*) are the ones an operator reaches for mid-incident.
 
-    Three sentences are pinned too, because a screen teaches or it misleads:
+    Five sentences are pinned too, because a screen teaches or it misleads - and every
+    one of them is re-graded live by `scripts/check_count_screen.sh`, so a sentence here
+    that stops being true fails a gate rather than an operator's afternoon:
 
-      * **the cure is named and per-bird** - `GCC_SYNC` on the interface that owns this
-        vehicle's counter (GS_TCP_INT / GS_TCP2_INT: two satellites, two number lines);
+      * **the cure that ANSWERS** - `GS_TCP_RESYNC`, a command the operator can send from
+        the command sender, with its cost written next to it (a re-baseline skips every
+        count between the vehicle's VCC and the ground's own number, for good);
+      * **the cure that skips nothing, and where it lives** - `protocol_cmd` on the stamp
+        protocol, which is a COSMOS-script act because the JSON-RPC API refuses it as
+        `unauthorized`: the screen may not imply a curl-able door;
+      * **the door that only looks like one** - `interface_cmd` with `GCC_SYNC` replies
+        with a request id and moves nothing (measured 2026-12-08, as one string and
+        split), so any line naming it must name the reply that gives it away;
       * **absence is the downlink, not a zero** - the row is telemetry on a cadence;
       * **the limit** - the door refuses a replayed byte stream, never a decision, so a
         refusal is not proof an operator's intent was duplicated.
@@ -180,24 +189,44 @@ def test_the_command_count_screen_is_the_account(
         )
         assert "GS_TCP_VCC_TLM" in defs_by_target[target], "the defs do not carry the count row"
         for needle, claim in [
+            ("GS_TCP_RESYNC", "the cure that answers is a real command, per-bird via the defs"),
             (
-                f'interface_cmd("{interface}", "GCC_SYNC',
-                "the heal is named, on THIS bird's interface",
+                "WHAT IT COSTS",
+                "a re-baseline says out loud what it skips before an operator spends it",
             ),
-            ("GCC_STATUS", "the station's own counter is reachable from the same door"),
-            ("NEVER RECEIVED", "absence is read as the downlink, not as zero"),
-            ("replayed", "the limit is stated: a stream is refused, not a decision"),
-            ("two-step", "the cure is the vehicle's two-step, not a blind retry"),
+            (
+                f'protocol_cmd("{interface}"',
+                "the cure that skips nothing is named on THIS bird's interface",
+            ),
+            (
+                "unauthorized",
+                "and so is the API's refusal of it: no script, no door (measured, not assumed)",
+            ),
             (
                 "request id",
-                "the door's reply is NOT the answer; the next row is (measured, not assumed)",
+                "the fake door's reply is a request id, not a counter (measured, not assumed)",
             ),
             (
                 "Details",
                 "where the station's own counter lives (the protocol's write_details)",
             ),
+            ("NEVER RECEIVED", "absence is read as the downlink, not as zero"),
+            ("replayed", "the limit is stated: a stream is refused, not a decision"),
+            (
+                "WRITTEN, never OBEYED",
+                "the command reply is no verdict: it says bytes left, not that the craft obeyed",
+            ),
         ]:
             assert needle in text, f"{target}: {claim} ({needle!r})"
+        # And the negative half, which is the half that was wrong once already: a line
+        # that tells an operator to type interface_cmd ... GCC_SYNC is only allowed if it
+        # says in the same breath what that call actually returns. Measured 2026-12-08:
+        # sync to a count, send, and the station spends the number it already had.
+        for line in text.splitlines():
+            if "interface_cmd" in line and "GCC_SYNC" in line:
+                assert "request id" in line or "not a door" in line.lower(), (
+                    f"{target}: {line.strip()[:80]} promises a door the station does not answer"
+                )
 
 
 def test_screens_stay_the_indicator() -> None:

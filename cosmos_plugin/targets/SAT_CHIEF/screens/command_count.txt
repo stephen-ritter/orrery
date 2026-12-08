@@ -1,55 +1,68 @@
 # chief - the ground command count, at a glance. Hand-written operator UI: screens
-# are not wire definitions, the generated-defs rule governs cmd/tlm.
+# are not wire definitions; the generated-defs rule governs cmd/tlm.
 #
-# ONE packet, and it is the craft's own bookkeeping: GS_TCP_VCC_TLM is emitted by
-# gs_tcp at boot, on every re-baseline, on every SEND_VCC, and every 5 s whether
-# anyone asks or not. So the row is the vehicle's account of the ground, not the
-# ground's account of itself - which is the only reason an operator can discover
-# that the two disagree.
+# ONE packet, and it is the craft's own bookkeeping: GS_TCP_VCC_TLM comes from gs_tcp
+# at boot, on every re-baseline, on every SEND_VCC, and every 5 s whether anyone asks
+# or not. So this row is the vehicle's account of the ground, not the ground's account
+# of itself - which is the only reason anyone can discover that the two disagree.
 #
 # Three readings an operator should trust without opening a log:
-#   VCC = STATION_NEXT, GCC_LOST = 0      the ground is in step: every frame the
-#                                         craft read was the next one it was owed
-#   GCC_LOST climbing, GCC_STATION = 0    THIS ground ran ahead of the window - a
-#                                         replay, a station restarted mid-pass, a
-#                                         frame that died and was resent. No
-#                                         stamping would ever save these; LAST_BAD_*
-#                                         below names the frame that was refused.
-#   GCC_STATION climbing                  some writer is sending frames with NO
-#                                         count: "no count, no obey". That is the
-#                                         station's bill, not the craft's fault.
+#   VCC + 1 = STATION_NEXT, GCC_LOST = 0   the ground is in step: every frame the craft
+#                                          read was the next one it was owed
+#   GCC_LOST climbing, GCC_STATION = 0     THIS ground fell out of its window - a retry
+#                                          after a refusal, a station restarted
+#                                          mid-pass, or another ground re-baselining the
+#                                          same vehicle. LAST_BAD_* names the frame.
+#   GCC_STATION climbing                   some writer is sending frames with NO count:
+#                                          "no count, no obey". The station's bill.
 #
-# And the reading that is NOT here: a row that says NEVER RECEIVED. This is
-# telemetry, so absence means the DOWNLINK is dark - not that the count is zero and
-# not that gs_tcp died. The row is emitted on a cadence; when the wire carries
-# nothing, nothing is the truth about the wire.
+# THE CONTROL IS NOT THIS SCREEN (same owner design as the link door: the indicator
+# shows, an operator types the thing that re-baselines every writer on this window).
+# There are three candidate doors and they are NOT equally reachable - settled on the
+# live station on 2026-12-08, not reasoned, and re-graded every run by
+# scripts/check_count_screen.sh:
 #
-# THE LIMIT, stated where an operator will read it: the door refuses a REPLAYED
-# STREAM - the same frame under the count it already carried. A deliberate re-send
-# carries a fresh count and IS obeyed, because deciding whether a maneuver runs
-# twice belongs to the ladder and its sequencing, not to the uplink. A refusal here
-# is never proof that an operator's intent was duplicated; it is proof that a byte
-# stream was.
+#   THE DOOR THAT ANSWERS FROM HERE - send the craft its re-baseline command:
+#       cmd("SAT_CHIEF", "GS_TCP_RESYNC")
+#   The frame is exempt from the window law BY MSGID: the tag it carries BECOMES the
+#   window, and the tag is the number this ground has already spent, so one command
+#   brings the vehicle to the station. The row answers RESYNCS +1, VCC = that number,
+#   STATION_NEXT = VCC + 1, and the NEXT command is obeyed (the craft fires EID 20
+#   naming old and new). Measured: vcc 0 -> 6 with a station that had reached 6, then
+#   the following command accepted.
+#       WHAT IT COSTS, and say it out loud before sending: every count between the
+#       vehicle's VCC and the number this ground has reached is skipped - never obeyed,
+#       never recoverable. Read VCC above first. And it needs the wire: out of contact
+#       the craft swallows uplink frames without a word, resync included.
 #
-# The control is the script runner, never this screen (same owner design as the
-# link door: the indicator shows, an operator types the thing that re-baselines
-# every writer on this window):
-#   interface_cmd("GS_TCP_INT", "GCC_SYNC <VCC from the row>")   # step to the craft
-#   interface_cmd("GS_TCP_INT", "GCC_STATUS")                    # answers in the
-#     interface's own log, NOT back to the caller: the API replies with a request id,
-#     so the confirmation is the row that arrives next, never the reply text. The
-#     number this station is betting on is on the interface's Details (its stamp
-#     protocol reports counter and syncs there), one click away in the station.
-#   cmd("SAT_CHIEF GS_TCP_CMD", "FUNCCODE" => "SendVccCmd")      # ask for a row NOW
-# The heal is a two-step by the vehicle's own law: sync the station to the VCC the
-# row reports, and the station's NEXT command carries count + 1, which is the one
-# number the window will take. Asking for a row out of window is itself refused -
-# that is why the periodic row, not the ask, is what an operator reads while lost.
+#   THE DOOR THAT FORFEITS NOTHING - step the GROUND to the CRAFT, in a COSMOS script:
+#       protocol_cmd("GS_TCP_INT", <index of the stamp protocol>, "GCC_SYNC", <VCC>)
+#   Syncing the stamp protocol changes no packet and skips no count: your next command
+#   simply carries VCC + 1, which is the one number the window will take. The script
+#   protocol is lib/gcc_stamp_protocol.py, the last WRITE protocol on GS_TCP_INT. The
+#   JSON-RPC API refuses protocol_cmd outright ("Cannot call unauthorized methods"), so
+#   this is a Script Runner act - not a curl, not a widget, and NOT this screen.
 #
-# And the question this row answers better than the station can answer itself:
-# "am I in step?" is VCC against STATION_NEXT, because the craft's model of a lawful
-# station is the yardstick. The station's memory of its own counter cannot tell you
-# you were refused; only the vehicle can.
+#   THE THING THAT LOOKS LIKE A DOOR AND ISN'T:
+#       interface_cmd("GS_TCP_INT", "GCC_SYNC 4")   answers with a request id and moves
+#                                                   NOTHING (measured twice - as one
+#                                                   string and split into arguments -
+#                                                   and the station's next frame carried
+#                                                   its own old count and was refused)
+#       interface_cmd("GS_TCP_INT", "GCC_STATUS")   likewise a request id, not a counter
+#   This station's own number lives in the interface's Details panel, where the stamp
+#   protocol reports counter and syncs.
+#
+# And the reading that outranks every reply the ground gets: the station answers
+# WRITTEN, never OBEYED. A frame the vehicle refused and a frame it obeyed look
+# IDENTICAL in the command reply - measured, a refusal came back reported as a success.
+# This row is the only verdict, which is the whole reason it is on a screen.
+#
+# THE LIMIT, stated where an operator will read it: the door refuses a REPLAYED STREAM -
+# the same frame under the count it already carried. A deliberate re-send carries a
+# fresh count and IS obeyed, because deciding whether a maneuver runs twice belongs to
+# the ladder and its sequencing, not to the uplink. A refusal here is never proof that
+# an operator's intent was duplicated; it is proof that a byte stream was.
 
 SCREEN AUTO AUTO 1.0
 
@@ -76,14 +89,17 @@ SCREEN AUTO AUTO 1.0
     END
   END
 
-  LABELLINE "STEP (VCC = STATION_NEXT) is normal; VCC behind STATION_NEXT means a frame was refused, and the frame is named on the right"
-  LABELLINE "\"Am I in step?\" is answered HERE, not by the station's memory: the craft's model of a lawful station is the yardstick"
-  LABELLINE "GCC_LOST is the one that needs an operator: this ground ran ahead of the window, and the cure is the two-step, not a retry"
-  LABELLINE "GCC_STATION is not an error in the sky: it counts frames written with no count at all, which the door refuses by law"
+  LABELLINE "IN STEP means VCC + 1 = STATION_NEXT; a refusal names its own frame on the right - the count it carried and the message it carried"
+  LABELLINE "\"Am I in step?\" is answered HERE, not by the station's memory: only the vehicle knows the frames it refused"
+  LABELLINE "GCC_LOST is the one that needs an operator: this ground is out of its window, and retrying walks further away - re-baseline instead"
+  LABELLINE "GCC_STATION is not an error in the sky: frames written with no count at all, refused by law - that bill belongs to the ground"
   LABELLINE "RESYNCS climbing with nobody at the wheel means a SECOND ground is on this vehicle - two writers, one number line"
-  LABELLINE "the row NEVER RECEIVED is the downlink being dark, not a count of zero; ask (SEND_VCC) only works in window, the cadence works always"
-  LABELLINE "the door stops a replayed byte stream, never a decision: a fresh command with a fresh count is obeyed, by design"
-  LABELLINE "control lives in the script runner: interface_cmd(\"GS_TCP_INT\", \"GCC_SYNC <VCC>\") then the next command lands - this screen is the indicator"
-  LABELLINE "the door answers with a request id, not with a counter: interface_cmd(\"GS_TCP_INT\", \"GCC_STATUS\") speaks in the interface log, and the station's own number is on the interface's Details"
+  LABELLINE "the row NEVER RECEIVED is the downlink being dark - not a count of zero, and not a dead gs_tcp"
+  LABELLINE "the door stops a replayed byte stream, never a decision: a fresh command under a fresh count is obeyed, by design"
+  LABELLINE "the station answers WRITTEN, never OBEYED: a refused frame looks exactly like an accepted one in the reply - this row is the verdict"
+  LABELLINE "CURE, one command from the command sender: GS_TCP_RESYNC - its tag becomes the window, and the tag is the number this ground already reached"
+  LABELLINE "what GS_TCP_RESYNC COSTS: every count between VCC and your ground's number is skipped for good - read VCC above, and it needs the link open"
+  LABELLINE "the cure that skips nothing is a script act: protocol_cmd(\"GS_TCP_INT\", <stamp protocol>, \"GCC_SYNC\", <VCC>) - the JSON-RPC API refuses protocol_cmd as unauthorized"
+  LABELLINE "NOT a door: interface_cmd(\"GS_TCP_INT\", \"GCC_SYNC <n>\") answers with a request id and moves nothing; this station's counter is on the interface's Details"
 
 END

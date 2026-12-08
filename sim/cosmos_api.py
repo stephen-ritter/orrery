@@ -58,7 +58,19 @@ def rpc(token: str, method: str, *params: object, **keyword_params: object) -> o
         "keyword_params": {"scope": SCOPE, **keyword_params},
     }
     # CE v6 expects the bare session token in Authorization (no Bearer prefix)
-    reply = json.loads(_post("/openc3-api/api", body, {"Authorization": token}))
+    try:
+        reply = json.loads(_post("/openc3-api/api", body, {"Authorization": token}))
+    except urllib.error.HTTPError as exc:
+        # A REFUSED method is not a mystery: CE answers with HTTP 500 AND a JSON-RPC
+        # error body ("Cannot call unauthorized methods" is how the API declines
+        # protocol_cmd). Letting the body go turns a gradeable refusal into "Internal
+        # Server Error", and a check that asks WHY a call failed would grade nothing.
+        detail = exc.read().decode("utf-8", "replace")[:400]
+        try:
+            detail = str(json.loads(detail).get("error") or detail)
+        except ValueError:
+            pass
+        raise RuntimeError(f"{method}: HTTP {exc.code} {detail}") from exc
     if "error" in reply:
         raise RuntimeError(f"{method}: {reply['error']}")
     return reply["result"]
