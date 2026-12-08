@@ -30,7 +30,15 @@
 #     while FCS takes exactly four commands, ENABLE among them once: no
 #     double-fire through the restart;
 #   * the appended SET_GAIN moves the gains no earlier than its own frame 150
-#     (the causality floor every fire obeys).
+#     (the causality floor every fire obeys);
+#   * COMMAND-COUNT C4, the rung the count law exists for: the APPEND_ATS the craft
+#     just obeyed is replayed on the wire under the count that frame ALREADY CARRIED
+#     (what a retransmission is), and the harm that does NOT happen is the grade - the
+#     bridge's ledger moves by one lost frame with Accepted and Vcc untouched, sc
+#     charges no error and never says "entries appended" twice, AtpFreeBytes stays
+#     exactly where the first merge left it, and the four-command / four-fire
+#     arithmetic above is what a duplicate that OBEYED would have broken. The next
+#     lawful frame (SEND_VCC) must land, so a refusal is a veto and not an outage.
 #
 # FLEET TRADE (same as every bench on the legacy port block): this script stops
 # ALL running orrery-cfs:dev containers. Restore afterwards with:
@@ -172,9 +180,9 @@ if [ "$sim_rc" -eq 2 ]; then
 fi
 if [ "$rc" -eq 0 ] && [ "$sim_rc" -ne 0 ]; then rc="$sim_rc"; fi
 
-echo "--- mission console tail (SC/TBL append lifecycle) ---"
+echo "--- mission console tail (SC/TBL append lifecycle, and the bridge's count refusal) ---"
 "$RUNTIME" logs "$CONTAINER" 2>&1 \
-    | grep -E "Append|APPEND|ATS|Update Append" | tail -18
+    | grep -E "Append|APPEND|ATS|Update Append|ground command count|CMD REJECTED" | tail -18
 
 if [ "$rc" -eq 0 ]; then
     grep -E "trajectory" "$LOG" | tail -1
