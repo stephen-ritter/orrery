@@ -188,11 +188,13 @@ def main() -> int:
             evicted_after = evicted_before
             min_files = None
             t_evict = None
+            rows_seen = 0
             while time.monotonic() - t_eot < 3.0:
                 p = client.recv_packet(time.monotonic() + 0.5)
                 if p and len(p) >= 16 + struct.calcsize(STORE_FMT) and mid_of(p) == STORE_MID:
                     f = struct.unpack(STORE_FMT, p[16 : 16 + struct.calcsize(STORE_FMT)])
                     files_now, evicted = f[6], f[9]
+                    rows_seen += 1
                     if min_files is None or files_now < min_files:
                         min_files = files_now
                     if evicted_after is None or evicted > evicted_after:
@@ -210,6 +212,7 @@ def main() -> int:
                         "evicted_before": evicted_before,
                         "evicted_after": evicted_after,
                         "evict_gap_s": round(t_evict, 2) if t_evict is not None else None,
+                        "rows_seen": rows_seen,
                         "min_files_after": min_files,
                     }
                 )
@@ -254,7 +257,18 @@ receipt_proves_queue() { # <json> <want-evicted-after> <slack-files>
     # (the receipt was spent), it moved WITHIN 2.5 s of the EOT (the next
     # capture is ~4 s away, so NOT a capture forced it), and the ledger
     # showed one frame standing below the cap that nobody asked to free.
-    local json="$1" want="$2" slack="$3" gap
+    # Before any of that: the witness must be a SERIES, not a snapshot. One
+    # CAM_STORAGE row in the window cannot prove either side of the dip, so a
+    # thin window is reported as no evidence instead of being graded as evidence
+    # of failure - the difference between a red that means something and a red
+    # that means the sampler blinked.
+    local json="$1" want="$2" slack="$3" gap rows
+    rows="$(field rows_seen "$json")"
+    [ -n "$rows" ] && [ "$rows" -ge 2 ] || {
+        echo "the ledger gave only ${rows:-no} rows after the EOT: no dip can be judged on that" \
+             "(the sampler's 3 s window missed the store's cadence - not a queue verdict)"
+        return 1
+    }
     [ "$(field evicted_after "$json")" = "$want" ] || {
         echo "the receipt did not recycle on the spot (evicted_after=$(field evicted_after "$json"), want $want): $json"
         return 1
