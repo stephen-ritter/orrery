@@ -113,7 +113,17 @@ def main() -> int:
     )
     print(f"ONBOARD state fresh: |B|={b_norm * 1e6:.2f} uT agrees with the OBC's own mirror")
 
-    # 4) NOOP through the NEW command def; OBC counts it in its NEXT report
+    # 4) NOOP through the NEW command def; OBC counts it in its NEXT report.
+    # The door first: the station's command count is MODELLED, so a yard rebuilt
+    # under a live interface leaves the model ahead of a fresh craft's window and
+    # the NOOP is refused before injection - which this seat used to report as a
+    # broken uplink path (measured: CommandCounter 0 -> 0, no more, while the
+    # door's own row counted the refusal). Announce, and name the door if the
+    # count still does not move, so a refused command is never mistaken for a
+    # dead wire.
+    rpc(token, "cmd", "SAT_CHIEF", "GS_TCP_RESYNC", {})
+    door_rows = cast("list", rpc(token, "get_tlm_packet", "SAT_CHIEF", "GS_TCP_VCC_TLM"))
+    before_cmd = {str(n): v for n, v, _ in door_rows}
     before = int(str(sample(token, "OBC_HK_TLM")["COMMAND_COUNTER"]))
     rpc(token, "cmd", "SAT_CHIEF", "OBC_CMD", {})
     print("sent SAT_CHIEF OBC_CMD NOOP via COSMOS cmd API")
@@ -125,7 +135,11 @@ def main() -> int:
             after = int(str(sample(token, "OBC_HK_TLM")["COMMAND_COUNTER"]))
         except (RuntimeError, ValueError):
             pass
-    assert after == before + 1, f"CommandCounter {before} -> {after} (expected exactly +1)"
+    assert after == before + 1, (
+        f"CommandCounter {before} -> {after} (expected exactly +1); the door's row before the "
+        f"NOOP read accepted={before_cmd.get('ACCEPTED')} refused-tagged="
+        f"{before_cmd.get('REJECTED_TAGGED')} - check there whether the frame was obeyed at all"
+    )
     print(f"OBC CommandCounter via COSMOS: {before} -> {after}")
 
     # 5) parameterised uplink: raise the supervisor limit, watch fcs confirm
