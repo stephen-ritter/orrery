@@ -205,6 +205,24 @@ def test_the_gate_is_registered_with_a_driver_and_a_station_probe() -> None:
     )
 
 
+def test_the_driver_puts_the_yard_back_when_it_leaves() -> None:
+    """A station seat that leaves its own fleet standing costs the operator the yard.
+
+    Measured on this seat's first flight: it brought the standing scenario up (both birds,
+    as its two-number-lines leg needs), passed, and verify.sh's restore then refused -
+    `fleet.sh` will not start a world while its renderer port has a listener, and the
+    listener was this seat's own camera. The gate that grades the operator's console must
+    not be the thing that empties their yard, so the seat takes its world down and says
+    what to run if that fails.
+    """
+    shell = DRIVER.read_text(encoding="utf-8")
+    assert 'bash "$REPO/scripts/fleet.sh" down' in shell, "the seat must sweep what it started"
+    assert "trap" in shell, "and sweep it on the failure paths too, not only on the happy one"
+    assert "DURATION=inf bash scripts/fleet.sh up" in shell, (
+        "name the recovery command in the failure text"
+    )
+
+
 def test_the_driver_refuses_a_station_that_is_not_running_this_tree() -> None:
     """The cached-load trap, guarded in the shell: loaded version != built version = red.
 

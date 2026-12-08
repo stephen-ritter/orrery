@@ -66,6 +66,18 @@ echo "[station] orrery $LOADED loaded: the gem this tree built, not a cached one
 LOG="${LOG:-/tmp/opencode/count_screen_seat.log}"
 rc=0
 uv run python -m sim.gcc_screen_seat 2>&1 | tee "$LOG" || rc=$?
+
+# Leave the yard EMPTY. scripts/fleet.sh refuses to start a world whose renderer port
+# already has a listener - a squatting the previous renderer is a real failure it will not paper over -
+# and the listener is perfectly happy to be this seat's own fleet. verify.sh's restore
+# then refuses, and the operator is left with no yard at all because a station seat could
+# not put its toys away. Same shape as fly_world.sh: the seat brings the world it needs,
+# the seat takes it back down, the harness restores the standing one.
+trap 'code=$?; bash "$REPO/scripts/fleet.sh" down >/dev/null 2>&1 || {
+    echo "count-screen: the yard is NOT empty - restore it with:"
+    echo "    DURATION=inf bash scripts/fleet.sh up sim/scenarios/twin_ops.toml"
+}; exit $code' EXIT
+
 if [ "$rc" -ne 0 ]; then
     echo "COUNT SCREEN SEAT FAILED (rc=$rc); full log: $LOG"
     exit "$rc"
