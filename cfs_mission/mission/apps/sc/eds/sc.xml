@@ -167,6 +167,15 @@
              If an RTS is EXECUTING, then the corresponding bit is one.
             </LongDescription>
           </Entry>
+          <!-- THE STRUCT'S OWN TAIL, verbatim. The compiled payload ends in two declared pad
+               bytes and then the round-up its own alignment demands: the 8-byte packed tag above
+               forces the whole struct to a multiple of 8, so four more bytes ride the wire after
+               the two bit maps. Measured: the beacon carries this packet at 88 bytes while the
+               dictionary described 84, and the wire audit named exactly this row - the craft told
+               the truth and the ground was four bytes short. A dictionary describes the wire it
+               sees, tail and all. -->
+          <PaddingEntry sizeInBits="16" shortDescription="the struct's two declared tail pad bytes" />
+          <PaddingEntry sizeInBits="16" shortDescription="round-up to the alignment of the widest member" />
         </EntryList>
       </ContainerDataType>
 

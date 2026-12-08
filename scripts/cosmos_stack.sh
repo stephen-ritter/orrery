@@ -173,7 +173,7 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         re-baseline spends the number line for EVERY writer on the vehicle. And
 #         the limit is on the screen where it can be read, not discovered: the door
 #         refuses a replayed byte stream, never a decision.
-GEM_VERSION=0.1.37
+GEM_VERSION=0.1.38
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \
