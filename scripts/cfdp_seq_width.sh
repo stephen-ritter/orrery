@@ -5,8 +5,8 @@
 #
 # Measured 2026-12-08: the counter crossed 256 mid-sweep and fourteen seats went red at once.
 # The file always landed - CF said "CF 84: ... successfully retained file as
-# /cf/u712237ats.tbl" - but the craft echoed the id that FIT (the bench's 23__268 came back as
-# "CF R2(23:12)", temp file /cf/tmp/23_12.tmp), the engine looked up 268, found nothing, and
+# /cf/u712237ats.tbl" - but the craft echoed the id that FIT: the bench's 23__268 came back as
+# transaction 23:12, temp file /cf/tmp/23_12.tmp. The engine looked up 268, found nothing, and
 # raised "RuntimeError : Unknown transaction" instead of a Transaction-Finished. Every seat
 # waiting on completion timed out at 120 s and blamed the transfer. Restarting the operator and
 # re-running cosmos_stack.sh changed nothing, because the counter lives in redis and only goes up.
