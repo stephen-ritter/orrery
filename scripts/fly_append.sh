@@ -28,7 +28,11 @@
 #   * merging into an EXECUTING ATP restarts it from NOW, so the already-fired
 #     ENABLE is re-marked SKIPPED and the graft's skip voice (EID 140) speaks -
 #     while FCS takes exactly four commands, ENABLE among them once: no
-#     double-fire through the restart;
+#     double-fire through the restart. The voice names the RANGE only, so the bench
+#     no longer hopes the row fired first: the append is offered only after a torque
+#     frame fits the DEFAULT gains (the loop is shut, so ENABLE was obeyed). Two
+#     flights, restart at MET 23.002 vs 22.517, differ by one FCS command with the
+#     identical sentence printed - which is how this precondition was found;
 #   * the appended SET_GAIN moves the gains no earlier than its own frame 150
 #     (the causality floor every fire obeys);
 #   * COMMAND-COUNT C4, the rung the count law exists for: the APPEND_ATS the craft

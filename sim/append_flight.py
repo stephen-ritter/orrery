@@ -42,7 +42,13 @@ merge, and an append that means to overtake a fired row has to arrive after it.
      into an EXECUTING ATP calls SC_BeginAts(now), so every row now in the past -
      INCLUDING the ENABLE that already fired - is re-marked SKIPPED, and the
      graft's skip voice (EID 140) names the range. The double-fire check is the
-     point of that: FCS took four commands in total, one of them ENABLE;
+     point of that: FCS took four commands in total, one of them ENABLE. The
+     voice names the RANGE and nothing else, so it cannot say whether the rows in
+     it fired first: two flights of this bench, restart at MET 23.002 versus
+     22.517, show four commands and three with the identical sentence printed. So
+     the append now goes up only after a torque frame fits the DEFAULT gains - the
+     loop shut, therefore the ENABLE row was obeyed - which is the ordering the
+     schedule was always pretending to have;
   6. the appended rows FIRE on their own frames: the gain switch (Kp 60/50/45 ->
      25/25/25) appears no earlier than frame 150 - the causality floor every fire
      obeys - and the sequencer's own AtsCmdCtr counts four transmissions, skips
@@ -176,6 +182,7 @@ class AppendFlight:
     free_after: int | None = None  # and after the merge's word
     next_tags: list[int] = field(default_factory=list)  # NextAtsTime ledger, in order
     merged_at: int = -1  # sim frame the craft said "entries appended"
+    enabled_at: int = -1  # and the frame the loop actually shut on (the ENABLE row's work)
     # COMMAND-COUNT C4: the replay, and the three things it must NOT touch.
     append_gcc: int = -1  # the count the obeyed APPEND_ATS left with
     ledger_rows: list[dict[str, int]] = field(default_factory=list)
@@ -213,6 +220,25 @@ def _ledger_row(pkt: bytes, spec: Packet) -> dict[str, int]:
 
 def _fits(torque: tuple, omega: tuple, kp: tuple) -> bool:
     return all(abs(t - (-k * w)) <= 1e-9 for t, k, w in zip(torque, kp, omega, strict=True))
+
+
+def _loop_closed(log: FrameLog) -> int | None:
+    """First torque frame that fits the DEFAULT gains: the control loop is shut.
+
+    That is the base ladder's ENABLE row having been OBEYED, and it is the precondition the
+    append must not overtake: merging into an EXECUTING ATP calls `SC_BeginAts(now)`, which
+    marks every row the clock has passed as SKIPPED whether or not it fired. Measured the
+    hard way: a restart at MET 23.002 re-marked an ENABLE that had fired (four FCS
+    commands, and the appended SET_GAIN found a shut loop at frame 152), and a restart at
+    MET 22.517 - half a second earlier, before the ATP's poll - swallowed it instead (three
+    commands, the loop never shut, the gain witness red). The skip voice says the same
+    sentence either way; only a shut loop distinguishes a skipped row from a lost one.
+    """
+    for frame in sorted(f for f, t in log.torque_by_frame.items() if any(t)):
+        omega = log.sensor_omega.get(frame)
+        if omega is not None and _fits(log.torque_by_frame[frame], omega, DEFAULT_KP):
+            return frame
+    return None
 
 
 def _gain_frame(log: FrameLog) -> int | None:
@@ -520,6 +546,32 @@ def main(argv: list[str] | None = None) -> int:
 
             elif fl.stage == "merge" and now >= fl.due_at:
                 if not fl.merge_word:
+                    # THE APPEND MAY NOT OVERTAKE A ROW THAT NEVER FIRED. Merging into an
+                    # EXECUTING ATP restarts it from NOW and marks whatever the clock has
+                    # passed as SKIPPED, so an append landing between the ENABLE row's tag
+                    # and the ATP's next poll deletes a command the operator meant to obey.
+                    # This seat trusted a measured ~19 s table climb for that ordering and
+                    # lost the coin flip - restart at MET 22.517, three FCS commands, loop
+                    # never shut - while the same skip voice spoke either way. So the
+                    # ordering is now EVIDENCE: wait for the frame that says the row was
+                    # obeyed, then offer the segment.
+                    shut = _loop_closed(log)
+                    if shut is None:
+                        if now >= fl.deadline:
+                            reason = (
+                                f"the base ladder's ENABLE row (tag {T_ENABLE}) never shut the "
+                                f"loop within the rung's {RUNG_WAIT:.0f} s: no torque frame fits "
+                                "the default gains, so offering the append now would restart the "
+                                "ATP past a row that was never obeyed, and the seat would report "
+                                "the loss as a skip"
+                            )
+                            break
+                        continue
+                    fl.enabled_at = shut
+                    print(
+                        f"the ENABLE row was OBEYED: torque fits the default gains from frame "
+                        f"{shut}; only now does the append go up"
+                    )
                     fl.free_before = fl.free_last
                     # `send_packet` numbers the frame it writes, so what the client holds
                     # afterwards IS the tag a retransmission would have to repeat.
@@ -822,6 +874,17 @@ def _verify(
     # SC_BeginAts(now) marks rows skipped that the clock has already passed, so the
     # voice speaks only when the merge landed after a row's tag. Schedule the first
     # rung inside the upload window and silence is the CORRECT answer, not a gap.
+    if fl.enabled_at < 0:
+        return (
+            "the append went up without the bench ever seeing the ENABLE row obeyed: the "
+            "restart's skip voice cannot tell a fired row from a swallowed one, so this seat "
+            "would file a lost command as a skip"
+        )
+    if fl.merged_at < fl.enabled_at:
+        return (
+            f"the merge (frame {fl.merged_at}) landed before the loop shut (frame "
+            f"{fl.enabled_at}): the restart had a row in its past that no clock had fired"
+        )
     overtook = fl.merged_at > T_ENABLE
     if overtook and not fl.skip_words:
         return (
@@ -848,6 +911,8 @@ def _verify(
         f"  queue walked: {wanted[0] >> 16}s(APPENDED) -> {wanted[1] >> 16}s(base) -> "
         f"{wanted[2] >> 16}s(APPENDED)\n"
         f"  gain switch at frame {gain} (tag {T_APPEND_GAIN}, causality floor kept)\n"
+        f"  loop shut at frame {fl.enabled_at}, merge at frame {fl.merged_at}: the append "
+        f"never overtook a row that had not fired\n"
         f"  skip voice after the restart: {skip_said!r}\n"
         f"  fcs took 4 commands, 0 refused; sc fired 4 entries; append loads read "
         f"{sc['append_loads']}, rows {sc['append_rows']}\n"

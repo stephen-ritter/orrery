@@ -53,6 +53,7 @@ ATSRQ = (SC_DIR / "fsw/src/sc_atsrq.c").read_text(encoding="utf-8")
 INT_CFG = (SC_DIR / "fsw/inc/sc_internal_cfg.h").read_text(encoding="utf-8")
 IFACE_CFG = (SC_DIR / "fsw/inc/sc_interface_cfg.h").read_text(encoding="utf-8")
 APP_H = (SC_DIR / "fsw/src/sc_app.h").read_text(encoding="utf-8")
+FLIGHT = (REPO / "sim/append_flight.py").read_text(encoding="utf-8")
 
 APPEND_NAME = APPEND_TABLE_NAME  # the composer owns the name; this file just uses it
 
@@ -403,3 +404,39 @@ def test_the_merge_law_is_what_the_bench_grades_against() -> None:
     assert "Append ATS %c error: ATS size = %d, Append size = %d, ATS buffer = %d" in ATSRQ
     # the empty-target refusal, which the bench flies as its refusal rung
     assert "Append ATS %c error: ATS table is empty" in ATSRQ
+
+
+def test_the_append_waits_for_a_row_that_actually_fired() -> None:
+    """The restart swallows rows the clock passed - fired or not - and the voice says neither.
+
+    `SC_BeginAts(now)` re-marks every past row SKIPPED. Two flights of
+    `sim/append_flight.py`, identical code before the merge, decided differently: a restart
+    at MET 23.002 re-marked an ENABLE that HAD fired (four FCS commands, the appended
+    SET_GAIN found a shut loop at frame 152); a restart at MET 22.517 - half a second
+    earlier, between the row's tag 22.000 and the ATP's next poll - swallowed the row
+    instead (three FCS commands, the loop never shut, and the gain witness went red). EID
+    140 spoke the same sentence in both, because the voice names the RANGE, not what the
+    rows did.
+
+    So the ordering the seat's own docstring demands - "an append that means to overtake a
+    fired row has to arrive after it" - cannot rest on schedule arithmetic over a measured
+    ~19 s table climb. The bench waits for the frame that says the row was obeyed (torque
+    fitting the DEFAULT gains: the loop is shut) before it offers the segment, and grades
+    the ordering afterwards. A seat that loses a command must say so; a seat that files the
+    loss as a skip is the thing this yard distrusts.
+    """
+    assert "been executed and all of the new entries with an old time" in LOADS
+    assert "def _loop_closed(" in FLIGHT, "the precondition is gone: the race is back"
+    arm = FLIGHT[FLIGHT.index('fl.stage == "merge" and') : FLIGHT.index('fl.stage == "merging"')]
+    assert "_loop_closed(log)" in arm, "the merge stage no longer asks whether the loop shut"
+    assert "fl.enabled_at = shut" in arm, "the shut frame is not recorded, so it cannot be graded"
+    assert arm.index("_loop_closed(log)") < arm.index('send(rungs["append"])'), (
+        "the append goes up before the bench has seen the first row obeyed: that is exactly "
+        "the half-second that eats a command"
+    )
+    verify = FLIGHT[FLIGHT.index("def _verify") :]
+    assert "fl.enabled_at < 0" in verify, "an append sent blind is not refused by the report"
+    assert "fl.merged_at < fl.enabled_at" in verify, "a merge that overtook an unfired row passes"
+    assert "the loss as a skip" in arm, (
+        "the wait's failure text must say what the silence means: a swallowed row, filed as a skip"
+    )
