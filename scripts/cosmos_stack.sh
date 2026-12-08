@@ -161,7 +161,19 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         widget an item that exists in the generated defs). The first
 #         screen the ground does not hand-write: what a bird carries is
 #         one row's fact, so the row says it (FACTORY 3b).
-GEM_VERSION=0.1.36
+# 0.1.37: COMMAND-COUNT C1d - the count reaches the operator. Both SAT targets
+#         gain screens/command_count.txt: the vehicle's own account of this ground
+#         (GS_TCP_VCC_TLM, all twelve items - VCC against STATION_NEXT, ACCEPTED,
+#         the two refusal tallies split by WHO owes (GCC_LOST: no stamper would
+#         save these; GCC_STATION: the frame carried no number), LAST_BAD_* naming
+#         the newest victim, RESYNCS, MET_SECS_AT_BOOT, ENFORCEMENT). The screen is
+#         the indicator, never the control - same owner design as the link door - so
+#         the cure is written rather than buttoned: interface_cmd on the interface
+#         that owns that bird's counter (GS_TCP_INT / GS_TCP2_INT), because a
+#         re-baseline spends the number line for EVERY writer on the vehicle. And
+#         the limit is on the screen where it can be read, not discovered: the door
+#         refuses a replayed byte stream, never a decision.
+GEM_VERSION=0.1.37
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
 docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-slim \

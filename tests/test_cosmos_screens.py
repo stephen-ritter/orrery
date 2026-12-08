@@ -11,6 +11,12 @@ So this test plays the screen renderer: it walks every `LABELVALUE` in every
 target's screens, and resolves target, packet and item against the generated
 def files themselves. It asserts nothing about layout or taste - only that what
 a screen promises to show, the defs actually contain.
+
+Two judgement laws ride the same file, because both are about what a screen
+*is*: the count law's row must be on both vehicles in full, with its cure, its
+absence-reading and its limit in words (C1d), and no screen may act - the shell
+and the script runner are the control, which is the owner's design for anything
+that re-baselines a window (see `link_gate.txt`).
 """
 
 from __future__ import annotations
@@ -118,6 +124,107 @@ def test_the_resolver_actually_refuses(defs_by_target: dict[str, dict[str, set[s
     )
     assert "carries no" in str(
         unknown_row("LABELVALUE TRUTH_CHIEF GATE_STATE_TLM FORCES_LINKED", defs_by_target)
+    )
+
+
+def test_the_command_count_screen_is_the_account(
+    defs_by_target: dict[str, dict[str, set[str]]],
+) -> None:
+    """The count law's whole book, on both vehicles, or the rung is not operator-facing.
+
+    C1d's claim is small but specific: an operator can see what the craft owes and what
+    it refused, without a bench. The row is gs_tcp's own account (`GS_TCP_VCC_TLM`), so
+    the screen must show ALL TWELVE of its items - a silently dropped one is exactly the
+    blank cell this file exists to catch, and the interesting ones (GCC_LOST vs
+    GCC_STATION, LAST_BAD_*) are the ones an operator reaches for mid-incident.
+
+    Three sentences are pinned too, because a screen teaches or it misleads:
+
+      * **the cure is named and per-bird** - `GCC_SYNC` on the interface that owns this
+        vehicle's counter (GS_TCP_INT / GS_TCP2_INT: two satellites, two number lines);
+      * **absence is the downlink, not a zero** - the row is telemetry on a cadence;
+      * **the limit** - the door refuses a replayed byte stream, never a decision, so a
+        refusal is not proof an operator's intent was duplicated.
+    """
+    account = {
+        "VCC",
+        "ACCEPTED",
+        "REJECTED_TAGGED",
+        "REJECTED_BARE",
+        "STATION_NEXT",
+        "GCC_STATION",
+        "GCC_LOST",
+        "LAST_BAD_GCC",
+        "LAST_BAD_MSG_ID",
+        "RESYNCS",
+        "MET_SECS_AT_BOOT",
+        "ENFORCEMENT",
+    }
+    doors = {
+        "SAT_CHIEF": "GS_TCP_INT",
+        "SAT_DEPUTY": "GS_TCP2_INT",
+    }
+    for target, interface in doors.items():
+        screen = TARGETS / target / "screens" / "command_count.txt"
+        assert screen.is_file(), (
+            f"{target} has no command_count screen: the count is invisible to operators"
+        )
+        text = screen.read_text(encoding="utf-8")
+        shown = {
+            hit.group(3)
+            for hit in (LABELVALUE.match(line) for line in text.splitlines())
+            if hit and hit.group(2) == "GS_TCP_VCC_TLM"
+        }
+        assert shown == account, (
+            f"{target}: the count screen shows {sorted(account - shown)} too little"
+        )
+        assert "GS_TCP_VCC_TLM" in defs_by_target[target], "the defs do not carry the count row"
+        for needle, claim in [
+            (
+                f'interface_cmd("{interface}", "GCC_SYNC',
+                "the heal is named, on THIS bird's interface",
+            ),
+            ("GCC_STATUS", "the station's own counter is reachable from the same door"),
+            ("NEVER RECEIVED", "absence is read as the downlink, not as zero"),
+            ("replayed", "the limit is stated: a stream is refused, not a decision"),
+            ("two-step", "the cure is the vehicle's two-step, not a blind retry"),
+            (
+                "request id",
+                "the door's reply is NOT the answer; the next row is (measured, not assumed)",
+            ),
+            (
+                "Details",
+                "where the station's own counter lives (the protocol's write_details)",
+            ),
+        ]:
+            assert needle in text, f"{target}: {claim} ({needle!r})"
+
+
+def test_screens_stay_the_indicator() -> None:
+    """Owner design, pinned: these screens show, they do not act.
+
+    The link door set the precedent - "the shell is the control, this screen is the
+    indicator" - and the reason is not taste. `GS_TCP_RESYNC` re-baselines the number
+    line for EVERY writer on that vehicle, and a widget that spends a re-baseline on a
+    stray click is a footgun with a packet id. The control lives where an operator types
+    it: the shell, or the script runner's `interface_cmd`.
+    """
+    acting = re.compile(r"^\s*(?!.*LABEL)([A-Z_]*BUTTON|[A-Z_]*COMMAND|[A-Z_]*SET_PARAMETER)\b")
+    # a guard that cannot fail guards nothing: the widget this law refuses must be one it
+    # actually recognises, and the widget every screen uses must not be.
+    assert acting.match('  COMMAND_BUTTON SAT_CHIEF OBC_NOOP "send"'), (
+        "the law cannot see a command button"
+    )
+    assert not acting.match('  LABELVALUE SAT_CHIEF GS_TCP_VCC_TLM VCC "x"'), (
+        "the law bites the widget we use"
+    )
+    offenders: list[str] = []
+    for screen in screen_files():
+        for number, line in enumerate(screen.read_text(encoding="utf-8").splitlines(), start=1):
+            if acting.match(line):
+                offenders.append(f"{screen.name}:{number}: {line.strip()[:60]}")
+    assert not offenders, "screens that act need their own safety law first:\n  " + "\n  ".join(
+        offenders
     )
 
 
