@@ -149,6 +149,15 @@ scenario_up() {
         COMPOSE="$COMPOSE_BASE"
     fi
 
+    fleet_down
+
+    # The camera guard runs AFTER the yard is swept, not before: the standing
+    # fleet IS a listener on tcp/5556 (its own renderer container), so asking this
+    # question first refused to restore a fleet that was merely up - measured: a
+    # harness restore aborted on "tcp/5556 already has a listener", naming the live
+    # camera of the very yard it was bringing back. After the sweep the question is
+    # the honest one again: anything still holding that port is a renderer outliving
+    # its world, which is precisely what the guard exists to refuse.
     # renderer gate (CAM): a scenario carrying [[camera]] also boots the
     # yard's the previous renderer service - by compose profile, because the ordinary yard
     # renders nothing and must not depend on a licensed binary it never
@@ -174,8 +183,6 @@ scenario_up() {
             return 1
         fi
     fi
-
-    fleet_down
 
     # A dead world can outlive its container by seconds (its exit path drains
     # Basilisk), and a craft that dials a squatting old world completes the
