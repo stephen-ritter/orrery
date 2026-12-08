@@ -17,7 +17,8 @@
 # through the same bucket config overlay the yard already uses for cfdp_mib.rb.
 #
 #   scripts/cfdp_seq_width.sh          assert it (applies and restarts if the station drifted)
-#   scripts/cfdp_seq_width.sh --check  never write; exit 1 if the station is one put from the cliff
+#   scripts/cfdp_seq_width.sh --check  never write; exit 1 if the field drifted OR the counter has
+#                                      reached the capacity of the field it rides
 set -euo pipefail
 
 BUCKET="${ORRERY_BUCKET_CONTAINER:-cosmos-openc3-buckets-1}"
@@ -47,6 +48,46 @@ done
 
 if [ "$drift" -eq 0 ]; then
     echo "CFDP SEQUENCE WIDTH OK ($WANT => 2-byte ids on both engines)"
+fi
+
+# THE OTHER HALF OF THE LAW: a wider field is only safe while the counter fits
+# it. The engine keeps its next id in redis and it only goes up, so a 2-byte
+# field is a deadline, not a cure - and the deadline speaks in the same voice as
+# today's fault (the craft echoes the id that FITS, the engine calls it Unknown
+# transaction, and every seat times out blaming its own airgap). Read the
+# engine's own counter and refuse a station that has reached the field, instead
+# of letting the fourteenth timeout of the next sweep discover it.
+API="${ORRERY_API_CONTAINER:-cosmos-openc3-cosmos-cmd-tlm-api-1}"
+BUCKET_REDIS="${ORRERY_REDIS_CONTAINER:-cosmos-openc3-redis-1}"
+# The password lives in the service that talks to redis, not in this script: read
+# it from the API container's own environment so no secret is written into the
+# repo. (The redis CLI is in the redis container - it is NOT in the API image,
+# and a wrong pairing there fails with 127 under `set -e`.)
+REDIS_PW="$(docker exec "$API" printenv OPENC3_REDIS_PASSWORD 2>/dev/null | tr -d '\r')"
+capacity=$((1 << (8 * (WANT + 1))))
+over=0
+for ms in $MS; do
+    seq=""
+    if [ -n "$REDIS_PW" ]; then
+        seq="$(docker exec "$BUCKET_REDIS" redis-cli --user openc3 --pass "$REDIS_PW" \
+            --no-auth-warning GET "cfdp/$ms/transaction_seq_num" 2>/dev/null | tr -d '\r')" || seq=""
+    fi
+    if [ -z "$seq" ] || ! [ "$seq" -eq "$seq" ] 2>/dev/null; then
+        echo "  $ms: no transaction counter read (no key yet, or redis unreadable) - not a verdict on the counter"
+        continue
+    fi
+    if [ "$seq" -ge "$capacity" ]; then
+        over=1
+        echo "  $ms: counter at $seq and the field carries $capacity ids - ids are being truncated." >&2
+        echo "        widen the MIB (WANT in this script) before flying transfers." >&2
+    elif [ $((seq * 2)) -ge "$capacity" ]; then
+        echo "  $ms: counter at $seq, past half the field's $capacity - the cliff is a station lifetime away"
+    else
+        echo "  $ms: counter at $seq of $capacity - ids fit"
+    fi
+done
+
+if [ "$drift" -eq 0 ] && [ "$over" -eq 0 ]; then
     exit 0
 fi
 [ "$CHECK" -eq 1 ] && exit 1
