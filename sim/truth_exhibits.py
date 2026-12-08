@@ -461,6 +461,19 @@ def sample(token: str, target: str, packet: str) -> dict[str, object]:
     return vals
 
 
+def door_row(token: str, target: str) -> dict[str, object]:
+    """The ground-access ledger (GS_TCP_VCC_TLM), read as-is.
+
+    ``sample`` cannot read it: the door counts frames, not physics ticks, so its
+    row carries the CFE time header and no sim-time field - and ``sample`` calls
+    a missing ``SIM_TIME_S`` "never received" even while the beacon is carrying
+    the row every second. The receipts this seat needs live in that row, so it
+    gets its own reader rather than a lie about when it arrived.
+    """
+    rows = cast("list", rpc(token, "get_tlm_packet", target, "GS_TCP_VCC_TLM"))
+    return {str(name): v for name, v, _ in rows}
+
+
 def num(vals: dict[str, object], key: str) -> float:
     """Numeric value of a decoded item."""
     return float(str(vals[key]))
@@ -582,10 +595,41 @@ def check_vehicle(
     for row in TRUTH_PAIR_ROWS:
         run_truth_pair(token, name, flight, truth, row, sigmas.get(row.name))
 
-    # truth watches the world answer a command routed ONLY through flight.
+    # THE DOOR FIRST, and receipts from the ledger. A control command that was
+    # never obeyed is not physics refusing - it is a command that never arrived,
+    # and this leg used to report the second as the first (measured on a yard
+    # rebuilt under a live interface: GS_TCP_VCC_TLM vcc=0 accepted=0 while
+    # REJECTED_TAGGED climbed 2 -> 3 per write, FCS_MODE staying DISABLED, and
+    # the leg printing "commanded damp did not happen"). The station's count is
+    # MODELLED, so announce and then prove obeyance before asking the world.
+    rpc(token, "cmd", flight, "GS_TCP_RESYNC", {})
+    ledger_deadline = time.monotonic() + 90.0
+    while True:
+        try:
+            accepted_before = int(str(door_row(token, flight)["ACCEPTED"]))
+            break
+        except KeyError:
+            if time.monotonic() >= ledger_deadline:
+                raise AssertionError(
+                    f"{name}: the ground-access ledger never gave a reading"
+                ) from None
+            time.sleep(1)
     # (FC selection is {"FUNCCODE": n}: the STATE names are labels on the
     # ID_PARAMETER, not item names - "EnableCmd" as a key is unknown item.)
     rpc(token, "cmd", flight, "FCS_CMD", {"FUNCCODE": 1})
+    armed = time.monotonic() + 30.0
+    obeyed = accepted_before
+    while time.monotonic() < armed:
+        obeyed = int(str(door_row(token, flight)["ACCEPTED"]))
+        if obeyed > accepted_before:
+            break
+        time.sleep(1)
+    assert obeyed > accepted_before, (
+        f"{name}: the door never obeyed the FCS enable - accepted stayed {accepted_before} "
+        f"while refused-tagged reads {door_row(token, flight)['REJECTED_TAGGED']} "
+        "(a command that never arrived is not the world refusing to obey)"
+    )
+    print(f"[{name}] door obeyed the enable: accepted {accepted_before} -> {obeyed}")
     start = omega_norm(sample(token, truth, "TRUTH_STATE_TLM"))
     if declared_omega_norm(name) <= 1e-9:
         # Said, not skipped. A plant that declares zero rate has nothing for a
