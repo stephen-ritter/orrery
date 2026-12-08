@@ -49,6 +49,12 @@
 #   bash scripts/fleet.sh up sim/scenarios/twin_ops.toml
 set -euo pipefail
 
+# Fail fast, not slow: the station's transfer ids ride a field whose width is a MIB value, and a
+# counter that outruns it makes every transfer look like the craft lost the file - fourteen seats
+# blamed their own airgap that way once. Read-only; it names the cliff before this seat spends
+# two minutes walking toward it. (scripts/cfdp_seq_width.sh holds the law.)
+bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cfdp_seq_width.sh" --check || exit 1
+
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The yard must fly what this tree built. The append law is inherited SC, so the
 # stamp here guards the pairing this bench grades: a binary whose tag law or skip

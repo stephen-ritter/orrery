@@ -14,6 +14,12 @@
 # No baselines are read or written - the ledger is retired (owner policy,
 # 2026-12-01); every comparison happens between legs of this session.
 set -uo pipefail
+
+# Fail fast, not slow: the station's transfer ids ride a field whose width is a MIB value, and a
+# counter that outruns it makes every transfer look like the craft lost the file - fourteen seats
+# blamed their own airgap that way once. Read-only; it names the cliff before this seat spends
+# two minutes walking toward it. (scripts/cfdp_seq_width.sh holds the law.)
+bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cfdp_seq_width.sh" --check || exit 1
 cd "$(dirname "$0")/.."
 
 # The lockstep sim owns the per-instance link ports; a live fleet squats on
