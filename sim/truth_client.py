@@ -239,8 +239,29 @@ def main(argv: list[str] | None = None) -> int:
     try:
         inst = _vehicle_instance(args.scenario, args.vehicle)
         sock = connect(args.host, ports(inst).truth_tcp, args.timeout)
-        frames = read_frames(sock, args.n, args.timeout)
-        sock.close()
+        # BOTH sessions open before either is drained. The old order read the
+        # chief to completion and only then dialled the peer, so the peer's
+        # window started strictly after the chief's last consumed frame: at the
+        # plant's 1 Hz truth tick the two windows shared no instant for ANY
+        # --n (measured: chief t=19..23, peer t=24..28, twice, with the peer's
+        # feed alive throughout - `docker logs orrery-truth-deputy` reported
+        # frames=1004 dropped_closed_gate=0). Kernel buffering holds the peer's
+        # stream while the chief drains, so both windows cover the same world.
+        psock = None
+        if args.peer is not None:
+            peer_inst = _vehicle_instance(args.scenario, args.peer)
+            psock = connect(args.host, ports(peer_inst).truth_tcp, args.timeout)
+        try:
+            # drained while both are still open, so both windows are the same window
+            frames = read_frames(sock, args.n, args.timeout)
+            if psock is not None:
+                pframes = read_frames(psock, args.n, args.timeout)
+            else:
+                pframes = []
+        finally:
+            sock.close()
+            if psock is not None:
+                psock.close()
         rows = [decode_truth(f.payload) for f in frames if f.packet_id == TRUTH_PACKET_ID]
         for row in rows:
             _print_row(args.vehicle, row)
@@ -251,17 +272,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.peer is None:
             return 0
 
-        peer_inst = _vehicle_instance(args.scenario, args.peer)
-        psock = connect(args.host, ports(peer_inst).truth_tcp, args.timeout)
-        pframes = read_frames(psock, args.n, args.timeout)
-        psock.close()
         prows = [decode_truth(f.payload) for f in pframes if f.packet_id == TRUTH_PACKET_ID]
+        for row in prows:
+            _print_row(args.peer, row)
         by_time = {row.sim_time_s: row for row in prows}
         paired = [(row, by_time[row.sim_time_s]) for row in rows if row.sim_time_s in by_time]
         if not paired:
+            # No widening advice here on purpose: with both windows open on the
+            # same live plant a shared tick either exists or the feeds are
+            # genuinely not the same world, and a bigger --n would only pair
+            # rows from different ticks - the fiction separation() refuses.
             print(
                 f"no identical sim instants between {args.vehicle} and {args.peer} "
-                "in this window - widen --n or --timeout"
+                "while both feeds were open on the same window"
             )
             return 1
         seps = []
