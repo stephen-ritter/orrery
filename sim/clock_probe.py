@@ -65,7 +65,7 @@ def wire_float(pkt: bytes, offset: int) -> float:
 # A reconnect restarts the ground command count at 1 while the vehicle remembers the last count
 # it heard, so the second leg of this seat had every TIME SET/FREEZE frame refused at the gs_tcp
 # door. Announce instead (the count law's own cure); the default stays silent-on-connect.
-from codegen.eds2cosmos import build_eds as _build_eds
+from codegen.eds2cosmos import build_eds as _build_eds  # noqa: E402
 from sim.ground_probe import CFS as _CFS
 from sim.ground_probe import MISSION_DEFS as _MISSION_DEFS
 
