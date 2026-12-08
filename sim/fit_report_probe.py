@@ -195,7 +195,15 @@ def declared_masks(scenario: str) -> dict[str, tuple[int, int]]:
             | ({"power"} if sc_cfg.power is not None else frozenset())
             | ({"reactionWheels"} if sc_cfg.reaction_wheels() is not None else frozenset())
         )
-        masks[sc_cfg.name] = (declared_types_mask(fitted, rows), declared_mask(fitted, None, rows))
+        masks[sc_cfg.name] = (
+            declared_types_mask(fitted, rows),
+            declared_mask(
+                fitted,
+                None,
+                rows,
+                claims=("contact",) if getattr(sc_cfg, "ground_stations", None) else (),
+            ),
+        )
     return masks
 
 

@@ -62,6 +62,16 @@ def wire_float(pkt: bytes, offset: int) -> float:
     return float(struct.unpack_from("<d", pkt, offset)[0])
 
 
+# A reconnect restarts the ground command count at 1 while the vehicle remembers the last count
+# it heard, so the second leg of this seat had every TIME SET/FREEZE frame refused at the gs_tcp
+# door. Announce instead (the count law's own cure); the default stays silent-on-connect.
+from codegen.eds2cosmos import build_eds as _build_eds
+from sim.ground_probe import CFS as _CFS
+from sim.ground_probe import MISSION_DEFS as _MISSION_DEFS
+
+RESYNC_MID = {q.name: q for q in _build_eds(_CFS, _MISSION_DEFS).packets()}["GS_TCP_RESYNC"].msgid
+
+
 def main(argv: list[str] | None = None) -> int:
     """Sample OBC housekeeping and verdict the wake-time skew; exit code = verdict."""
     ap = argparse.ArgumentParser(description="clock-slaving acceptance client")
@@ -84,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     evs_msg_off = evs.byte_offset(".Message")
 
     block = ports(args.instance)
-    client = GroundClient(tlm_port=block.beacon, cmd_port=block.uplink)
+    client = GroundClient(tlm_port=block.beacon, cmd_port=block.uplink, resync_msgid=RESYNC_MID)
 
     print(f"connected; OBC_HK_TLM=0x{obc.msgid:04X}, bound |skew| < {SKEW_BOUND_S:.3f} s")
 
