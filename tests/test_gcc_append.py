@@ -118,6 +118,37 @@ def test_the_leg_replays_the_frame_rather_than_issuing_a_new_one() -> None:
     )
 
 
+def test_the_leg_reads_its_own_receipt_before_it_replays() -> None:
+    """A replay is graded against the window AS REPORTED, and the report lags the frame.
+
+    The bridge emits its row on ITS cadence, so the newest row the bench holds can predate
+    the merge. Flight one did exactly that: baseline vcc=8 while the obeyed append was
+    gcc=9, so the merge's own accept looked like the duplicate's work and the leg called an
+    obeyed command a refusal. C3 learned the same lesson on the door bench - wait for the
+    row that reports YOUR command - and it is pinned here because the mistake is invisible
+    offline and costs a live flight.
+    """
+    flight = _source(FLIGHT)
+    arm = flight[flight.index('fl.stage == "replay" and') : flight.index('fl.stage == "replayed"')]
+    assert 'row["vcc"] == fl.append_gcc' in arm, (
+        "the leg arms from whatever row is newest: a baseline older than the merge charges "
+        "the merge's own accept to the replay"
+    )
+    assert "fl.ledger_rows[-1]" not in arm, (
+        "the baseline is the last row off the wire again - the stale-baseline mistake, with "
+        "a cadence the ground does not own underneath it"
+    )
+    assert "fl.ledger_mark = index + 1" in arm, (
+        "the refusal search does not start strictly after the baseline row, so it can be "
+        "satisfied by the very row it was measured from"
+    )
+    verify = flight[flight.index("def _verify") :]
+    assert "another ground spent a count" in verify or "second ground" in verify, (
+        "a moved window is blamed on the duplicate without naming the other explanation: "
+        "a station and a bench can share one vehicle, and those two need different answers"
+    )
+
+
 def test_the_refusal_is_attributed_to_the_bridge_not_to_a_downstream_guard() -> None:
     """One copy of a segment is what BOTH answers look like, so the leg must say which.
 
@@ -137,6 +168,8 @@ def test_the_refusal_is_attributed_to_the_bridge_not_to_a_downstream_guard() -> 
         ("fl.free_after != fl.replay_free", "a refused append took no room in the ladder"),
         ("if extra:", "no second 'entries appended' after the replay"),
         ('"CMD REJECTED gcc="', "the refusal is on the console, not only in a counter"),
+        ('now_row["bad_gcc"] != fl.append_gcc', "the refusal names THIS bench's frame"),
+        ('now_row["bad_msgid"] != sc_msgid', "and the message id it threw away"),
         ("fl.recovery_row is None", "the next lawful frame still lands"),
     ]:
         assert needle in verify, f"C4 no longer grades {claim}: {needle!r}"

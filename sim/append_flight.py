@@ -202,7 +202,10 @@ def _ledger_row(pkt: bytes, spec: Packet) -> dict[str, int]:
         "vcc": int(get(pkt, ".Vcc")),
         "accepted": int(get(pkt, ".Accepted")),
         "rej_tagged": int(get(pkt, ".RejectedTagged")),
+        "rej_bare": int(get(pkt, ".RejectedBare")),
         "gcc_lost": int(get(pkt, ".GccLost")),
+        "bad_gcc": int(get(pkt, ".LastBadGcc")),
+        "bad_msgid": int(get(pkt, ".LastBadMsgId")),
         "resyncs": int(get(pkt, ".Resyncs")),
         "law": int(get(pkt, ".Enforcement")),
     }
@@ -554,22 +557,37 @@ def main(argv: list[str] | None = None) -> int:
                 # ground re-numbering them. `send_replay` is the only way a bench can write
                 # it honestly - a second `send_packet` would be a NEW command, which is a
                 # different question with a different answer.
-                fl.replay_before = fl.ledger_rows[-1] if fl.ledger_rows else None
-                if fl.replay_before is None:
-                    reason = (
-                        "no GS_TCP_VCC_TLM row ever reached the beacon: the count account "
-                        "is unreadable, so no refusal here can be told from silence"
-                    )
-                    break
+                #
+                # The account has to be READ before the duplicate is offered: a row older
+                # than the merge makes the merge's own accept look like the replay's work.
+                # Flight one measured exactly that (baseline vcc=8, the obeyed append was
+                # gcc=9), and it is C3's rule in a new costume - wait for the row that
+                # reports YOUR command, not the next row off a cadence the ground does not
+                # own.
+                before = None
+                index = -1
+                for position, row in enumerate(fl.ledger_rows):
+                    if row["vcc"] == fl.append_gcc:
+                        before, index = row, position
+                if before is None:
+                    if now >= fl.deadline:
+                        reason = (
+                            f"the bridge never reported the obeyed APPEND_ATS (gcc="
+                            f"{fl.append_gcc}) on its account within {REPLAY_WAIT:.0f} s: with no "
+                            "baseline, a refused duplicate cannot be told from an absent one"
+                        )
+                        break
+                    continue
+                fl.replay_before = before
                 fl.replay_sc_err = sc_now.get("err")
                 fl.replay_free = fl.free_last
-                fl.ledger_mark = len(fl.ledger_rows)
+                fl.ledger_mark = index + 1
                 fl.replay_ev_mark = len(log.evs_events)
                 client.send_replay(rungs["append"], fl.append_gcc)
                 print(
-                    f"replayed APPEND_ATS under its OLD count gcc={fl.append_gcc} against a "
-                    f"window at vcc={fl.replay_before['vcc']} "
-                    f"(accepted={fl.replay_before['accepted']}, free={fl.replay_free} B)"
+                    f"replayed APPEND_ATS under its OLD count gcc={fl.append_gcc} against the "
+                    f"window that reported it: vcc={before['vcc']} accepted={before['accepted']} "
+                    f"free={fl.replay_free} B"
                 )
                 fl.stage = "replayed"
                 fl.due_at = now + REPLAY_GAP
@@ -587,9 +605,14 @@ def main(argv: list[str] | None = None) -> int:
                 ]
                 if told:
                     fl.replay_row = told[-1]
+                    row = fl.replay_row
                     print(
-                        f"the door refused it: {fl.replay_row['gcc_lost']} frames lost out of "
-                        f"window (accepted unmoved at {fl.replay_row['accepted']})"
+                        f"the door refused it, and says which frame: gcc_lost "
+                        f"{before['gcc_lost']} -> {row['gcc_lost']}, newest refusal gcc="
+                        f"{row['bad_gcc']} msgid=0x{row['bad_msgid']:04X} (this bench replayed "
+                        f"gcc={fl.append_gcc} msgid=0x{sc_cmd.msgid:04X}); window "
+                        f"{before['vcc']} -> {row['vcc']}, accepted {before['accepted']} -> "
+                        f"{row['accepted']}, bare refusals {row['rej_bare']}"
                     )
                     fl.stage = "recover"
                     fl.due_at = now + REPLAY_GAP
@@ -640,7 +663,7 @@ def main(argv: list[str] | None = None) -> int:
                     for app, eid, text in log.evs_events
                     if app == "SC" and eid == EID_SKIP_VOICE and "overtaken by the clock" in text
                 ]
-                reason = _verify(log, fl, fcs_ctr, sc_now, base_cost, segment)
+                reason = _verify(log, fl, fcs_ctr, sc_now, base_cost, segment, sc_cmd.msgid)
                 ok = reason is None
                 break
     finally:
@@ -683,6 +706,7 @@ def _verify(
     sc: dict[str, int],
     base_segment: int,
     segment: int,
+    sc_msgid: int,
 ) -> str | None:
     """The acceptance arithmetic, over nothing but what the beacon showed."""
     if fcs_ctr is None or not sc:
@@ -726,11 +750,24 @@ def _verify(
             f"the replay cost the bridge {now_row['gcc_lost'] - was['gcc_lost']} lost frames, "
             "expected exactly 1 (the count law is not single-counting its refusals)"
         )
-    if now_row["accepted"] != was["accepted"] or now_row["vcc"] != was["vcc"]:
+    if now_row["vcc"] != was["vcc"] or now_row["accepted"] != was["accepted"]:
+        # Two stories move a window and they are not the same emergency: either this bench's
+        # replay was obeyed - the harm this leg exists to catch - or ANOTHER ground spent a
+        # count on the same vehicle while the leg ran (the yard has seen a station and a
+        # bench share one window). The refusal names the frame it threw away, so the honest
+        # verdict comes from `bad_gcc`/`bad_msgid` right below; this leg will not guess.
         return (
-            f"the replayed APPEND_ATS was OBEYED: window {was['vcc']} -> {now_row['vcc']}, "
-            f"accepted {was['accepted']} -> {now_row['accepted']}. The ladder the operator "
-            "deleted, or the craft's room to hold one, is now a matter of luck"
+            f"the window moved across the replay: vcc {was['vcc']} -> {now_row['vcc']}, accepted "
+            f"{was['accepted']} -> {now_row['accepted']}. A duplicate APPEND that OBEYED and a "
+            "second ground sharing this vehicle need different answers, and a moved window "
+            "cannot tell them apart: the refusal's own gcc/msgid is the tiebreaker"
+        )
+    if now_row["bad_gcc"] != fl.append_gcc or now_row["bad_msgid"] != sc_msgid:
+        return (
+            f"the refusal on the account names gcc={now_row['bad_gcc']} msgid="
+            f"0x{now_row['bad_msgid']:04X}, not this bench's replayed APPEND_ATS (gcc="
+            f"{fl.append_gcc} msgid=0x{sc_msgid:04X}): something else died at the door and the "
+            "duplicate's fate is unaccounted for"
         )
     if fl.replay_sc_err is None or sc["err"] != fl.replay_sc_err:
         return (
@@ -814,11 +851,12 @@ def _verify(
         f"  skip voice after the restart: {skip_said!r}\n"
         f"  fcs took 4 commands, 0 refused; sc fired 4 entries; append loads read "
         f"{sc['append_loads']}, rows {sc['append_rows']}\n"
-        f"  REPLAYED APPEND_ATS gcc={fl.append_gcc}: bridge account "
-        f"vcc {was['vcc']} -> {now_row['vcc']}, accepted {was['accepted']} unmoved, "
-        f"gcc_lost {was['gcc_lost']} -> {now_row['gcc_lost']}, sc charged nothing, "
-        f"ladder still {fl.free_after} B free; next lawful frame landed "
-        f"(accepted -> {fl.recovery_row['accepted']})"
+        f"  REPLAYED APPEND_ATS gcc={fl.append_gcc}: bridge refused it and named it "
+        f"(gcc={now_row['bad_gcc']} msgid=0x{now_row['bad_msgid']:04X}), gcc_lost "
+        f"{was['gcc_lost']} -> {now_row['gcc_lost']}, window {was['vcc']} and accepted "
+        f"{was['accepted']} both unmoved, sc charged nothing, said 'entries appended' once, "
+        f"ladder still {fl.free_after} B free; next lawful frame landed (accepted -> "
+        f"{fl.recovery_row['accepted']})"
     )
     return None
 
