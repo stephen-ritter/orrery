@@ -1,45 +1,38 @@
 """The ground command count: four bytes, one tag, one law.
 
-COMMAND-COUNT gives the uplink the law the downlink already has. A capture's life
-ends at delivery - CF class 2 closes it with an end-of-transmission - while a command
-that reaches `gs_tcp` has always been obeyed, and obeyed again if it arrived twice,
-because TCP makes a *connection* reliable and the yard has never written a law about
-the *frame*. This module is the byte half of that law: what the ground writes ahead of
-a command frame, and what the vehicle's bridge (`gs_tcp.c`) reads back.
+The uplink gets the law the downlink already had. A capture's life ends at
+delivery - CF class 2 closes it with an end-of-transmission - while a command
+that reaches `gs_tcp` has always been obeyed, and obeyed again if it arrived
+twice: TCP makes a *connection* reliable and no law existed about the
+*frame*. This module is the byte half of that law: what the ground writes
+ahead of a command frame, and what the vehicle's bridge (`gs_tcp.c`) reads
+back.
 
-The count is stamped AT SEND, which is the only moment the ground knows it sent
-something. That is what makes the rung's distinction real rather than rhetorical: a
-retransmission is the same four bytes and dies at the door, while an operator who acts
-twice sends a new number and lands. `build_cmd` stays byte-identical - the count rides
-OUTSIDE the CCSDS frame, ahead of it, so no length field in the system changes and a
-stored ATS row never carries a counter.
+The count is stamped AT SEND, the only moment the ground knows it sent
+something. That makes the distinction real: a retransmission is the same four
+bytes and dies at the door, while an operator who acts twice sends a new
+number and lands. `build_cmd` stays byte-identical - the count rides OUTSIDE
+the CCSDS frame, so no length field in the system changes and a stored ATS
+row never carries a counter.
 
-Why the tag, and why at the front
---------------------------------
-The owner's byte law said a plain u32. A plain count cannot be *recognised*: the peel
-loop would have to guess whether the next four bytes are a counter or a message
-header, and guessing wrong does not skip the law - it loses the frame boundary for
-every frame behind it. So the leading nibble of the leading byte is `0xA`, and the
-presence test is one comparison that cannot be satisfied by a real frame: a message id
-in this mission is 14 bits, so byte 0 of a CCSDS command never exceeds `0x3F`, and
-`0xA_` is unreachable. That is a proof, not a heuristic, and it is the reason the craft
-could land before the ground.
+Why a tag, and why at the front: a plain count cannot be recognised - the
+peel loop would have to guess whether the next four bytes are a counter or a
+message header, and guessing wrong does not skip the law, it loses the frame
+boundary for every frame behind it. So the leading nibble is `0xA`: message
+ids in this mission are 14 bits, byte 0 of a CCSDS command never exceeds
+`0x3F`, and `0xA_` is unreachable by a real frame - a proof, not a heuristic.
+The prefix serialises **big-endian**, because the tag must be the first byte
+a reader sees: byte order is a declared part of the law and `GOLDEN` pins it
+on both sides. The counter is **28 bits**, not 32: 268,435,455 frames is a
+forever-run at one command a second for eight years, and when it wraps the
+vehicle's rule is resync - the design's own resync-on-wrap clause.
 
-Two consequences are stated rather than hidden. The prefix serialises **big-endian**,
-because the tag has to be the first byte a reader sees - so byte order is a declared
-part of the law, and `GOLDEN` below is what pins it on both sides. And the counter is
-**28 bits**, not 32: 268,435,455 frames, which is a forever-run at one command a
-second for eight years. It wraps back to zero by definition, and the vehicle's rule
-when it does is resync, which is the design's own resync-on-wrap clause.
-
-One window, many grounds
-------------------------
-The counter belongs to a *ground*, and this yard has two: the probes (this module, via
-`GroundClient.send_packet`) and the station (the plugin's WRITE protocol, whose stamp
-must agree with `GOLDEN` byte for byte). A vehicle restart resets the vehicle's memory
-of the count, so a fresh boot always resyncs; a *ground* restart mid-boot resets this
-counter to 1 while the vehicle remembers something else, which is the failure resync
-exists for and the reason the yard's own probes must say so loudly on reconnect.
+The counter belongs to a *ground*, and this yard has two: the probes (this
+module) and the station (the plugin's WRITE protocol, whose stamp must agree
+with `GOLDEN` byte for byte). A vehicle restart wipes the vehicle's memory -
+a fresh boot always resyncs; a *ground* restart resets this counter to 1
+while the vehicle remembers something else, which is the failure resync
+exists for and why the probes must say a reconnect loudly.
 """
 
 from __future__ import annotations

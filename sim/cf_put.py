@@ -1,88 +1,45 @@
 """Ground-side CFDP PUT: hand the craft a file over the air it already has.
 
-The ATS arc needs a way to get a composed table image into the craft's /cf. Until
-today the bench wrote it there directly - ``/cf`` is a bind mount of this tree, so
-"uploading" a table meant ``write_bytes`` on a host path. That is not an upload,
-and the moment the craft is a container on another box it is a lie. CFDP is the
-mission's existing file path, proven in the other direction by the mission's
-``file downlink`` feature (the ground names a file from the manifest and receives it
-byte-identical), and the vendor engine behind ``CFDP_INT`` answers
-``POST /cfdp/put``. This module is the upload half of that pipe, with the words the
-yard measured for it.
+The ATS arc needs a composed table image inside the craft's /cf, and CFDP is
+the mission's existing file path - the downlink feature proves it one way,
+this module is the upload half of the same pipe. The vendor engine behind
+``CFDP_INT`` answers ``POST /cfdp/put``; these are the laws this yard measured
+for it, not the CCSDS 727.0 textbook:
 
-THE LAWS, each one measured on this yard  and not read off CCSDS 727.0:
+1. **The destination is the sender's to name.** CF stores what it is told and
+   enforces nothing, so "files land under /cf, one directory deep" is a rule
+   the GROUND writes - here, because the mission's tables live there flat.
+2. **A file name is 19 characters.** ``OS_MAX_FILE_NAME`` is 20 with its NUL,
+   and OSAL checks at the MOVE, after the whole file is received and
+   checksummed: error ``-104`` beside ``DATA_COMPLETE`` means the bytes
+   arrived and the craft refused to keep them. The ceilings come from the
+   mission's own EDS config, and the downlink obeys the same limit.
+3. **One transaction in flight per craft.** CF holds an RX slot until its 30 s
+   inactivity timer recycles it, so :func:`put` waits unless told otherwise.
+4. **Completion is a combination, never one field.** A PUT is good when the
+   indication is ``Transaction-Finished`` and ``NO_ERROR`` +
+   ``FILESTORE_SUCCESS`` + ``DATA_COMPLETE`` all hold; abandoned transfers
+   report ``NO_ERROR`` and stored rejections report ``DATA_COMPLETE``.
+5. **The engine reads its source from a bucket, by bare name.** Bytes stage in
+   the station's ``config`` bucket under ``cfdp/<name>``, but the
+   ``source_file_name`` is ``<name>`` - a prefixed key crosses the air as an
+   all-green zero-byte success. Staging goes through the bucket's own
+   container; the gateway cannot carry a binary table over HTTP.
+6. **The station's HTTP is not uniform.** The CFDP microservice wants the
+   scope in the QUERY STRING, some replies are bare ids rather than JSON, and
+   an unknown query parameter is ignored rather than refused - a page read
+   with a misspelled cursor is somebody else's history, not an error.
+7. **The bearer adapts to the bird.** The craft's ceiling is
+   ``CF_MAX_PDU_SIZE`` (512); the station MIB chunks to 480, the craft's own
+   ``outgoing_file_chunk_size``. A refusal here is a station
+   misconfiguration, not a file problem.
 
-1. **The destination is the sender's to name.** CF builds the move target from the
-   metadata PDU's destination file name and stores what it is told: a PUT aimed at
-   ``/ram/x.txt`` came back ``CF 84: successfully retained file as /ram/x.txt``, and
-   one aimed at a directory that does not exist was accepted just the same (and
-   then died at the move). CF enforces nothing, so the rule "files land under /cf,
-   one directory deep" is a rule the GROUND writes, and this module is where it is
-   written. The mission chose flat because that is where its tables and images
-   already live; nesting is a shape this yard has never flown successfully.
-2. **A file name is 19 characters.** ``OS_MAX_FILE_NAME`` is 20, the last byte is
-   the NUL, and OSAL checks it *at the move*, after receiving and checksumming the
-   whole file: a 21-character name produced ``CF 83: cannot move file to ...,
-   error=-104`` (``OS_FS_ERR_NAME_TOO_LONG``) and the engine reported the
-   combination that gives this law away - ``delivery_code: DATA_COMPLETE`` next to
-   ``file_status: FILESTORE_REJECTION``. The bytes arrived; the craft refused to
-   keep them. A genuinely missing file is ``-1``, so ``-104`` is not "not found".
-   The same ceiling gates the DOWNLINK: a craft file with a 21-character name
-   cannot be read out either. Both numbers come from the mission's own EDS config
-   (``CORE_API_MAX_FILE_LEN``/``CORE_API_MAX_PATH_LEN``, which CF then adopts as
-   ``CF_FILENAME_MAX_NAME``), so the ground refuses with the numbers the craft was
-   built with rather than with a guess.
-3. **One transaction in flight per craft.** CF holds an RX transaction slot until
-   its 30 s inactivity timer recycles it: a bench that fires two puts and reads the
-   answer afterwards is told ``CF 60: dropping packet from 23 transaction number
-   0x7 due max RX transactions reached``. So :func:`put` waits unless you explicitly
-   tell it not to.
-4. **Completion is a combination, never one field.** An abandoned transfer reports
-   ``condition_code: NO_ERROR`` (measured: ``Abandoned ... progress: 91136`` with
-   ``NO_ERROR``), and a file that landed but could not be stored reports
-   ``NO_ERROR``-free but ``DATA_COMPLETE``. A PUT is good when the indication is
-   ``Transaction-Finished`` and all three of ``condition_code == NO_ERROR``,
-   ``file_status == FILESTORE_SUCCESS``, ``delivery_code == DATA_COMPLETE`` hold.
-5. **The engine reads its source from a bucket, not from your disk - and it asks for
-   it by bare name.** The bytes are staged in the station's ``config`` bucket under
-   ``cfdp/<name>`` (the CFDP plugin's own ``handshake.txt`` names that shape), but the
-   ``source_file_name`` that fetches them is ``<name>``: the engine already resolves it
-   inside its staging directory. The prefixed key is the DANGEROUS failure rather than
-   the safe one - measured, a PUT naming ``cfdp/x.bin`` crossed the air empty and
-   finished ``NO_ERROR / FILESTORE_SUCCESS / DATA_COMPLETE`` and the craft retained a
-   zero-byte file. The gateway will not take the bytes from HTTP - its bucket proxy
-   answers an unsigned ``PUT`` with ``AccessDenied: AWS authentication requires a valid
-   Date`` and its JSON-RPC carries JSON strings, which cannot carry a binary table
-   image - so staging goes through the bucket's own container, the same way the
-   downlink gate already reaches it.
-6. **The station's HTTP is not uniform, in three ways.** The JSON-RPC gateway takes
-   the scope in a header; the CFDP microservice demands it in the QUERY STRING and
-   answers ``401 Scope is required`` to the header alone. Its reply bodies are not all
-   JSON: ``/cfdp/subscribe`` answers a bare stream id (``1795900881364-0``) and
-   ``POST /cfdp/put`` a bare transaction id (``23__33``), while the indication and
-   transaction pages are JSON - a client that parses everything decodes the id as a
-   number and dies on the remainder. And an unknown QUERY PARAMETER is not refused:
-   ``/cfdp/indications?cursor=<id>`` answers 200 with the stream from its beginning,
-   because the parameter is named ``continuation`` and the misspelling is ignored. A
-   page read that way is not an error, it is somebody else's history.
-7. **The bearer adapts to the bird, or the transfer dies quietly.** The craft's
-   ceiling is ``CF_MAX_PDU_SIZE`` (512, ``orrery_defs/eds/config.xml``); the engine's
-   default 1024-byte segment encodes a 1039-byte PDU and the mission bridge answers
-   ``bad segment length 1039 (want 5..1028): link reset``. The station MIB therefore
-   chunks to 480 - the craft's own ``outgoing_file_chunk_size`` - and a refusal here
-   is a station misconfiguration, not a file problem.
-
-The completion law has a second half that lives in firmware and belongs to the
-bearer, not to the ground: the craft polls its CFDP input pipe at most
-``rx_max_messages_per_wakeup`` (5) messages per pass and ``CF_AppMain`` sleeps in
-``CF_RCVMSG_TIMEOUT`` (100 ms) between passes, so it eats ~50 PDUs/s out of a
-16-deep queue while a file upload arrives at wire speed. The bus dropped the
-excess and its only testimony was ``CFE_SB 25: Pipe Overflow ... sender CF_TCP`` -
-a named sender and no named loser - and CF then waited 30 s for segments that had
-been thrown away. ``cf_tcp`` now paces itself to that rate. Nothing here can see
-the pacing happen except through the absence of a finished transaction, which is
-exactly what :func:`wait_for` refuses to wait forever on, so the upload gate greps
-for both halves: an SB overflow that never appears and a pacing line that does.
+The other half of the completion law lives in firmware: the craft eats ~50
+PDUs/s out of a 16-deep queue (``rx_max_messages_per_wakeup`` per pass,
+``CF_RCVMSG_TIMEOUT`` between passes), so ``cf_tcp`` paces the upload to that
+rate. The ground sees pacing only through a finished transaction, so the
+upload gate also greps for an SB overflow that never appears and a pacing
+line that does.
 """
 
 from __future__ import annotations

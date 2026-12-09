@@ -1,80 +1,47 @@
 """Scheduled-execution acceptance: a command scheduled aboard fires on the world's frame.
 
-Full-loop, mission-in-the-loop, LOCKSTEP (same rig as the closed loop): the sim owns the
-clock at 1 Hz, so "sim time T" is an observable the ground can check against the beacon
-itself. The sequencer is the pristine cFS SC - the mission's sps app retired when the ATS
-path landed - and the future rides up as ONE table image: composed on the ground against
-the EDS command dictionary (sim/ats_compose), PUT into the craft's /cf over
-CFDP (sim/cf_put, verdict and byte count included), loaded over the bus with
-CFE_TBL LOAD/VALIDATE/ACTIVATE, and started with SC START_ATS.
-Proven, in order:
+Full loop, LOCKSTEP, same rig as the closed loop: the sim owns the clock, so
+"sim time T" is an observable the ground checks against the beacon itself. The
+sequencer is the pristine cFS SC, and the future rides up as ONE table image:
+composed against the EDS dictionary (sim/ats_compose), PUT into /cf over CFDP
+(sim/cf_put), loaded with CFE_TBL LOAD/VALIDATE/ACTIVATE, started with SC
+START_ATS. Proven, in order:
 
-1. the ground refuses FIRST: unknown names and argument lies never become bytes -
-   tests/test_ats_compose.py is that refusal bench - so the wire below only ever carries
-   commands the EDS describes;
-2. the craft judges FORM at the table, and the ground walks the steps in the order the
-   craft's own words say they go. A malformed image (one entry whose command number is
-   7000, outside upstream's 1..1000) LOADs cleanly - "Successful load into working
-   buffer" is a statement about bytes, not about validity - and is refused when VALIDATE
-   runs SC's own validation callback: "Verify ATS Table error: invalid command number".
-   Nothing is activated, and the pending buffer has to be withdrawn (ABORT: "Table Load
-   Aborted for") before the honest image can land - flight one measured that an
-   un-aborted load stays pending and answers every later LOAD "load in progress". The
-   honest image then LOADs, VALIDATEs ("Verify ATS Table: command count = 4"), activates
-   ("SC Successfully Updated 'SC.ATS_TBL1'") and starts;
-3. a stored image is a complete wire image, checksum included. SC folds every ATS entry
-   before it transmits it (`CFE_MSG_ValidateChecksum`, with header update left at upstream's
-   default) and a failed fold is a skipped command AND an aborted sequence: flight two
-   measured "ATS Command Failed Checksum: Command #4 Skipped" followed by "ATS A Aborted",
-   because the ground had been stamping the classic longitudinal sum while this core folds
-   0xFF XOR. A command the ground sends is judged by the app that receives it; a command
-   the craft stores is judged by the craft, later, with nobody watching - so the composer
-   has to compute the identical law (sim/ground_probe.cfs_checksum, pinned offline against
-   upstream's own staged image);
-4. the ATS never time-travels. The entry tagged T=1 already lay in the past when START
-   ran, so SC skips it. This is where upstream improves on the queue it replaced: the
-   retired sps fired late work and counted it; the ATS counts skips and never executes
-   the past. The FCS command counter is the wire proof - exactly two commands arrive
-   (ENABLE, SET_GAIN) and the skipped NOOP never does;
-5. frame-exact firing off the beacon. No torque may exist at or before frame T1=60: a
-   fire cannot actuate before its own frame. From there the effect is CAUSAL, not
-   frame-exact - the stored command joins fcs's pipe behind that frame's sensor copy, so
-   actuation starts on the first frame delivered after the fire posts: T+1 on a host with
-   a prompt OS wake, T+2 on one whose OSAL poll cycle delays the evaluator. What stays
-   exact on every host is the spacing: two schedules 35 s apart move the vehicle exactly
-   35 frames apart, because the quantization cancels;
-6. the gatekeeper at fire time. The T3=120 entry carries FCS_CMD FC=200 - well-formed
-   bytes, so SC fires it exactly as upstream wrote it must, and FCS refuses it BY MEANING
-   (CommandErrorCounter +1, no torque). The retired sps judged meaning at the uplink;
-   under SC the law stands where upstream physics put it: form at upload, meaning at the
-   fire, in the app that owns it;
-7. the SET_GAIN schedule re-tunes the loop live one wake cycle after T2, thirty-five frames
-   behind the ENABLE effect, with no further contact from the ground - the satellite
-   executing the future, by itself.
+1. the ground refuses FIRST - unknown names and argument lies never become
+   bytes (tests/test_ats_compose.py);
+2. form is judged at the craft's table: a malformed image LOADs cleanly (load
+   is a statement about bytes, not validity) and dies at VALIDATE; a pending
+   load must be ABORTed, or the table service answers every later LOAD "load
+   in progress";
+3. a stored image is a complete wire image, checksum included: SC folds every
+   entry with the core's 0xFF XOR rule before transmitting, and a failed fold
+   skips the command AND aborts the sequence. The composer computes the
+   identical law (sim/ground_probe.cfs_checksum, pinned offline);
+4. the ATS never time-travels: an entry already in the past at START is
+   counted as a skip and never executed - the FCS command counter is the
+   wire proof;
+5. frame-exact firing off the beacon: no torque may exist at or before the
+   fire's frame. The effect is causal, not frame-exact (actuation starts on
+   the first frame delivered after the fire posts), but the SPACING of two
+   schedules is exact on every host - the quantization cancels;
+6. the gatekeeper at fire time: a well-formed but meaningless command fires
+   exactly as upstream wrote it must, and the owning app refuses it BY MEANING
+   (error counter, no torque). Form at upload, meaning at the fire, in the
+   app that owns it;
+7. a schedule re-tunes the loop live, after the ground has gone silent - the
+   satellite executing the future by itself.
 
-Times are absolute sim seconds, anchored so the trajectory is a function of the SIM
-timeline alone: the Phase 0 clock law slaves SCT to the frame feed (STCF pinned 0, MET to
-the frame timecode), so an ATS tag of N belongs to the frame whose timecode reads N.
-The same frame edge strobes the sequencer: bsk_link sends sc its own wakeup once
-per frame (BSK_Link_WakeSequencer), which is what makes a whole-second tag decidable on a
-physics second. The first flight seated the wake on the sensor frame itself and measured
-the result - sc measures its wakeup struct, refused every 56-byte frame as a bad length,
-and the ATS sat frozen once per second. A wake the app refuses is not a wake. Since the
-frame-exact cure the wake also carries the waking frame's physics time (header + timecode,
-16 bytes), and sc's ATS decides on THAT rather than the free-running CFE clock -
-a difference a sub-second pass measured.
+Times are absolute sim seconds: the clock law slaves SCT to the frame feed, so
+an ATS tag of N belongs to the frame whose timecode reads N, and bsk_link
+strobes the sequencer's wake on that edge with the frame's physics time - a
+wake the app refuses is not a wake. Offsets and MsgIds read from the same EDS
+model as the flight dictionary.
 
-Offsets and MsgIds read from the EDS model, so this client and the flight dictionary
-cannot quietly disagree.
-
-And the upload runs on the craft's WORDS, not on the ground's stopwatch. Two flights
-measured why: 0.4 s sleeps are tighter than the table services they command (flight one),
-and the words the ground expects are not the words the craft speaks (flight two: LOAD
-answers "Successful load into working buffer" and says nothing about validity; the app's
-validator speaks when VALIDATE is issued; and the honest image is not sc's ATS until the
-table service says "Successfully Updated"). So every rung of the ladder below waits for a
-line the craft was measured saying - and a rung whose evidence never arrives names what
-that silence means instead of quietly climbing on.
+Every rung of the ladder waits for a line the craft was measured saying -
+LOAD speaks of the working buffer, the validator speaks at VALIDATE, and the
+image is not ATS until the table service says "Successfully Updated". A rung
+whose evidence never arrives names what that silence means instead of quietly
+climbing on.
 """
 
 from __future__ import annotations

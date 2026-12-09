@@ -1,41 +1,38 @@
 """Ground-side ATS composer: the heir of the sps command dictionary.
 
-sps judged every schedule at upload against the generated EDS dictionary; SC judges
-FORM too, but later and on its own: the table loader checks entry sizes, its validator
-walks the entries at VALIDATE, and at the FIRE sc folds a checksum over every stored
-command before transmitting it. So the upload verdict the owner kept as mission law
-lives here, on the ground, before bytes ever aim at the craft: a sequence is composed
-against the SAME command_dictionary() that emits the flight dictionary, so a command the
-composer can pack is by construction one the EDS describes, and one whose header the
-craft will accept. Meaning - a gain vector that makes the loop spin - stays the target
+sps judged every schedule at upload against the generated EDS dictionary; SC
+judges FORM too, but later and on its own - entry sizes at the loader,
+entries at VALIDATE, a checksum folded over every stored command at the FIRE.
+So the upload verdict kept as mission law lives here, on the ground, before
+bytes aim at the craft: a sequence is composed against the SAME
+command_dictionary() that emits the flight dictionary, so a command the
+composer can pack is one the EDS describes and whose header the craft will
+accept. Meaning - a gain vector that makes the loop spin - stays the target
 app's refusal, measured on the wire when it fires.
 
-The image is upstream's, byte for byte in shape (the mission graft's
-sc/fsw/tables/sc_ats1.c is the law text): a CFE table file (FS header +
-table header, big-endian, the fields measured from the fleet's own
-sch_lab_table.tbl) carrying ATS entries of [Pad u16, CmdNumber u16,
-TimeTag_Secs u16, TimeTag_Frac u16] (target-native little-endian) followed
-by the complete wire command image - CCSDS primary, FC, checksum, payload -
-the same bytes ground_probe.build_cmd puts on the TC socket and the target
-app parses.
+The image is upstream's in shape (the mission graft's sc/fsw/tables/sc_ats1.c
+is the law text): a CFE table file (FS header + table header, big-endian)
+carrying ATS entries of [Pad u16, CmdNumber u16, TimeTag_Secs u16,
+TimeTag_Frac u16] (target-native little-endian) followed by the complete
+wire command image - CCSDS primary, FC, checksum, payload - the same bytes
+ground_probe.build_cmd puts on the TC socket and the target app parses.
 
-Times are absolute SCT seconds and may carry a fraction - the mission's tag law:
-the entry header's two u16 halves hold
-(seconds, fraction of a second in 1/65536 s), not the halves of a u32
-second count, so a tag of T+0.3 fires on the frame whose timecode reads
-T+0.3 instead of the one after it. The fraction is encoded by FLOOR: a tag
-never encodes later than requested, and whole-second tags - every legacy
-client - are the fraction-zero case, unchanged in meaning from the old
-law's integers. The law: the seconds half is a u32 - CFE_TIME's
-own width - so the ceiling is 2^32-1 s (~136 y) and a stored ladder spans
-weeks-to-months, the owner's reach. A tag past even THAT is refused here,
-the only door that can refuse it, because the wire cannot express it.
+Times are absolute SCT seconds and may carry a fraction - the mission's tag
+law: the entry header's two u16 halves hold (seconds, fraction in 1/65536 s),
+not the halves of a u32 second count, so a tag of T+0.3 fires on the frame
+whose timecode reads T+0.3 instead of the one after it. The fraction is
+encoded by FLOOR - a tag never encodes later than requested - and
+whole-second tags, every legacy client, are the fraction-zero case, unchanged
+in meaning. The seconds half is a u32, CFE_TIME's own width, so the ceiling
+is 2^32-1 s (~136 years) and a stored ladder spans months; a tag past even
+that is refused here, the only door that can refuse it, because the wire
+cannot express it.
 
-The Phase 0 clock law still makes SCT equal sim seconds on this testbed
-(STCF pinned 0, MET set to the frame timecode with microsecond resolution
-every frame), so a composed tag fires on the first frame whose timecode
-is at or past it - frame-exact for tags on the frame grid, which is every
-tag this yard composes.
+The clock law makes SCT equal sim seconds on this testbed (STCF pinned 0, MET
+set to the frame timecode with microsecond resolution every frame), so a
+composed tag fires on the first frame whose timecode is at or past it -
+frame-exact for tags on the frame grid, which is every tag this yard
+composes.
 """
 
 from __future__ import annotations

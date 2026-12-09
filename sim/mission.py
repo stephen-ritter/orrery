@@ -1,43 +1,46 @@
 """ONE MISSION, ONE REPORT.
 
-This module replaces 48 separate checks, each of which used to switch on its own
-simulated satellite, prove one narrow thing, and throw the satellite away. Here
-there is ONE satellite on ONE plant (`sim/scenarios/camera_downlink.toml`, the
-widest plane: imaging, storage, and a store the ground may request files from),
-flown through the project's capabilities in one timeline, and one report that
-says which of them worked.
+One satellite on one plant (``sim/scenarios/camera_downlink.toml``, the
+widest plane: imaging, storage, and a store the ground may request files
+from), flown through the project's capabilities in one timeline, graded into
+one report that says which of them worked.
 
-Why one timeline gives the isolation the old separate plants gave: most claims
-needed a plant to themselves because something earlier in the run CHANGES the
-satellite - a refusal, a filled store, a reboot. Ordered by how much they damage,
-they coexist: read-only first, commands that must be refused early (a refusal
-hurts nothing), the productive work in the middle, the fault in the tail, and the
-reboot last because a reboot ends everything by construction.
+One timeline still isolates, because the claims are ordered by how much they
+damage: read-only first, commands that must be refused early (a refusal
+hurts nothing), the productive work in the middle, the fault in the tail,
+and the reboot last because a reboot ends everything by construction.
 
 The features, and what each one is really asking:
 
     boot identity        the craft comes up, the world is publishing, and the
                          instrument housekeeping answers when asked
-    command door         the vehicle obeys a numbered command, and refuses a bare
-                         one, a replay, and a gap - the ground's count is law
+    attitude control     the closed loop from truth telemetry: a pointing
+                         command is met with torque only while the
+                         controller holds authority
+    command door         the vehicle obeys a numbered command, and refuses a
+                         bare one, a replay, and a gap - the ground's count
+                         is law
     commanded imaging    a shutter pulse is obeyed and the recorder counts it
     store inventory      the store's published manifest agrees with the frame
                          counters, so "we saved it" is a fact and not a hope
     file downlink        the ground names a file, it arrives intact, and the
                          craft's own end-of-transfer verdict says clean
-    comms recovery       the ground link is cut and restored; the next request
-                         lands with no restart anywhere on the craft
-    scope                one vehicle was woken, so exactly one vehicle is on the
-                         wire - the plant is not leaking a second one
-    reboot recovery      the craft is rebooted and comes back able to obey again
+    scheduled actions    a command stored aboard fires on the world's frame -
+                         the craft carries its own future and executes it
+    comms recovery       the ground link is cut and restored; the next
+                         request lands with no restart anywhere on the craft
+    scope                one vehicle was woken, so exactly one vehicle is on
+                         the wire - the plant is not leaking a second one
+    reboot recovery      the craft is rebooted and comes back able to obey
+                         again
 
-Each feature records its evidence into a bundle (JSON, written even when a feature
-fails or the run dies), so the report can be re-read later without flying again:
+Each feature records its evidence into a bundle (JSON, written even when a
+feature fails or the run dies), so the report can be re-read without flying:
 
     uv run python -m sim.mission --grade-only
 
-A feature with no evidence is a FAIL, never a skip: a check that quietly reported
-success because it saw nothing is the one failure mode this whole bench exists to
+A feature with no evidence is a FAIL, never a skip: a check that reported
+success because it saw nothing is the failure mode this bench exists to
 avoid.
 """
 

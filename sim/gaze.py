@@ -1,36 +1,32 @@
 """GAZE: steer a body's -Z boresight at another body, from the world's own truth.
 
-The yard's cameras are body-fixed, and every "gaze" before this rung was a
-born-attitude (a born ``-90 deg about X`` that survives a co-moving pair).
-A transferring vehicle cannot be born pointed: the line-of-sight to the
-target swings tens of degrees while the orbit changes shape. So the pointing
-is a law, not an angle - and this module is that law, pure numpy, testable
-without a world.
+The yard's cameras are body-fixed, and every "gaze" before this was a
+born-attitude that survives a co-moving pair. A transferring vehicle cannot
+be born pointed: the line-of-sight to the target swings tens of degrees
+while the orbit changes shape. So the pointing is a law, not an angle - this
+module is that law, pure numpy, testable without a world.
 
 One law, three facts:
 
-* **Boresight is -Z_B.** The yard's camera convention (the twin gaze
-  comments say it: ``body -Z along -Y - straight BACK``). Pointing the
-  camera at a target means holding body ``-Z`` along the line of sight.
+* **Boresight is -Z_B** - the yard's camera convention. Pointing the camera
+  at a target means holding body ``-Z`` along the line of sight.
 * **The truth rides MRPs.** Basilisk's state message and the yard's truth
   wire both carry ``sigma_BN`` as the three-element modified Rodrigues
-  parameter - the wire's EDS type says ``Quaternion`` (four doubles wide),
+  parameter; the wire's EDS type says ``Quaternion`` (four doubles wide),
   but only three are ever written, and that padding slot is precisely why
-  the burn ledger starts at double 14. The law accepts the MRP wherever
-  the world speaks MRP and converts to a quaternion/matrix only where a
-  matrix is natural (building the desired frame), converting at that one
-  border - never composing quaternions to form an error (see fact three).
-* **The wheels own the authority.** The commanded torque is a body-frame
-  PD on the MRP tracking error ``sigma_CR`` (current relative to
-  desired) - proportional on the error itself, derivative on the true
-  body rate - clamped to the wheel envelope (2 N m on the yard's plants).
-  Schaub's tracking structure, on the representation the truth wire
-  actually rides; quaternion composition deliberately does not (under the
-  ``[BN]`` convention the measured product rule maps backwards, and a law
-  built on the other reading stares anti-solar forever).
-  The law never touches thrust: burns fly born-quiet, the stare flies on
-  wheels (the rendezvous sequence's one collision - pointing vs. body-axis
-  burn legs - is resolved by the flight sequence, not by the law).
+  the burn ledger starts at double 14. The law accepts the MRP wherever the
+  world speaks MRP and converts to a quaternion or matrix only where a
+  matrix is natural - at that one border, never composing quaternions to
+  form an error.
+* **The wheels own the authority.** The commanded torque is a body-frame PD
+  on the MRP tracking error ``sigma_CR`` - proportional on the error,
+  derivative on the true body rate - clamped to the wheel envelope (2 N m
+  on the yard's plants). Schaub's tracking structure, on the representation
+  the truth wire actually rides; quaternion composition deliberately does
+  not (under the ``[BN]`` convention the measured product rule maps
+  backwards, and a law built on the other reading stares anti-solar
+  forever). The law never touches thrust: burns fly born-quiet, the stare
+  flies on wheels.
 
 Engagement is an absolute sim second, decided before the flight by the
 ground plan (``sim.rendezvous_ats.gaze_engage_s``): a stored schedule and a

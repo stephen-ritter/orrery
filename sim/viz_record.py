@@ -1,66 +1,34 @@
 """VIZ FLIGHT RECORDER: the world saves what it was, for a the previous renderer replay.
 
-The recorder is the Basilisk ``vizInterface`` module in FILE mode - the
-world writes the very protobuf stream the the previous renderer player replays. bskforge
-already plumbs it (``[visualization].save_file`` reaches
-``vizSupport.enableUnityVisualization``); this module adds the yard's law:
-the manifest sidecar, and a parser that grades a recording by its BYTES.
-
-Three laws, each probed on this yard's wheels, not remembered
-from documentation:
+The recorder is the Basilisk ``vizInterface`` module in FILE mode - the world
+writes the very protobuf stream the the previous renderer player replays. bskforge already
+plumbs it (``[visualization].save_file``); this module adds the yard's law:
+the manifest sidecar and a parser that grades a recording by its BYTES.
 
 1. **A recording world needs a renderer.** ``vizInterface`` blocks
-   ``InitializeSimulation`` until the the previous renderer handshake lands - even when
-   nobody will watch. With ``saveFile`` set and the socket refused the
-   world hangs forever; a silent TCP acceptor is refused too, and a bare
-   ZMQ ``PULL`` as well - the wait is for the application's greeting, not
-   for the transport. So the renderer is RECORDING EQUIPMENT: the bench
-   boots it first, and the patience build in ``the renderer pin`` waits for the
-   world in return. (An unrecorded ``[visualization]`` world, like the
-   perpetual fleet's, needs no renderer: it never opens the socket.)
-
+   ``InitializeSimulation`` until the the previous renderer greeting lands, even when nobody
+   will watch - refused or half-answered, the world hangs forever. So the
+   bench boots the renderer first, as recording equipment. (An unrecorded
+   ``[visualization]`` world never opens the socket and needs none.)
 2. **The file is graded by bytes, never by hope.** A frame is a
-   varint-length-prefixed protobuf message (measured layout, field by
-   field): field 1 is an envelope submessage {varint sequence, double sim
-   time in NANOSECONDS}, field 3 repeats per-vehicle states whose field 1
-   is the craft name and field 2 three little-endian doubles (position).
-   The verdict: frames > 0, times strictly rising, the span covers the
-   window, and at least one craft's position MOVED. "The player opened
-   it" is a demo, not a witness.
-
-   A second framing was MEASURED the same night, on instrumented files
-   (a craft recording with a registered camera and plumes): the classic
-   varint walk dies at byte 1519 there, and the stream instead reveals
-   itself as envelope-LED blocks - every state frame announces itself
-   with the envelope header {field 1, len 11-13, tag 08 seq.. 11 <ns
-   double>}, whatever settings ballast the instruments added around it.
-   So ``read_frames`` tries the classic framing first and falls back to
-   counting envelopes; whichever reading sees the tape, the verdict
-   stays the same arithmetic - and a file that argues with BOTH readings
-   is called broken, which is the whole point of the parser.
-
-   A THIRD framing fault was, and it is not a
-   framing at all but a HOLE: Basilisk's file writer drops message BODIES
-   while leaving their length prefixes behind. ``vizInterface.cpp:1295``
-   writes a message's varint length, the headless camera path then takes a
-   shortcut at ``:1386-1394`` (it pings the renderer and returns), and the
-   body write at ``:1398`` never happens. So every camera render tick - and
-   the first 11 messages of the run, whatever the camera does - leaves an
-   orphan prefix pointing at a payload that was never written. On the
-   rendezvous tape the census said it exactly: 706 orphan prefixes, 695 of
-   them spaced 5.00 s apart, the camera's render rate, and 695 matching
-   0.2 s gaps in the recorded times. Such a file is unopenable by ANY
-   length-following reader, the previous renderer included - which is why the player says
-   "parsing failed on message" on a world whose only crime was carrying a
-   camera. The payloads themselves are intact, so ``repair_recording``
-   below stitches the stream back together.
-
-3. **A ``.bin`` ages with its decoder.** (``the renderer pin``'s skew lesson,
-   third telling.) A recording speaks only to the the previous renderer generation that
-   matches the Basilisk stream that wrote it, so every file lands with a
-   manifest sidecar - scenario hash, Basilisk and the previous renderer versions, yard
-   stamp, sim window. A file without its birth certificate is a
-   decryption candidate, not an artifact.
+   varint-length-prefixed protobuf message: an envelope {sequence, sim time
+   in nanoseconds} and per-vehicle states {name, three little-endian position
+   doubles}. The verdict: frames > 0, times strictly rising, the span covers
+   the window, at least one craft MOVED. "The player opened it" is a demo,
+   not a witness. Files instrumented with cameras and plumes need a second
+   reading - envelope-led blocks, where the classic varint walk dies partway
+   - and the verdict arithmetic is the same whichever reading sees the tape;
+   a file that argues with both is called broken, which is the point.
+   A third fault is a HOLE, not a framing: Basilisk's file writer drops
+   message BODIES while leaving their length prefixes behind on camera render
+   ticks, which makes the file unopenable by ANY length-following reader,
+   the previous renderer included. The payloads themselves are intact, so
+   ``repair_recording`` stitches the stream back together.
+3. **A ``.bin`` ages with its decoder.** A recording speaks only to the
+   the previous renderer generation matching the Basilisk stream that wrote it, so every
+   file lands with a manifest sidecar - scenario hash, versions, yard stamp,
+   sim window. A file without its birth certificate is a decryption
+   candidate, not an artifact.
 
 usage (the verdict voice):
     uv run python -m sim.viz_record grade logs/viz/<run>.bin [--duration S]

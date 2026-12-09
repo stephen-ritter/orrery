@@ -1,63 +1,50 @@
 """A bskforge TOML plant ridden by the orrery lockstep rig.
 
-The plant is no longer written in Python: ``bskforge`` assembles the Basilisk
-graph from a scenario TOML (``sim/scenarios/*.toml``), and this module wraps
-the build with everything bskforge deliberately does not do - the lockstep
-barrier, the EDS link codecs and the onboard knowledge model. The contract of
-The division in one sentence: **the forge builds the satellite, orrery flies it**.
+The plant is not written in Python: ``bskforge`` assembles the Basilisk graph
+from a scenario TOML (``sim/scenarios/*.toml``), and this module wraps the
+build with everything bskforge deliberately does not do - the lockstep
+barrier, the EDS link codecs, the onboard knowledge model. The division in
+one sentence: **the forge builds the satellite, orrery flies it**.
 
-Two entries, one per plurality: ``ForgeScenario`` flies a one-vehicle
-world (the pre-fleet surface every frozen digest was flown on) and
-``ForgeFleet`` flies an N-vehicle world - one Basilisk process, one clock,
-one check per vehicle: the world steps only when EVERY mission container has
-acked the frame. A scenario with ``[[spacecraft]]`` blocks is a fleet; a
-second vehicle is a block, never a second process fighting for the world.
+Two entries, one per plurality: ``ForgeScenario`` flies a one-vehicle world
+(the surface every frozen digest was flown on) and ``ForgeFleet`` an
+N-vehicle world - one Basilisk process, one clock, one check per vehicle:
+the world steps only when EVERY mission container has acked the frame. A
+scenario with ``[[spacecraft]]`` blocks is a fleet; a second vehicle is a
+block, never a second process fighting for the world.
 
 Two pieces of surgery make the forge plant behave exactly like the
 hand-written one (the parity check demands a bit-identical trajectory):
 
 * ``restore_effector_order`` - bskforge registers the spacecraft BEFORE its
   effectors (all priority -1), so the spacecraft update pulls the effector's
-  buffer one scan stale: the P3f actuation-lag trap, re-armed by a different
-  author. It applies to ``extForceTorque`` and to a reaction-wheel array
-  alike. Basilisk exposes no reordering API, but ``TaskData.AddNewObject``
+  buffer one scan stale: the actuation-lag trap, re-armed by a different
+  author. Basilisk exposes no reordering API, but ``TaskData.AddNewObject``
   re-inserts into the live C++ list, so the effector is registered a second
-  time at higher priority. The trailing duplicate update is provably a no-op:
-  ``ExtForceTorque`` is stateless (its UpdateState only copies
-  ``cmdTorqueInMsg`` into buffers), and the wheel effector's UpdateState only
-  reads messages and assigns (``u_current``, clamps, wheel speed outputs) -
-  the wheel integration itself belongs to the hub's coupled integrator, which
-  the duplicate registration does not touch. THIS FIX IS PER VEHICLE: a fleet
-  that misses it on one body flies one body on stale actuation, and the
-  digest of nobody else notices.
-  A thruster effector is the third case, resolved by a spike through the C++
-  before any world code landed. Its force never travels through a buffer the
-  spacecraft pulls - the coupled integrator CALLS ``computeForceTorque`` -
-  so the STALE half of the trap does not structurally exist for it. What IS
-  task-ordered state is the firing SCHEDULE: ``UpdateState`` reads the
-  on-time message and ``ConfigureThrustRequests`` arms the firing timers, and
-  the tick's integration must see that tick's quota, so the freshness half of
-  the fix applies unchanged. The trailing duplicate ``UpdateState`` is also
-  provably a no-op here, by the effector's own guard rather than by
-  statelessness: ``ReadInputs`` rejects an unchanged command message
-  (``prevCommandTime == timeWritten``) before ``ConfigureThrustRequests`` can
-  run twice, so a re-sent frame can never buy a second firing, and on-times
-  that expire simply stop the thrust - apply-once, end to end.
-* The FSW section is forbidden: a bskforge control law would put the
-  "flight software" in the simulator, and the link would command a body that
-  is already being commanded from inside.
+  time at higher priority - PER VEHICLE, because a fleet that misses it on
+  one body flies that body on stale actuation and no other digest notices.
+  The trailing duplicate update is provably a no-op: ``ExtForceTorque`` is
+  stateless; the wheel effector's UpdateState only reads messages and
+  assigns, the wheel integration itself belonging to the hub's coupled
+  integrator; the thruster effector's ``ReadInputs`` rejects an unchanged
+  command message before its firing timers can arm twice, so a re-sent
+  frame never buys a second firing. Thrusters still need the freshness half:
+  the tick's integration must see that tick's quota.
+* The FSW section is forbidden: a bskforge control law would put the "flight
+  software" in the simulator, and the link would command a body already
+  being commanded from inside.
 
-What the plant *does* with a tick is the TOML's decision, not the harness's
-a ``reactionWheels`` effector makes the scenario a wheel commander
-(motor torque = -body torque, Basilisk's allocation convention), otherwise
-the body is torqued through the external port; a fitted ``imuSensor`` makes
-the plant's own sensor message the satellite's rate knowledge (bias from
-the TOML, random walk from Basilisk's own sensor default seed - measured,
-not assumed: this Basilisk builds every sensor with a non-zero RNGSeed, so
-bskforge's ModelTag-derived reseed never fires and renaming a vehicle
-cannot reseed the noise), otherwise the Python error model of the parity
-witness stands. The frozen ``detumble_forge.toml`` has neither, so the
-parity digests ride the old paths untouched.
+What the plant does with a tick is the TOML's decision: a
+``reactionWheels`` effector makes the scenario a wheel commander (motor
+torque = -body torque, Basilisk's allocation convention), otherwise the body
+is torqued through the external port; a fitted ``imuSensor`` makes the
+plant's own sensor message the satellite's rate knowledge (bias from the
+TOML, random walk from Basilisk's sensor default seed - every sensor is
+built with a non-zero RNGSeed, so bskforge's ModelTag-derived reseed never
+fires and renaming a vehicle cannot reseed the noise), otherwise the Python
+error model of the parity witness stands. The frozen
+``detumble_forge.toml`` has neither, so the parity digests ride the old
+paths untouched.
 
     uv run python -m sim.forge_scenario --duration 60 --zmq --pace
     uv run python -m sim.forge_scenario --scenario sim/scenarios/twin_ops.toml --zmq

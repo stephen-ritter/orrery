@@ -1,47 +1,43 @@
-"""P3f acceptance: the control law lives in flight software, and it works.
+"""Control-law acceptance: the law lives in flight software, and it works.
 
 Full-loop, mission-in-the-loop, LOCKSTEP. Requires the running mission
 (gs_tcp :5050/:5051) and a ``detumble_scenario --zmq --pace``: the sim owns
-the clock, every sensor frame checks on its StepAck, and the sim re-writes the
-effector command EVERY tick - the torque fcs commanded for that frame, or
-zero when the loop had nothing to say. Inertness therefore has two proofs:
-the bus carries no torque while disabled, and the sim's echo channel
-(:5591) carries frame-matched BITWISE-ZERO torques - the effector genuinely
-feels zero, every frame, not merely "no new command". From a COSMOS-role
-ground client this drives and proves, in order:
+the clock, every sensor frame checks on its StepAck, and the sim re-writes
+the effector command EVERY tick - the torque fcs commanded for that frame,
+or zero when the loop had nothing to say. Inertness therefore has two
+proofs: the bus carries no torque while disabled, and the sim's echo
+channel (:5591) carries frame-matched BITWISE-ZERO torques - the effector
+genuinely feels zero, every frame. From a COSMOS-role ground client this
+drives and proves, in order:
 
-1. SENSOR frame telemetry flows sim -> bsk_link -> bus -> beacon (the satellite
-   senses), no bus torque exists yet, and every echo torque so far is zero;
-2. FCS_HK_TLM shows Mode=DISABLED while SensorFramesReceived grows - the loop
-   hears the sensors (acks keep the barrier open) but does not act;
-3. uplink FCS ENABLE -> EVS acknowledgement -> HK Mode=ENABLED (anchored: a
-   frame-stamped FCS_SET_AUTHORITY, authority in force on its own frame);
+1. sensor telemetry flows sim -> bsk_link -> bus -> beacon, no bus torque
+   exists yet, and every echo so far is zero;
+2. FCS_HK_TLM shows Mode=DISABLED while SensorFramesReceived grows - the
+   loop hears the sensors but does not act;
+3. uplink FCS ENABLE -> EVS acknowledgement -> HK Mode=ENABLED, anchored: a
+   frame-stamped FCS_SET_AUTHORITY, authority in force on its own frame;
 4. every TORQUE_COMMAND on the beacon from the enable boundary on equals
-   -Kp * omega of the sensor frame with the same Frame number, exactly (same
-   decoded bytes, no relandering), and every sensor frame past that boundary
-   has a torque answer - no frame may go unanswered; the sim's CMD_ECHO on
-   :5591 proves the commanded torque is what the effector actually felt;
-5. uplink FCS SET_GAIN re-tunes the loop live on its STAMPED frame, verified
-   from HK Kp and from subsequent torque frames matching the NEW gain;
-6. the rate norm visible in onboard knowledge decays while the loop runs.
+   -Kp * omega of the sensor frame with the same Frame number, exactly, and
+   no sensor frame goes unanswered; the echo on :5591 proves the commanded
+   torque is what the effector actually felt;
+5. uplink FCS SET_GAIN re-tunes the loop live on its STAMPED frame, from HK
+   Kp and from subsequent frames matching the NEW gain;
+6. the rate norm in onboard knowledge decays while the loop runs.
 
-Offsets and MsgIds are read from the EDS model - the same build that emits the
-COSMOS defs and the gs_tcp table - so this script cannot quietly disagree with
-either about the wire.
+Offsets and MsgIds are read from the EDS model - the same build that emits
+the COSMOS defs and the gs_tcp table - so this script cannot quietly
+disagree with either about the wire.
 
-Fleet runs add ``--start-frame``: the stage sequence advances on
-telemetry COUNTS, so the sim frames its commands land on repeat only if the
-run is anchored to an absolute frame. A fleet's later vehicles start when the
-previous vehicle's client finished - wall-clock jitter the paced world turns
-into a different ENABLE frame and a different trajectory - so the anchor now
-rides the WIRE for both law-changing commands: ENABLE goes up as a stamped
-FCS_SET_AUTHORITY one frame early (authority enters on the stamped wake; a
-late or refused stamped entry FAILS the flight), and SET_GAIN carries its own
-``ApplyFrame`` stamp the same way. The trajectory stops being a function of
-arrival - the measured lesson being that the same tree produced two digests,
-differing exactly where arrival order decided which frame's torque first
-carried the retune or the authority. The drift guard keeps its meaning:
-missing a send-by frame still names a client that joined too late.
+Fleet runs add ``--start-frame``: the stage sequence advances on telemetry
+COUNTS, so an unanchored run's commands land on repeat frames - a fleet's
+later vehicles start whenever the previous client finished, and wall-clock
+jitter becomes a different ENABLE frame and a different trajectory. So both
+law-changing commands carry their anchor on the WIRE: ENABLE goes up as a
+stamped FCS_SET_AUTHORITY one frame early (a late or refused stamped entry
+FAILS the flight), and SET_GAIN carries its own ``ApplyFrame`` stamp. The
+trajectory stops being a function of arrival order. The drift guard keeps
+its meaning: a missing send-by frame still names a client that joined too
+late.
 """
 
 from __future__ import annotations

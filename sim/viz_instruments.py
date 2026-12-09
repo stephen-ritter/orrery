@@ -1,54 +1,38 @@
 """VIZ INSTRUMENTS: teach the recorder what the craft actually carries.
 
-bskforge's visualization phase hands the previous renderer the vehicles and the wheels,
-and nothing else (build/viz.py:68-84 passes scList, rwEffectorList and
-the model keys - no thrusters). Every other instrument must be
-registered by whoever owns it: the camera phase is the precedent
-(build/camera.py:68 registers every ``[[camera]]`` on the same handle
-with ``addCamMsgToModule``), and this module is that same move for the
-nozzles.
+bskforge's visualization phase hands the previous renderer the vehicles and the wheels and
+nothing else: every other instrument must be registered by whoever owns it,
+and the camera phase is the precedent. This module is that same move for
+the nozzles.
 
-Flight 4's tape  indicted the gap by absence: across all
-34,800 recorded frames, NO value moved during either burn window.
-Subscribing the effector's own ``thrusterOutMsgs`` (the move
-``_handleSubComponents`` would make, vizSupport.py:1513-1531) was tried
-first and PROVED INSUFFICIENT by the same method: the registration
-landed - 6 subscribers, 6 cluster maps - and the spike tape STILL
-showed nothing moving under the burn, because ``ThrusterDynamicEffector``
-simply never writes those per-nozzle messages on this yard's
-on-time-commanded path. A module reading an unwritten message writes
-nothing. The cure is therefore not a subscription but a LEDGER: the
+The gap was indicted by the tape: across all recorded frames of a burn
+window, no plume value moved. Subscribing the effector's own
+``thrusterOutMsgs`` was tried first and proved insufficient by the same
+method - ``ThrusterDynamicEffector`` never writes those per-nozzle messages
+on this on-time-commanded path, and a module reading an unwritten message
+writes nothing. The cure is therefore not a subscription but a LEDGER: the
 yard owns per-nozzle ``THROutputMsg``s and writes the force it actually
-achieved, one write per tick, from ``apply_burn``'s own allocation -
-the same "achieved, not asked" law the fuel and impulse ledgers keep.
+achieved, one write per tick, from ``apply_burn``'s own allocation - the
+same "achieved, not asked" law the fuel and impulse ledgers keep.
 
-The TICK LAW is dictated by the reader, not chosen by us, and both
-halves were MEASURED against the C++ (vizInterface.cpp:345-353) and the
-bytes of two instrumented tapes:
+The TICK LAW is dictated by the reader (measured against the vizInterface
+C++ and two instrumented tapes):
 
 * the reader thread SKIPS any message whose ``timeWritten`` equals the
-  stamp it already consumed ("dataFresh" is set only on a NEW tag). A
-  first version of this ledger zeroed at the measure beat and rewrote
-  the duty at the gate with the SAME tick stamp - and the flight tape
-  froze at zero: the second write was, to the reader, the same write.
-  One tick, ONE write, ONE fresh stamp.
-* the reader consumes messages on a WALL-CLOCK round (~10 Hz real),
-  not on sim steps: a value that exists only between two beats of that
-  clock may never be seen. So the ledger writes ONCE per control tick,
-  at the measure beat, the value the GATE of the PREVIOUS tick ordered
-  - the identical one-tick hold the torque path runs by
-  (``run_to``'s fire-then-command docstring, sim/lockstep.py). What
-  the player sees is exactly the tick that was flown, one frame late;
-  a burn that stops being commanded dies on the next pump, apply-once
-  physics preserved.
+  stamp it already consumed - one tick, ONE write, ONE fresh stamp, or the
+  tape freezes at its first value;
+* the reader consumes on a WALL-CLOCK round (~10 Hz), not on sim steps, so
+  a value living between two beats may never be seen. The ledger therefore
+  writes once per control tick, at the measure beat, the value the PREVIOUS
+  tick's gate ordered - the identical one-tick hold the torque path runs
+  (``run_to``, sim/lockstep.py). What the player sees is exactly the tick
+  that was flown, one frame late.
 
-What the previous renderer plots: ``currentThrust`` is the payload's ``thrustForce``
-in newtons (vizInterface.cpp:1011) - so plume brightness scales with
-force over maxThrust, honest hardware units end to end.
-
-What stays honest: whether the previous renderer's FILE PLAYBACK paints plumes on the
-states is the player's question - bench bytes and the owner's eyes are
-the court of record, not documentation.
+What the previous renderer plots: ``currentThrust`` is the payload's ``thrustForce`` in
+newtons, so plume brightness scales force over maxThrust - honest hardware
+units end to end. Whether FILE PLAYBACK paints plumes is the player's
+question; bench bytes and the owner's eyes are the court of record, not
+documentation.
 """
 
 from __future__ import annotations

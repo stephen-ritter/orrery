@@ -1,42 +1,37 @@
-"""ENFORCEMENT: the ground command count is law now, and every branch of it is flown.
+"""ENFORCEMENT: the ground command count is law, and every branch is flown.
 
-COMMAND-COUNT's C0 slice only watched and counted; this bench grades the C1 law in
-force at `gs_tcp`: **accept iff gcc == vcc + 1; no count, no obey; resync heals**.
-Five legs and a ledger row, each one a sentence the design owes the operator:
+The count's first slice only watched and counted; this bench grades the law
+in force at `gs_tcp`: **accept iff gcc == vcc + 1; no count, no obey; resync
+heals**. Five legs and a ledger row, each one a sentence the design owes the
+operator:
 
-  LAND        a stamped NOOP is obeyed and the craft quotes the exact count it
-              read (EID 17 quotes gcc: endianness settled by the vehicle).
-  REPLAY      the same bytes re-sent under their old count (send_replay - the
-              door's third outlet, which exists only for this leg) are REFUSED:
-              EID 19 names gcc, vcc and msgid, and the FCS counter does not move.
-              This is the rung's payoff: a retransmission dies at the door.
-  GAP         a frame two counts ahead is REFUSED too - the gap is not a
-              nuisance, it is the vehicle noticing a command nobody sent it.
-  RESYNC      ONE resync heals the window: EID 20 quotes old and new, and the
-              frame the gap killed then lands (FCS +1). The everyday cure is
-              bench-proven, not folklore.
-  BARE        an unnumbered frame is REFUSED (owner ruling: no count no obey).
-              This leg INVERTS the C0 witness, and the inversion is the receipt
-              that the law arrived.
-  THE ROW     a fresh GS_TCP_VCC_TLM answers SEND_VCC and its ledger agrees with
-              the ground's own books, frame for frame: vcc equals the session's
-              counter, rejected reads exactly 2, bare exactly 1, resyncs exactly
-              1, the last offender is the gapped count, and the boot marker is
-              on the row - a stale ground reads as a boot, not a mystery. The row
-              carries what enforcement COSTS, column by column: frames refused
-              for WANT of a number (the station's own bill until it stamps -
-              here, the one
-              bare frame) never share a column with frames refused OUT OF
-              WINDOW (a fault no stamper would save - here, the replay and the
-              gap). The vehicle's modelled station shadow is graded against
-              its own anchor recurrence in sim/gcc_link.py.
+  LAND     a stamped NOOP is obeyed and the craft quotes the exact count it
+           read (the event quotes gcc: endianness settled by the vehicle).
+  REPLAY   the same bytes re-sent under their old count (send_replay exists
+           only for this leg) are REFUSED: the event names gcc, vcc and
+           msgid, and the FCS counter does not move - a retransmission dies
+           at the door.
+  GAP      a frame two counts ahead is REFUSED too: the gap is not a
+           nuisance, it is the vehicle noticing a command nobody sent it.
+  RESYNC   ONE resync heals the window: the event quotes old and new, and
+           the frame the gap killed then lands (FCS +1).
+  BARE     an unnumbered frame is REFUSED - no count, no obey.
+  THE ROW  a fresh GS_TCP_VCC_TLM answers SEND_VCC and its ledger agrees
+           with the ground's own books, frame for frame: vcc equals the
+           session's counter, rejected exactly 2, bare exactly 1, resyncs
+           exactly 1, the last offender is the gapped count, and the boot
+           marker is on the row - a stale ground reads as a boot, not a
+           mystery. The row carries what enforcement COSTS, column by
+           column: refusals for WANT of a number never share a column with
+           refusals OUT OF WINDOW (a fault no stamper would save). The
+           vehicle's modelled station shadow is graded against its own
+           anchor recurrence in sim/gcc_link.py.
 
-What this bench does NOT prove, stated plainly: the operator's station is a second
-ground and still writes bare, so until it stamps its frames the station's traffic
-is refused - that is the ruling, and GccBare is the tally of that gap. Nor does
-anything here touch
-physics: the counter law rides a link-layer prefix, and the digest set proves the
-digests hold.
+What this bench does NOT prove: the operator's station is a second ground and
+still writes bare, so until it stamps its frames the station's traffic is
+refused - GccBare is the tally of that gap. Nor does anything here touch
+physics: the counter law rides a link-layer prefix, and the digest set proves
+the digests hold.
 """
 
 from __future__ import annotations
