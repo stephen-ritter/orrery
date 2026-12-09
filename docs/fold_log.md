@@ -1,0 +1,88 @@
+# Fold log
+
+Every live seat that has been retired into a phase, with the live proof that
+paid for it. The gate rule: a seat may only be retired when its CLAIM has a
+named home (see `docs/law_ledger.md`) and the home has flown GREEN on the wire,
+through the registry, on a clean tree. `tests/test_fold_log.py` fails the build
+if a `[FOLDED ...]` line in `scripts/verify.sh` has no entry here, or an entry
+here names a seat the ladder no longer folds.
+
+The old wrappers live in `scripts/attic/` until a census retires them. They are
+not run by anything: the ladder no longer names them.
+
+## command-count
+
+- **Claim**: enforcement in flight - a stamped frame lands with the count quoted
+  back, the replay and the gap both die at the door (EID 19 naming gcc/vcc/msgid,
+  FCS unmoved), ONE resync heals the window, a bare frame is refused.
+- **Home**: `scripts/phase_door.sh` (orchestrates `sim.command_count`).
+- **Live proof**: 2026-12-09, `bash scripts/verify.sh --only command-count` on a
+  clean tree - `PASS`, log shows `COMMAND COUNT OK` then
+  `DOOR PHASE OK: window obeyed, refusals named by value, resync re-baselines`.
+- **Residual**: none on the law. The phase carries a measured constraint - one
+  pass per fresh ground session, because the probe numbers its own gcc sequence.
+  A second run on a spent interface refuses with correct numbers (`gcc=4 vcc=10
+  expected 11`): the door is right and the phase is reading its own session. The
+  cure (a `GS_TCP_RESYNC` preamble per phase block) belongs to the grand tour's
+  session API, which will own it. Read a re-run's red for that line before
+  blaming the craft.
+
+## count-screen
+
+- **Claim**: the operator's half of the count law, flown FROM the station - the
+  LOADED gem decodes all twelve rows on both birds, the cure that ANSWERS
+  answers, a second ground's desync dies out of window naming its frame, the
+  station's reply is no verdict.
+- **Home**: `scripts/phase_screen.sh` (orchestrates `sim.gcc_screen_seat`).
+- **Live proof**: 2026-12-09, `/tmp/opencode/checks/20261209-040336Z` - `PASS`
+  with `SCREEN PHASE OK` in the gate log and the migrated guard speaking:
+  `[station] orrery 0.1.38 loaded: the gem this tree built, not a cached one`.
+- **Migrated with the claim**: the gem-version refusal, VERBATIM from the folded
+  driver - the screens live INSIDE the gem, so a station quietly serving an old
+  load would grade a screen that is not installed, green forever.
+- **How this one was got away once, and what caught it**: commit `06ecee0` was
+  reported as the fold. It was not. A live gate refuses a dirty tree, so the
+  fold chain's revert ran `git checkout -- scripts/verify.sh` and restored the
+  registry from HEAD; the next commit carried the tests pinned to the phase
+  while the seat was still registered, and the `PASS` flown that hour was the
+  OLD seat. `tests/test_gcc_screen_seat.py`, which pins the gate's exact command
+  string, went red on the next tier run and exposed it. Re-landed in `4971fa7`
+  and flown again. The lesson is in the sequence, not in the code: **tier green
+  on the folded line, commit, THEN fly the gate on the clean tree** - and never
+  accept a live PASS for a fold whose registry line you have not just read.
+
+## truth-wire
+
+- **Claim**: the operator's truth-wire reader works on the first try - framed
+  rows, planted separation, over the yard's real network (the rung that retired
+  the 10-byte handshake: a slow peer is dropped, never desynchronized).
+- **Home**: `scripts/phase_truth.sh` (orchestrates `sim.truth_client`).
+- **Live proof**: 2026-12-09, `/tmp/opencode/checks/20261209-040617Z` - `PASS`,
+  gate log ends `TRUTH PHASE OK: one command, first try, 100.000 m median
+  against the 100 m plant`.
+- **Why this folds and `clock` did not**: the seat grades the SAME plant the
+  standing yard is (twin_ops, 100 m along the V-bar, 0.0073 m/s drift by orbital
+  design), so the half-metre envelope is the seat's own - an envelope on frame
+  matching, not a tolerance on physics.
+- **Not carried**: the seat booted its yard with `ORRERY_LINK_GATE=force-link`
+  so that silence could not be a horizon story. Measured on the standing yard
+  without it: five framed rows, median 100.000 m. The phase's failure text now
+  names both suspect classes (dark = horizon, wrong = frames) instead of
+  assuming either.
+
+## Attempts that were rejected by measurement (no seat died)
+
+- **`clock`** - `sim.clock_probe` grades wake-vs-frame clock agreement, which is
+  plant PACING. On twin_ops it read 1.02 s of skew its own `chief.toml` bench
+  never sees. A phase that grades a different scenario grades the yard, not the
+  law. Seed deleted, never committed. Unlock: the grand tour's own bench.
+- **`beacon-wrap`'s counted-command leg** - its magnetometer expectations are
+  `chief` physics; forcing them onto twin_ops made the phase say something false
+  about its own failure (`|B| off dipole scale`). The leg stays with the seat.
+- **`sc-boot`** - the claim IS a cold boot (boot story, phantom refused, nothing
+  stored). A standing yard cannot make a sequencer cold again. Stays a seat.
+- **`truth-exhibits`** - two of its three legs (truth-port refusal at the wire,
+  COSMOS log hygiene since client start) are written in the driver, not in the
+  probe. Splitting legs across a phase and a retired wrapper is a claim without
+  a home. Fold it whole or not at all: move both legs into the phase first,
+  prove all three, then retire.
