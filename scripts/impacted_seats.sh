@@ -40,8 +40,8 @@ if grep -qE "$GLOBAL_RE" <<<"$CHANGED"; then
 fi
 
 # Live registry: name and driver lines, straight from verify.sh.
-REG="${TMPDIR:-/tmp}/law_registry.$$.tmp"
-grep -oE '"live\|[^"]+"' scripts/verify.sh | sed 's/^"live|//; s/"$//' >"$REG" || {
+BOARD="${TMPDIR:-/tmp}/gate_board.$$.tmp"
+grep -oE '"live\|[^"]+"' scripts/verify.sh | sed 's/^"live|//; s/"$//' >"$BOARD" || {
     echo "ALL (cannot read the live registry from scripts/verify.sh)"; exit 0
 }
 
@@ -53,7 +53,8 @@ while IFS='|' read -r name claim_driver; do
     [ -n "$driver" ] || continue
     # what this seat touches: its driver, and one level down - sim modules
     # and scenario manifests the driver names.
-    refs="$( (grep -oE 'sim/[a-z0-9_]+\.py|sim/scenarios/[a-z0-9_]+\.toml' "$driver" 2>/dev/null || true) )"
+    refs="$( { grep -oE 'sim/[a-z0-9_]+\.py|sim/scenarios/[a-z0-9_]+\.toml' "$driver" 2>/dev/null || true
+            grep -oE '\bsim\.[a-z0-9_]+' "$driver" 2>/dev/null | sed -E 's|^sim\.|sim/|; s|$|.py|' || true; } | sort -u )"
     while read -r path; do
         [ -n "$path" ] || continue
         case "$path" in
@@ -63,23 +64,24 @@ while IFS='|' read -r name claim_driver; do
             [ "$path" = "$r" ] && { SEATS+=("$name"); break; }
         done
     done <<<"$CHANGED"
-done <"$REG"
+done <"$BOARD"
 
 # Anything left unaccounted for (not a seat's file, not offline-only) forces ALL.
 LEFT=()
 while read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
-        docs/*|tests/*|state/*|*.md|scripts/law_ledger.sh) continue ;;
+        docs/*|tests/*|state/*|*.md|scripts/law_ledger.sh|scripts/impacted_seats.sh) continue ;;
     esac
     hit=0
     while IFS='|' read -r name claim_driver; do
         driver="$(grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" | head -1)"
         [ -n "$driver" ] || continue
-        refs="$( (grep -oE 'sim/[a-z0-9_]+\.py|sim/scenarios/[a-z0-9_]+\.toml' "$driver" 2>/dev/null || true) )"
+        refs="$( { grep -oE 'sim/[a-z0-9_]+\.py|sim/scenarios/[a-z0-9_]+\.toml' "$driver" 2>/dev/null || true
+            grep -oE '\bsim\.[a-z0-9_]+' "$driver" 2>/dev/null | sed -E 's|^sim\.|sim/|; s|$|.py|' || true; } | sort -u )"
         [ "$path" = "$driver" ] && hit=1
         for r in $refs; do [ "$path" = "$r" ] && hit=1; done
-    done <"$REG"
+    done <"$BOARD"
     [ "$hit" -eq 0 ] && LEFT+=("$path")
 done <<<"$CHANGED"
 if [ "${#LEFT[@]}" -gt 0 ]; then
@@ -94,4 +96,4 @@ else
     printf '%s\n' "${SEATS[@]}" | sort -u | tr '\n' ' '
     echo
 fi
-rm -f "$REG"
+rm -f "$BOARD"
