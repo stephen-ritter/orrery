@@ -8,24 +8,24 @@
 #                                    bench ACL, both sanctioned local edits)
 #   scripts/get_cosmos.sh --print    what the pin says, and where it should live
 #
-# WHY a pin. COSMOS CE deploys from a checkout: openc3.sh SOURCES that checkout's
-# .env and starts the images it names. So there are two version facts and they
-# must agree - the checkout (compose templates, launcher scripts) and the images
-# (OPENC3_TAG) - and `OPENC3_TAG=latest`, the upstream default, quietly
-# guarantees they do not: the deployment this pin exists for ran a v6.4-era
-# checkout against 7.5-era images, because the checkout was cloned in May and
-# the images were pulled in October. Nothing else in this yard runs on an
-# unverified version; the ground station was the one place that trusted a tag
-# line. cfs.lock is the sibling lockfile - same discipline, different fetcher,
-# because the cFS core is a build input and this is a deployment.
+# WHY a pin. COSMOS CE deploys from a checkout: openc3.sh SOURCES that
+# checkout's .env and starts the images it names. There are two version facts
+# and they must agree - the checkout (compose templates, launcher scripts)
+# and the images (OPENC3_TAG) - and `OPENC3_TAG=latest`, the upstream
+# default, quietly guarantees they do not: this deployment once ran a
+# v6.4-era checkout against 7.5-era images, the checkout cloned in May and
+# the images pulled in October. Nothing else in this yard runs on an
+# unverified version. cfs.lock is the sibling lockfile - same discipline,
+# different fetcher, because the cFS core is a build input and this is a
+# deployment.
 #
 # The checkout lives OUTSIDE this repository (COSMOS_HOME, default
-# ~/Projects/cosmos): it is a live installation with volumes, buckets and loaded
-# gems, and vendoring it into our tree would pretend it is ours. The one tracked
-# file this script EDITS is .env - upstream's documented deployment knob, which
-# is where OPENC3_TAG lives - so "on the pin" here means: HEAD equals the pinned
-# commit, .env carries the pinned image tag, and nothing else is modified.
-# Anything further is the operator's work, and --force refuses to bulldoze it.
+# ~/Projects/cosmos): a live installation with volumes, buckets and loaded
+# gems; vendoring it would pretend it is ours. The one tracked file this
+# script EDITS is .env - upstream's documented deployment knob, where
+# OPENC3_TAG lives - so "on the pin" means: HEAD equals the pinned commit,
+# .env carries the pinned image tag, nothing else modified. Anything further
+# is the operator's work, and --force refuses to bulldoze it.
 #
 # Environment: COSMOS_HOME, GIT_BIN, COSMOS_LOCK (tests point at a fake lock).
 set -uo pipefail

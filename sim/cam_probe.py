@@ -1,6 +1,6 @@
 """CAM ground probe: command the eye, witness both views, watch the store.
 
-The acceptance this probe drives is the pair the phase was built to prove:
+The acceptance this probe drives is a pair:
 CAM_HK (what the FSW COMMANDED) and BSK_LINK_CAM_STATE_TLM (what the device
 CONFIRMS) must converge - and their divergence is allowed to exist only in
 the flight-software refusal path, where EVS says so. Nothing here may move
@@ -13,7 +13,7 @@ Three modes:
            at scenario rate, captures rising. The control leg of the digest
            pair; its verdict is that the link is alive and nothing moved.
   spam     the command cadence: close + rerate after the boot stream, reopen,
-           two refusals at the app (the B1 zero, a shutter of 2), one
+           two refusals at the app (a zero rate, a shutter of 2), one
            ghost-eye order the app MUST accept and only the sim door
            refuses (the divergence pair, on purpose), then restore.
            Verdict: every accept landed on BOTH views, every app refusal

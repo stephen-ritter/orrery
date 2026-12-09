@@ -8,55 +8,45 @@
 #   scripts/verify.sh --list               the plan and what each check proves
 #   scripts/verify.sh --only mission       the one live check, by name
 #
-# ONE LIVE CHECK. There used to be forty-eight of them, each raising its own
-# simulated satellite to prove one narrow thing, in thirty-eight shell files whose
-# assertions were forty-eight dialects of the same three idioms. They are gone, and
-# what replaces them is scripts/mission.sh: one satellite on the widest plant, flown
-# through the project's capabilities in one timeline, graded by sim/mission.py into
-# one report with one verdict and one wall time: 10 features, about 4.5 minutes.
-# The laws that used to be a seat each are a chapter now, or they are gone.
+# ONE LIVE CHECK: scripts/mission.sh - one satellite on the widest plant,
+# flown through the project's capabilities in one timeline, graded by
+# sim/mission.py into one report with one verdict and one wall time:
+# 10 features, about 4.5 minutes.
 #
-# TIERS ARE CUMULATIVE, on purpose. `--tier live` also runs offline and build,
-# because scripts/fleet.sh launches the ALREADY-BUILT cfs_mission/mission/build/
-# exe/cpu1/container-start: run a live check against a stale build directory and
-# the fleet flies old firmware while the tree says otherwise. That is precisely
-# the lie the fit digest was minted to catch, and a runner that let you
-# ask for "just the live checks" would be handing it to you.
+# TIERS ARE CUMULATIVE, on purpose. `--tier live` also runs offline and
+# build, because scripts/fleet.sh launches the ALREADY-BUILT
+# cfs_mission/mission/build/ exe/cpu1/container-start: a live check against
+# a stale build directory flies old firmware while the tree says otherwise.
 #
-# WHY THIS FILE EXISTS. Every check predates it, and the order they had to run
-# in lived in a head (this one's), which is the same as saying it lived in a
-# conversation log. Five rules that have each already cost an afternoon are now
-# structure rather than memory:
+# Five rules, each one structure now rather than memory:
 #
-#   1. the yard is swept before any digest check - the twin check refuses to
-#      anchor against a world that is already running ("start-frame anchor
-#      missed: first frame at trigger was 2635"), and the sweep costs seconds;
-#   2. a dirty tree does not fly digest checks - several checks record `git
-#      status` as proof that the flight matched the commit, so editing files
-#      under a running check voids that check's own receipt (--allow-dirty to
-#      override, and know what you are voiding);
-#   3. COSMOS is probed before the ground checks, not assumed: without a loaded
-#      gem the wrap fails as a missing-packet timeout three minutes in, when a
-#      two-second JSON-RPC call could have named the fix;
-#   4. nothing is skipped quietly. A check that could not run is INCOMPLETE and
-#      exits non-green with the command that fixes it - a SKIP that still
-#      reports green is how a check quietly becomes folklore; and a check that
-#      COULD NOT run because a dependency failed is BLOCKED, --keep-going
-#      notwithstanding: collecting verdicts among peers never outranks physics;
-#   4b. the yard itself now refuses stale firmware: every launcher of
-#      container-start calls scripts/firmware.sh, which stamps the mission build
-#      with a content hash of its inputs and refuses to boot a binary that does
-#      not match this tree (ORRERY_ALLOW_STALE=1 to fly it knowingly). So even a
-#      direct `scripts/fleet.sh up`, bypassing this runner, cannot fly flight
-#      software the tree did not produce;
-#   4c. a check is a command a child shell can resolve - a script or an argv, not
-#       a shell function or a variable that lives only here (see below);
-#   5. the yard is restored on the way out, so the standing perpetual fleet is
-#      found as its operator left it (--no-restore to keep it down).
+#   1. the yard is swept before any digest check: anchored checks refuse to
+#      anchor against a world that is already running, and the sweep costs
+#      seconds;
+#   2. a dirty tree does not fly digest checks - several checks record
+#      `git status` as the receipt that the flight matched the commit, so
+#      editing files under a running check voids that check's own proof
+#      (--allow-dirty overrides, and voids what it overrides);
+#   3. COSMOS is probed before the ground checks, not assumed: a missing gem
+#      otherwise fails as a three-minute missing-packet timeout when a
+#      two-second JSON-RPC call could name the fix;
+#   4. nothing is skipped quietly: a check that could not run is INCOMPLETE
+#      and exits non-green with the command that fixes it - a SKIP that
+#      reports green is how a check becomes folklore - and a check blocked
+#      by a failed dependency is BLOCKED even under --keep-going: collecting
+#      verdicts among peers never outranks physics;
+#   4b. the yard refuses stale firmware on its own: every launcher of
+#      container-start calls scripts/firmware.sh, which stamps the mission
+#      build with a content hash and refuses to boot a binary this tree did
+#      not produce (ORRERY_ALLOW_STALE=1 to fly knowingly);
+#   4c. a check is a command a child shell can resolve - a script or an
+#       argv, never a shell function living only here;
+#   5. the yard is restored on the way out, so the standing fleet is found
+#      as its operator left it (--no-restore to keep it down).
 #
 # Every check's own output is kept in $LOG_DIR (default
-# /tmp/opencode/checks/<UTC stamp>/), one file per check: this script adds no
-# verdict of its own beyond an exit code, because the checks are the authority.
+# /tmp/opencode/checks/<UTC stamp>/), one file per check: this script adds
+# no verdict beyond an exit code, because the checks are the authority.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

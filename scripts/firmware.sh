@@ -8,31 +8,28 @@
 #   scripts/firmware.sh hash    print the provenance hash
 #   scripts/firmware.sh inputs  print what the hash is taken over
 #
-# WHY. scripts/fleet.sh and the check drivers start
-# cfs_mission/mission/build/exe/cpu1/container-start - a binary that sits on
-# disk whether or not it matches the sources that produced it. The registry
-# digest baked into the firmware catches the one mismatch that is a
-# REGISTRY change; a trajectory digest may or may not move for anything else.
-# Neither says the plain sentence "you edited C and rebuilt nothing", and the
-# cost of not saying it is an afternoon spent debugging flight software that is
-# not the flight software in front of you. This says it before the container
-# starts, not three minutes into a boot.
+# WHY. Launchers start cfs_mission/mission/build/exe/cpu1/container-start -
+# a binary that sits on disk whether or not it matches the sources that
+# produced it. The registry digest baked into the firmware catches a REGISTRY
+# change; a trajectory digest may or may not move for anything else. Neither
+# says the plain sentence "you edited C and rebuilt nothing", and the cost of
+# not saying it is an afternoon debugging flight software that is not the
+# flight software in front of you. This says it before the container starts,
+# not three minutes into a boot.
 #
-# The stamp is a CONTENT hash of the inputs, not an mtime comparison, and that
-# distinction is the whole design: a `git checkout` rewrites mtimes without
-# changing a byte, so an mtime guard cries wolf after every branch switch, gets
-# ignored, and dies the way ignored guards die. Inputs are the tracked files
-# under cfs_mission/ that the compiler reads - including the generated part
-# headers, so a registry edit that was rendered counts as an input, and one that
-# was NOT rendered is caught twice over, by the offline mirrors and by the fit handshake at boot
-# - plus the cFS pin in cfs_mission/cfs.lock: the core is fetched, not vendored,
-# so the pin is the fact that has to be recorded, and moving it is a deliberate
-# act that must re-fleet the yard. Prose is not an input, and the lock file
-# enters as that pin line rather than as bytes: see provenance_inputs().
+# The stamp is a CONTENT hash of the inputs, not an mtime comparison, and
+# that distinction is the whole design: a `git checkout` rewrites mtimes
+# without changing a byte, so an mtime guard cries wolf after every branch
+# switch, gets ignored, and dies the way ignored guards die. Inputs are the
+# tracked files under cfs_mission/ that the compiler reads - including the
+# generated part headers, so a rendered registry edit counts as an input and
+# an unrendered one is caught twice over - plus the cFS pin in
+# cfs_mission/cfs.lock: the core is fetched, not vendored, so the pin is the
+# fact to record, and moving it is a deliberate act that must re-fleet the
+# yard. Prose is not an input; see provenance_inputs().
 #
-# Escape hatch: ORRERY_ALLOW_STALE=1 flies anyway and SAYS SO on every launch,
-# for the case where the guard is right and you still want the flight (an
-# operator reproducing a bug against the binary they already have).
+# Escape hatch: ORRERY_ALLOW_STALE=1 flies anyway and SAYS SO on every
+# launch, for the case where the guard is right and you still want the flight.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

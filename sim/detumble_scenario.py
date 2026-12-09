@@ -1,4 +1,4 @@
-"""Detumble scenario: a tumbling rigid body that damps its own rate .
+"""Detumble scenario: a tumbling rigid body that damps its own rate.
 
 Runs Basilisk's rigid-body dynamics with an initial tumble and closes the attitude
 rate loop through the mission's own link schema: every control tick the scenario

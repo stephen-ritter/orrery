@@ -262,30 +262,22 @@ scenario_up() {
     fi
     uv run python -m codegen.emit_store --scenario "$SCENARIO" || return 1
 
-    # A fresh craft boots an EMPTY store. /cf/img and the store's manifest live
-    # in the host build tree, which survives every `down`, so a swapped-in
-    # scenario would adopt the previous world's frames: the boot census would
-    # faithfully restore a ledger of files this world could never have made, and
-    # the craft would refuse its own captures as over-capacity. So the
-    # recorder's stage is swept at every `up`, beside the startup tables and the
-    # build list the door already re-lands: an empty store is a scenario fact,
-    # not inherited scenery.
+    # A fresh craft boots an EMPTY store: /cf/img and the manifest live in the
+    # host build tree and survive every `down`, so a swapped-in scenario
+    # would adopt the previous world's frames - a boot census of files this
+    # world never made, and a craft refusing its own captures as
+    # over-capacity. An empty store is a scenario fact, not inherited scenery.
     #
-    # The LAW lives in scripts/store_stage.sh, and this door is only one of the
-    # two places that speaks it. The other is the craft's own boot script
-    # (orrery_defs/cpu1/container-start), because this door was never the whole
-    # fence: a bench that `docker run`s its own craft and flies the world on the
-    # host venv skips `up` entirely the first full ladder paid
-    # for that - startup-table's "no eye declared" leg woke on 132 frames two
-    # camera benches had recorded and failed its empty-store precondition on
-    # inherited bytes, while the claim it exists to grade (the camera stayed
-    # asleep) passed. Sweeping here too, before compose touches anything, keeps
-    # the fleet's own handover clean and is where the operator's named override
-    # gets translated: FRESH_STORE cannot cross a `docker` boundary, so `up`
-    # writes cf/KEEP_STORE with the scenario stem it was seeded for (inherited
-    # by check_cam_store on purpose) and a fresh `up` clears a stale one. Bench
-    # legs that TEST inheritance name FRESH_STORE=0 loudly, the ORRERY_ALLOW_STALE
-    # way - an override nobody sees is a fence nobody trusts.
+    # The LAW lives in scripts/store_stage.sh; this door speaks it beside the
+    # craft's own boot script (orrery_defs/cpu1/container-start), because
+    # `up` is not the whole fence - a bench that `docker run`s its own craft
+    # never passes here, and one did wake on inherited frames. Sweeping
+    # before compose touches anything keeps the handover clean and is where
+    # the operator's override is translated: FRESH_STORE cannot cross a
+    # `docker` boundary, so `up` writes cf/KEEP_STORE with the scenario stem
+    # it was seeded for, and a fresh `up` clears a stale one. Legs that TEST
+    # inheritance name FRESH_STORE=0 loudly - an override nobody sees is a
+    # fence nobody trusts.
     CF_STAGE="cfs_mission/mission/build/exe/cpu1/cf"
     if [ "$FACTORY" = 1 ]; then
         # an empty store is a scenario fact in EVERY plane the yard flies

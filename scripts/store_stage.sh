@@ -2,38 +2,31 @@
 # The recorder's stage belongs to the flight: a craft boots with nothing to sell.
 #
 # A frame in /cf/img is a claim that THIS craft's eye saw something, and the
-# store's inventory (/cf/manifest.txt) is the census that says so. Both live in
-# the HOST build tree, which survives every `down`, so a craft that boots into a
-# stage someone else filled adopts their frames: the census publishes a ledger of
-# files this flight can never have made, the queue spends receipts that were
-# never earned here, and a check that asserts "an empty store lists no files" is
-# then grading somebody else's flight. Both failures were measured once: a craft
-# refusing its own captures as over-capacity, and a cameraless scenario waking on
-# frames a previous flight recorded because the sweep stood on only one of the
-# yard's two doors - `scripts/fleet.sh up`, which a launcher that `docker run`s
-# its own craft never passes through.
+# store's inventory (/cf/manifest.txt) is the census that says so. Both live
+# in the HOST build tree, which survives every `down`, so a craft that boots
+# into a stage someone else filled adopts their frames: the census publishes
+# files this flight can never have made, the queue spends receipts never
+# earned here, and a check that asserts "an empty store lists no files" is
+# grading somebody else's flight.
 #
 # So the law lives in this file and is spoken by BOTH doors:
 #
-#   * `cfs_mission/mission/orrery_defs/cpu1/container-start`, immediately before
-#     the core starts - the only moment that is early enough. The inventory is a
-#     census published at ES boot, so sweeping AFTER the craft is up deletes the
-#     proof the census is alive; that is the mistake this file exists to record,
-#     made in good faith and caught at rc=1 by the bench it was meant to save.
-#   * `scripts/fleet.sh up`, before any craft boots at all, which is also where
-#     the operator's named override is translated into something a container can
-#     see (below).
+#   * `cfs_mission/mission/orrery_defs/cpu1/container-start`, immediately
+#     before the core starts - the only moment early enough. The inventory is
+#     a census published at ES boot: sweeping AFTER the craft is up deletes
+#     the proof the census is alive.
+#   * `scripts/fleet.sh up`, before any craft boots at all, which is also
+#     where the operator's named override is translated into something a
+#     container can see (below).
 #
-# THE OVERRIDE. Inheritance is a real thing to test - check_cam_store seeds
-# receipts on purpose - so a fresh sweep must be escapable BY NAME, loudly, the
+# THE OVERRIDE. Inheritance is a real thing to test - a bench seeds receipts
+# on purpose - so a fresh sweep must be escapable BY NAME, loudly, the
 # ORRERY_ALLOW_STALE way: an override nobody sees is a fence nobody trusts.
-# FRESH_STORE=0 is the operator's knob and cannot cross a `docker` boundary, so
-# the door writes cf/KEEP_STORE holding the SCENARIO STEM it was seeded for, and
-# a craft honors that marker only when it names the scenario it is booting for.
-# A marker that names something else is stale, and is swept - with the store it
-# was shielding - rather than silently protecting bytes a later flight has no
-# claim to. `fleet.sh down` clears whatever a crashed bench left behind, beside
-# the link-gate flags it already sweeps.
+# FRESH_STORE=0 cannot cross a `docker` boundary, so the door writes
+# cf/KEEP_STORE holding the SCENARIO STEM it was seeded for, and a craft
+# honors that marker only when it names the scenario it is booting for. A
+# marker naming something else is stale, and is swept with the store it was
+# shielding. `fleet.sh down` clears whatever a crashed bench left behind.
 #
 # Hand-run:
 #   scripts/store_stage.sh sweep [--who NAME] [--scenario <path|stem>] [--stage <dir>]

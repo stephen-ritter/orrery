@@ -1,30 +1,26 @@
 #!/usr/bin/env bash
 # THE MISSION: raise the one plant, fly it, report. No law lives in this file.
 #
-# One satellite, one plant (sim/scenarios/camera_downlink.toml - the widest plane
-# the bench has: imaging, storage, and a store the ground may ask files from),
-# flown by sim/mission.py, which owns every assertion. This script only does what
-# a human would type: make sure the ground station is up (a requested file lands
-# in its folder), raise the yard, check the world really came up, run the mission,
-# and put the yard back.
+# One satellite, one plant (sim/scenarios/camera_downlink.toml - the widest
+# plane the bench has), flown by sim/mission.py, which owns every assertion.
+# This script does only what a human would type: make sure the ground station
+# is up, raise the yard, check the world really came up, run the mission, and
+# put the yard back.
 #
 #    bash scripts/mission.sh                     fly it, then stand the yard down
 #    bash scripts/mission.sh --only "command door"   a subset (debugging)
 #    bash scripts/mission.sh --keep-going        leave the plant up afterwards
 #
 # The yard is raised through scripts/fleet.sh, not by hand: the scenario's world
-# needs its renderer peer (compose's camera profile, attached by fleet.sh when the
-# scenario carries [[camera]]), the store stage, and the per-vehicle link gate
-# files. A hand-rolled `docker run` + `python -m sim.forge_scenario` produces a
-# craft that connects to nothing and reports zero frames, which is a bench failure
+# needs its renderer peer, the store stage, and the per-vehicle link gate
+# files. A hand-rolled `docker run` + `python -m sim.forge_scenario` produces
+# a craft that connects to nothing and reports zero frames - a bench failure
 # dressed up as a flight failure.
 #
-# The world runs UNPACED here (ORRERY_PACE_ARG=""). No flag means the sim takes no
-# time budget from the wall clock, so it advances as fast as the host pushes it;
-# `--pace` is a BRAKE for laws that measure the wall clock. This mission grades
-# counts, digests and files - claims in sim seconds - so it asks for no brake.
-# compose.yml's default is unchanged (unset = --pace), so every other seat flies
-# exactly as it always has.
+# The world runs UNPACED here (ORRERY_PACE_ARG=""): the mission grades counts,
+# digests and files - claims in sim seconds - so it takes no wall-clock
+# budget. `--pace` stays a BRAKE for laws that measure the wall clock, and
+# compose.yml's default is unchanged, so every other seat flies as it did.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
