@@ -43,7 +43,7 @@ def _pkt(packets: list[Packet], name: str) -> Packet:
 def test_packet_coverage_threshold(packets: list[Packet]) -> None:
     """Every app/core package contributes packets (floor guards regressions).
 
-    Floors re-anchored at the 2026-11-27 prebaked purge: thirteen silent
+    Floors re-anchored at the prebaked purge: thirteen silent
     modules left the model (31 tlm / 32 cmd remain), and a floor is a floor
     for what the mission actually ships - not for the pile it retired.
     """
@@ -61,9 +61,9 @@ def test_no_skip_warnings(eds: Eds) -> None:
 def test_msgid_mapping_matches_mission_defs(packets: list[Packet]) -> None:
     """Topic->msgid mirrors CFE_MissionLib_TryMapping (V1 header packing).
 
-    The 2026-11-27 purge moved these witnesses from HK/TO_LAB to the
-    mission's own packets: the derivation law did not change, only whose
-    numbers prove it.
+    These witnesses are the mission's own packets rather than the bundle apps
+    they replaced: the derivation law did not change, only whose numbers prove
+    it.
     """
     assert _pkt(packets, "OBC_HK_TLM").msgid == 0x08CD  # 0x0800 | 0x0CD (TM topic)
     assert _pkt(packets, "FCS_CMD").msgid == 0x18C8  # 0x1800 | 0x0C8 (TC topic)
@@ -87,7 +87,7 @@ def test_header_layout_matches_c_structs(packets: list[Packet]) -> None:
 
     Regression guard for the flattened model skipping the EDS <LengthEntry>:
     primary(6) + telemetry sec hdr(6) + alignment pad(4) -> payload at 16.
-    (Witnessed on HK until the 2026-11-27 purge; the OBC's housekeeping
+    (Witnessed on HK until the purge; the OBC's housekeeping
     carries the same flattened-header shape.)
     """
     assert _pkt(packets, "OBC_HK_TLM").byte_offset(".CommandCounter") == 16
@@ -124,7 +124,7 @@ def test_wire_endianness_matches_native_target(packets: list[Packet]) -> None:
 
     Regression guard for the first wire capture: an HK NOOP event decoded as
     big-endian EVS EventID read 1024 instead of 4. The HK packets retired
-    with the 2026-11-27 prebaked purge; OBC_HK_TLM carries the same mixed
+    with the prebaked purge; OBC_HK_TLM carries the same mixed
     shape (network-order time header, native-order payload).
     """
     obc = _pkt(packets, "OBC_HK_TLM")
@@ -166,7 +166,7 @@ def test_cf_eot_survives_the_vendor_typo(packets: list[Packet]) -> None:
     silence. Eds.VENDOR_REPAIRS patches that in memory - the core file is
     untouched, and the repair reports itself when upstream fixes it. The
     field order and sizes here are the wire law measured off the beacon on
-    2026-11-25: 180 B total, sixteen-byte telemetry header, then nine
+    180 B total, sixteen-byte telemetry header, then nine
     target-native uint32s and two 64-byte names.
     """
     eot = _pkt(packets, "CF_EOT_TLM")
@@ -340,7 +340,7 @@ def test_command_dictionary_is_the_schedulable_law(packets: list[Packet]) -> Non
 
 
 def test_the_retired_sequencer_leaves_every_surface(packets: list[Packet]) -> None:
-    """SPS is retired the total way (2026-11-28, Phase 3).
+    """SPS is retired the total way Phase 3.
 
     Its packets must be absent from the model, the ground defs and the beacon
     table; its MIDs go unclaimed and unrecycled (orrery_topicids.h says the
@@ -355,7 +355,7 @@ def test_the_retired_sequencer_leaves_every_surface(packets: list[Packet]) -> No
 
 
 def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
-    """2026-11-27 purge tripwire: twelve silent modules, absent everywhere.
+    """Purge tripwire: twelve retired modules stay absent everywhere.
 
     hk hs lc mm md ds cs fm ci_lab to_lab sample_app sample_lib left the
     registry, the build, and the EDS source set (registry/apps.toml tells
@@ -366,7 +366,7 @@ def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
     unclaimed - this is what keeps them unclaimed.
 
     sc is the exception the purge itself wrote: "the row comes back and git
-    remembers it was here" - and the 2026-11-28 sequence arc called it,
+    remembers it was here" - and the sequence arc called it,
     reviving pristine upstream SC as the stored-command service. The pin
     simply flips sides for sc: its four packets must be PRESENT here, in
     the model, the defs and the beacon table - a revival as deliberate and
@@ -397,7 +397,7 @@ def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
 
 
 def test_sc_revival_is_on_the_wire(packets: list[Packet]) -> None:
-    """The 2026-11-28 revival, pinned: sc's surface exists and is seatable.
+    """The sequencer's surface exists on the wire and is seated in the beacon.
 
     The mirror of the purge tripwire above. The HK lands on the mission map
     (TM+170 = 0x08AA) and the beacon table carries it, because a sequencer

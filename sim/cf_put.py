@@ -10,7 +10,7 @@ byte-identical), and the vendor engine behind ``CFDP_INT`` answers
 ``POST /cfdp/put``. This module is the upload half of that pipe, with the words the
 yard measured for it.
 
-THE LAWS, each one measured on this yard on 2026-11-28 and not read off CCSDS 727.0:
+THE LAWS, each one measured on this yard  and not read off CCSDS 727.0:
 
 1. **The destination is the sender's to name.** CF builds the move target from the
    metadata PDU's destination file name and stores what it is told: a PUT aimed at
@@ -109,7 +109,7 @@ INTERFACE = "CFDP_INT"
 #: the engine's ``root_path`` (loaded as /DEFAULT/targets_modified/CFDP/tmp by
 #: scripts/cosmos_stack.sh): the ONE prefix Script Runner's bucket user may
 #: PutObject into, so a pilot staged from a script and a bench staged from here
-#: wait at the same door. Old law (/cfdp, pre 2026-11-28) was unwritable there.
+#: wait at the same door. Old law (/cfdp) was unwritable there.
 BUCKET = os.environ.get("ORRERY_BUCKET_CONTAINER", "cosmos-openc3-buckets-1")
 BUCKET_DIR = os.environ.get("ORRERY_BUCKET_DIR", "/data/config/DEFAULT/targets_modified/CFDP/tmp")
 RUNTIME = os.environ.get("ORRERY_RUNTIME", "docker")
@@ -436,11 +436,11 @@ def is_good(finished: dict[str, object]) -> bool:
 def shipped(row: dict[str, object] | None, size: int) -> bool:
     """Law 4's fourth field: the engine's byte count must equal what it was handed.
 
-    The three-field combination is necessary and not sufficient. Measured
-    2026-11-28 with a source name the engine could not open: the transaction
-    finished ``NO_ERROR / FILESTORE_SUCCESS / DATA_COMPLETE`` with ``progress: 0``
-    and the craft retained a ZERO-BYTE file. A file pipe that reports an empty
-    transfer as a success is a pipe that needs a byte count, not an opinion.
+    The three-field combination is necessary and not sufficient: given a source
+    name the engine cannot open, the transaction finishes
+    ``NO_ERROR / FILESTORE_SUCCESS / DATA_COMPLETE`` with ``progress: 0`` and the
+    craft retains a ZERO-BYTE file. A pipe that reports an empty transfer as a
+    success needs a byte count, not an opinion.
     """
     return row is not None and row.get("progress") == size
 
@@ -529,7 +529,7 @@ def put(
     # Staged under cfdp/<name> in the config bucket, and asked for by NAME: the engine
     # resolves source_file_name against its own staging directory, so the bucket key with
     # the prefix on it is a source it cannot open - and it then ships an empty file,
-    # byte-for-byte nothing, and calls it DATA_COMPLETE (measured 2026-11-28, progress 0).
+    # byte-for-byte nothing, and calls it DATA_COMPLETE (progress 0).
     stage(name, data)
     try:
         if dial(token) != "CONNECTED":

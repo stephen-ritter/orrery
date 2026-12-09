@@ -76,7 +76,7 @@ def test_the_camera_line_claims_the_part_in_the_fit() -> None:
     """The manifest's [[camera]] joins the fit vocabulary as hardware."""
     (camera_body,) = build_bodies(CAMERA_SCENARIO)
     assert "camera" in camera_body.fitted_types
-    # TWIN-MISSION (2026-12-01): the GEO twins mounted their eyes, becoming
+    # TWIN-MISSION : the GEO twins mounted their eyes, becoming
     # the law's second instance - the vocabulary claim holds on EVERY plant
     # that declares the block and only on those.
     for body in build_bodies(TWIN_SCENARIO):
@@ -445,7 +445,7 @@ def test_the_formation_eye_holds_its_sister_on_the_boresight() -> None:
     """The formation plant's pointing promise, as a law, not a flight.
 
     The formation plant's live bench measured that the blob rides the frame center
-    and crawls per ephemeris (retired with the seat fleet on 2026-12-09); this test
+    and crawls per ephemeris (retired with the seat fleet ); this test
     is what must be TRUE of the scenario for that measurement to mean anything:
 
     * the deputy sits straight BELOW the chief (radial, 100 m), each on the

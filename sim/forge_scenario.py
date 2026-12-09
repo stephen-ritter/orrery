@@ -527,7 +527,7 @@ class ForgeBody:
             # tape proved the absence - NO recorded field moved during the
             # burns, so 134 s of real thrust were invisible to file and
             # player alike. The effector's own per-nozzle messages never
-            # get written on this yard's on-time path (the 2026-12-03
+            # get written on this yard's on-time path (the
             # spike proved THAT with a clean registration and a silent
             # tape), so the yard keeps the ledger itself: duty achieved,
             # tick by tick, from the allocation below (sim/viz_instruments).
@@ -1530,7 +1530,7 @@ class ForgeBody:
             # force the last gate ordered (or silence), under this tick's
             # fresh stamp. The reader thread consumes by stamp, never by
             # step - so quiet-then-burn on one stamp is one write to it,
-            # and the burn vanishes (measured on two tapes, 2026-12-03).
+            # and the burn vanishes. Two recordings showed it.
             self._plumes.pump(self.sim_time_s)
         payload = self._state_sub()
         stats = self._burn_stats
@@ -2286,8 +2286,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # The recorder's stage is swept by the CRAFT's boot door, not here: the store's
     # inventory is a census published at ES boot, so a sweep that runs after the
-    # craft is up deletes the proof the census is alive (learned at rc=1 on
-    # 2026-11-30, when a world-side sweep broke "the store signed no inventory").
+    # craft is up deletes the proof the census is alive: a world-side sweep made
+    # "the store signed no inventory" true for the wrong reason.
     # scripts/store_stage.sh carries the law; scripts/fleet.sh up and the craft's
     # own container-start are the two doors that speak it.
     names = scenario_spacecraft(args.scenario)

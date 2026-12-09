@@ -161,8 +161,8 @@ endif ()
 # all the CFS apps.  RISCV-64 is selected as the platform
 # to line up with expectations of next-gen flight hardware.
 SET(cpu1_PROCESSORID 1)
-# 2026-11-27 purge: ci_lab and to_lab retired - gs_tcp injects the uplink
-# itself and streams the beacon; the labs' copies of those jobs booted silent.
+# ci_lab and to_lab are not built: gs_tcp injects the uplink itself and streams
+# the beacon, so the labs' copies of those jobs would boot silent.
 SET(cpu1_APPLIST sch_lab)
 SET(cpu1_SYSTEM riscv64-poky-linux)
 

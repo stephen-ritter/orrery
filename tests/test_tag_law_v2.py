@@ -1,4 +1,4 @@
-"""TAG LAW v2: the craft holds a ladder of months (owner-directed 2026-12-06).
+"""TAG LAW v2: the craft holds a ladder of months.
 
 The ask, in the owner's words: *"We should be planning weeks to months in
 terms of the mission time."* Law v1 packed the tag as (secs u16, frac u16 @
@@ -138,8 +138,9 @@ def test_the_dictionary_describes_the_same_wire() -> None:
     assert names[:1] == [("TimeTag_Secs", "BASE_TYPES/uint32")] or names[0][0] == "TimeTag_Secs"
     assert [n for n, _ in names] == ["TimeTag_Secs", "CmdNumber", "TimeTag_Frac"]
     # BASE_TYPES/uint64, not the package atom: edstool emits typedefs in FILE
-    # ORDER and the atom is declared below the packets - the fleet sync's
-    # edstool core-dump of 2026-12-07 is the receipt for why
+    # ORDER and the atom is declared below the packets, so referencing the atom
+    # here makes edstool dump. The forward reference is the defect; BASE_TYPES
+    # is the legal spelling.
     assert 'type="BASE_TYPES/uint64" name="NextAtsTime"' in xml
     assert 'type="BASE_TYPES/uint64" name="NewTime"' in xml
 

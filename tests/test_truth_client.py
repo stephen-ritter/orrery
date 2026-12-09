@@ -1,6 +1,6 @@
 """TRUTH-WIRE-HOST integration: the broadcast law and the operator reader.
 
-The audit (2026-12-01) found the gateway could hand a slow peer a mid-frame
+The audit  found the gateway could hand a slow peer a mid-frame
 truncation (the "10-byte handshake" the owner saw), and the tree held no
 framing-correct reader at all. These tests are in-process loopback: real
 gateway, real TCP, fake world publishing real EDS truth frames. High

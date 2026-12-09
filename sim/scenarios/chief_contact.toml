@@ -8,9 +8,8 @@
 # physics, so the cadence cannot feel it. (The digest hashes attitude
 # cadence - (tick, |omega|), sim/lockstep.py; an orbit-only leak would slip
 # past it, and the access probe is what grades the verdict.)
-# scripts/check_ground_access.sh
-# flies BOTH legs in one session and compares them there (live pair; the
-# cross-flight ledger is retired, owner policy 2026-12-01). The site sits at
+# Both legs are compared inside one live session rather than across flights: a
+# cross-flight ledger drifts with the yard and is not evidence. The site sits at
 # 20.5 deg east so the equatorial bird
 # crosses AOS (min elevation 5) at t ~= 12 s: the ground track closes at the
 # inertial rate minus the spin (0.058 deg/s) and the elevation cone opens at

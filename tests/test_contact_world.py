@@ -12,7 +12,7 @@ geometry by the best station.
 
 The station feeds no physics: every assertion here reads verdicts; the
 trajectory question (digests unchanged) was the live bench's, retired with
-the seat fleet on 2026-12-09.
+the seat fleet.
 """
 
 from __future__ import annotations

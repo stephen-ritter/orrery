@@ -107,8 +107,8 @@ ACK_TIMEOUT_S = 10.0
 # frame. Mid-run this also lets a mission RESTART heal the check within the ack
 # timeout instead of dooming the run.
 #
-# Retransmission heals a LATE subscriber; it cannot heal an EARLY one. Measured
-# (FIT probes, 2026-11-25): when the craft dials a port whose listener has
+# Retransmission heals a LATE subscriber; it cannot heal an EARLY one, measured
+# with the FIT probes: when the craft dials a port whose listener has
 # already exited, the kernel completes the connect into a dead backlog - the
 # SUB believes itself connected forever, libzmq never re-attaches, and the
 # re-shout has no peer to reach: a green-booting craft receiving nothing,
@@ -190,10 +190,10 @@ def trajectory_sha256(rate_history: list[tuple[float, float]]) -> str:
 
     NOT the trajectory: the name is legacy, the input is ``(sim_time_s,
     |omega_measured|)`` per tick - time and rate, nothing else. Position,
-    orbit velocity and attitude angles NEVER enter this hash (the
-    witness-sensitivity audit of 2026-12-01 made the scope law after the
-    deputy's digest held across an orbit change - correct behavior for a
-    cadence witness, a lie for a trajectory one). Two seeded runs on the
+    orbit velocity and attitude angles NEVER enter this hash. That scope is a
+    measured law, not a preference: the deputy's digest held across an orbit
+    change - correct behavior for a cadence witness, a lie for a trajectory one.
+    Two seeded runs on the
     same binary MUST print the same digest - single-scan stepping in the
     caller's thread makes the cadence a pure function of the seed, with no
     wall-clock races left. What it grades: command placement, noise
@@ -538,7 +538,7 @@ class LockstepRig:
         subscribes LATE. It cannot heal one that subscribed EARLY to nobody:
         the kernel completes a connect to a just-departed listener's backlog,
         libzmq considers the peer established, and the re-shout reaches no
-        one (measured 2026-11-25: boots green, receive zero, stall frame 1).
+        one (: boots green, receive zero, stall frame 1).
         Only the listener can break that phantom peer, by existing before
         the dial. So the world binds first and waits for the craft to knock:
         a monitor on the sensor listener reports ACCEPTED + HANDSHAKE_SUCCEEDED

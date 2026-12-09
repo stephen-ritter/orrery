@@ -216,7 +216,7 @@ def _dcm_to_mrp(c: np.ndarray) -> np.ndarray:
 def bmat_mrp(sigma: np.ndarray) -> np.ndarray:
     """The kinematic matrix ``B(sigma)^T`` Basilisk's state integration obeys.
 
-    MEASURED against the yard's own truth (2026-12-02, chief.toml, born
+    MEASURED against the yard's own truth (chief.toml, born
     tumbling): ``sigma_dot = 1/4 B(sigma)^T omega_bn_B`` - the TRANSPOSE
     of Schaub's printed ``[B]`` (his ``[tilde]`` convention transposes the
     skew half) and the QUARTER, not the half the Gibbs vector earns.

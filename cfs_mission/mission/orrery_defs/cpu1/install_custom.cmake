@@ -4,13 +4,10 @@ if (${SIMULATION} MATCHES "^native")
     install(PROGRAMS ${CMAKE_CURRENT_LIST_DIR}/container-start DESTINATION cpu1)
 endif()
 
-# The schedule table names the CF engine's MsgIds (registry/apps.toml: the
-# timer speaks to the core, cf, fcs, obc_hk). The 2026-11-27 prebaked
-# purge retired the other twelve include feeds - their apps left the build,
-# so their msgid headers left the search path with them - along with the
-# to_lab subscription table, the SBN define, and the alternate/fixture
-# table files (sch_lab_table.c is the only mission-authored table left).
-# 2026-11-28: sc returns (sequence arc), and with it its msgid feed.
+# The schedule table names the CF engine's MsgIds (registry/apps.toml: the timer
+# speaks to the core, cf, sc, fcs, obc_hk), so only those apps' include feeds are
+# needed here. An app that leaves the build takes its msgid header out of the
+# search path with it, and the table stops compiling.
 set(APP_INCLUDE_TABLE_LIST
     $<TARGET_PROPERTY:cf,INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:sc,INCLUDE_DIRECTORIES>

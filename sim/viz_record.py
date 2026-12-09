@@ -6,7 +6,7 @@ already plumbs it (``[visualization].save_file`` reaches
 ``vizSupport.enableUnityVisualization``); this module adds the yard's law:
 the manifest sidecar, and a parser that grades a recording by its BYTES.
 
-Three laws, each probed on this yard's wheels (2026-12-02), not remembered
+Three laws, each probed on this yard's wheels, not remembered
 from documentation:
 
 1. **A recording world needs a renderer.** ``vizInterface`` blocks
@@ -39,7 +39,7 @@ from documentation:
    stays the same arithmetic - and a file that argues with BOTH readings
    is called broken, which is the whole point of the parser.
 
-   A THIRD framing fault was measured on 2026-12-03, and it is not a
+   A THIRD framing fault was, and it is not a
    framing at all but a HOLE: Basilisk's file writer drops message BODIES
    while leaving their length prefixes behind. ``vizInterface.cpp:1295``
    writes a message's varint length, the headless camera path then takes a

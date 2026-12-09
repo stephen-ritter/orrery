@@ -217,7 +217,7 @@ def test_bash_actually_sees_the_loop_compose_does_not_eat_it() -> None:
     The document-side guard stayed green while compose interpolated bare
     `$v` into nothing at config time: the factory loop built the UNION N
     times and no planes, and every factory bench to date had pre-built its
-    planes itself, so no flight ever trusted the door. sparrow (2026-12-01,
+    planes itself, so no flight ever trusted the door. sparrow (
     the first stranger to fly it) found it in one cold boot. The config
     output escapes a literal `$` as `$$`: that escaped form IS the law -
     it is the single `$` bash wakes with.

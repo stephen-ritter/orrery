@@ -252,7 +252,7 @@ class TruthGateway:
 
         The sockets are nonblocking, so a ``sendall`` interrupted by a full
         buffer raises mid-frame and leaves the stream desynchronized - the
-        root cause found by the TRUTH-WIRE-HOST audit (2026-12-01): a
+        root cause found by the TRUTH-WIRE-HOST audit : a
         slow host reader was handed a truncated header (it looked like a
         "10-byte handshake") followed by misaligned bytes that parse as
         nothing. The comment here used to say "would block = dead peer"

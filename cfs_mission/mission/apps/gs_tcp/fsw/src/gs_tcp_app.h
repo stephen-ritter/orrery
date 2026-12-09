@@ -28,9 +28,9 @@
 /** SB receive timeout in ms, i.e. how long an idle bridge waits for a row before it
  *  gives the sockets their turn.
  *
- *  250 ms was the original value and it is the last untested variable in the
- *  2026-12-06 packet-loss investigation. The queue cannot be deepened
- *  (OS_QUEUE_MAX_DEPTH = 50, pinned core) and the reader is measured innocent -
+ *  250 ms was the original value, kept as a named constant because it is the
+ *  variable that decides which way unexplained packet loss goes. The queue is not
+ *  deepenable (OS_QUEUE_MAX_DEPTH = 50, pinned core) and the reader is innocent -
  *  never away, no work, batches of <=24 - so what remains is the interval in
  *  which the app is technically waiting yet has committed itself to a quarter
  *  second of not looking. Halving it to 50 ms costs nothing measurable in CPU and
@@ -62,7 +62,7 @@
  *  number of slots, it was that the app removed ONE row per loop pass and then
  *  went to service eight TCP sockets. So the queue sat near full whenever traffic
  *  pulsed, and a host that stopped scheduling this process for a second or two had
- *  no room left to give - which is how 342 rows went missing on 2026-12-06 while
+ *  no room left to give - which is how 342 rows went missing  while
  *  fleet-fly looked haunted. Draining the pipe on every wake (GS_TCP_DRAIN_MAX)
  *  keeps occupancy near zero between bursts, so the full 50 is headroom instead of
  *  whatever survived the last pulse.
@@ -168,11 +168,11 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  * second wraps in 8 years), and it belongs to the GROUND - the vehicle's job is
  * to notice a repeat or a gap, not to keep its own opinion of the sequence.
  *
- * ENFORCEMENT (C1, owner ruling 2026-12-07): accept iff gcc == (vcc + 1) mod
+ * ENFORCEMENT: accept iff gcc == (vcc + 1) mod
  * 2^28; a repeat or a gap is REFUSED with an ERROR quoting both numbers, and a
  * frame with NO count is REFUSED too - no count, no obey. The unnumbered frames
- * this catches today are the station's, and that refusal is load-bearing until
- * C2 stamps the station: a ground that cannot number its commands is a ground
+ * this catches today are the station's own, and that refusal is load-bearing while
+ * the station is unnumbered: a ground that cannot number its commands is a ground
  * whose commands cannot be trusted to fire once. RESYNC (GS_TCP_RESYNC_MID) is
  * the exempt command that re-baselines the window, and it is exempt BY MSGID,
  * at the peel site, before any arithmetic - a counter that cannot be re-baselined

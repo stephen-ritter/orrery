@@ -116,7 +116,7 @@ void SC_PackAbsTime_Test(void)
 
 void SC_PackAbsTime_MonthsScale_Test(void)
 {
-    /* the point of law v2 (owner-directed 2026-12-06): a 30-day tag is an
+    /* the point of law v2 : a 30-day tag is an
        ordinary citizen of the tag space, where v1's 18.2-h ceiling had
        refused it outright */
     CFE_TIME_SysTime_t Month = (CFE_TIME_SysTime_t) { 30u * 86400u, ((uint32)32768 << 16) };

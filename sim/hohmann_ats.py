@@ -302,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     w = Watch()
     # The third leg opens at T3 and runs BURN3_S; anything the stage machine can
     # still be waiting for lives inside that plus a grace of orbit. Past it, a
-    # wait is not patience: the 2026-12-05 flight sat in ask-done for an hour on
+    # wait is not patience: the flight sat in ask-done for an hour on
     # a burn that had been refused at its tag, and the ladder recorded a TIMEOUT
     # instead of the verdict the bench already had the evidence to write.
     w.flight_deadline_s = float(int(pl["t2"]) + COAST_TO_ASK_S + BURN3_S + FLIGHT_GRACE_S)
@@ -330,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
     # Half an orbit will not hurry, but the HARNESS will: verify.sh kills a gate
     # at GATE_TIMEOUT (3600 s) and a killed python loses whatever its stdout
     # buffer had not carried, so a stall that runs past the gate is reported as
-    # a TIMEOUT with no testimony at all - which is exactly how the 2026-12-05
+    # a TIMEOUT with no testimony at all - which is exactly how the
     # failure arrived. Reporting one's own failure is the bench's job: this is
     # deliberately shorter than the gate, and the sim-time deadline above fires
     # long before this one on any flight that has stopped making sense.

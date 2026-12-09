@@ -8,7 +8,7 @@ registered by whoever owns it: the camera phase is the precedent
 with ``addCamMsgToModule``), and this module is that same move for the
 nozzles.
 
-Flight 4's tape (2026-12-03) indicted the gap by absence: across all
+Flight 4's tape  indicted the gap by absence: across all
 34,800 recorded frames, NO value moved during either burn window.
 Subscribing the effector's own ``thrusterOutMsgs`` (the move
 ``_handleSubComponents`` would make, vizSupport.py:1513-1531) was tried

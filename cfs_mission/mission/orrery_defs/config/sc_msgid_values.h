@@ -1,4 +1,4 @@
-/* SC message IDs, as this mission seats them (2026-11-28 sequence arc).
+/* SC message IDs, as this mission seats them ( sequence arc).
  *
  * Every seat here is the mission map verbatim (eds/cfe-topicids.xml: CMD
  * TC+169, SEND_HK TC+170, WAKEUP TC+171, HK_TLM TM+170 - the upstream

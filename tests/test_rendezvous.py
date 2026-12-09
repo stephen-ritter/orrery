@@ -259,7 +259,7 @@ def test_fleet_world_with_gaze_engaged_actually_turns_toward_the_station() -> No
 
 
 def test_the_ladder_loads_the_file_this_client_landed() -> None:
-    """Bench law from the 2026-12-02 flight: a borrowed ladder is a wrong name.
+    """Bench law from the flight: a borrowed ladder is a wrong name.
 
     That bench composed a TWO-leg rendezvous table, landed it over CFDP as
     ``sc_ats_rendz.tbl``, and a ladder imported from the Hohmann client then
@@ -330,8 +330,8 @@ def test_the_plan_prices_fuel_per_nozzle_not_per_newton() -> None:
 
     The cross-X allocation (``sim.thruster_alloc``) spends each requested
     force component with its own thruster group, so a burn along a unit
-    axis consumes ``|ax|+|ay|+|az|`` kg-equivalent, never 1.0. The 2026-12-02
-    bench measured the price its plan refused to carry: a 3.8-degree axis
+    axis consumes ``|ax|+|ay|+|az|`` kg-equivalent, never 1.0. Measured price a
+    straight-line plan refuses to carry: a 3.8-degree axis
     spent 7.379 kg against a straight-line promise of 6.832. Priced per
     nozzle the plan reads 7.267 and the books close inside the witness
     band; pin the plan to BOTH numbers - the geometry law and the meter's
@@ -353,7 +353,7 @@ def test_the_plan_prices_fuel_per_nozzle_not_per_newton() -> None:
 
 
 def test_the_stare_witness_scores_same_second_pairs_or_says_nothing() -> None:
-    """Bench law from flight 3 (2026-12-02): a late deputy is a 15 km LIE.
+    """Bench law from flight 3 : a late deputy is a 15 km LIE.
 
     The stare FAIL that night graded a worst aim of 137.18 deg while the
     integrated wheel rates (192.6 deg - a COMPLETE slew) proved the
@@ -398,10 +398,10 @@ def test_the_stare_witness_scores_same_second_pairs_or_says_nothing() -> None:
 def test_the_declared_camera_is_the_graded_eye() -> None:
     """The staring eye became hardware, and fiction ends where drift begins.
 
-    Until 2026-12-03 the "camera" of this rung was two law constants (the
-    -Z_B convention and a 0.05-rad FOV) with no device anywhere - the
-    owner watched the green tape replay and asked, quite rightly, where
-    the camera was. The scenario now DECLARES a [[camera]] on the chief,
+    A rung whose "camera" is two law constants (the -Z_B convention and a
+    0.05-rad FOV) with no device anywhere proves nothing about a camera: the
+    question "where is the camera?" is answered only by a declaration. The
+    scenario now DECLARES a [[camera]] on the chief,
     and this test welds the story to the machine: the verdict band must
     be exactly 80% of the declared lens's half-FOV, the mount must be the
     very axis the law steers, and the outlet must be the owner's ruling -
@@ -435,7 +435,7 @@ def test_the_recorder_learns_the_nozzles() -> None:
     Flight 4's tape: NO recorded value moved during 134 s of burning.
     The naive cure - subscribe the effector's own thrusterOutMsgs the
     way Basilisk's _handleSubComponents would - was PROVEN INSUFFICIENT
-    by the 2026-12-03 spike (clean registration, silent tape: the
+    by the spike (clean registration, silent tape: the
     effector never writes those messages on the on-time path). The
     first ledger then FAILED a second way the same night, and the C++
     says why (vizInterface.cpp:345-353): the reader consumes messages
@@ -492,8 +492,8 @@ def test_the_recorder_learns_the_nozzles() -> None:
 def test_the_grader_reads_both_recordings_framings(tmp_path: Path) -> None:
     """Two measured framings, one verdict arithmetic (law 2, both faces).
 
-    The instrumented 2026-12-03 recording abandoned the classic varint
-    walk at its 1519th byte - state frames now lead with their envelope
+    Instrumented recordings abandoned the classic varint walk at their 1519th
+    byte - state frames now lead with their envelope
     header and carry instrument ballast around them. The grader must
     read the old tapes AND the new ones; a synthetic pair pins both
     readings, and the fallback order, without needing a world.

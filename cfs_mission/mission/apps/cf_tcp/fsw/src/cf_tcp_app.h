@@ -30,7 +30,7 @@
  * CF to have something to say. */
 #define CF_TCP_SB_TIMEOUT       500
 
-/* Flow control, measured 2026-11-28 on the PUT flights. CF does not read its
+/* Flow control on the PUT flights. CF does not read its
  * channel pipe when a PDU arrives: the pipe (CF_CHAN_0 in the bus's own words)
  * is polled, up to rx_max_messages_per_wakeup = 5 PDUs, once per pass of
  * CF_AppMain, and that pass blocks on the command pipe for CF_RCVMSG_TIMEOUT =

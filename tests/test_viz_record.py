@@ -3,9 +3,8 @@
 The parser reads the layout measured from real yard recordings (module
 docstring of ``sim.viz_record``), so these tests build frames in that exact
 shape and demand the verdicts the bytes deserve. The full record leg - a
-real world, a real renderer - was a seat's, retired with the fleet on
-2026-12-09; nothing here needs Basilisk's simulation, a socket, or the licensed
-player.
+real world, a real renderer - was a live seat's and is retired; nothing here needs
+Basilisk's simulation, a socket, or the licensed player.
 """
 
 from __future__ import annotations
@@ -184,7 +183,7 @@ def test_grade_voice_refuses_a_manifest_saying_incomplete(
 def _writer_holes(frames: list[bytes], every: int) -> tuple[bytes, list[bytes]]:
     """Punch the writer's hole into a tape: announce a message, never write it.
 
-    This is the fault measured on the 2026-12-03 rendezvous recording, where
+    This is the fault measured on the rendezvous recording, where
     Basilisk's headless-camera path returns between the length prefix
     (``vizInterface.cpp:1295``) and the body write (``:1398``): the file
     keeps a prefix for every skipped frame and loses the payload. The holes

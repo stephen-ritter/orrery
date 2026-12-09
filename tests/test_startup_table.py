@@ -41,7 +41,7 @@ def _tokens(table: str) -> list[tuple[str, ...]]:
 def _cmake_default() -> list[tuple[str, ...]]:
     """The build-time fallback, read from its two source files.
 
-    Since the 2026-11-27 prebaked purge the fallback grammar is exactly one
+    Since the prebaked purge the fallback grammar is exactly one
     quoted record per inventory row: the template loop that synthesized the
     service-app tail - and its CFS_APP_STARTUP_ORDER list - left with the
     apps it booted. The record check that loop did live (start only what

@@ -139,9 +139,9 @@ def main() -> int:
     if before is None:
         print("never received a fresh OBC_HK_TLM packet via COSMOS")
         return 1
-    # 2026-11-27 purge: this round trip used to poke the bundle's HK app.
-    # The mission's own OBC housekeeping answers instead - a better witness
-    # anyway, because the NOOP crosses the command path the operator flies.
+    # The mission's own OBC housekeeping answers this round trip, not the
+    # bundle's generic HK app - a better witness anyway, because the NOOP
+    # crosses the command path the operator flies.
     rpc(token, "cmd", "SAT_CHIEF", "OBC_CMD", {})  # FC default 0 == NoopCmd
     print("sent SAT_CHIEF OBC_CMD NOOP via COSMOS cmd API")
 

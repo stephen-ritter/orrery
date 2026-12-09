@@ -765,10 +765,10 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
         }
         else if (!Stamped)
         {
-            /* No count, no obey (owner ruling 2026-12-07). Until C2 stamps the
-             * station, the frames this catches are the station's - the refusal
-             * is not an oversight of C1, it IS C1, and the bare tally is C2's
-             * scoreboard. Counted every frame; the ERROR names each msgid once
+            /* No count, no obey. Until the station numbers its commands, the
+             * own frames are what this catches - the refusal
+             * is not an oversight of the window law, and the bare tally is the
+             * scoreboard for that gap. Counted every frame; the ERROR names each msgid once
              * per boot, because a CF burst is a storm and an event queue is not
              * a log file. */
             GS_TCP_AppData.GccBare++;
@@ -1064,7 +1064,7 @@ static int32 GS_TCP_AppInit(void)
     }
 
     /* Third queue: bsk_link's own per-step rows (torque, power, sensor). After the
-     * split by class, every residual drop of 2026-12-06 named one of exactly two
+     * split by class, every residual drop named one of exactly two
      * MsgIds - BSK_LINK_TORQUE_COMMAND_TLM (0x08C9) and BSK_LINK_POWER_STATE_TLM
      * (0x08DC) - so the overflow was never the bus as a whole: it was one queue
      * shared between a per-step producer and everything else. Class routing means a
@@ -1342,8 +1342,8 @@ void GS_TCP_AppMain(void)
              * other queue is polled on the same pass.
              *
              * Two queues because one queue cannot be deepened - OS_QUEUE_MAX_DEPTH
-             * is pinned with the core at 50 - and every residual drop of
-             * 2026-12-06 landed where bursts arrive: the enable boundary, and
+             * is pinned with the core at 50 - and every residual drop lands
+             * where bursts arrive: the enable boundary, and
              * boot. Separating events from telemetry doubles the room and, more
              * usefully, names the traffic that overflows: the core's notice
              * carries the pipe name, so the next drop says which class did it. */

@@ -13,9 +13,8 @@
 # assertions were forty-eight dialects of the same three idioms. They are gone, and
 # what replaces them is scripts/mission.sh: one satellite on the widest plant, flown
 # through the project's capabilities in one timeline, graded by sim/mission.py into
-# one report with one verdict and one wall time. Measured 2026-12-09: 10 features,
-# 4m28s. The laws that used to be a seat each are a chapter now, or they are gone -
-# and the deletion is the point, not a side effect.
+# one report with one verdict and one wall time: 10 features, about 4.5 minutes.
+# The laws that used to be a seat each are a chapter now, or they are gone.
 #
 # TIERS ARE CUMULATIVE, on purpose. `--tier live` also runs offline and build,
 # because scripts/fleet.sh launches the ALREADY-BUILT cfs_mission/mission/build/
@@ -72,7 +71,7 @@ ONLY=""
 GATE_TIMEOUT="${GATE_TIMEOUT:-3600}"
 
 # A bench's verdict IS its testimony, and a killed process keeps an unflushed
-# stdout buffer: the 2026-12-05 hohmann gate ran 3600 s and left four lines in
+# stdout buffer: the hohmann gate ran 3600 s and left four lines in
 # its log, because python block-buffers below ~8 KB when its stdout is a pipe
 # and `timeout` then SIGTERMed it. Unbuffered, every stage line reaches the log
 # the moment it is spoken, so a red gate can be read instead of inferred.

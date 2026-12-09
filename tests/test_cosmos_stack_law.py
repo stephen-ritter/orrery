@@ -1,12 +1,12 @@
 """The station script's own laws, pinned offline.
 
-A green word from a wrapper is a claim; the registry is the proof. The yard
-learned that twice on the load path - 2026-11-24 (a crashed load still
-printed "loaded") and 2026-11-27 (a version bump unloaded the NEW version's
-name, a silent no-op, and the half-installed entry listed a plugin that
-served no targets) - and neither lesson survived in code until it was a
-test. These read the script's text, the way the firmware guard's tests do:
-cheap, offline, and refusing the exact failure class that already happened.
+A green word from a wrapper is a claim; the registry is the proof. Two failures
+on the load path are pinned here: a crashed load that still printed "loaded",
+and a version bump that unloaded the NEW version's name as a silent no-op while
+the half-installed entry listed a plugin serving no targets. Neither lesson
+survived in code until it was a test. These read the script's text, the way the
+firmware guard's tests do: cheap, offline, and refusing a failure class that has
+already happened once.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def test_a_loaded_plugin_must_be_SERVING_before_the_script_says_loaded() -> None
 
 
 def test_the_crash_and_the_lie_still_refuse() -> None:
-    """The 2026-11-24 guards survive the rewrite: backtrace and lying cache."""
+    """Both guards survive a rewrite: the crash backtrace and the lying cache."""
     text = STACK.read_text(encoding="utf-8")
     assert "in '<main>'" in text, "the crash signature check is gone"
     assert "No version change detected" in text, "the lying-registry check is gone"

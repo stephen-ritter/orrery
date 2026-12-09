@@ -282,7 +282,7 @@ def test_silent_mission_stalls_the_world_and_is_named(tmp_path: Path) -> None:
         rig.close()
 
 
-# --- the first-tick peer gate (the 2026-11-25 stall law) ---------------------
+# --- the first-tick peer gate (the stall law) ---------------------
 
 
 def test_first_tick_holds_for_a_late_dialer(
@@ -292,7 +292,7 @@ def test_first_tick_holds_for_a_late_dialer(
 
     The yard law this pins: the 10 s barrier deadline is SHORTER than a real
     craft boot, so a world that ticks immediately would execute its own stall
-    before the craft ever dials (measured 2026-11-25: FIT legs where the craft
+    before the craft ever dials (: FIT legs where the craft
     booted green and received nothing - the world had already died at frame 1).
     The gate holds frame 1; the late dialer's ACCEPTED opens it; the re-shout
     does the rest, exactly as the fleet's boot choreography needs.
@@ -435,7 +435,7 @@ def test_stop_before_run_ends_immediately_without_scanning(tmp_path: Path) -> No
 
 
 def test_fingerprint_grades_time_and_rate_and_nothing_else() -> None:
-    """The WITNESS-SENSITIVITY audit, pinned as law (2026-12-01).
+    """The WITNESS-SENSITIVITY audit, pinned as law.
 
     The "trajectory" digest is a hash of ``(tick, |omega|)`` pairs - an
     attitude-cadence fingerprint, not a trajectory: position is not even

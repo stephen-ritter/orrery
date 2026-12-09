@@ -7,13 +7,13 @@ filled adopts their frames: an inventory of files this flight can never have
 made, a queue spending receipts never earned here, and an "empty store lists no
 files" assertion reading someone else's afternoon.
 
-The fence is old; its COVERAGE is what the first full ladder found broken on
-2026-11-30. It stood only in `scripts/fleet.sh up`, and the yard has a second road
-into a flight - a bench that `docker run`s its own craft and flies the world on
-the host venv never passes through `up`. `startup-table` woke a "no eye declared"
-leg on 132 frames two camera benches had recorded and failed its empty-store
-precondition on inherited bytes while the claim it exists to grade (the camera
-stayed asleep) passed. So the law moved into one script that BOTH doors speak, and
+The fence is old; its COVERAGE was the defect. It stood only in `scripts/fleet.sh
+up`, and the yard has a second road into a flight - a launcher that `docker run`s
+its own craft and flies the world on the host venv never passes through `up`. That
+leg woke a "no eye declared" check on frames a previous camera flight had
+recorded, and failed its empty-store precondition on inherited bytes while the
+claim it exists to grade (the camera stayed asleep) passed. So the law moved into
+one script that BOTH doors speak, and
 these tests are what stop "both doors" decaying back into "whichever door I
 remembered".
 
@@ -183,7 +183,7 @@ def test_a_seed_written_for_one_plant_does_not_vouch_for_another(tmp_path: Path)
 def test_the_inherited_bytes_that_broke_the_ladder_cannot_survive_a_boot(
     tmp_path: Path,
 ) -> None:
-    """The 2026-11-30 regression, replayed in a tmp dir.
+    """The inherited-bytes regression, replayed in a tmp dir.
 
     `startup-table`'s `[never]` leg asserts that an empty store lists no files.
     It woke on frames and a manifest that listed them - the shape below,

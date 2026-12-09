@@ -9,7 +9,7 @@ fallback stays equal to the inventory, the entailments refuse compilation with
 the boot door's sentence, and the build-time wake table can only name what the
 build actually compiled. The live half -- flying the cut plane and the whole
 plane and demanding the two different beacons -- was a seat, retired with the
-fleet on 2026-12-09.
+fleet.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def test_the_eye_is_built_only_for_scenarios_that_grew_it() -> None:
     """No eye declared anywhere in the fleet, no cam in the compile list."""
     assert "cam" in _names("camera_ops.toml")
     assert "cam" in _names("camera_downlink.toml")
-    # TWIN-MISSION (2026-12-01): the GEO plant mounted eyes on both birds.
+    # TWIN-MISSION : the GEO plant mounted eyes on both birds.
     assert "cam" in _names("twin_ops.toml"), "the GEO twins declared eyes"
     for bare in ("chief.toml",):
         assert "cam" not in _names(bare), f"{bare} built an organ nobody mounted"
@@ -83,7 +83,7 @@ def test_core_shipped_organs_are_outside_the_cut() -> None:
 
     The fragment may not name them (the core and the per-CPU lists build
     them); the scenario's cut is for mission organs only. The labs left
-    the inventory in the 2026-11-27 prebaked purge - ci_lab and to_lab
+    the inventory in the prebaked purge - ci_lab and to_lab
     were apps the mission builds-or-not like any other, and they earned
     their retirement like everyone else: silence.
     """
@@ -204,7 +204,7 @@ def test_the_module_answers_when_the_door_calls_it(tmp_path: Path) -> None:
 def test_the_fragment_names_no_scenario(tmp_path: Path) -> None:
     """Two worlds that compile the same organs earn the same provenance.
 
-    TWIN-MISSION (2026-12-01) moved twin_ops into the eyes-grown family, so
+    TWIN-MISSION  moved twin_ops into the eyes-grown family, so
     the byte-identical pair is now the scenario and a copy under a different
     name - the same law (the stamp is a content fact, never a name) with the
     witness the world now affords. The flip is asserted too: chief.toml and

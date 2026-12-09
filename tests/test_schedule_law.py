@@ -38,16 +38,12 @@ MISSION_DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs" / "eds"
 CORE = "core"
 
 # The committed schedule, stem by stem: the topicid name (the macro minus
-# _MID) and the app whose organ it pokes. The eye is absent on purpose -
-# its housekeeping answers the ground, not a timer. The 2026-11-27 prebaked
-# purge left with its table rows: the timer now speaks only to the core and
-# the baseline organs that answer it (registry/apps.toml). The 2026-11-28
-# sequence arc added sc's SEND_HK - and refuses it a wakeup row: sc's wake
-# is the bsk_link sensor frame (orrery_defs/config/sc_msgid_values.h), and
-# a timer row aimed at that MID would inject a bogus frame every second.
-# Phase 3 (2026-11-28) took SPS_SEND_HK out with the app: the timer no longer
-# asks a sequencer for housekeeping, because SC answers on its own row and
-# the ATS state the ground reads is SC_HK_TLM.
+# _MID) and the app whose organ it pokes. The eye is absent on purpose: its
+# housekeeping answers the ground, not a timer. The timer speaks only to the core
+# and the baseline organs that answer it (registry/apps.toml). sc has a SEND_HK
+# row and deliberately NO wakeup row: sc's wake is the bsk_link sensor frame
+# (orrery_defs/config/sc_msgid_values.h), so a timer row aimed at that MsgId
+# would inject a bogus frame every second.
 LEDGER = {
     "CFE_ES_SEND_HK": CORE,
     "CFE_EVS_SEND_HK": CORE,
@@ -68,11 +64,10 @@ GUARD = re.compile(r"#ifdef\s+(\w+)")
 def scheduled_stems() -> set[str]:
     """Every scheduled topicid stem in the table source, guards respected.
 
-    Entries inside a #ifdef are disabled in this mission, and since the
-    2026-11-27 purge the table carries NO guards at all: SBN was excluded
-    entirely before that, and the last guarded rows left with the retired
-    apps. A new guard is therefore a new decision - refused here rather
-    than parsed into silence.
+    Entries inside a #ifdef are disabled in this mission, and this table carries
+    NO guards at all: the last guarded rows left with the retired apps. A new
+    guard is therefore a new decision - refused here rather than parsed into
+    silence.
     """
     stems: set[str] = set()
     guards: set[str] = set()

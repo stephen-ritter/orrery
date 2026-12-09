@@ -345,8 +345,8 @@ static void CF_TCP_DrainFrames(CF_TCP_Client_t *Client, bool Eof)
  * one metadata, then a run of file-data PDUs, then an EOF, back to back in
  * milliseconds), and recv() asked for zero bytes answers 0 - the very value a
  * FIN answers.  Reading straight into a packed buffer therefore invents a
- * goodbye the peer never sent.  Measured 2026-11-28 on the first PUT spike: a
- * 3229-byte upload filled the buffer, the false FIN closed the link with six
+ * goodbye the peer never sent.  A large upload in flight is enough to fill the
+ * buffer, and the resulting false FIN closes the link with six
  * frames still unread, and CF sat on an empty temp file until its own 30 s
  * inactivity timer discarded the transaction.  A full buffer is patience, not
  * a dead peer.

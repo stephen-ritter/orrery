@@ -6,52 +6,37 @@
 # Nothing here declares ports or ground identities (that is what killed the
 # manifest layer): the block INDEX is the port slot (sim/fleet.py:ports())
 # and the block NAME is the COSMOS target (SAT_<NAME>, TRUTH_<NAME>).
-# Launch:  scripts/fly_fleet.sh (acceptance)   scripts/fleet.sh up
+# Launch:  scripts/fleet.sh up
 #
-# THE GEO FORMATION PLANT (TWIN-MISSION, owner-directed 2026-12-01). Both
-# birds ride ONE geostationary circle, 100 m along-track (owner: "Can we
-# make them closer?"), quiet-pointed at each other; the yard site below
-# holds the link. This replaces the LEO
-# tumble era (both birds were the operations plant, deputy 20 km along-
-# track, tumbles differ for visible truth-stream contrast) - the mission
-# moved, so the anchored digests re-anchored BY DECLARATION, journaled on
-# the ledger with this paragraph as the reason.
+# GEO formation plant: both birds ride one geostationary circle, 100 m
+# along-track, quiet-pointed at each other; the yard site below holds the link.
+# Changing the geometry re-anchors the digests in the same commit, because the
+# digests describe THIS plant and nothing else.
 #
-#   * Why GEO answers the gaze: a geostationary pair over an equatorial
-#     site is in CONTINUOUS view - the ground-link door arms and stays
-#     OPEN, so the perpetual fleet gains the honest radio without ever
-#     going dark - and holds stable geometry: the sister rides the
-#     crosshair instead of streaking. 1 km on the same circle is a
-#     constant of the motion (same orbit, phase offset only), not a race
-#     against drift.
-#   * Legibility is a measured law, not a wish (formation_eye): a 2 m
-#     unnamed body reads ~40 px at 100 m through 0.2 rad and goes
-#     sub-pixel by 5 km. These optics (0.05 rad, 512 px) put the sister
-#     at ~205 px at 100 m - and MEASURED there: the accepted witness
-#     (basilisk_workspace/test_imgs/frame_100m_reverted_DIM.png) holds a
-#     solid limb-lit plateau whose area matches the law. NOTE FROM THE
-#     HUNT: the sister flies the night side here, so she is DIM - a
-#     uniform plateau near 72/255. Judge content against the sky floor
-#     (0), never an absolute brightness: an early >100 threshold called
-#     her absent while the owner saw her plainly.
-#   * Gaze is ATTITUDE, not declaration - the renderer knows no targets
-#     and the deputy ships unnamed, like every honest bird. The VIEW
-#     LAW IS EMPIRICAL, settled the hard way on 2026-12-01: the renderer
-#     centres the frame near [BN] * z_hat - body -Z, NOT +Z. Two frames
-#     pinned it: a nadir-recipe test (sigma = (0,-0.4142,0)) painted the
-#     EARTH (its centre is [BN]*z), and the sister appears on the cross-
-#     hair only under the signs below. Six all-black probes burned before
-#     the operator asked "Are you sure you are looking at the correct
-#     spot?" - she was. Boresights stay TANGENTIAL, so the 0.30 rad Earth
-#     disc is out of the frame and the cloth behind the sister is black
-#     sky. Zero initial rate; the FCS just holds (formation_eye's hold
-#     recipe, and GEO hands it no disturbance).
-#   * Dayside +X start keeps css1 sun-full: the SUNASPECT rows finally
-#     read a stable pattern instead of a tumbler's sweep.
-# Known caveat, carried since the LEO era: both IMUs inherit Basilisk's
-# constant default sensor seed (this Basilisk fixes RNGSeed at 464374481),
-# so the vehicles' gyro noise is CORRELATED - visible only if the two rate
-# residuals are ever differenced, harmless while each flies its own law.
+#   * Why GEO: a geostationary pair over an equatorial site is in continuous
+#     view, so the ground-link door arms and stays open, and the geometry is
+#     stable - the sister rides the crosshair instead of streaking. Separation
+#     on the same circle is a constant of the motion (phase offset only), not a
+#     race against drift.
+#   * Legibility is a computed quantity, not a wish: a 2 m body reads about 40
+#     px at 100 m through 0.2 rad and goes sub-pixel by 5 km. These optics
+#     (0.05 rad, 512 px) put the sister at ~205 px at 100 m. Judge image content
+#     against the sky floor (0), never an absolute brightness: the sister can
+#     fly the night side, where she is a uniform plateau near 72/255, and a
+#     brightness threshold of 100 calls her absent while she is plainly there.
+#   * Gaze is attitude, not declaration: the renderer knows no targets, so the
+#     pointing must be flown. The view law is empirical - the renderer centres
+#     the frame near [BN] * z_hat, body -Z, not +Z - confirmed by a
+#     nadir-pointing attitude painting the Earth (whose centre is [BN] * z).
+#     Boresights stay tangential, so the 0.30 rad Earth disc is outside the
+#     frame and the background behind the sister is black sky. Zero initial
+#     rate: the FCS only holds, and GEO supplies no disturbance.
+#   * Dayside +X start keeps css1 sun-full, so the SUNASPECT rows read a stable
+#     pattern instead of a tumbler's sweep.
+# Both IMUs inherit Basilisk's constant default sensor seed (RNGSeed is fixed
+# at 464374481 by this Basilisk), so the two vehicles' gyro noise is correlated.
+# It is visible only if the rate residuals are differenced, and harmless while
+# each vehicle flies its own law.
 
 [simulation]
 name = "orrery twin fleet (GEO formation: mutual gaze, one yard link)"
@@ -127,17 +112,14 @@ position = [4.21641696e7, 0.0, 0.0]
 velocity = [0.0, 3074.660, 0.0]
 
 [spacecraft.attitude.initial]
-# GAZE, held from tick zero: body -Z_B along inertial +Y - straight down
-# the track at the deputy, tangential, Earth out of frame (the view law
-# in the header: the frame centre is [BN]*z_hat, body -Z). The MRP for
-# -90 deg about X is sigma_x = -tan(90/4 deg) = -0.41421356. Zero rate:
-# nothing to detumble, everything to hold. THE SIGN LESSON, TOLD TRUE:
-# the original plant carried THIS sign and painted the sister (4 px at
-# 1 km, pre-2026-12-01); my prose-derived "sign fix" of that day flipped
-# it and blinded six probes; the Earth diagnostic plus the owner's eye
-# restored it. +0.41421356 about X carries the view to -Y, RETROGRADE -
-# 180 deg from the sister, all-sky frames. The DCM argues, the comment
-# obeys - and when they disagree, the PICTURE is the court of last resort.
+# Gaze held from tick zero: body -Z_B along inertial +Y, straight down the
+# track at the deputy, tangential, Earth out of frame (the view law in the
+# header: the frame centre is [BN] * z_hat, body -Z). The MRP for -90 deg about
+# X is sigma_x = -tan(22.5 deg) = -0.41421356; the positive sign carries the
+# view to -Y, 180 deg from the sister, so the sign is the difference between
+# imaging the deputy and imaging empty sky. Zero rate: nothing to detumble,
+# everything to hold. Verify this attitude by rendering, not by reasoning: the
+# DCM and the picture disagree more often than the picture does.
 sigma_BN = [-0.41421356, 0.0, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
 

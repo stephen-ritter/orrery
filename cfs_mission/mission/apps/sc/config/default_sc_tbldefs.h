@@ -36,7 +36,7 @@
  *  \brief Absolute Value time tag for ATS entries
  *
  *  ORRERY tag law v2 (mission graft - see README.md): a PACKED PAIR,
- *  widened 2026-12-07 at owner direction ("We should be planning weeks
+ * at owner direction ("We should be planning weeks
  *  to months in terms of the mission time"). Seconds live in the high
  *  32 bits - the same width CFE_TIME's own seconds already carry - so
  *  the ceiling is #SC_ATS_TAG_MAX_SECS (~136 years) and the craft can

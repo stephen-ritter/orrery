@@ -89,7 +89,7 @@ class TableRung:
     The dataclass mirrors Hohmann's ``Rung`` on purpose - the ceremony is
     identical - but it is a SEPARATE class, because ``Rung.command`` loads
     Hohmann's filename from its own module, and a borrowed ladder is exactly
-    the mistake of the 2026-12-02 bench (see ``build_ladder``).
+    the mistake of the bench (see ``build_ladder``).
     """
 
     words: tuple[str, ...]
@@ -114,14 +114,14 @@ class TableRung:
 def build_ladder(n_cmds: int, n_bytes: int) -> tuple[dict[str, TableRung], dict[str, str]]:
     """This mission's ladder, sized by the image the client just composed.
 
-    The 2026-12-02 bench is the whole argument. The client composed a TWO-leg
-    rendezvous table, landed it as ``sc_ats_rendz.tbl``, and a ladder borrowed
-    from the Hohmann client then commanded the craft to load
-    ``/cf/sc_ats_hohmann.tbl`` - a stale file the shared /cf shelf had kept
-    since November 30. It LOADED (the file existed), it VALIDATED (the rung
-    grepped a shape, "Verify ATS Table: command count", never the numbers),
-    and the craft flew Hohmann's three-leg mission for 40 wall-minutes before
-    the separation and fuel witnesses confessed: 103.9 km apart, 3.569 kg
+    The ladder must name THIS mission's image, and one flight is the whole
+    argument: a client composed a two-leg rendezvous table, landed it as
+    ``sc_ats_rendz.tbl``, and a ladder borrowed from another client commanded the
+    craft to load a stale ``/cf/sc_ats_hohmann.tbl`` the shared /cf shelf had
+    kept. It LOADED (the file existed), it VALIDATED (the rung greps a shape,
+    "Verify ATS Table: command count", never the numbers), and the craft flew
+    the wrong mission for forty minutes before the separation and fuel witnesses
+    confessed: 103.9 km apart, 3.569 kg
     spent, a third Hohmann burn lighting up mid-stare. Two laws, both here:
 
     * THE LADDER LOADS THE FILE ITS OWN CLIENT LANDED - names, not habits;
@@ -180,7 +180,7 @@ STARE_WINDOW_S = 240.0  # s of held stare the verdict samples; engage at
 SAME_SECOND_S = 0.15  # s: the two truth frames a pointing sample may be apart
 #     AT CLOSE RANGE THE WITNESS MUST PAIR ITS NUMBERS OR IT MEASLES ITS OWN
 #     LATENCY: the deputy travels ~7.5 km per second, so a 2 s old frame is a
-#     15 km LIE about where it is - at the 4.6 km of the 2026-12-02 flight that
+#     15 km LIE about where it is - at the 4.6 km of the flight that
 #     swung the apparent line of sight past 100 deg and the stare verdict
 #     graded 137.18 deg of a witness artifact while the wheels (integrated
 #     from the world log: 192.6 deg, complete) said the boresight had ARRIVED.
@@ -239,7 +239,7 @@ def plan() -> Plan:
         THE FUEL METER CHARGES PER NOZZLE, NOT PER NEWTON: the cross-X
         allocation spends every requested component separately, so a burn
         along a unit axis costs ``|ax|+|ay|+|az|`` kg-equivalent, never 1.0.
-        The 2026-12-02 flight measured the law: a 3.8-degree axis paid +6.4%
+        Measured law: a 3.8-degree axis paid +6.4%
         the straight-line price refused to carry (7.379 kg spent against a
         promised 6.832; priced per nozzle the plan itself says 7.268 and the
         books close inside the witness band). Only the requested direction
@@ -364,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     # COUNTS EACH COMMAND WITH ITS ATS ENTRY HEADER: VerifyATS's byte count is
     # the per-entry header plus the packet, measured twice over the one
     # image() writer - the Hohmann table's 3 commands reported "byte count =
-    # 168" (3 x (8 + 48)), and the 2026-12-02 re-fly refused its OWN table
+    # 168" (3 x (8 + 48)), and the re-fly refused its OWN table
     # for asking 96: a raw packet sum is not what the craft says.
     rungs, ladder_next = build_ladder(
         len(seq.entries),
@@ -628,7 +628,7 @@ def main(argv: list[str] | None = None) -> int:
         client.close()
 
     # the exit gate is COMPLETION, not absence-of-failure (trio's rehearsal
-    # proved the old shape on 2026-12-04: a dead world leaves zero failed
+    # proved the old shape : a dead world leaves zero failed
     # verdicts and this gate passed the corpse). Neutral to a successful
     # flight - that one reaches 'done' with zero fails either way.
     if fails or w.stage != "done":

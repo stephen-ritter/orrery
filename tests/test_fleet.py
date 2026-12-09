@@ -169,7 +169,7 @@ def test_plugin_map_agrees_with_the_derived_fleet() -> None:
             assert target_ports[vehicle.truth_target] == (block.truth_tcp, block.truth_tcp)
 
 
-# --- orbital sanity (the 2026-11-22 lesson) ---------------------------------
+# --- orbital sanity (the lesson) ---------------------------------
 
 _MU_EARTH = 3.986004418e14  # m^3/s^2, WGS-84 gravitational constant
 

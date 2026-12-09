@@ -5,7 +5,7 @@ digest, and the bus STREAMS whatever actually decoded. These tests pin the
 vocabulary both sides share - the bit order, the digest's rules, and the
 injection knobs the acceptance flight uses - so a verdict on the event bus means
 exactly what it says. The verdict itself was flown live by a seat that was
-retired with the fleet on 2026-12-09; nothing here substitutes for that flight,
+retired with the fleet; nothing here substitutes for that flight,
 and this file does not claim to.
 """
 

@@ -8,7 +8,7 @@
 # the telemetry hashes and the TELEMETRY streams. Out of the box that is
 # NOPERM - a station where no script can command a craft. (The pre-pin
 # deployment never noticed because an old bootstrap had left the runtime ACL
-# broader than the file; the pinned init bootstrap of 2026-11-29 enforced the
+# broader than the file; the pinned init bootstrap enforces the
 # file, and the pilot path died exactly there, mid-burn.)
 #
 # The bench's ruling: SR scripts fly the craft, so the sandbox must reach the
@@ -22,8 +22,8 @@ set -euo pipefail
 
 COSMOS_HOME="${COSMOS_HOME:-$HOME/Projects/cosmos}"
 ACL="$COSMOS_HOME/openc3-redis/users.acl"
-# The pattern list as MEASURED on the 2026-11-29 bus-verdict flight (run 72
-# flew every API on it, zero NOPERM): get_tlm_values reads {scope}__tlm__* and
+# The pattern list as MEASURED on a flight that ran every API on it, zero NOPERM
+# (the same flight that sized this list): get_tlm_values reads {scope}__tlm__* and
 # {scope}__override__* (CvtModel._get_overrides); connect_interface reads
 # {scope}__openc3_interfaces - one ~*__openc3* covers that whole family
 # (interface_status, routers, plugin_status, and the openc3cmd streams too);

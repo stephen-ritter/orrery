@@ -6,14 +6,12 @@
 # the HOST build tree, which survives every `down`, so a craft that boots into a
 # stage someone else filled adopts their frames: the census publishes a ledger of
 # files this flight can never have made, the queue spends receipts that were
-# never earned here, and a leg that asserts "an empty store lists no files" reads
-# someone else's afternoon. Two scars name the cost. 2026-11-27: a fresh snap
-# craft booted full, refused its own captures as over-capacity, and published an
-# inventory of 512 ghosts. 2026-11-30: the first FULL LADDER woke startup-table's
-# "no eye declared" leg on 132 frames two camera benches had recorded - the fence
-# existed, and it stood on one of the yard's two doors. `scripts/fleet.sh up` had
-# always swept here; a bench that `docker run`s its own craft and flies the world
-# on the host venv never passes through `up`.
+# never earned here, and a check that asserts "an empty store lists no files" is
+# then grading somebody else's flight. Both failures were measured once: a craft
+# refusing its own captures as over-capacity, and a cameraless scenario waking on
+# frames a previous flight recorded because the sweep stood on only one of the
+# yard's two doors - `scripts/fleet.sh up`, which a launcher that `docker run`s
+# its own craft never passes through.
 #
 # So the law lives in this file and is spoken by BOTH doors:
 #

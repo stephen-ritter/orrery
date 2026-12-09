@@ -204,7 +204,7 @@
     <Define name="OBC_HK_TLM_TOPICID"                 value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 205" />
     <Define name="OBC_HK_CMD_TOPICID"                 value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 204" />
     <Define name="OBC_HK_SEND_HK_TOPICID"             value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 205" />
-    <!-- sps is retired (2026-11-28, Phase 3): time-tagged execution now rides
+    <!-- sps is retired Phase 3: time-tagged execution now rides
          the pristine cFS SC's ATS tables. Its four IDs (TLM 206; CMD
          206/207/208) are retired, not recycled - a retired ID stays retired
          so a stale log or an old ground def can never be mistaken for live

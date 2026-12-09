@@ -97,7 +97,7 @@ class TestGateLaw:
         assert read_gate_flag("") == (False, False)  # no path configured
         assert read_gate_flag(str(tmp_path / "absent")) == (False, False)  # absent
         lit = tmp_path / "link_gate"
-        lit.write_text("force-link\nritters@bench 2026-11-30T12:00:00\n")
+        lit.write_text("force-link\nopenc3@bench 2031-05-04T06:15:00\n")
         assert read_gate_flag(str(lit)) == (True, True)
         lit.write_text("enforce\n")
         assert read_gate_flag(str(lit)) == (False, True)

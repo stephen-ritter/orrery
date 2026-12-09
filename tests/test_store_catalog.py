@@ -86,7 +86,7 @@ def test_cam_holds_no_clerk_left_to_wake() -> None:
 
 
 def test_the_fleet_door_boots_every_world_on_an_empty_store() -> None:
-    """Yard-door fence (2026-11-27): a fresh world inherits no frames.
+    """Yard-door fence : a fresh world inherits no frames.
 
     The recorder's stage lives in the host build tree and survives every
     `fleet down`; without this fence a swapped-in scenario adopts the dead
@@ -97,7 +97,7 @@ def test_the_fleet_door_boots_every_world_on_an_empty_store() -> None:
     battery - pre-seed an orphan file, boot, demand files=0 and an empty
     published inventory.)
 
-    The WORDING and the DELETION moved to `scripts/store_stage.sh` on 2026-11-30,
+    The WORDING and the DELETION moved to `scripts/store_stage.sh`,
     so the craft's own boot door can speak the same law as this one - a bench that
     `docker run`s its craft never passed through `up`, and the first full ladder
     paid for that in 132 inherited frames. What remains this test's business is

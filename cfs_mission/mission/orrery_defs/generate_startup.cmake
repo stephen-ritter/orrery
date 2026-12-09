@@ -27,7 +27,7 @@ function (generate_cfs_startup_script CFS_INSTALL_DIR)
 
     file (WRITE ${STARTUP_FILE} "${LINE_cfe_assert}")
     # sc last, the way the prebaked era booted it: the ATS executor comes up
-    # only after every organ it will command is listening (2026-11-28 revival,
+    # only after every organ it will command is listening ( revival,
     # registry/apps.toml).
     foreach (APP sch_lab bsk_link fcs obc_hk cam cf_tcp gs_tcp cf sc)
         # the tail's idiom: IN_LIST wants policy CMP0057, which this install

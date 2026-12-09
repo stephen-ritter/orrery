@@ -182,7 +182,7 @@ class LegLedger:
     FuelSpentKg rise since boot and never reset (fcs_app.h calls the HK twin
     "a claim, not a measurement"; this is the measurement). A total books
     clean while one leg robs the other, and the yard has seen exactly that:
-    the 2026-12-05 trio climb priced 0.4703 kg, flew 0.5150 kg, 9.5 % over,
+    the trio climb priced 0.4703 kg, flew 0.5150 kg, 9.5 % over,
     while the total impulse sat inside its band - the miss that opened
     TRIO-ARRIVAL-MISS. Which leg paid is invisible until the books are cut
     by leg.
@@ -195,9 +195,9 @@ class LegLedger:
     deltas are final at the frame BEFORE the step, because the world applies
     nothing outside a burn.
 
-    A settle arms on the craft's BURN_DONE word (bake pattern from
-    trio_ats.py:2026-12-04: the word outruns the ledger by a tick, so the
-    verdict waits until the era truly ends). A close taken mid-era is a
+    A settle arms on the craft's BURN_DONE word, and the bake discipline after it
+    is not decoration: the word outruns the fuel ledger by a tick, so the verdict
+    waits until the era truly ends. A close taken mid-era is a
     partial read, and a partial read is recorded as a gap - never as a
     verdict.
     """
@@ -267,8 +267,8 @@ class LegLedger:
         force=True is for the flight's LAST leg: with no next era there is no
         ordinal step to convict the end, so the caller owes the settle - its
         own stage discipline must have proven the craft closed the door AND
-        given the world's last tick time to reach the wire (bake discipline,
-        trio_ats.py 2026-12-04). Forcing past an unsettled mid-burn frame
+        given the world's last tick time to reach the wire (the bake after
+        BURN_DONE). Forcing past an unsettled mid-burn frame
         re-imports exactly that race, so it remains the caller's duty, not
         this method's guess.
         """
@@ -320,7 +320,7 @@ class LegLedger:
     def report(self, name: str, burn_id: int) -> str:
         """One leg's line: what the world delivered against what the plan priced.
 
-        The per-N s fuel rate is the diagnostic the 2026-12-05 flight asked
+        The per-N s fuel rate is the diagnostic the flight asked
         for: identical claimed impulse with a different N s/kg ratio between
         legs puts the 9.5 % overshoot on a named leg instead of on the run.
         """

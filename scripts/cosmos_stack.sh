@@ -51,17 +51,16 @@ if [ "$booted" -ne 1 ]; then
 fi
 
 echo "--- API password + plugin gem ---"
-# setpassword only SEEDS the initial password ("Password has already been
-# set" thereafter - changing it is a web-interface act). Stations bootstrapped
-# before 2026-11-23 were seeded the previous default; they keep it until re-keyed
-# in the web UI or re-bootstrapped - export OPENC3_API_PASSWORD to match
-# until then.
+# setpassword only SEEDS the initial password ("Password has already been set"
+# thereafter - changing it is a web-interface act). A station bootstrapped under
+# an earlier default keeps that key until it is re-keyed in the web UI or
+# re-bootstrapped, so export OPENC3_API_PASSWORD to match.
 run_cli setpassword >/dev/null 2>&1 || true
 
 # Every load here is a FORCED fresh load: unload first (a not-loaded plugin is
 # not an error), then load. Same-version `cli load` otherwise prints "No version
-# change detected" and skips plugin.txt reprocessing - and the 2026-11 switch to
-# the pinned v7.5.1 proved that verdict can lie: v7 moved plugin storage (new
+# change detected" and skips plugin.txt reprocessing - and the switch to the
+# pinned v7.5.1 proved that verdict can lie: v7 moved plugin storage (new
 # bucket + gems volumes) while the old Redis model survived saying "0.1.3 is
 # loaded". The station looked healthy - targets, interface, API answers - and
 # telemetry froze when a microservice tried to read target files that were never
@@ -203,7 +202,7 @@ if grep -q "No version change detected" <<<"$LOAD_OUT"; then
     echo "cosmos_stack: load right after a forced unload said 'No version change detected' - the plugin registry does not match storage; refusing to call that healthy" >&2
     exit 1
 fi
-# And a load may die outright instead of lying: the 2026-11-24 v0.1.5 bring-up
+# And a load may die outright instead of lying: one bring-up
 # crashed mid-load (Ruby backtrace ending at openc3cli:1133), the registry kept
 # serving the OLD gem, and this script still printed "loaded" - because
 # `script -qc` masks the child's exit code, set -e never saw anything. A
@@ -214,8 +213,8 @@ if grep -qE "in '<main>'" <<<"$LOAD_OUT"; then
 fi
 
 echo "--- tripwire: the registry must SERVE the defs, not merely list them ---"
-# A green word from a wrapper is a claim; the registry is the proof (2026-11-24).
-# Extended 2026-11-27 to the version-bump race: a half-installed entry LISTED
+# A green word from a wrapper is a claim; the registry is the proof.
+# It also covers the version-bump race: a half-installed entry LISTED
 # fine and SERVED nothing - targets exist only once the gem's microservices have
 # extracted the target files. So the acceptance question is not "did the load
 # print", it is "does get_target_names answer SAT_CHIEF", and it polls: target

@@ -259,7 +259,7 @@ name = "gnss"
 [spacecraft.logging.state]
 sample_time = 1.0
 
-# --- the staring eye, as hardware (2026-12-03: the owner's ruling) -----------
+# --- the staring eye, as hardware ---------------------------------------------
 # The law (sim/gaze.py) steers -Z_B and the verdict band is 80% of THIS
 # lens's half-FOV: axis and hardware are one object, and
 # tests/test_rendezvous.py refuses drift between the two. A [[camera]]

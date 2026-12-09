@@ -150,7 +150,7 @@ def test_tag_law(dictionary: tuple[dict, dict]) -> None:
     """ATS tags are absolute seconds - fractions allowed - non-decreasing, within the ceiling.
 
     The old law (u32 whole seconds, "halves do not exist") died with the
-    mission graft's tag format; law v2 (2026-12-06) widened the seconds
+    mission graft's tag format; The law widened the seconds
     half to u32 so a stored ladder spans months - the fraction @ 1/65536 s
     unchanged throughout. What the composer still refuses is the same
     species as always - a tag the craft could not honour: past the seconds

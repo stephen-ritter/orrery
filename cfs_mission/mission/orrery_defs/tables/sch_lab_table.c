@@ -24,7 +24,7 @@
 ** Include headers for message IDs here
 */
 #include "cf_msgids.h"
-#include "sc_msgids.h"    /* sc SEND_HK (pristine bundle app, revived 2026-11-28) */
+#include "sc_msgids.h"    /* sc SEND_HK (stock SC app from the bundle) */
 #include "orrery_msgids.h" /* fcs SEND_HK (mission custom app) */
 
 /*
@@ -35,14 +35,13 @@
 **  2. You can have commented out entries or entries with a packet rate of 0
 **  3. If the table grows too big, increase SCH_LAB_MAX_SCHEDULE_ENTRIES
 **
-** 2026-11-27 prebaked purge: the schedule speaks only to apps the wake list
-** can serve. The thirteen retired modules (registry/apps.toml) left their
-** SEND_HK rows with them - a scheduled poll into an un-subscribed MID is
-** SB-refusal noise on every tick, and an app nobody commands does not
-** deserve a heartbeat.
+** The schedule may speak only to apps this craft's wake list can serve: a
+** scheduled poll into an un-subscribed MsgId is SB-refusal noise on every tick,
+** and an app nobody commands does not deserve a heartbeat. Retired modules
+** (registry/apps.toml) therefore leave their SEND_HK rows behind here.
 **
-** 2026-11-28 sequence arc: sc returns (registry/apps.toml), and it gets a
-** SEND_HK poll but deliberately NO wakeup row. Upstream sc counted a stock
+** sc (stored-sequence execution) gets a SEND_HK poll but deliberately NO
+** wakeup row. Upstream sc counted a stock
 ** 1 Hz sch tick; this mission's heartbeat is the bsk_link sensor frame, and the
 ** link sends sc its own 8-byte wakeup on every frame edge, right after slaving
 ** the clock to that frame's timecode (bsk_link.c BSK_Link_WakeSequencer) - one

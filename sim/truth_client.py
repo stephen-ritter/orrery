@@ -1,7 +1,7 @@
 """Operator reader for the TRUTH wire: framing total, silence named.
 
-Why this exists (the truth-wire-host audit of 2026-12-01): the owner asked how
-close the twins were and the instrument failed him - the gateway's log said
+Why this exists: asked how close the twins were on a live flight, the instrument
+failed - the gateway's log said
 frames flowing while an ad-hoc host reader got a "10-byte handshake" and
 nothing else. Two causes, both fixed here and in ``sim/truth_gateway.py``:
 the gateway could hand a slow peer a MID-FRAME truncation (stream framing

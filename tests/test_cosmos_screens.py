@@ -138,10 +138,10 @@ def test_the_command_count_screen_is_the_account(
     blank cell this file exists to catch, and the interesting ones (GCC_LOST vs
     GCC_STATION, LAST_BAD_*) are the ones an operator reaches for mid-incident.
 
-    Five sentences are pinned too, because a screen teaches or it misleads - and every
-    one of them is re-graded live by `scripts/phase_screen.sh` (folded 2026-12-09 from
-    the `count-screen` seat), so a sentence here that stops being true fails a gate
-    rather than an operator's afternoon:
+    Five sentences are pinned too, because a screen teaches or it misleads - and
+    every one of them is re-graded live by the mission's command-door chapter, so
+    a sentence here that stops being true fails a gate rather than an operator's
+    afternoon:
 
       * **the cure that ANSWERS** - `GS_TCP_RESYNC`, a command the operator can send from
         the command sender, with its cost written next to it (a re-baseline skips every
@@ -150,7 +150,7 @@ def test_the_command_count_screen_is_the_account(
         protocol, which is a COSMOS-script act because the JSON-RPC API refuses it as
         `unauthorized`: the screen may not imply a curl-able door;
       * **the door that only looks like one** - `interface_cmd` with `GCC_SYNC` replies
-        with a request id and moves nothing (measured 2026-12-08, as one string and
+        with a request id and moves nothing (as one string and
         split), so any line naming it must name the reply that gives it away;
       * **absence is the downlink, not a zero** - the row is telemetry on a cadence;
       * **the limit** - the door refuses a replayed byte stream, never a decision, so a
@@ -219,10 +219,10 @@ def test_the_command_count_screen_is_the_account(
             ),
         ]:
             assert needle in text, f"{target}: {claim} ({needle!r})"
-        # And the negative half, which is the half that was wrong once already: a line
-        # that tells an operator to type interface_cmd ... GCC_SYNC is only allowed if it
-        # says in the same breath what that call actually returns. Measured 2026-12-08:
-        # sync to a count, send, and the station spends the number it already had.
+        # And the negative half: a line that tells an operator to type
+        # interface_cmd ... GCC_SYNC is only allowed if it says in the same breath
+        # what that call returns. GCC_SYNC returns a request id; it does not open a
+        # door, and the station spends the command count it already had.
         for line in text.splitlines():
             if "interface_cmd" in line and "GCC_SYNC" in line:
                 assert "request id" in line or "not a door" in line.lower(), (

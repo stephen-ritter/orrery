@@ -104,8 +104,8 @@
 
 /**
  * Quota-clock grid guard (s). The close comparison rides sim-time doubles,
- * and a duration on the tick grid can land a hair ABOVE it (measured
- * 2026-12-04, trio rehearsal: a 4.6 s quota closed AT its 4.6 s frame -
+ * and a duration on the tick grid can land a hair ABOVE it: in rehearsal
+ * a 4.6 s quota closed AT its 4.6 s frame -
  * 45 frames flown of 46, 5 N s short of the receipted window). Half a tick
  * is the smallest tolerance that makes the comparison mean the decimal
  * law: a frame AT the duration is not past it; the first frame past it

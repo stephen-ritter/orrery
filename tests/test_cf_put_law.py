@@ -1,6 +1,6 @@
 """PUT refusals: the craft's file laws, enforced before the air is used.
 
-The first CFDP PUT flights (2026-11-28) measured what a craft does with a name it
+The first CFDP PUT flights  measured what a craft does with a name it
 cannot keep: the bytes arrive complete, the CRC matches, and then ``CF 83: cannot
 move file to ..., error=-104`` - ``OS_FS_ERR_NAME_TOO_LONG`` - and the craft deletes
 a file it received perfectly. It also stored a file at ``/ram`` without complaint,
@@ -141,7 +141,7 @@ def test_condition_code_alone_is_not_a_verdict() -> None:
 def test_a_perfect_verdict_can_describe_an_empty_file() -> None:
     """The fourth field is the engine's byte count, because the other three lied together.
 
-    Transaction 23__34, measured 2026-11-28: the PUT named its source by bucket key
+    Transaction 23__34: the PUT named its source by bucket key
     (``cfdp/q900869.bin``) instead of by the bare name the engine resolves inside its
     staging directory, so there was nothing to read - and the transaction crossed the
     air, finished NO_ERROR / FILESTORE_SUCCESS / DATA_COMPLETE, and the craft retained

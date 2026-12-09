@@ -262,12 +262,11 @@ scenario_up() {
     fi
     uv run python -m codegen.emit_store --scenario "$SCENARIO" || return 1
 
-    # A fresh craft boots an EMPTY store (law 2026-11-27). /cf/img and the
-    # store's manifest live in the host build tree, which survives every `down`
-    # - a swapped-in scenario used to adopt the DEAD world's frames: the boot
-    # census faithfully restored a ledger of files this world could never have
-    # made (play-session scar: a fresh snap craft booted full, refused its own
-    # captures as over-capacity, and published an inventory of 512 ghosts). The
+    # A fresh craft boots an EMPTY store. /cf/img and the store's manifest live
+    # in the host build tree, which survives every `down`, so a swapped-in
+    # scenario would adopt the previous world's frames: the boot census would
+    # faithfully restore a ledger of files this world could never have made, and
+    # the craft would refuse its own captures as over-capacity. So the
     # recorder's stage is swept at every `up`, beside the startup tables and the
     # build list the door already re-lands: an empty store is a scenario fact,
     # not inherited scenery.
@@ -276,7 +275,7 @@ scenario_up() {
     # two places that speaks it. The other is the craft's own boot script
     # (orrery_defs/cpu1/container-start), because this door was never the whole
     # fence: a bench that `docker run`s its own craft and flies the world on the
-    # host venv skips `up` entirely, and on 2026-11-30 the first full ladder paid
+    # host venv skips `up` entirely the first full ladder paid
     # for that - startup-table's "no eye declared" leg woke on 132 frames two
     # camera benches had recorded and failed its empty-store precondition on
     # inherited bytes, while the claim it exists to grade (the camera stayed
@@ -327,10 +326,10 @@ scenario_up() {
     # craft lands its wake list by copying cf/cfe_es_startup.<vehicle>.scr
     # over the single cf/cfe_es_startup.scr the yard shares, and ES opens that
     # file seconds into its own boot - so two craft booting together let the
-    # last copier decide who woke what (formation_eye 2026-11-25: the chief
-    # booted the deputy's table and lost its eye while the world kept
-    # rendering). Starting each craft only after the previous one has spoken
-    # its boot sentence makes the copy exclusive by construction.
+    # last copier decide who woke what: one vehicle would boot the other's
+    # table and lose the organs its own scenario declared, while the world kept
+    # rendering and said nothing. Starting each craft only after the previous
+    # one has spoken its boot sentence makes the copy exclusive by construction.
     local -a wave0=("sync" "world")
     [ "${COMPOSE_PROFILES:-}" = "camera" ] && wave0+=("camera")
     $COMPOSE up -d --remove-orphans "${wave0[@]}" >/dev/null
@@ -442,9 +441,9 @@ fleet_down() {
     # over the shared cf/cfe_es_startup.scr at every boot whose ORRERY_VEHICLE
     # matches a table on disk, so dead scenario tables are a booby-trapped
     # union: the next bare or -e ORRERY_VEHICLE boot re-lands the dead wake
-    # list whenever it knocks (cam_downlink 2026-11-27: a twin_ops chief.scr
-    # three scenarios dead stole the camera from the request leg, and the
-    # clobbered base took the next two benches with it). up sweeps before it
+    # list whenever it knocks: a wake table left behind by a scenario long gone
+    # silently replaces the current one, and the craft loses the organs that
+    # table does not name. up sweeps before it
     # writes; down must sweep after, or "quiet yard = all-parts union" is a
     # sentence with a hole in it. The glob covers the factory planes too:
     # every build tree the yard can mount is swept with the yard.
@@ -600,7 +599,7 @@ case "$command" in
         # per-bird boot gate AFTER the init, which refuses any binary that
         # cannot vouch for this tree. Refusing here instead was how the
         # stranger's first `up` died on a fresh clone (first-bird bench,
-        # 2026-12-01: the door no owner ever walked, because no owner
+        # the door no owner ever walked, because no owner
         # ever had an unbuilt machine).
         if [ -x "cfs_mission/mission/build/exe/cpu1/core-cpu1" ] ||
                 "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -q orrery-; then

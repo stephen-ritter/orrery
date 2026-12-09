@@ -69,7 +69,7 @@ SC_TimeAccessor_t SC_LookupTimeAccessor(SC_TimeRef_Enum_t TimeRef)
 /*                                                                 */
 /* ORRERY TAG LAW (mission graft - see README.md):                 */
 /*                                                                 */
-/*   An SC_AbsTimeTag_t (LAW v2, 2026-12-07) is a PACKED PAIR:     */
+/*   An SC_AbsTimeTag_t  is a PACKED PAIR:     */
 /*   seconds u32 in the high 32 bits, fraction of a second in the  */
 /*   low 16, in units of 1/65536 s (~15.3 us). Upstream truncated  */
 /*   the CFE clock to whole seconds and split those across the     */

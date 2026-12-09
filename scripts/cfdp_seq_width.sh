@@ -3,7 +3,7 @@
 # field whose width is a MIB value. The vendor default is 1 byte (sequence_number_length = 0,
 # meaning "1 byte"), so the engine can only number 256 transfers before its ids stop fitting.
 #
-# Measured 2026-12-08: the counter crossed 256 mid-sweep and fourteen seats went red at once.
+# Once the counter crossed 256 mid-run, every transfer seat went red at the same moment.
 # The file always landed - CF said "CF 84: ... successfully retained file as
 # /cf/u712237ats.tbl" - but the craft echoed the id that FIT: the bench's 23__268 came back as
 # transaction 23:12, temp file /cf/tmp/23_12.tmp. The engine looked up 268, found nothing, and

@@ -9,7 +9,7 @@ must change nothing — no counter move, and an EVS complaint — because the
 gateway accepts commands on the uplink port only. Offsets and MsgIds come
 from codegen/eds_model, the same source the COSMOS defs and gs_tcp table use.
 
-(The witness was the bundle's HK app until the 2026-11-27 prebaked purge
+(The witness was the bundle's HK app until the prebaked purge
 retired it; the mission's own OBC housekeeping took over - same shape, and
 closer to what an operator actually commands.)
 
