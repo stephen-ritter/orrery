@@ -145,6 +145,28 @@ def _listed(*args: str) -> str:
     return result.stdout
 
 
+def test_only_accepts_a_list_so_a_targeted_reflight_costs_one_sweep() -> None:
+    """Two gates asked for, one plant sweep paid.
+
+    A single fragment forced a choice between flying unrelated gates one plant at
+    a time and flying the whole census "to be safe" - the exact reflex this rework
+    exists to remove. A fragment that matches nothing must still match nothing:
+    a typo that quietly selected everything would be worse than no flag at all.
+    """
+    single = _listed("--only", "modes")
+    assert "] modes" in single, single
+    assert "] burn" not in single, "a single fragment matched beyond its name"
+
+    listed = _listed("--only", "modes,burn,fuel,clock")
+    for name in ("modes", "burn", "fuel", "clock"):
+        assert f"] {name}" in listed, f"--only list dropped {name}"
+
+    assert "[census" not in _listed(), "the default path flew a census gate"
+    assert not [
+        ln for ln in _listed("--only", "no_such_gate").splitlines() if ln.startswith("  [")
+    ], "a fragment that names nothing selected something"
+
+
 def test_the_census_tier_is_held_back_without_being_lost() -> None:
     """The whole point of the tier, and the whole risk of it, in one test.
 

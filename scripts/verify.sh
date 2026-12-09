@@ -10,6 +10,7 @@
 #   scripts/verify.sh --tier live          the fleet ladder (needs the yard)
 #   scripts/verify.sh --list               the plan and what each check proves
 #   scripts/verify.sh --only fleet-fly      one check, by name fragment
+#   scripts/verify.sh --only clock,modes   several, in one pass (comma list)
 #
 # TIERS ARE CUMULATIVE, on purpose. `--tier live` also runs offline and build,
 # because scripts/fleet.sh launches the ALREADY-BUILT cfs_mission/mission/build/
@@ -177,15 +178,32 @@ if [ -n "$ONLY" ] && [ "$WANTED_TIER" -lt "${TIER_RANK[census]}" ]; then
 fi
 
 # --- plan -------------------------------------------------------------------
+# `--only` takes one name fragment or a comma-separated list: `--only clock,modes`
+# flies both in ONE pass - one offline tier, one build, one yard sweep. Asking for
+# two gates and paying for two plants is what made a targeted re-flight feel
+# expensive enough to skip, and "I'll just run the sweep" is how 3.3 hours came
+# back on a Tuesday. A fragment that matches nothing still selects nothing, so a
+# typo says so in the plan rather than quietly flying less.
+wanted_by_name() {
+    local name="$1" frag
+    [ -z "$ONLY" ] && return 0
+    local IFS=','
+    for frag in $ONLY; do
+        frag="${frag// /}"
+        [ -n "$frag" ] || continue
+        # shellcheck disable=SC2254  # the fragment is the pattern, that is the feature
+        [[ "$name" == *"${frag//\*/*}"* ]] && return 0
+    done
+    return 1
+}
+
 selected() {
     local entry tier name proves cmd tag rank
     for entry in "${GATES[@]}"; do
         IFS='|' read -r tier name proves cmd tag <<<"$entry"
         rank="${TIER_RANK[$tier]}"
         [ "$rank" -le "$WANTED_TIER" ] || continue
-        if [ -n "$ONLY" ] && [[ "$name" != *"$ONLY"* ]]; then
-            continue
-        fi
+        wanted_by_name "$name" || continue
         printf '%s\n' "$tier|$name|$proves|$cmd|$tag"
     done
 }
