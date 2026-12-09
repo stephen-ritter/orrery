@@ -69,7 +69,7 @@ class TestGateLaw:
     def test_unarmed_link_or_bypassed_opens_and_nothing_else(self) -> None:
         """Three doors open it - and only the verdict-plus-default closes it.
 
- The verdict is now the world's why-dark: LINK
+        The verdict is now the world's why-dark: LINK
         opens, BOTH darknesses shut, and an unknown code obeys as dark -
         only zero opens a door. The fail-open before the first row is the
         ABSENCE law, kept deliberately (a design decision, not

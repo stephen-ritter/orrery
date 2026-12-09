@@ -74,7 +74,7 @@ DARK_WORDS = {0: "LINK", 1: "BELOW HORIZON", 2: "BELOW MARGIN"}
 def gate_open(contact_seen: bool, dark_code: int, bypass: bool) -> bool:
     """The door law: unarmed (no station referenced) or LINK or bypassed.
 
- The verdict the door obeys is the world's why-dark:
+    The verdict the door obeys is the world's why-dark:
     both darknesses shut, LINK opens, and only LINK opens - an unknown
     code obeys as dark, because the defs' dictionary is the contract and
     a code beyond it is a drift the door must not launder into "open".
