@@ -18,7 +18,7 @@ touches:
 | The plant | Devices exist or they don't. Delete `[[camera]]` and the world has no eye: no renderer is asked for, the OPNAV provider never joins the observer set. | `sim/forge_scenario.py` builds the Basilisk world from the file alone. |
 | The wire | Which knowledge frames cross to flight software. | Rows in `registry/parts.toml` claim topics; `RigChannel` refuses to stream a frame whose part the scenario never mounted. Absence is declared, not zero-filled. |
 | The ground's horizon | Which places on the planet a vehicle speaks to — and therefore *when its wire exists at all*. | `[[ground_station]]` is a registry of sites, `ground_stations = [...]` a vehicle's reference to them; the world samples the horizon every tick and `gs_tcp` plus the truth gateway enforce it. Reference no station and the wire stays the always-on wire: byte-identical, gate never armed. |
-| The link's noise floor | *When that wire is worth anything*: a tie can declare a CNR floor, and the electrical contact it defines is narrower than the horizon — it opens late and closes early, or not at all. | `[[spacecraft.link]]` declares the floor and the craft-end antenna; the world's `LinkBudget` measures, derives the why-dark code (LINK / BELOW HORIZON / BELOW MARGIN), and both doors obey that code alone — the threshold itself never crosses the wire. `check_fade.sh` and `check_exhibit.sh` fly the disagreement. |
+| The link's noise floor | *When that wire is worth anything*: a tie can declare a CNR floor, and the electrical contact it defines is narrower than the horizon — it opens late and closes early, or not at all. | `[[spacecraft.link]]` declares the floor and the craft-end antenna; the world's `LinkBudget` measures, derives the why-dark code (LINK / BELOW HORIZON / BELOW MARGIN), and both doors obey that code alone — the threshold itself never crosses the wire. the two seats that flew the disagreement were retired with the fleet on 2026-12-09. |
 | The message shapes | The byte contract of every packet, on flight and ground alike. | `codegen/eds2cosmos.py` generates the COSMOS definitions and the `gs_tcp` MsgId table from the cFS EDS; `edslink` builds the simulator side from the same XML list, so the two cannot drift. An entry's `<States>` ride the same route, so a screen reads `IN CONTACT` or `FORCE-LINK` instead of a bare 1. |
 | The spacecraft's wake-up | Which flight-software apps the core starts. | `codegen/emit_startup.py` derives the ES startup table from the scenario per vehicle; the yard door lands it, and a craft boots its own table or refuses to boot. See below. |
 | The station's offering | Which commands and packets the operator is offered for a vehicle. | `codegen/eds2cosmos --scope-scenario` cuts the COSMOS dictionary to the same wake list: no button for an app the vehicle never wakes. |
@@ -115,11 +115,11 @@ the discipline the previous one taught:
    byte-identical to the catalog a test can pin; `CFE_*` commands are nobody's
    to scope away (the core always boots), and frames riding the generic
    consumer stay defined — they are shared vocabulary, scoped by row-landing
-   on the wire, not by the boot record. `scripts/check_ground_scope.sh` flies
-   the station itself: a strict plugin variant (versioned below the shipped
-   one, so a restart can only wake the catalog) loads, the buttons vanish for
-   the cameraless chief while the unscoped deputy keeps them, and the catalog
-   restore brings them back. The craft's own timer obeys the same list:
+    on the wire, not by the boot record. The station's own scope - a strict plugin
+    variant, versioned below the shipped one so a restart can only wake the
+    catalog - was flown by a seat, retired with the fleet on 2026-12-09: the
+    buttons vanishing for a cameraless vehicle while an unscoped one keeps them.
+    The craft's own timer obeys the same list:
    the schedule table (`orrery_defs/tables/sch_lab_table.c`) is compiled
    into every image and fires onboard, so it may speak only to the core
    and the baseline organs — `tests/test_schedule_law.py` pins the ledger
@@ -141,10 +141,9 @@ the discipline the previous one taught:
    door for free — what the manifest cannot serve, it must not compile.
    Provenance multiplies honestly: the fragment enters the stamp, so an image
    built for one scenario's list fails another's check, and `down` sweeps the
-   fragment back to the union. `scripts/check_scenario_image.sh` flies the
-   plane itself: cut world with no object file and a beacon that streams
-   everything but the eye, whole world with the file and CAM_HK answered,
-   union restored.
+fragment back to the union. The plane itself used to be flown by a seat: cut
+world with no object file and a beacon streaming everything but the eye, whole
+world with the file and CAM_HK answered, union restored.
 
 ## The law that keeps it honest
 
@@ -158,9 +157,8 @@ grades its own homework — the standing digest anchors, pinned from physics
 rather than from any declaration, are what keep this a factory instead of a
 hall of mirrors.
 
-`scripts/check_startup_config.sh` is that rule made flesh: the same
-command sentence, flown on a vehicle that declared an eye (`CAM_HK` arrives)
-and one that never did (the raw beacon stays silent, the booted table is
-named in the container's record). `scripts/check_ground_scope.sh` is its
-ground-side twin: the verdict is what the station's own dictionary offers,
-read back from the station's own API.
+`scripts/mission.sh` keeps the first half of that rule live: the same command
+sentence, read on a vehicle that declared an eye (`CAM_HK` arrives) while the
+beacon stays silent about organs it never declared. The station-side twin - the
+verdict read back from the station's own dictionary - was a seat, retired with
+the fleet on 2026-12-09 and not yet a chapter.

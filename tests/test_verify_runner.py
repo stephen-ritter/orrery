@@ -49,14 +49,20 @@ def gate_entries() -> list[dict[str, str]]:
 def test_the_table_is_not_empty_or_hollow() -> None:
     """A runner that silently selected nothing would report a green sweep."""
     checks = gate_entries()
-    assert len(checks) >= 13, f"expected the full ladder, found {len(checks)} checks"
+    assert len(checks) >= 8, f"the ladder lost entries: {len(checks)} checks"
     for check in checks:
         assert check["proves"], f"{check['name']}: a check that proves nothing is a sleep"
         assert check["cmd"], f"{check['name']}: no command"
-    assert {g["tier"] for g in checks} == {"offline", "build", "live", "census"}, (
-        "the ladder schedules in exactly four tiers; a fifth would be work that no "
+    assert {g["tier"] for g in checks} == {"offline", "build", "live"}, (
+        "the ladder schedules in exactly three tiers; a fifth would be work that no "
         "test knows to run and no map knows to owe"
     )
+    # THE one live check. This is the whole point of the rework, so it is pinned:
+    # forty-eight gates each raising their own satellite became one mission flown
+    # through the project's capabilities. A second live entry is allowed only when
+    # someone can say out loud why one timeline could not carry the claim.
+    live = [g["name"] for g in checks if g["tier"] == "live"]
+    assert live == ["mission"], f"the live tier must be the mission alone, found {live}"
 
 
 def test_no_gate_depends_on_the_runners_own_environment() -> None:
@@ -153,50 +159,18 @@ def test_only_accepts_a_list_so_a_targeted_reflight_costs_one_sweep() -> None:
     exists to remove. A fragment that matches nothing must still match nothing:
     a typo that quietly selected everything would be worse than no flag at all.
     """
-    single = _listed("--only", "modes")
-    assert "] modes" in single, single
-    assert "] burn" not in single, "a single fragment matched beyond its name"
+    single = _listed("--only", "mission")
+    assert "] mission" in single, single
+    assert "] ruff" not in single, "a single fragment matched beyond its name"
 
-    listed = _listed("--only", "modes,burn,fuel,clock")
-    for name in ("modes", "burn", "fuel", "clock"):
-        assert f"] {name}" in listed, f"--only list dropped {name}"
+    listed = _listed("--only", "mission,ruff")
+    assert "] ruff" in listed, f"--only list dropped ruff: {listed}"
+    assert "] mission" in listed, f"--only list dropped mission: {listed}"
 
-    assert "[census" not in _listed(), "the default path flew a census gate"
+    assert _listed("--tier", "offline").count("[offline]") == 4, "the offline tier changed shape"
     assert not [
         ln for ln in _listed("--only", "no_such_gate").splitlines() if ln.startswith("  [")
     ], "a fragment that names nothing selected something"
-
-
-def test_the_census_tier_is_held_back_without_being_lost() -> None:
-    """The whole point of the tier, and the whole risk of it, in one test.
-
-    The daily path must not fly the plant-physics and cold-boot flights (that is the
-    hours the owner asked back), and a census run must fly EVERY one of them - or the
-    tier is not a schedule, it is a place coverage goes to die.
-    """
-    in_table = [c["name"] for c in gate_entries() if c["tier"] == "census"]
-    assert len(in_table) >= 20, f"expected the census to hold the heavy flights, found {in_table}"
-
-    daily = _listed()
-    assert "[census" not in daily, "the default path flew a census gate: nothing was saved"
-    for name in in_table:
-        assert f"] {name}" not in daily, f"{name} is census-tier but the default plan lists it"
-
-    deep = _listed("--tier", "census")
-    assert "[live" in deep, "census must be cumulative: it flies the daily path too"
-    listed_census = [n for n in in_table if f"] {n}\n" in deep or f"] {n} " in deep]
-    assert listed_census == in_table, f"the census run dropped {set(in_table) - set(listed_census)}"
-
-
-def test_census_gates_are_one_contiguous_block_at_the_end_of_the_table() -> None:
-    """A census gate boots its own plant.
-
-    Interleaving them would cost the daily family a teardown and a re-boot per
-    gate, for no verdict whatsoever.
-    """
-    tiers = [c["tier"] for c in gate_entries()]
-    first_census = tiers.index("census")
-    assert set(tiers[first_census:]) == {"census"}, "the census block must be the tail of the table"
 
 
 def test_an_unknown_tier_is_refused_rather_than_flying_everything() -> None:

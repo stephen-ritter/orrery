@@ -389,10 +389,17 @@ def test_every_container_launcher_demands_provenance() -> None:
     floor only proves the glob found the yard; the invariant is the forgotten
     list, so deleting a launcher never weakens this test.
     """
-    # "./container-start" is the LAUNCH form; verify.sh names the path in prose
-    # only, and prose does not need a guard bolted to it.
-    launchers = sorted(p for p in SCRIPTS.glob("*.sh") if "./container-start" in p.read_text())
-    assert len(launchers) >= 3, f"the glob found no yard: {launchers}"
+    # The launch forms are `./container-start` (a hand-run craft) and `$COMPOSE up`
+    # (the yard, which is how every craft is raised now that the seat drivers are gone).
+    # A count floor of three was a fact about the old fleet, not about the law: it would
+    # have failed on a tree that had simply become smaller and quieter. What still matters
+    # is that a launcher exists to be guarded, and that none of them forgot the stamp.
+    launchers = sorted(
+        p
+        for p in SCRIPTS.glob("*.sh")
+        if "./container-start" in (text := p.read_text()) or "$COMPOSE up" in text
+    )
+    assert launchers, "no script launches a craft: this guard's subject has moved, name where"
 
     forgotten = [
         p.name
@@ -539,17 +546,29 @@ def test_the_factory_face_is_a_launcher_fact_not_a_mount_accident() -> None:
     the first factory-labeled fly mounted only the repo, and the run
     silently flew the union. This test is why that cannot recur.)
     """
-    for name in ("fleet.sh", "fly_fleet.sh"):
-        text = (SCRIPTS / name).read_text()
-        assert "ORRERY_FACTORY:-0" in text, f"{name} never reads the switch or defaults it wrong"
+    text = (SCRIPTS / "fleet.sh").read_text()
+    assert "ORRERY_FACTORY:-0" in text, "fleet.sh never reads the switch or defaults it wrong"
 
     fleet = (SCRIPTS / "fleet.sh").read_text()
     assert 'ORRERY_VEHICLE="${_fact%% *}" bash "$REPO/scripts/firmware.sh" check' in fleet
     assert "emit_applist --sweep-all" in fleet, "down left factory fragments standing"
 
-    fly = (SCRIPTS / "fly_fleet.sh").read_text()
-    assert '-v "$REPO/cfs_mission/mission/build-$name:/work/cfs_mission/mission/build"' in fly
-    assert '-e "ORRERY_VEHICLE=$name"' in fly, "a factory container forgot whose bird it is"
-    assert 'grep -q "startup table: scenario door"' in fly, (
+    # The per-bird plane used to be mounted by `scripts/fly_fleet.sh`; the yard is the only
+    # launcher now, so the same law is pinned where it lives today: the launcher DECLARES
+    # each bird's plane and compose mounts that declaration. A mount that happens to exist
+    # is the poisoning doctrine's named enemy, which is why both ends of the handover are
+    # asserted rather than one.
+    assert "ORRERY_PLANE_" in fleet and "mission/build-" in fleet, (
+        "fleet.sh no longer declares each factory bird's plane: the face would be chosen by "
+        "which build directory happens to be on disk"
+    )
+    compose = (REPO / "compose.yml").read_text(encoding="utf-8")
+    assert (
+        "${ORRERY_PLANE_CHIEF:-./cfs_mission/mission/build}:/work/cfs_mission/mission/build"
+        in compose
+    ), "compose no longer mounts the declared plane: a factory boot would silently fly the union"
+    # and the boot wait still demands the sentence that proves the craft woke through
+    # the scenario door rather than a table somebody left on disk
+    assert 'grep -q "startup table: scenario door"' in fleet, (
         "the boot wait stopped demanding the door"
     )

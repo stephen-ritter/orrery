@@ -172,7 +172,8 @@ def phase2(
     command. A leg whose command vanished - a closed link gate swallows
     uplinks silently by law, which is exactly how the first flight of these
     legs failed leg 2 while its bytes looked fine - must fail loudly, never
-    pass on silence. The bench declares its gate bypass in check_clock.sh.
+    pass on silence. A bench that needs the wire during a blackout declares the
+    plant's own gate bypass, never a command.
     """
     ok = True
     wall_end = time.monotonic() + deadline_s

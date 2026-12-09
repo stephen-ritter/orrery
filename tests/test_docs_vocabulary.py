@@ -22,7 +22,7 @@ HANDBOOK = sorted(DOCS.glob("*.md"))
 PAGES = [*HANDBOOK, REPO / "README.md"]
 
 # Private vocabulary: phase numbers, decision ids, and the short names of working
-# rounds. Uppercase on purpose: `check_beacon_tables.sh` is a script a reader runs,
+# rounds. Uppercase on purpose: `BEACON` names a subsystem a reader looks up,
 # `Pn` is a name from the project's own plan.
 PRIVATE = re.compile(r"\b(?:D\d+|P\d[a-c]?|KN2?|REG|OB(?:\([ab]\))?|CAM|ASM|R\d)\b")
 LINK = re.compile(r"\]\((\w+\.md)\)")

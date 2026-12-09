@@ -22,8 +22,7 @@ differs in — copy the nearest and edit, don't write from scratch:
 | `chief.toml` | one vehicle, the operations plant: wheeled, sensed, no eye |
 | `twin_ops.toml` | two vehicles in one world, mounted differently — the heterogeneity witness |
 | `camera_ops.toml` | the eye declared: a `[[camera]]` block and the part that brings it |
-| `camera_record.toml`, `camera_downlink.toml` | the eye with its file planes: store-to-ground and downlink acceptance |
-| `formation_eye.toml` | two vehicles where one's eye carries the other: a 100 m hover, its blob fitted against orbit geometry |
+| `camera_downlink.toml` | the eye with its file planes: a store the ground may request files from — the plant `scripts/mission.sh` flies |
 
 Every plant opens with the same three sections — `[simulation]` (duration, the
 world tick), `[world]` (one sun), `[environment]` (one magnetic field) — and
@@ -136,8 +135,9 @@ A scenario is accepted when, on the raw beacon, its frames stream (beacon,
 housekeeping, and every mounted part's row), the frames of organs it did not
 declare stay silent, the world's physics digests print at `down` beside the
 anchors they must not move, and `scripts/firmware.sh check` is green.
-`scripts/check_startup_config.sh` is that sentence flown for the declared
-organ — its `witness.py` is the pattern to borrow.
+`scripts/mission.sh` flies the declared plant end to end, and its scope chapter
+is exactly that sentence: an organ that was declared answers, and the beacon stays
+silent about the ones that were not.
 
 ## 6. The surfaces you configure
 

@@ -58,7 +58,8 @@ pair in `compose.yml`; `docs/adding_a_spacecraft.md` walks through it.
 ## Capabilities
 
 Every capability below is proven by the acceptance ladder:
-`bash scripts/verify.sh` runs the offline checks and the live benches.
+`bash scripts/verify.sh` runs the offline checks, the build, and THE MISSION:
+one satellite, ten features, one report (about five minutes).
 
 **Vehicle fleet from one scenario.** Each `[[spacecraft]]` block gets its own
 container, lockstep gate, port block, and COSMOS targets — all derived from the
@@ -160,12 +161,14 @@ file, never a command (during a blackout the uplink IS the refused thing):
 swept by `fleet.sh down`, and shown on the station as `GATE_STATE_TLM` on the
 truth target (`screens/link_gate.txt`). A vehicle that references no station is
 never armed and keeps the always-on wire, byte-for-byte the yard it always was.
-Three benches fly it unattended: `scripts/check_contact.sh` the whole
-horizon cycle (dark, AOS, LOS, bypass, release); `scripts/check_fade.sh` the
-margin's teeth — a pass the horizon opens and the door never does, and the
-console never once says IN CONTACT; `scripts/check_exhibit.sh` three sites on
-one track where the horizon never blinks and the wire opens and shuts inside
-it, on the handoffs to the ear that can actually hear.
+The horizon cycle (dark, AOS, LOS, bypass, release, and the margin's teeth —
+a pass the horizon opens while the door stays shut) was flown live by three
+seats until 2026-12-09, when the forty-eight-gate fleet was retired in favour of
+one mission. That mission commands the craft THROUGH the door and never asks the
+door to grade a horizon, so this cycle is enforced by the code path and its
+offline pins and is NOT currently flown by a live bench. Written here rather than
+deleted, because prose that implies coverage nobody runs is worse than an gap
+with a name.
 
 One box, one wire plan; port numbers are vehicle slot 0 (`chief`), each block
 derived from its scenario position.
@@ -206,6 +209,40 @@ is a loop the whole fleet turns together, not a pipeline. The tick's rate is the
 scenario's `[simulation.dt] fsw` — the same number that sets the Basilisk
 fswTask rate, read from the scenario file.
 
+## The mission
+
+One live check. `bash scripts/mission.sh` raises one satellite on the widest
+plant (`sim/scenarios/camera_downlink.toml`), flies it through the project's
+capabilities in a single timeline, and grades every claim from what the craft
+and the station actually said — then writes one report with one verdict and one
+wall time. Measured 2026-12-09: **10 features, 4m28s, one plant, one evidence
+bundle** (`/tmp/opencode/mission/bundle.json`).
+
+| Feature | What the verdict is made of |
+| --- | --- |
+| `boot identity` | the craft's own boot markers, sensor frames on the wire, camera housekeeping read |
+| `attitude control` | zero torque rows before authority, sixteen after; the loop's gains implied by 24 frames of data |
+| `command door` | counted accepts, both refusal modes, a resync, and a command obeyed after it |
+| `commanded imaging` | shutter pulses and frames recorded, both counters moved |
+| `store inventory` | the published manifest's file count reconciled against the craft's own counters |
+| `file downlink` | one frame pulled to the ground: size, `txn_stat=0`, and a hash taken from the craft **before** the request |
+| `scheduled actions` | an ATS image uploaded, loaded, validated, activated and started, its counter advanced, and a gain it applied that the ground never commanded |
+| `comms recovery` | the link re-dialled, the next request clean, the craft never restarted |
+| `scope` | what the plant declared against what the console names and the wire carries |
+| `reboot recovery` | back on a NEW boot stamp, counted commands, camera answering again |
+
+Chapter order is part of the claim: attitude runs **before** the command door,
+because the door's `FCS_ENABLE` is what makes torque rows exist at all. The
+world runs unpaced (`ORRERY_PACE_ARG=`) — every criterion here is in sim
+seconds, so pacing only buys wall time. The mission always tears the yard down
+first: a claim about a fresh plant is not the same claim about an inherited one.
+
+There used to be forty-eight live gates in thirty-eight shell files, each
+raising its own simulated satellite to prove one narrow thing in its own dialect
+of the same three idioms. They are gone; the deletion is the point, not a side
+effect. What was not carried into a chapter is named as uncovered in the docs
+rather than implied.
+
 ## The fleet
 
 The scenario file defines the fleet: block index is the port slot (block 0 uses
@@ -240,7 +277,7 @@ passed. To test inheritance deliberately, name it — `FRESH_STORE=0 fleet.sh up
 <scenario>` keeps the seeded stage and records that intent in `cf/KEEP_STORE`
 under the scenario's own name, so no other flight can borrow the exemption;
 `fleet.sh down` ends it. (`scripts/store_stage.sh status` shows what a boot would
-find. `check_cam_store.sh` is the bench the override exists for.)
+find.)
 
 ## Component registry
 
@@ -264,6 +301,6 @@ and the honest account of what remains hand-authored and why.
 | `docs/` | `adding_a_scenario.md`, `adding_a_sensor.md`, `adding_a_spacecraft.md` — the three ways to extend; `data_provenance.md` — the truth/knowledge boundary; `coverage.md` — generated from the ledger; `ICD.xlsx` — the human-facing wire document (generated: commands, telemetry, enumerations, bit positions) |
 | `edslink/` + `codegen/` | the mission EDS compiled to a runtime schema, and the generators that derive COSMOS defs, the ICD workbook, bus tables, and every identity surface a registered part claims from it |
 | `cosmos_plugin/` | the OpenC3 plugin: `SAT_<vehicle>` and `TRUTH_<vehicle>` targets, screens, and interfaces |
-| `scripts/` | `fleet.sh` (the standard entry point), `cosmos_stack.sh`, `verify.sh` (the acceptance ladder), and one `check_*.sh` per live bench |
+| `scripts/` | `fleet.sh` (the standard entry point), `cosmos_stack.sh`, `mission.sh` (the one live flight), `verify.sh` (the acceptance ladder) |
 | `tests/` | the offline half of the ladder: units, wire pins, codegen idempotence, pinned trajectory baselines |
 | `docker/` | the two image recipes, built by the init services or `scripts/image.sh` |

@@ -1,6 +1,7 @@
 """Truth-boundary acceptance: truth on its own ports, the boundary MEASURED.
 
-Two vehicles (scripts/check_truth_exhibits.sh flies the fleet); per vehicle: a flight
+Two vehicles (``ORRERY_SCENARIO=sim/scenarios/twin_ops.toml`` is the fleet this was
+built for); per vehicle: a flight
 target on the classic pair and a TRUTH target on the gateway port. Proven
 through JSON-RPC:
 

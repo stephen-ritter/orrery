@@ -53,7 +53,7 @@ example missions differ along exactly the axes a mission differs along:
 | `chief.toml` | one spacecraft: wheels, sensors, no camera |
 | `twin_ops.toml` | two spacecraft in one world, mounted differently |
 | `camera_ops.toml` | a spacecraft that declares a camera |
-| `formation_eye.toml` | two spacecraft where one's camera watches the other |
+| `camera_downlink.toml` | one spacecraft whose images reach the ground: the mission plant |
 
 ```bash
 cp sim/scenarios/chief.toml sim/scenarios/my_mission.toml
@@ -67,9 +67,8 @@ name the yard has never launched, and nothing else to edit anywhere:
 
 ```toml my-first-bird
 # my first bird: a file, a name of your own, and the yard builds everything
-# else. This is the whole file the yard needs - scripts/check_first_bird.sh
-# extracts it from the doc and flies it from a clean clone, so what you read
-# there is literally what launches.
+# else. This is the whole file the yard needs: `scripts/fleet.sh up` takes a file
+# like this one and launches it, so what you read here is literally what boots.
 
 [simulation]
 name = "my first bird"

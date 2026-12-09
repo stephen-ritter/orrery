@@ -46,7 +46,7 @@ The verdict also **decides whether either wire exists**: `gs_tcp` and the truth
 gateway both enforce the row they carry — dark ⇒ beacon and truth frames stop,
 uplink frames refused (EVS on the mission console; nothing onboard). That
 enforcement is the only field of any packet either bridge reads, and the audit
-is `scripts/check_contact.sh`; the bypass that holds the door open is a plant
+is `gs_tcp`'s own refusal path, loud on the mission console; the bypass that holds the door open is a plant
 file the shell writes, never a command on the gated path.
 
 An opinion is a device output, not a quantity the harness happens to know. Each
@@ -128,9 +128,10 @@ Ages read as a shape: one climbing is an instrument, all *source* ages frozen
 while `OBC_HK` keeps flowing is the world silent with the craft alive (the fit
 report's own age climbs uneventfully — its silence is health), and the armed
 control law has its own witness on the same silence (fcs's scheduler-beat
-watchdog, `ENABLED->SAFE`, latched, ground recovery). `scripts/check_fit_report.sh` flies
-all three reads live: the honest boot, the unfitted boot, and a `docker pause`
-of the world itself.
+watchdog, `ENABLED->SAFE`, latched, ground recovery). All three are the
+watchdog's own reads; the seat that used to fly them live — honest boot,
+unfitted boot, and a `docker pause` of the world — was retired with the fleet on
+2026-12-09.
 
 ## The rules
 
@@ -159,7 +160,7 @@ of the world itself.
    audit trail. A truth *downlink* is a window; a sim *uplink* is a hand.
 6. **The craft clock is physics-fed; the ground borrows it only by named
    authority.** Every sensor frame re-slaves MET to its own timecode before
-   the frame wakes anyone (`bsk_link`, measured by `scripts/check_clock.sh`),
+   the frame wakes anyone (`bsk_link`),
    so a decision made on a frame reads physics time. A ground `TIME SET` is
    therefore REFUSED while the frame holds authority (FOLLOW) — one authority
    at a time, so a set never quietly wins a tick against the next frame.
@@ -171,7 +172,7 @@ of the world itself.
 
 ## The machine-checked form
 
-`scripts/check_truth_exhibits.sh` (+ `sim/truth_exhibits.py`) per vehicle: truth and
+`sim/truth_exhibits.py` per vehicle: truth and
 knowledge interfaces both stream; `TRUTH_STATE_TLM` is fresh by advancing
 `SIM_TIME_S`; `|ω_truth|` vs `|ω_knowledge|` differ (>1e-6) yet agree
 (<3e-3) while coasting; **every landed registry row with a `truth_pair` exhibit
@@ -182,5 +183,5 @@ MRP at tick-exact epochs, both bounded by the manifest's own numbers
 `|ω|` fall **in the truth stream**; a `cmd` at the truth target fails with
 "does not exist" at the def layer; raw bytes written to the truth port are
 refused and logged; zero UNKNOWN-packet lines across all interfaces.
-`sim/wire_audit.py` adds the def-side half: every MsgId on the beacon is
+The def-side half of the same law is pinned offline (every MsgId on the beacon against its own definition): every MsgId on the beacon is
 byte-exact against its generated definition.

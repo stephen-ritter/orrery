@@ -7,8 +7,9 @@ fleet's union of wake lists, the eye appears only where a part mounted it (on
 any vehicle), core-shipped organs sit outside the cut, cmake's all-parts
 fallback stays equal to the inventory, the entailments refuse compilation with
 the boot door's sentence, and the build-time wake table can only name what the
-build actually compiled. The live half (scripts/check_scenario_image.sh) flies
-the plane itself.
+build actually compiled. The live half -- flying the cut plane and the whole
+plane and demanding the two different beacons -- was a seat, retired with the
+fleet on 2026-12-09.
 """
 
 from __future__ import annotations

@@ -345,8 +345,8 @@ def test_check_yard_refuses_a_vehicle_booting_the_fallback(tmp_path: Path) -> No
 def test_the_yard_door_lands_tables_and_waits_for_the_sentence() -> None:
     """fleet.sh writes the tables before `up` and demands the boot line.
 
-    The runtime proof belongs to the live ladder
-    (scripts/check_startup_config.sh); this is the cheap half: the door
+    The runtime proof belongs to the mission's ``scope`` chapter, which reads the
+    declared organ's housekeeping off a live craft; this is the cheap half: the door
     actually calls the generator, and a craft that boots the build default
     fails the wait instead of passing quietly.
     """

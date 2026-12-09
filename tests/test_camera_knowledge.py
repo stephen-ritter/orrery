@@ -444,9 +444,9 @@ def test_the_rig_is_wired_before_the_player_clock_starts() -> None:
 def test_the_formation_eye_holds_its_sister_on_the_boresight() -> None:
     """The formation plant's pointing promise, as a law, not a flight.
 
-    scripts/check_formation_eye.sh measures that the blob rides the frame
-    center and crawls per ephemeris; this test is what must be TRUE of the
-    scenario for that measurement to mean anything:
+    The formation plant's live bench measured that the blob rides the frame center
+    and crawls per ephemeris (retired with the seat fleet on 2026-12-09); this test
+    is what must be TRUE of the scenario for that measurement to mean anything:
 
     * the deputy sits straight BELOW the chief (radial, 100 m), each on the
       circular orbit of its own radius - the only relative motion is the

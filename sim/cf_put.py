@@ -4,9 +4,9 @@ The ATS arc needs a way to get a composed table image into the craft's /cf. Unti
 today the bench wrote it there directly - ``/cf`` is a bind mount of this tree, so
 "uploading" a table meant ``write_bytes`` on a host path. That is not an upload,
 and the moment the craft is a container on another box it is a lie. CFDP is the
-mission's existing file path, proven in the other direction by the downlink gate
-(``scripts/check_cam_downlink.sh``: the ground names a file from the manifest and
-receives it byte-identical), and the vendor engine behind ``CFDP_INT`` answers
+mission's existing file path, proven in the other direction by the mission's
+``file downlink`` feature (the ground names a file from the manifest and receives it
+byte-identical), and the vendor engine behind ``CFDP_INT`` answers
 ``POST /cfdp/put``. This module is the upload half of that pipe, with the words the
 yard measured for it.
 
@@ -312,7 +312,7 @@ def stage(name: str, data: bytes) -> str:
     The engine reads its source from a bucket (law 5), and the only door the yard
     has into that bucket for BINARY bytes is the bucket's own container: the
     gateway's bucket proxy wants a signed S3 request, and its JSON-RPC would carry
-    the image as a JSON string. ``scripts/check_cam_downlink.sh`` reaches the same
+    the image as a JSON string. ``sim/cam_probe.py`` reaches the same
     container the same way for the other half of this pipe.
     """
     check_stage_key(name)

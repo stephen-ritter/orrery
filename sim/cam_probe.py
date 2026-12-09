@@ -4,8 +4,8 @@ The acceptance this probe drives is the pair the phase was built to prove:
 CAM_HK (what the FSW COMMANDED) and BSK_LINK_CAM_STATE_TLM (what the device
 CONFIRMS) must converge - and their divergence is allowed to exist only in
 the flight-software refusal path, where EVS says so. Nothing here may move
-physics: the digest pair (control flight vs this spam cadence, flown by
-scripts/check_cam_command.sh) is the argument, this probe is the witness.
+physics: the digest pair (control flight vs this spam cadence) is the argument,
+this probe is the witness.
 
 Three modes:
 
@@ -19,7 +19,7 @@ Three modes:
            Verdict: every accept landed on BOTH views, every app refusal
            moved the error counter and nothing else, the record/transfer promises
            stayed at their honest zero (there: no record_rate in TOML).
-  record   the store outlet, flown by scripts/check_cam_record.sh: no
+  record   the store outlet: no
            uplink at all. The four-number report, CamState's RECORDED
            tally, and CamStorage's STORED ledger must fill up unprompted
            - while FramesTransferred stays zero until the ground asks for a file.

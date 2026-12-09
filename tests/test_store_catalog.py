@@ -109,7 +109,6 @@ def test_the_fleet_door_boots_every_world_on_an_empty_store() -> None:
     assert re.search(r"store_stage\.sh sweep", door), (
         "fleet.sh no longer sweeps the store stage inside up"
     )
-    # the override exists for exactly one subject - inheritance itself - and
-    # must announce itself; a silent FRESH_STORE=0 is a fence with amnesia.
-    bench = (REPO / "scripts" / "check_cam_store.sh").read_text(encoding="utf-8")
-    assert "FRESH_STORE=0" in bench, "the inheritance bench no longer names its override"
+    # The seat that tested INHERITANCE (a deliberate FRESH_STORE=0) is gone with the
+    # fleet it belonged to. What remains is the door's own law, and it is unchanged: a
+    # world that adopts its predecessor's /cf/img publishes an inventory of ghosts.

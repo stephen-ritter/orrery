@@ -124,7 +124,7 @@ run_cli setpassword >/dev/null 2>&1 || true
 #         referenced stations), and each TRUTH target's one file now carries
 #         TWO packets - the state frame (id 1) and the same verdict on the
 #         truth socket (id 2, topic-routed by the gateway) - which is what
-#         check_ground_access.sh grades field-for-field against each other.
+#         the offline pins in tests/test_contact_world.py grade field-for-field.
 # 0.1.26: the door closes (GROUND-LINK b). Each TRUTH target gains
 #         GATE_STATE_TLM (id 3): the gateway's own state - force-linked?,
 #         who spoke last, the latest verdict, rows seen, frames suppressed.

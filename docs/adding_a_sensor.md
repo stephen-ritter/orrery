@@ -285,9 +285,8 @@ Individual commands, when you want one of them:
 
 ```bash
 uv run pytest -q && uv run ruff check && uv run ruff format --check && uv run ty check
-uv run python -m sim.wire_audit 20                    # every stream against its own def
 ORRERY_SCENARIO=sim/scenarios/twin_ops.toml uv run python -m sim.truth_exhibits
-bash scripts/fly_fleet.sh                        # one world, two vehicles, both digests
+bash scripts/fleet.sh up sim/scenarios/twin_ops.toml   # one world, two vehicles
 ```
 
 A new wire is allowed to change **nothing in the attitude cadence** (the
@@ -367,7 +366,6 @@ a planted lie can never be mistaken for a broken spacecraft:
 # block first; concealment is the mirror image; a false digest needs no edit.
 FIT_HIDE=gnss       bash scripts/fleet.sh up sim/scenarios/twin_ops.toml   # streams, manifest denies
 FIT_DIGEST=deadbeef bash scripts/fleet.sh up sim/scenarios/twin_ops.toml   # stale firmware: FIT ABORT
-PROBES=denied bash scripts/check_fit_handshake.sh                                 # one canned probe, while iterating
 ```
 
 ## When it goes wrong

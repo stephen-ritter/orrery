@@ -99,7 +99,11 @@ def test_the_world_takes_scenario_duration_and_fit_knobs_from_the_environment() 
     cmd = SERVICES["world"]["command"]
     assert "${ORRERY_SCENARIO:-/work/sim/scenarios/twin_ops.toml}" in cmd
     assert "--duration ${ORRERY_DURATION:-600}" in cmd
-    assert "--zmq --pace" in cmd
+    # Pace is a SWITCH, not a hard-coded brake: unset keeps the yard's 1x watch mode
+    # (what every world has always flown), and an EMPTY value runs the world flat out,
+    # which is what scripts/mission.sh asks for because its claims are in sim seconds.
+    # The no-colon form is load-bearing: `${VAR:-x}` would treat empty as unset.
+    assert "--zmq ${ORRERY_PACE_ARG---pace}" in cmd
     assert "${ORRERY_FIT_ARGS:-}" in cmd
 
 

@@ -3,8 +3,9 @@
 The parser reads the layout measured from real yard recordings (module
 docstring of ``sim.viz_record``), so these tests build frames in that exact
 shape and demand the verdicts the bytes deserve. The full record leg - a
-real world, a real renderer - is ``scripts/check_viz_record.sh``'s; nothing
-here needs Basilisk's simulation, a socket, or the licensed player.
+real world, a real renderer - was a seat's, retired with the fleet on
+2026-12-09; nothing here needs Basilisk's simulation, a socket, or the licensed
+player.
 """
 
 from __future__ import annotations

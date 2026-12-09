@@ -215,7 +215,7 @@ services:
     command: >-
       /opt/engine/venv/bin/python -m sim.forge_scenario
       --scenario ${ORRERY_SCENARIO:-/work/sim/scenarios/twin_ops.toml}
-      --duration ${ORRERY_DURATION:-600} --zmq --pace
+      --duration ${ORRERY_DURATION:-600} --zmq ${ORRERY_PACE_ARG---pace}
       ${ORRERY_SIM_EXTRA:-} ${ORRERY_FIT_ARGS:-}
     stop_grace_period: 30s # SIGTERM ends the world at its tick boundary
 

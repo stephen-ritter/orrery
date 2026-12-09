@@ -208,7 +208,7 @@ scenario_up() {
     done
 
     # fit knobs: a world that lies about its fit prints the lie here and
-    # forwards it to the world verbatim (see scripts/check_fit_handshake.sh)
+    # forwards it to the world verbatim (see sim/fit_probe.py)
     local fit_args="" part
     for part in ${FIT_DECLARE:-}; do fit_args+=" --fit-declare $part"; done
     for part in ${FIT_HIDE:-}; do fit_args+=" --fit-hide $part"; done
