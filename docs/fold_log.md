@@ -70,6 +70,40 @@ not run by anything: the ladder no longer names them.
   names both suspect classes (dark = horizon, wrong = frames) instead of
   assuming either.
 
+## What the next session owes, with tonight's number
+
+**The rate measurement (2026-12-09, standing twin_ops yard, no load).** Read off
+the truth wire: 90 rows spanning `t=267.00 s` to `t=296.00 s` in 30.38 s of wall.
+
+- Raw: **0.95 sim-s per wall-s**.
+- Excluding the CLI's ~6 s connect-and-first-frame cost: **~1.19 sim-s per wall-s**.
+
+So the plant today runs at real time, and a phase that needs ten minutes of
+sim needs ten minutes of wall. The 3.3-hour sweep is therefore NOT paying for
+slow compute: it pays for **one boot per seat** and **wall-clock waits inside
+observers**. Two consequences, in priority order:
+
+1. The folds that matter most are the ones that share a boot, and those are the
+   plant-independent laws (the three landed here prove the loop). 44 seats left,
+   and the ledger says which claims still need homes.
+2. Real pacing above 1x is a CRAFT/world question, not a bench flag - the plant
+   is open-loop and the world-to-cFS frame handshake is the limiter. Nobody has
+   measured the handshake's ceiling yet; that probe (frames-per-second against a
+   duty-cycle sweep, open loop, before any promise of "10x") is the first
+   measurement of the next session, and it decides whether the grand tour buys
+   its speed from pacing or from phase design.
+
+**Not to be re-tried blind**: `clock`, `beacon-wrap`'s counted leg, `sc-boot`,
+`truth-exhibits` - each refused below, in full. The cheap next folds are
+`twin_ops`-native probe seats whose legs all live in the probe; everything else
+waits for the grand tour's own bench.
+
+**The receipt law, unchanged**: `state/last_full_sweep` still records the last
+true census (`d1da6a9`, 51/54). Three folded gates flying individually is not a
+census; when the folds accumulate, one census re-baselines the receipt and the
+impact resolver inherits from it.
+
+
 ## Attempts that were rejected by measurement (no seat died)
 
 - **`clock`** - `sim.clock_probe` grades wake-vs-frame clock agreement, which is
