@@ -7,7 +7,6 @@
 # transfer machinery is the Hohmann rung's; the one new law is sim/gaze.py,
 # and the arithmetic that phases this file lives in sim/rendezvous_ats.py.
 #
-#   scripts/check_rendezvous.sh            # the flight and its verdicts
 #
 # The numbers below are DERIVED, not folk-art: tests/test_rendezvous.py
 # re-computes every vector from sim.rendezvous_ats.plan() and refuses drift

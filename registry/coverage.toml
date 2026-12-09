@@ -113,7 +113,6 @@ carries that KNOWLEDGE (LOS + verdict flags), never the image. The exhibit
 grades the LOS against truth rotated into body, bounded by the declared FOV;
 the renderer itself is pinned by the renderer pin and mounts as a compose profile.
 When the world carries a second vehicle the same capture PAINTS it:
-scripts/check_formation_eye.sh flies a 100 m hover and fits the blob's crawl
 to the orbit law. Measured scale law - the default model renders TRUE-size
 (~2 m, legible 50-500 m, sub-pixel by ~1 km); named model_key meshes are
 authored for the planet view and render kilometers across up close, so they
@@ -163,17 +162,17 @@ command_path = """COSMOS/ground -> FCS_BURN quota -> fcs doors (nonsense and ove
 first_hop = "provider"
 scenarios = ["burn.toml", "fuel.toml", "hohmann.toml"]
 owner = "authority"
-why = """The quota law flies since 2026-11-27: the ground commands
+why = """The quota law flies: the ground commands
 {force, duration, axis}, the craft doors it and egresses one BurnCommand per tick
 (a silent craft stops thrusting by construction), the world allocates on-times
 group-wise against device caps and counts saturated ticks - claim 54.0 N s against
 applied 42.0 is the bench's published exhibit, not a discrepancy. Since the fuel
-rung (2026-11-28) the plant can declare a tank (bskforge fuel_tank): the world
+rung  the plant can declare a tank (bskforge fuel_tank): the world
 prices every tick's ask against the tank's native books, throttles what it cannot
 cover, and starves whole ticks at EXACT zero - while the craft, fuel-blind by
 design (no sensor, no fuel claim), keeps claiming what it was given. The fuel
 bench's published exhibit: claim 327 N s against applied 49.1, tank EXACTLY 0.0 kg,
-55 starved ticks. The Hohmann rung (2026-11-28) made fuel the MISSION budget: the transfer
+55 starved ticks. The Hohmann rung  made fuel the MISSION budget: the transfer
 is composed ground-side from plain FCS_BURN legs (no HOHMANN command exists, on purpose -
 primitives fly, procedures compose), leg 2 fires at the apoapsis MEASURED on the truth
 stream (radial-velocity flip; nothing predicted), and the verdict is the orbit itself -
@@ -196,7 +195,7 @@ command_path = "none by design: the tank drains through the burn door; nothing c
 first_hop = ""
 scenarios = ["fuel.toml", "hohmann.toml"]
 owner = ""
-why = """FUEL-BUS (2026-11-29): the world samples its own FuelTank outmsg onto
+why = """FUEL-BUS : the world samples its own FuelTank outmsg onto
 the bus every tick - the same read truth() reports, no re-derivation - so the
 operator watches the tank from downlink bytes alone. The craft stays
 fuel-blind by owner decision: subscribers = [], no app reads the ledger, and
@@ -259,7 +258,7 @@ command_path = "none by law: the budget watches; enforcement (load shedding, bro
 first_hop = ""
 scenarios = ["twin_ops.toml"]
 owner = ""
-why = """POWER rung (2026-12-01): the yard's first CRAFT-LEVEL hardware block.
+why = """POWER rung : the yard's first CRAFT-LEVEL hardware block.
 The plant samples its own electrical books onto the bus every tick - battery
 level and net, panel watts, each load side - every field the module's own
 report, so the frame's loads plus the array close on the battery net with no

@@ -782,13 +782,14 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
              * writes nothing that could disagree with it while the station is
              * bare. The pricing therefore stands on what the door knows:
              * GccStation counts the frames refused for WANT of a number (the
-             * station's bill to C2); GccLost counts frames refused for being
-             * OUT OF WINDOW, which no stamper would ever have saved. Today
-             * every writer but the yard is bare, so the columns are exactly
-             * bare-refusals and tagged-refusals; once C2 numbers the station,
-             * its refusals move from the first column to the second, and a
-             * row that reads GccStation=0 says the station owes C2 nothing
-             * more. The orderly-station assumption is the row's to state, not
+             * station's own bill until it stamps its commands); GccLost counts
+             * frames refused for being OUT OF WINDOW, which no stamper would
+             * ever have saved. Today every writer but the yard is bare, so the
+             * columns are exactly bare-refusals and tagged-refusals; once the
+             * station numbers its commands, its refusals move from the first
+             * column to the second, and a row that reads GccStation=0 says the
+             * station owes nothing more. The orderly-station assumption is the
+             * row's to state, not
              * the operator's to guess.
              * (The door outranks this branch already: a swallowed frame is
              * never counted as a cost.) */

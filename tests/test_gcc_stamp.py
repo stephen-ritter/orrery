@@ -1,4 +1,4 @@
-"""C2 law: the station's stamper is the yard's byte law, in the plugin's hands.
+"""The station's stamper applies the yard's byte law inside the plugin.
 
 The vehicle enforces `gcc == vcc + 1` and refuses the unnumbered, so the
 operator's station must number its frames - with THE SAME law the yard's probe

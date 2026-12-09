@@ -5,8 +5,9 @@ produce them - the yard's probes through `sim/gcc_link.py`, and the station thro
 protocol inside the COSMOS plugin - and one reader, `gs_tcp.c` in flight software.
 Three implementations of one wire is the classic way to lose a flight to endianness,
 and there is no Ruby on this host to execute the station's half, so what this file can
-do is pin the law completely on the ground side, pin it *literally* against the C that
-reads it, and leave the station's half a target it must be measured against in C2.
+do is pin the law completely on the ground side, pin it *literally* against the C
+that reads it, and leave the station's half a target it must be measured against
+when that half ships.
 
 What is proved here, rather than asserted:
 
@@ -104,8 +105,8 @@ def test_the_cost_model_is_the_same_law_in_both_languages() -> None:
     """The shadow of the station is one recurrence, in C and in python.
 
     Enforcement makes refusals routine, and the row answers the operator's real
-    question about a refusal - was it refused for WANT of a number (the
-    station's bill to C2) or OUT OF WINDOW (a fault no stamper saves)? The
+    question about a refusal - was it refused for WANT of a number (a sender
+    that does not stamp) or OUT OF WINDOW (a fault no stamper saves)? The
     vehicle keeps the station's modelled count at one recurrence: the number
     ANNOUNCED at the last resync, plus one per frame the door reads. The yard
     mirrors it, and the pin keeps the mirror from aging out: the gate grades

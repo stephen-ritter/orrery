@@ -837,7 +837,7 @@ class LockstepRig:
         sensor at boundary k sees the state the scan at k just produced, and
         torque commanded at tick k is consumed by the scan at k+1, applied over
         ``[k, k+1)`` - the clean one-sample hold. A plant scanned FASTER than
-        the control period (bskforge's dynamics/fsw split rates, W3) simply
+        the control period (bskforge's dynamics/fsw split rates) simply
         ticks only when a scan lands on a control boundary; the intervening
         scans integrate without commanding.
 

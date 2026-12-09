@@ -9,7 +9,6 @@
 # check's own assertion, not a silent gap.
 #
 #   scripts/fleet.sh up sim/scenarios/two_eyes.toml     (profile camera)
-#   scripts/check_two_eyes.sh                           (acceptance)
 #
 # Physics law inherited from camera_record.toml, unchanged and re-proven
 # here: pixels never touch torque. The trajectory digest of this flight must

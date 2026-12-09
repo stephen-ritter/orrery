@@ -14,7 +14,7 @@ a screen promises to show, the defs actually contain.
 
 Two judgement laws ride the same file, because both are about what a screen
 *is*: the count law's row must be on both vehicles in full, with its cure, its
-absence-reading and its limit in words (C1d), and no screen may act - the shell
+absence-reading and its limit in words, and no screen may act - the shell
 and the script runner are the control, which is the owner's design for anything
 that re-baselines a window (see `link_gate.txt`).
 """
@@ -132,8 +132,9 @@ def test_the_command_count_screen_is_the_account(
 ) -> None:
     """The count law's whole book, on both vehicles, or the rung is not operator-facing.
 
-    C1d's claim is small but specific: an operator can see what the craft owes and what
-    it refused, without a bench. The row is gs_tcp's own account (`GS_TCP_VCC_TLM`), so
+    The claim is small and specific: an operator can see what the craft owes and
+    what it refused, without a bench. The row is gs_tcp's own account
+    (`GS_TCP_VCC_TLM`), so
     the screen must show ALL TWELVE of its items - a silently dropped one is exactly the
     blank cell this file exists to catch, and the interesting ones (GCC_LOST vs
     GCC_STATION, LAST_BAD_*) are the ones an operator reaches for mid-incident.

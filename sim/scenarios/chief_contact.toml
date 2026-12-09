@@ -23,7 +23,7 @@
 #
 #   uv run python -m sim.forge_scenario --scenario sim/scenarios/chief.toml --duration 60
 #
-# Physics deltas from detumble_forge.toml (which stays frozen as the W3 parity
+# Physics deltas from detumble_forge.toml (which stays frozen as the parity
 # witness): actuation moves to the reaction wheels, the scan grid drops to
 # 0.1 s (wheel/sensor reality; the rig ticks on the 1 s control boundaries),
 # and the rate knowledge comes from the simulated IMU, not a Python model.

@@ -11,7 +11,7 @@
 # identity: it is written ONCE and every container compiles it in.
 #
 # The default is the OPERATIONAL fleet (the twin file is its superset:
-# orrery + deputy). Pure-sim plants (the W3 witness) never appear here -
+# orrery + deputy). Pure-sim parity plants never appear here -
 # they have no ground identity because nothing flies their target in COSMOS.
 #
 # After regenerating: bump GEM_VERSION in scripts/cosmos_stack.sh if the

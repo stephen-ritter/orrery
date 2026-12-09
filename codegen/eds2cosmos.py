@@ -381,7 +381,7 @@ def command_dictionary(packets: list[Packet]) -> dict[tuple[int, int], tuple[str
     """(MsgId, Fc) -> (name, payload bytes): what the spacecraft can judge.
 
     The one source of the schedulable-command law. Since sps retired
-    (2026-11-28) the only consumer is the ground: sim/ats_compose refuses an
+     the only consumer is the ground: sim/ats_compose refuses an
     ATS entry against these rows before any byte ships. Rows come from the
     same EDS model that emits the COSMOS cmd defs, so a command the operator
     can send is by construction a command the ground can name and pack -

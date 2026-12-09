@@ -586,7 +586,7 @@ SHARED_TOPIC_ALIASES: dict[str, set[frozenset[str]]] = {
 
 
 def test_no_two_packets_share_a_topic() -> None:
-    """One number, one packet - the collision the C1a audit walked into.
+    """One number, one packet: two packets must never share a topic id.
 
     GS_TCP_VCC_TLM was allocated 218 above "the top of the heap"; 218 was also
     BSK_LINK_CONTACT_STATE_TLM. Both apps published 0x08DA, the beacon forwarded

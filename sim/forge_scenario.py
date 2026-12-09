@@ -14,7 +14,7 @@ acked the frame. A scenario with ``[[spacecraft]]`` blocks is a fleet; a
 second vehicle is a block, never a second process fighting for the world.
 
 Two pieces of surgery make the forge plant behave exactly like the
-hand-written one (the W3 parity check demands a bit-identical trajectory):
+hand-written one (the parity check demands a bit-identical trajectory):
 
 * ``restore_effector_order`` - bskforge registers the spacecraft BEFORE its
   effectors (all priority -1), so the spacecraft update pulls the effector's
@@ -55,7 +55,7 @@ the plant's own sensor message the satellite's rate knowledge (bias from
 the TOML, random walk from Basilisk's own sensor default seed - measured,
 not assumed: this Basilisk builds every sensor with a non-zero RNGSeed, so
 bskforge's ModelTag-derived reseed never fires and renaming a vehicle
-cannot reseed the noise), otherwise the Python error model of the W3
+cannot reseed the noise), otherwise the Python error model of the parity
 witness stands. The frozen ``detumble_forge.toml`` has neither, so the
 parity digests ride the old paths untouched.
 
@@ -451,7 +451,7 @@ class ForgeBody:
 
         # Actuator: the TOML decides. A reactionWheels effector takes
         # the motor-torque path; without one, torque enters as body torque
-        # through the external port (the frozen W3 witness plant). The wheel
+        # through the external port (the frozen parity-witness plant). The wheel
         # array needs the same freshness fix as extFT.
         self._motor_msg = None
         self._wheel_sub = None
@@ -616,7 +616,7 @@ class ForgeBody:
         # satellite's rate source - its bias and random walk belong to the
         # plant (deterministic per scenario, no Python RNG: the walk rides
         # Basilisk's sensor default seed, which no rename reseeds). Without
-        # one, the Python error model of the W3 parity witness stands.
+        # one, the Python error model of the parity witness stands.
         self._imu_sub = None
         imu = next((s for s in sc_cfg.sensors if s.type == "imuSensor"), None)
         if imu is not None:

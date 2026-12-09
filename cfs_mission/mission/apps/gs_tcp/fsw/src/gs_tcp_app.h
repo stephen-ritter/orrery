@@ -181,7 +181,8 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  * link you cannot reach.
  *
  * TWO GROUNDS, TWO BOOKS. The yard writes numbered frames (sim/gcc_link.py) and
- * the operator's station writes them bare until C2, so a refusal has to say
+ * the operator's station writes them bare until it stamps its own commands, so a
+ * refusal has to say
  * whether it COST anything: GccStation counts refusals that would have been
  * LEGAL by count, GccLost counts frames that would have been lost even with a
  * number (out of window). "The station is unnumbered but orderly" and "the
@@ -311,8 +312,8 @@ typedef struct
     uint32   UplinkRefused;  /* command frames refused out of contact         */
     uint32   BlackoutCount;  /* edges into silence, this boot                 */
 
-    /* --- ground command count LAW (COMMAND-COUNT C1; see the prefix law
-     * above): accept iff gcc == (vcc + 1) mod 2^28, RESYNC exempt by msgid,
+    /* --- ground command-count law (see the prefix law above): accept iff
+     * gcc == (vcc + 1) mod 2^28, RESYNC exempt by msgid,
      * no count no obey. These are the numbers a reject quotes and a row
      * carries; the operator heals the window by reading them, never by
      * remembering them. ---------------------------------------------------- */
@@ -324,7 +325,7 @@ typedef struct
     uint32 StationNext;      /* the station's count, MODELLED: +1 for every   */
                              /* frame it writes, whatever the door decides.   */
     uint32 GccStation;       /* bare refusals: held for want of a number,     */
-                             /* which is what the station owes C2             */
+                             /* owed by the station until it stamps           */
     uint32 GccLost;          /* numbered frames refused: out of window, a     */
                              /* fault no stamper would ever have saved        */
     uint32 GccLast;          /* newest count read, refused or not            */

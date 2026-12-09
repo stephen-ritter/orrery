@@ -5,7 +5,6 @@
 # now". Every file in /cf/img is then a frame the ground asked for, and the
 # store's byte count is a count of commands.
 #
-#   scripts/check_cam_snap.sh   (flies this door: two pulses, two files, and
 #                                zero cadence sends for a streaming eye)
 #
 # The bench used to get this behavior by arithmetic - a record_rate pinned a

@@ -30,8 +30,8 @@ REPO = Path(__file__).resolve().parents[1]
 # interpreter and one checkout now serves two: a cp314 world on the host and a
 # cp312 world in orrery-bsk:dev. The container sets this to its own build -
 # host dist in a container python is not an old artifact, it's a broken one
-# (ImportError: undefined symbol: PyWeakref_GetRef was the W3 spike's first
-# container-world verdict: a C-extension mismatch measured as physics).
+# an ImportError over a C symbol is the first thing a mismatched container
+# world prints, and it reads like a physics failure until it is diagnosed).
 DIST = Path(os.environ.get("EDSLINK_DIST") or REPO / "edslink" / "dist")
 DB_NAME = "orrery"
 

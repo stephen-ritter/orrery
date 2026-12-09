@@ -111,7 +111,7 @@ prep() {
     # -D below does not reach it. A subordinate without the define fell back
     # to edslink/build and died on a fresh clone, where no gitignored
     # edslink/build exists - the host flow passed only because that accident
-    # of history sat on every host machine (first-bird bench, 2026-12-01).
+    # of history sat on every host machine.
     # The marker records WHICH WORLD prepared this plane - host cache or the
     # container's build-fsw - and every later pass honors that record.
     mkdir -p "$BUILD_DIR"

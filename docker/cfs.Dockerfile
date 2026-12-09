@@ -22,7 +22,7 @@
 # launchers boot the mission that way, so a root-owned build tree aborts PSP boot
 # with `open: Permission denied`.
 
-# Base pinned by digest, not tag (owner policy 2026-12-01: version pins are
+# Base pinned by digest, not tag (standing policy: version pins are
 # the cross-session contract). Bumping this line is a deliberate act.
 FROM ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
 

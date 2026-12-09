@@ -32,7 +32,7 @@ def core_xml_files(cfs_root: Path = CFS, inventory: set[str] | None = None) -> l
 
     cFE modules are the core: their packages ride every build, nobody's to
     refuse. Bundle APPS are not - the registry inventory decides which ones
-    exist at all (2026-11-27 prebaked purge): an app the mission never wakes
+    exist at all ( prebaked purge): an app the mission never wakes
     must not contribute packets the ground could command. The inventory is a
     parameter so tests can hand in a synthetic one; ``None`` loads the real
     registry lazily, keeping this module importable without codegen's rest.
@@ -68,11 +68,11 @@ def mission_app_xml_files() -> list[Path]:
 
     A mission that rewrites an app's wire law must rewrite its DICTIONARY too -
     otherwise firmware and ground describe two wires and nothing fails loudly
-    (the SC wake divergence of 2026-12 sat exactly there). So when this
+    (a wake-path divergence sat exactly there). So when this
     directory holds ``<name>.xml``, it replaces the core's ``<name>.xml`` in
     every generated artifact: COSMOS defs, the gs_tcp MsgId table, the EdsLib
-    runtime DB, and the fsw's eds_* profile. Widening is not graft-local
-    (TAG-LAW v2 finding, 2026-12-07).
+    runtime DB, and the fsw's eds_* profile. A widened field is not local to
+    one graft: every artifact that decodes it moves in the same commit.
     """
     return sorted((REPO / "cfs_mission/mission/apps").glob("*/eds/*.xml"))
 

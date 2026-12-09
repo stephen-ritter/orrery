@@ -19,8 +19,7 @@
 # THE CONTROL IS NOT THIS SCREEN (same owner design as the link door: the indicator
 # shows, an operator types the thing that re-baselines every writer on this window).
 # There are three candidate doors and they are NOT equally reachable - settled on the
-# live station on 2026-12-08, not reasoned, and re-graded every run by
-# scripts/check_count_screen.sh:
+# live station, not reasoned, and re-graded every run:
 #
 #   THE DOOR THAT ANSWERS FROM HERE - send the craft its re-baseline command:
 #       cmd("SAT_CHIEF", "GS_TCP_RESYNC")

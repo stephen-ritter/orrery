@@ -753,7 +753,7 @@ typedef struct
     uint32 Vcc;            /* last ground count accepted (28 bits)         */
     uint32 Accepted;       /* stamped frames obeyed since boot             */
     uint32 RejectedTagged; /* stamped frames refused: count was not VCC+1  */
-    uint32 RejectedBare;   /* unnumbered frames refused (station till C2)  */
+    uint32 RejectedBare;   /* unnumbered frames refused (unnumbered sender) */
     uint32 StationNext;    /* the station's count, MODELLED: what an orderly */
                            /* station would be writing right now           */
     uint32 GccStation;     /* bare refusals the model calls in-sequence    */

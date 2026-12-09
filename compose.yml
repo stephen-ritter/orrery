@@ -72,9 +72,8 @@ services:
         # the vehicle name belong to BASH inside the container (the env map
         # above hands the value across). One bare $ there and compose eats
         # it before bash ever wakes - the loop then built the UNION N times
-        # and no plane at all, which no bench caught because every factory
-        # bench to date built its planes itself (sparrow, 2026-12-01, was
-        # the first flyer to trust this door).
+        # and no plane at all - unnoticed until a flight actually trusted this
+        # door instead of building its own planes.
         "scripts/fetch_cfs.sh && cd cfs_mission && if [ -n \"$$ORRERY_FACTORY_VEHICLES\" ]; then for v in $$ORRERY_FACTORY_VEHICLES; do echo \"[factory] building plane $$v\" && ORRERY_VEHICLE=\"$$v\" ./build.sh all || exit 1; done; else ./build.sh all; fi",
       ]
 

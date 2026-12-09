@@ -24,15 +24,17 @@ Five legs and a ledger row, each one a sentence the design owes the operator:
               1, the last offender is the gapped count, and the boot marker is
               on the row - a stale ground reads as a boot, not a mystery. The row
               carries what enforcement COSTS, column by column: frames refused
-              for WANT of a number (the station's bill to C2 - here, the one
+              for WANT of a number (the station's own bill until it stamps -
+              here, the one
               bare frame) never share a column with frames refused OUT OF
               WINDOW (a fault no stamper would save - here, the replay and the
               gap). The vehicle's modelled station shadow is graded against
               its own anchor recurrence in sim/gcc_link.py.
 
-What this bench does NOT prove, stated plainly: the station is a second ground and
-still writes bare, so between this gate and C2 the station's traffic is refused -
-that is the ruling, and GccBare is C2's scoreboard. Nor does anything here touch
+What this bench does NOT prove, stated plainly: the operator's station is a second
+ground and still writes bare, so until it stamps its frames the station's traffic
+is refused - that is the ruling, and GccBare is the tally of that gap. Nor does
+anything here touch
 physics: the counter law rides a link-layer prefix, and the digest set proves the
 digests hold.
 """
@@ -374,7 +376,7 @@ def _grade(
         "bad_mid": msgid,  # ... and it knows which command lied
         "law": 1,  # strict, and the row says so
         # the COST of the law, column by column. The frame refused for WANT of
-        # a number is the yard's one bare frame (the station's bill to C2); the
+        # a number is the yard's one bare frame (a sender that does not stamp); the
         # frames refused OUT OF WINDOW are the replay and the gap - a fault no
         # stamper would ever have saved. The gate deliberately stages both: the
         # columns must not just exist, they must separate.
@@ -405,9 +407,9 @@ def _grade(
         f"({verdict['base']} -> {ctr.command}).\n"
         f"  the row closes the books: vcc={gcc_end} accepted={accepted} rejected=2 bare=1\n"
         f"  resyncs=1 last offender={gap_at}@{msgid:#06x} boot marker={boot}s law=strict.\n"
-        f"  the cost columns: want-of-a-number=1 (the station's bill to C2),\n"
+        f"  the cost columns: want-of-a-number=1 (a sender that does not stamp),\n"
         f"  out-of-window=2 (a fault no stamper saves), shadow={shadow} at the anchor.\n"
-        f"  the station still writes bare: those refusals are the ruling, and C2's scoreboard."
+        f"  the station still writes bare: those refusals are the ruling, and the tally."
     )
     return None
 

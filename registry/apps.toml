@@ -41,7 +41,7 @@
 # field delimiters, ';' as end-of-record, and '!' as end-of-file - it has NO
 # comments. This registry is the comment-free file's comment-bearing twin.
 #
-# --- 2026-11-27: the prebaked-app purge --------------------------------------
+# --- the prebaked-app purge --------------------------------------------------
 #
 # This inventory once carried thirteen modules the yard never spoke to: hk hs
 # lc mm sc md ds cs fm ci_lab to_lab sample_app sample_lib. An audit of every
@@ -169,8 +169,8 @@ stack = 131072
 when = "baseline"
 eds_packages = ["CF"]
 
-# 2026-11-28 sequence arc: the purge's own clause invoked - "the row comes
-# back and git remembers it was here". The stored-command arc decided to fly
+# The purge's own clause invoked here: "the row comes back and git remembers it
+# was here". The stored-command arc decided to fly
 # pristine upstream SC rather than grow SPS into a sequencer, so the row
 # returns with its bundle EDS package (the ground dictionary grows SC's own
 # packets). It boots LAST, the way the prebaked era booted it: the executor
@@ -182,7 +182,7 @@ eds_packages = ["CF"]
 # seat fails: sc measures its wakeup struct and refuses a frame that is not one.
 #
 # And the clause now runs the other way: with SC flying, sps was retired the
-# same total way (2026-11-28, Phase 3) - the row leaves the registry, its EDS
+# same total way Phase 3 - the row leaves the registry, its EDS
 # package leaves the defs, its MIDs go unclaimed and unrecycled. The purge's
 # "SPS is the stored-command service" line above stands as what the audit
 # believed that day; the service moved, and it moved to pristine upstream

@@ -59,10 +59,10 @@
           <Entry name="RejectedTagged" type="BASE_TYPES/uint32" shortDescription="stamped frames refused: count was not vcc + 1" />
           <Entry name="RejectedBare" type="BASE_TYPES/uint32" shortDescription="unnumbered frames refused (the station until C2 stamps it)" />
           <!-- What the law COSTS, column by column. GccStation counts frames
-               refused for WANT of a number (today: every station frame, the
-               station's bill to C2); GccLost counts frames refused for being
-               OUT OF WINDOW, a fault no stamper would ever save. A numbered
-               station moves its refusals from the first column to the second;
+               refused for WANT of a number (today: every frame from a station
+               that does not stamp); GccLost counts frames refused for being
+               OUT OF WINDOW, a fault no stamper would ever save. A station that
+               stamps moves its refusals from the first column to the second;
                StationNext is the modelled count behind the first (announced,
                plus one per frame read), stated on the row because an
                assumption a report relies on is an assumption a report shows.

@@ -24,7 +24,6 @@
 #   * Dayside +X start (sun at +X): the disc is full, the deputy is full-moon
 #     - the geometry where a rendered vehicle cannot hide in shadow.
 #
-# Launch:  scripts/check_formation_eye.sh (acceptance)   scripts/fly_fleet.sh this-file
 #
 [simulation]
 name = "orrery formation eye (sister vehicle in the chief's frame)"

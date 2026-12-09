@@ -3,7 +3,6 @@
 # the acceptance argument: with record_rate absent (or 0) the bird ships zero
 # image bytes and its digest is the untouched camera_ops anchor.
 #
-#   scripts/check_cam_record.sh            (control = camera_ops, this = record leg)
 #
 # downlink stays at its honest default (false): frames recorded are NOT yet
 # eligible for CF - that promise is the downlink flag's, and a dead outlet

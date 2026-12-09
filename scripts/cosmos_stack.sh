@@ -66,112 +66,14 @@ run_cli setpassword >/dev/null 2>&1 || true
 # telemetry froze when a microservice tried to read target files that were never
 # extracted. A script that rebuilds the gem every run must not accept a cached
 # load of a gem it just made; version bumps stay free to skip nothing now.
-# Bump GEM_VERSION whenever plugin.txt changes anyway - it names what is flying.
-# 0.1.5: the camera command surface (CAM_SET_CONFIG on its own interface).
-# 0.1.8: EDS strings reach the ground as typed STRING - CFDP_DOWN paths can be
-#        typed into the Command Installer; EOT filenames read as text.
-# 0.1.9: CAM_CMD FC 1 ManifestCmd - the store inventory has a ground name.
-#        (0.1.13 retired it: the store publishes its own inventory.)
-# 0.1.10: target descriptions tell the mission, not the working plan; the
-#         screens and defs a reader opens now read as the mission speaks.
-# 0.1.14: the prebaked purge - thirteen silent modules left the dictionary
-#         (63 -> 32 command packets, 298 -> 133 SPS rows). A station must not
-#         offer commands for apps that no longer boot.
-# 0.1.16: the truth frames grow the fuel ledger (TruthState 18 -> 22 f64:
-#         remaining/spent kg, starved/throttled ticks). Only TRUTH_* targets
-#         change: fuel is the world's book, never a beacon packet.
-# 0.1.17: OBC_HK grows MISSION_CLOCK_S - the mission clock as CFE_TIME reads
-#         it in a sensor frame's wake. The clock bench measures against it;
-#         a station decoding SAT_* telemetry sees the same clock the craft
-#         decides on.
-# 0.1.18: the sc revival (sequence arc): SC_CMD/SC_SEND_HK/SC_WAKEUP enter
-#         the command dictionary and SC_HK_TLM the frames - the ground now
-#         commands and reads the stored-command service. SC's WAKEUP entry
-#         is the nominal TC seat; the firmware wake is the sensor frame
-#         (orrery_defs/config/sc_msgid_values.h), which the ground never
-#         sends.
-# 0.1.19: sps retires - SPS_CMD/SPS_HK_TLM leave the dictionary (retired IDs
-#         stay holes, never recycled), and the wake law is corrected by
-#         measurement: the sensor frame made SC refuse its wakeup once a
-#         second at 8 B, so bsk_link now sends SC's OWN message on the 0.1.18
-#         seat above (SC_WAKEUP). The defs now describe what flies: the station
-#         can wake the sequencer with the packet the craft sends.
-# 0.1.20: the union door opens - codegen promotes FC-dispatched subtype
-#         payloads into dictionary commands (CFE_TBL_LOAD/VALIDATE/ACTIVATE,
-#         SC_START_ATS; FUNCCODE pinned as STATE+default). The stored-ATS
-#         ceremony can now be spoken with plain cmd() from Script Runner;
-#         the ATS image itself still crosses by CFDP, never by command.
-# 0.1.22: OBC_HK grows the fit report and the ages (88 -> 140 B): the verdict,
-#         the four masks, one Fitted byte per catalog hardware type (FITTED/
-#         UNFITTED/UNKNOWN - UNKNOWN until the world's manifest has been
-#         heard) and per-source staleness ages in world frames against one
-#         shared watermark. BSK_LINK_FIT_STATE_TLM is bus-internal like the
-#         step ack (the operator reads the mirror, never a second copy of
-#         the verdict).
-# 0.1.23: the fit screen arrives on both SAT targets (fit_report.txt): the
-#         mirrored verdict, the four masks, one row per catalog hardware
-#         type and the staleness ages - the operator's surface for the
-#         standing fit report, hand-written like every other screen.
-# 0.1.24: the fit screen's staleness labels retold for a change-only report:
-#         the fit-report age reads "ticks since it last spoke (silence is
-#         normal)" — the old "since last re-announcement" promised a beat the
-#         craft no longer sends, and an operator reading a frozen age should
-#         not have to know the seat law to know the craft is healthy.
-# 0.1.25: the contact rung joins the bus. SAT targets grow
-#         BSK_LINK_CONTACT_STATE_TLM (its MsgId: visible, best-station
-#         elevation and slant range - the union verdict across the vehicle's
-#         referenced stations), and each TRUTH target's one file now carries
-#         TWO packets - the state frame (id 1) and the same verdict on the
-#         truth socket (id 2, topic-routed by the gateway) - which is what
-#         the offline pins in tests/test_contact_world.py grade field-for-field.
-# 0.1.26: the door closes (GROUND-LINK b). Each TRUTH target gains
-#         GATE_STATE_TLM (id 3): the gateway's own state - force-linked?,
-#         who spoke last, the latest verdict, rows seen, frames suppressed.
-#         It flows ONLY while the wire is open, so "am I force-linked?" is a
-#         glance and the indicator's silence is the honest reading of
-#         enforce-out-of-contact. The sat-side defs are unchanged: the door
-#         cuts streams, it never invents packets.
-# 0.1.28: GROUND-LINK(c) grows ContactState to 80 B - CnrDb, MarginDb, RxPowerDbw,
-#        FsplDb, DarkCode (LINK / BELOW HORIZON / BELOW MARGIN) on both truth targets.
-# 0.1.27: the indicator learns to read itself. The EDS now carries the WORDS
-#         (eds_model parses <States> off an entry, the defs print STATE
-#         lines), so VISIBLE reads IN CONTACT / OUT OF CONTACT and the gate
-#         row reads ENFORCE / FORCE-LINK, DEFAULT / BOOT ENV / FLAG FILE
-#         instead of a bare 1. Same bytes, same offsets - only labels. Each
-#         TRUTH target gains screens/link_gate.txt: the verdict and the door
-#         side by side, with the three readings an operator can trust.
-# 0.1.32: the power row lands - both SAT dictionaries decode POWERSTATE
-#         (battery level, net/array/load watts). Not yet on the carries
-#         screen: the one mount grammar catalogs sensors/effectors/camera,
-#         and craft-level hardware (like the effector-nested tank, which
-#         set the precedent) waits on a grammar rung of its own.
-# 0.1.31: TWIN-MISSION - the GEO twins' carries screens gain the eye and
-#         the store: [opnav]/[camstate] rows and the recorder line appear on
-#         BOTH birds, and CAM_CMD scopes in for both. Nothing hand-written
-#         per bird: the plant's mounts changed, the derived screens changed
-#         with them - the same generation that caught the sun for 0.1.30.
-# 0.1.30: the sunaspect row lands (FACTORY 4b) - SAT targets whose vehicles mount
-#         sun cells gain the SUNASPECT packet and a sun box on their derived
-#         carries screen. First frame row landed by pure selection: the defs and
-#         the screen changed because a REGISTRY ROW did; nothing here was edited
-#         per part.
-# 0.1.29: SAT targets gain screens/carries.txt - GENERATED per vehicle by
-#         codegen/emit_screens.py (scenario mounts x registry rows, every
-#         widget an item that exists in the generated defs). The first
-#         screen the ground does not hand-write: what a bird carries is
-#         one row's fact, so the row says it (FACTORY 3b).
-# 0.1.37: COMMAND-COUNT C1d - the count reaches the operator. Both SAT targets
-#         gain screens/command_count.txt: the vehicle's own account of this ground
-#         (GS_TCP_VCC_TLM, all twelve items - VCC against STATION_NEXT, ACCEPTED,
-#         the two refusal tallies split by WHO owes (GCC_LOST: no stamper would
-#         save these; GCC_STATION: the frame carried no number), LAST_BAD_* naming
-#         the newest victim, RESYNCS, MET_SECS_AT_BOOT, ENFORCEMENT). The screen is
-#         the indicator, never the control - same owner design as the link door - so
-#         the cure is written rather than buttoned: interface_cmd on the interface
-#         that owns that bird's counter (GS_TCP_INT / GS_TCP2_INT), because a
-#         re-baseline spends the number line for EVERY writer on the vehicle. And
-#         the limit is on the screen where it can be read, not discovered: the door
-#         refuses a replayed byte stream, never a decision.
+#
+# GEM_VERSION names what is flying: bump it whenever plugin.txt or the generated
+# defs change, because a same-version load is a silent no-op.
+#
+# Screens are indicators, never controls: a cure is a written command, not a
+# button, because some cures (a counter re-baseline, holding the link door open)
+# spend state for every writer on the vehicle. The generated defs are the only
+# way to edit a surface - change the registry row or the app, then regenerate.
 GEM_VERSION=0.1.38
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load

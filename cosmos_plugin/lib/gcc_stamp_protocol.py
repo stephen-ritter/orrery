@@ -1,7 +1,7 @@
-"""COMMAND-COUNT C2: the operator's station numbers its own commands.
+"""The operator's station numbers its own commands.
 
-The vehicle enforces the count (accept iff gcc == vcc + 1; no count, no obey -
-owner ruling 2026-12-07), and until this file the yard's probe was the only
+The vehicle enforces the count (accept iff gcc == vcc + 1; no count, no obey),
+and until this file the yard's probe was the only
 ground that could satisfy the law while the station wrote bare and was refused.
 That refusal was the ruling working, not a bug; this protocol is the cure.
 

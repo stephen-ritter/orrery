@@ -1,4 +1,4 @@
-"""W3: the bskforge-built plant must be indistinguishable from the hand-written one.
+"""A bskforge-built plant must be indistinguishable from the hand-written one.
 
 The whole point is that scenarios come from TOML without the
 lockstep contract changing shape. These tests demand the strongest version of

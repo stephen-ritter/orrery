@@ -126,12 +126,10 @@ must be bit-identical, a contact world must match its plain twin, a scheduled
 world must repeat itself and must differ from the plain one, and camera
 traffic must leave the cadence untouched. What every flight prints as its
 "trajectory" digest is really an attitude-cadence fingerprint — `(tick,
-|omega|)`, hashed — which is exactly what those pairings grade (the audit of
-2026-12-01 says so; `sim/lockstep.py` is the one definition). Paired benches
-are where digests meet — no history file
-stands between the physics and its verdict (the cross-flight digest ledger
-was retired by owner policy 2026-12-01). The launch still refuses to boot
-firmware its own build did not stamp.
+|omega|)`, hashed — which is exactly what those pairings grade; `sim/lockstep.py`
+is the one definition. Paired benches are where digests meet: no history file
+stands between the physics and its verdict, so each run carries its own anchor.
+The launch still refuses to boot firmware its own build did not stamp.
 
 ## Data paths and ports
 
@@ -161,14 +159,12 @@ file, never a command (during a blackout the uplink IS the refused thing):
 swept by `fleet.sh down`, and shown on the station as `GATE_STATE_TLM` on the
 truth target (`screens/link_gate.txt`). A vehicle that references no station is
 never armed and keeps the always-on wire, byte-for-byte the yard it always was.
-The horizon cycle (dark, AOS, LOS, bypass, release, and the margin's teeth —
-a pass the horizon opens while the door stays shut) was flown live by three
-seats until 2026-12-09, when the forty-eight-gate fleet was retired in favour of
-one mission. That mission commands the craft THROUGH the door and never asks the
-door to grade a horizon, so this cycle is enforced by the code path and its
-offline pins and is NOT currently flown by a live bench. Written here rather than
-deleted, because prose that implies coverage nobody runs is worse than an gap
-with a name.
+The horizon cycle (dark, AOS, LOS, bypass, release, and the margin's teeth — a
+pass the horizon opens while the door stays shut) is NOT covered by a live check:
+the mission commands the craft through the door and never asks the door to grade
+a horizon. The behavior is enforced by the code path and its offline pins only.
+Stated here rather than implied, because prose that claims coverage nobody runs
+is worse than a named gap.
 
 One box, one wire plan; port numbers are vehicle slot 0 (`chief`), each block
 derived from its scenario position.
@@ -215,8 +211,8 @@ One live check. `bash scripts/mission.sh` raises one satellite on the widest
 plant (`sim/scenarios/camera_downlink.toml`), flies it through the project's
 capabilities in a single timeline, and grades every claim from what the craft
 and the station actually said — then writes one report with one verdict and one
-wall time. Measured 2026-12-09: **10 features, 4m28s, one plant, one evidence
-bundle** (`/tmp/opencode/mission/bundle.json`).
+wall time: **10 features, about 4.5 minutes, one plant, one evidence bundle**
+(`/tmp/opencode/mission/bundle.json`).
 
 | Feature | What the verdict is made of |
 | --- | --- |
@@ -270,10 +266,9 @@ never have captured, and a queue spending receipts it never earned. The law is o
 script — `scripts/store_stage.sh` — spoken by two doors: `fleet.sh up`, before any
 craft boots, and the craft's own `container-start`, immediately before the core
 starts. The second door exists because benches that launch their own container
-never pass through `up`; the first full acceptance sweep found that gap on
-2026-11-30, when a wake-list bench woke on 132 inherited frames and failed its
-empty-store precondition while the claim it grades (the camera stayed asleep)
-passed. To test inheritance deliberately, name it — `FRESH_STORE=0 fleet.sh up
+never pass through `up`; that gap was found when a boot check woke on frames a
+previous camera flight had recorded and failed its empty-store precondition
+while the claim it exists to grade (the camera stayed asleep) passed. To test inheritance deliberately, name it — `FRESH_STORE=0 fleet.sh up
 <scenario>` keeps the seeded stage and records that intent in `cf/KEEP_STORE`
 under the scenario's own name, so no other flight can borrow the exemption;
 `fleet.sh down` ends it. (`scripts/store_stage.sh status` shows what a boot would

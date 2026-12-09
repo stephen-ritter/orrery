@@ -3,7 +3,6 @@
 # may now ASK for a file: the camera traffic itself is untouched, so the
 # trajectory digest must stay the anchored one, with or without requests.
 #
-#   scripts/check_cam_downlink.sh    (request, silence, control, generic file,
 #                                     and the link-heals legs)
 # (downlink without record_rate) is refused by the schema, by design.
 # chief with a rendered eye (CAM): the knowledge mission.

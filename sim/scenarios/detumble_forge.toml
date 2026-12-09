@@ -5,7 +5,7 @@
 # lockstep link (sim/lockstep.py). sim/forge_scenario.py rejects any TOML that
 # grows an onboard bskforge law.
 #
-# Every constant mirrors sim/detumble_scenario.py 1:1 so the W3 parity test can
+# Every constant mirrors sim/detumble_scenario.py 1:1 so the parity test can
 # demand a BIT-IDENTICAL trajectory sha256 from the two build paths.
 
 [simulation]

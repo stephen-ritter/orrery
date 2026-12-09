@@ -688,7 +688,7 @@ def load_eds(cfs_root: Path, mission_def_files: list[Path], extra_files: list[Pa
     the mission rewrites an app's wire law together with its dictionary, and
     this runtime model is what every ground decoder builds from - if it still
     read the core's copy, the craft's widened SC_HK row would misparse two
-    fields deep while every pin said v2 (TAG-LAW v2, 2026-12-07).
+    fields deep while every pinned width still described the old wire.
     """
     eds = Eds()
     shadowed = {path.name for path in extra_files}

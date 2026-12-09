@@ -9,7 +9,7 @@
 # (forge_scenario refuses a --control-period that disagrees with it), and the
 # world check, sensor frames, beacon and every anchored digest ride that rate.
 # Retuning chief.toml's fsw would re-anchor every baseline that plant carries -
-# the W3 parity witness included. This file changes exactly one number that
+# the parity witness included. This file changes exactly one number that
 # matters for the capability bench (fsw 1.0 -> 0.1) and leaves the physics step
 # (dynamics = 0.1 s, the proven step) and the whole plant identical, so the only
 # thing different from chief.toml is the tick the sequencer fires on.
