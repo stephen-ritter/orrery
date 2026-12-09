@@ -33,6 +33,8 @@
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
+RECEIPT_ONLY=""
+if [ "${1:-}" = "--receipt" ]; then RECEIPT_ONLY=1; shift; fi
 SCENARIO="${1:-sim/scenarios/twin_ops.toml}"
 WANT="$(basename "$SCENARIO" .toml)"
 RUNTIME="${RUNTIME:-docker}"
@@ -66,6 +68,19 @@ boot() {
     printf '%s\n%s\n%s\n' "$SCENARIO" "${digest:-none}" "$(date +%s)" >"$RECEIPT"
     echo "yard booted: $SCENARIO, firmware ${digest:-unknown}; receipt $RECEIPT"
 }
+
+# REFRESH THE RECEIPT and answer nothing: a gate that raised a fresh plant
+# itself (`fleet.sh up`, because its law needs an unspent interface) owes the
+# proof record the same boot, or a later reuse line reports an age from some
+# other plant's raising. Measured tonight: a fresh-booting door gate was followed
+# by a screen gate that said "booted 502 s ago" - the plant was the right one,
+# the sentence was not.
+if [ -n "$RECEIPT_ONLY" ]; then
+    mkdir -p "$RECEIPT_DIR"
+    printf '%s\n%s\n%s\n' "$SCENARIO" "$(disk_digest)" "$(date +%s)" >"$RECEIPT"
+    echo "receipt refreshed for $SCENARIO (firmware $(disk_digest))"
+    exit 0
+fi
 
 # 1. Which scenario is this plant flying? The containers answer, not a file.
 #    Same two sources scripts/fleet.sh:running_stem() trusts, in the same order:
@@ -141,6 +156,16 @@ if [ "$R_SCENARIO" != "$SCENARIO" ] || [ -z "$NOW" ] || [ "$R_DIGEST" != "$NOW" 
     exit $?
 fi
 
-echo "yard reused: $SCENARIO, $(wc -w <<<"$DECLARED") vehicles Up, firmware $NOW, booted $(( $(date +%s) - R_SINCE )) s ago"
+# The plant's age comes from the container that IS the plant, not from the
+# receipt: whoever raised it - fleet.sh directly, the ladder's restore, a session
+# law with a declared fresh boot - the sentence still tells the truth.
+STARTED="$($RUNTIME inspect orrery-world --format '{{.State.StartedAt}}' 2>/dev/null || true)"
+AGE="receipt says $(( $(date +%s) - R_SINCE )) s since it was raised"
+if [ -n "$STARTED" ]; then
+    STAMP="$(sed -E 's/\.[0-9]+//' <<<"$STARTED")"
+    SINCE_BOOT="$(date -d "$STAMP" +%s 2>/dev/null || true)"
+    [ -n "$SINCE_BOOT" ] && AGE="$(( $(date +%s) - SINCE_BOOT )) s old, by the plant's own clock"
+fi
+echo "yard reused: $SCENARIO, $(wc -w <<<"$DECLARED") vehicles Up, firmware $NOW, $AGE"
 echo "  (a gate needing a fresh plant calls fleet.sh up itself: the door's count law,"
 echo "   digest anchors and any cold-boot story are freshness claims, not this one)"

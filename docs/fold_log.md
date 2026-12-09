@@ -70,6 +70,38 @@ not run by anything: the ladder no longer names them.
   names both suspect classes (dark = horizon, wrong = frames) instead of
   assuming either.
 
+## The session (one plant, several laws)
+
+`scripts/tour_session.sh` owns plant state so the laws stop paying for it:
+each law declares its **freshness** (`door: fresh`, `truth: reuse`,
+`screen: reuse`), the fresh law runs first and gets `fleet.sh up`, every reuse
+law afterwards proves the plant with `yard_ensure` and pays nothing for it. An
+undeclared law is refused. Measured twice, same shape:
+
+| run | door | truth | screen | total |
+| --- | --- | --- | --- | --- |
+| 1 | PASS 39 s | PASS 6 s | PASS 24 s | **135 s** |
+| 2 | PASS 38 s | PASS 6 s | PASS 23 s | **134 s** |
+
+The same three claims as separately-booted gates cost 159 s + 144 s earlier the
+same hour. The three folded gates now ask the session for their plant
+(`bash scripts/tour_session.sh --only door|screen|truth`), so a sweep pays
+**one boot for the family** while `docs/law_ledger.md` still carries each claim
+as its own line. Proven inside the ladder with `--only count` (the fragment
+matches `command-count` and `count-screen`): both PASS in one run, 199 s for the
+pair against 303 s apart, and the second gate's log says
+`yard reused ... by the plant's own clock`.
+
+**The lie this fixed, recorded because it was mine**: the reuse line used to
+print the receipt's age. A law that boots freshly did not refresh the receipt,
+so the next law reported `booted 502 s ago` about a plant raised seconds
+earlier. The facts checked (scenario, vehicles, digest) - the sentence was
+wrong. Now a fresh boot refreshes the receipt (`yard_ensure.sh --receipt`,
+tested offline) and the age is read from the world container's own
+`State.StartedAt`. A verdict that misdescribes its own evidence is a defect even
+when it decides correctly; that is the same rule that made the door phase name
+its bench instead of blaming the craft.
+
 ## The boot bill (measured), and what reuse paid
 
 **The fact**: `fleet.sh up` on a yard already flying the right scenario

@@ -49,10 +49,14 @@ run_law() { # $1 = the LAWS entry
     fi
     case "$freshness" in
         fresh)
-            if ! bash scripts/fleet.sh up "$SCENARIO" >/dev/null; then
+            if ! bash scripts/fleet.sh up "$SCENARIO" >"/tmp/opencode/session_boot.log" 2>&1; then
                 printf '  %-7s %-10s %s\n' "$name" "NO-PLANT" "a fresh plant could not be raised"
                 return 1
             fi
+            # This law's fresh boot is the plant every later law in this session
+            # rides, so it must carry the receipt: otherwise the next reuse line
+            # reports the age of some other raising. (Measured wrong tonight.)
+            bash scripts/yard_ensure.sh --receipt "$SCENARIO" | sed 's/^/    /'
             ;;
         reuse)
             if ! bash scripts/yard_ensure.sh "$SCENARIO" | sed 's/^/    /'; then

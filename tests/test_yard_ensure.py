@@ -100,6 +100,26 @@ def _healthy() -> list[str]:
     ]
 
 
+def test_a_fresh_boot_records_its_receipt(tmp_path: Path) -> None:
+    """A law that raised its own plant leaves the proof the next law will need."""
+    receipts = tmp_path / "receipts"
+    receipts.mkdir()
+    proc = subprocess.run(
+        ["bash", ENSURE, "--receipt", TWIN],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**os.environ, "YARD_RECEIPT_DIR": str(receipts)},
+    )
+    assert proc.returncode == 0, proc.stderr[:300]
+    written = (
+        (receipts / f"yard_receipt.{Path(TWIN).stem}").read_text(encoding="utf-8").splitlines()
+    )
+    assert written[0] == TWIN, written
+    assert written[1] == _digest(), f"the receipt must carry the firmware on disk: {written}"
+
+
 def test_a_matching_yard_is_reused_and_says_so(tmp_path: Path) -> None:
     """Same scenario, whole plant, same firmware: reuse, and name the proof."""
     digest = _digest()
