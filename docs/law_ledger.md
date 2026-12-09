@@ -2,7 +2,7 @@
 
 Generated from `scripts/verify.sh` - regenerate with `bash scripts/law_ledger.sh`.
 
-Stamped 2026-12-09T06:03Z. A seat may be folded or retired ONLY when its claim moves to a
+Stamped 2026-12-09T06:35Z. A seat may be folded or retired ONLY when its claim moves to a
 named home (a phase, a preflight, or another seat) - the retirement row must say
 where. A claim with no seat and no preflight fails the build (the ratchet).
 
@@ -58,11 +58,11 @@ where. A claim with no seat and no preflight fails the build (the ratchet).
 | `power` | the budget speaks and the flight never hears it: digest unmoved, beacon closes the books | `scripts/check_power.sh` |
 | `ops-replay` | the scheduled flight repeats itself AND disagrees with the reactive one | `scripts/check_ops_replay.sh` |
 | `fleet-fly` | one world, N containers, both digests, no stale anchor | `scripts/fly_fleet.sh` |
-| `modes` | the supervisor trips, refuses, and recovers on a live bus | `scripts/check_modes.sh` |
-| `burn` | the quota door, the per-tick stream, both ledgers on a live bus | `scripts/check_burn.sh` |
-| `fuel` | the tank sells and the world withholds: EXACT-zero dry, starved ticks, an unbroken claim | `scripts/check_fuel.sh` |
+| `modes` | the supervisor trips, refuses, and recovers on a live bus | `scripts/check_plant_probe.sh` |
+| `burn` | the quota door, the per-tick stream, both ledgers on a live bus | `scripts/check_plant_probe.sh` |
+| `fuel` | the tank sells and the world withholds: EXACT-zero dry, starved ticks, an unbroken claim | `scripts/check_plant_probe.sh` |
 | `hohmann` | a ground-computed transfer flies as ONE stored ATS: predicted apoapsis, circularized orbit, a stranded thin-tank ask | `scripts/check_hohmann.sh` |
-| `clock` | the mission clock is the sensor feed's: wake-time skew under half a tick at BOTH paces | `scripts/check_clock.sh` |
+| `clock` | the mission clock is the sensor feed's: wake-time skew under half a tick at BOTH paces | `scripts/check_plant_probe.sh` |
 | `subsecond` | a tag carrying a fraction of a second fires on the frame whose timecode reads it: three-frame effect spacing at fsw 0.1, graded in frames AND the sensor frames' own SimTimeS | `scripts/check_subsecond.sh` |
 | `months-tag` | a 30-day tag FIRES on its own frame and the 31-day rung stays stored: the clock-origin knob labels MET while physics integrates from zero, NextAtsTime reads the u64 tag whole | `scripts/fly_months_tag.sh` |
 | `sc-boot` | the revived sequencer boots, stores nothing, refuses the phantom, answers ground | `scripts/check_sc.sh` |
