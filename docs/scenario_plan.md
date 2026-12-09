@@ -5,10 +5,10 @@ Measured 2026-12-09. The numbers, before the plan:
 | | today | target |
 | --- | --- | --- |
 | shell scripts in `scripts/` | 68 (70 with the two python helpers) | ~20 |
-| `check_*.sh` seat drivers | 36, **7,021 lines** | ~8 |
+| `check_*.sh` seat drivers | 33, **6,820 lines** (was 36 / 7,021) | ~8 |
 | distinct scenario plants | 22 | 22 (see why below) |
 | the command an operator types daily | nothing short of a sweep | `verify.sh --quick` |
-| what that daily command costs | ~3.3 h (a full sweep) | **205 s, measured PASS** |
+| what that daily command costs | ~3.3 h (a full sweep: 196 min of live gates) | **205 s** `--quick`; **50 min** the 21-gate daily path |
 
 ## The two scenarios, as commands
 
