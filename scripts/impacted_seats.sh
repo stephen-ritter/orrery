@@ -23,19 +23,41 @@ cd "$REPO"
 # the CENSUS itself is overdue. The ladder asks this before it runs the live tier,
 # so a tier that holds work back is a visible debt and never a silent lapse.
 if [ "${1:-}" = "--debt" ]; then
-    DEBT_REF="$(head -1 state/last_full_sweep 2>/dev/null || true)"
+    # An explicit ref is for a test or an argument; the bench's answer comes from
+    # the recorded census receipt.
+    DEBT_REF="${2:-$(head -1 state/last_full_sweep 2>/dev/null || true)}"
     if [ -z "$DEBT_REF" ]; then
-        echo "OWED - no census on record (state/last_full_sweep is empty): bash scripts/verify.sh --tier census"
+        echo "OWED: no census on record (state/last_full_sweep is empty): bash scripts/verify.sh --tier census"
         exit 0
     fi
     MOVED="$(git diff --name-only "${DEBT_REF}..HEAD" 2>/dev/null | grep -cE '^(cfs_mission/|cosmos/)' || true)"
+    # A firmware move and a weekly beat are not the only things that invalidate an
+    # inherited green: so does the RUNNER (sweep, order, grading, restore, which
+    # gates the selection admits). This script already knows how to tell a gate-line
+    # move from a runner move, so ASK it instead of holding a second, lazier rule -
+    # a bench that prints "current" while its own resolver says ALL is a bench that
+    # has started grading itself on a story. ${IMPACT_RESOLVER} exists so a test can
+    # hand back a verdict this function would otherwise need history to produce.
+    # The override is a PATH, never a command line: `"$name args"` hands bash one
+    # word to execute, and the first draft of this line asked for a file called
+    # "bash scripts/impacted_seats.sh". Same family of mistake as the build check's
+    # `$REPO as a name instead of a value`, and it fails the same way - quietly, by
+    # leaving the verdict empty, which every caller here reads as "nothing owed".
+    if [ -n "${IMPACT_RESOLVER:-}" ]; then
+        RESOLVED="$("$IMPACT_RESOLVER" "$DEBT_REF" 2>/dev/null | head -1 || true)"
+    else
+        RESOLVED="$(bash scripts/impacted_seats.sh "$DEBT_REF" 2>/dev/null | head -1 || true)"
+    fi
+    RUNNER_MOVED=0
+    case "$RESOLVED" in ALL*) RUNNER_MOVED=1 ;; esac
     THEN="$(git show -s --format=%ct "$DEBT_REF" 2>/dev/null || echo 0)"
     AGE=$(( ( $(date +%s) - THEN ) / 86400 ))
     WHY=""
     [ "${MOVED:-0}" -gt 0 ] && WHY="${MOVED} firmware/station file(s) moved since ${DEBT_REF:0:7}; "
+    [ "$RUNNER_MOVED" -eq 1 ] && WHY="${WHY}the ladder's own runner moved since ${DEBT_REF:0:7}; "
     [ "$THEN" != "0" ] && [ "$AGE" -ge 7 ] && WHY="${WHY}the last census is ${AGE} d old (the weekly beat is due); "
     if [ -n "$WHY" ]; then
-        echo "OWED - ${WHY%; }  ->  bash scripts/verify.sh --census"
+        echo "OWED: ${WHY%; }  ->  bash scripts/verify.sh --census"
     else
         echo "current: the census at ${DEBT_REF:0:7} is ${AGE} d old; nothing global has moved since"
     fi
@@ -74,8 +96,8 @@ LADDER_GATE_NAMES=""
 if grep -qx "scripts/verify.sh" <<<"$CHANGED"; then
     LADDER="$(git diff -U0 "${REF}..HEAD" -- scripts/verify.sh | uv run python scripts/ladder_change.py)"
     case "$LADDER" in
-        ALL*) echo "ALL ($LADDER)" >&2; exit 0 ;;
-        "") echo "ALL (the ladder changed and nothing could be read from its diff)" >&2; exit 0 ;;
+        ALL*) echo "ALL ($LADDER)" ;;
+        "") echo "ALL (the ladder changed and nothing could be read from its diff)" ;;
         *) LADDER_GATE_NAMES="$LADDER"
            echo "note: ladder gate lines moved - these gates fly because their claim or command moved: $LADDER_GATE_NAMES" >&2 ;;
     esac

@@ -65,7 +65,8 @@ its own plant.
 3. **Pull shell-side assertions into the probes** as each family is touched. The law
    belongs in `sim/*.py`, where a unit test can see it; a grep in a shell file is a
    law nobody can test offline.
-4. **Retire `--only`-style reflexes**: `scripts/impacted_seats.sh` already answers
+4. **Retire `--only`-style reflexes** - done 2026-12-09: `--only` takes a comma list
+   (`--only clock,modes,burn,fuel` = four gates, one yard sweep), and `scripts/impacted_seats.sh` already answers
    "what do I owe to fly" (tonight's whole diff resolved to six gates), and the
    receipt in `state/last_full_sweep` is what greens inherit from.
 

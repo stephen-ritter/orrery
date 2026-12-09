@@ -196,3 +196,45 @@ impact resolver inherits from it.
   probe. Splitting legs across a phase and a retired wrapper is a claim without
   a home. Fold it whole or not at all: move both legs into the phase first,
   prove all three, then retire.
+
+## Consolidation: four seats that were one script (2026-12-09)
+
+Different from every fold above. Those moved a CLAIM onto a borrowed plant; this
+one moved nothing. `check_clock.sh`, `check_modes.sh`, `check_burn.sh`,
+`check_fuel.sh` each still grade their own `chief.toml`/`burn.toml`/`fuel.toml`
+bench - the plant physics rejection above still stands, and `clock` still will
+not ride another scenario. What was deleted was the BOOT: diffing modes against
+burn produced a scenario, a duration, a log name, a probe module, `stop` versus
+`rm -f` on strays, and three human sentences. The laws live in
+`sim/{clock,modes,burn,fuel}_probe.py`, where an offline test can read them, so
+`scripts/check_plant_probe.sh` now owns the plant and each claim is a LINE in the
+ladder naming its scenario, its probe, its legs.
+
+Two things only flying them side by side could teach:
+
+- **my first `clock` line ran the two paces backwards.** The twins loop
+  `for pace_flag in "--pace" ""` - paced leg FIRST. I derived the leg label from
+  whether a flag string was empty and appended the pace leg after the default,
+  so the authority legs ran on the wrong pace: the probe read **+0.52 s** of skew
+  where the craft's real number is **+0.047 s**. The honest options were to move
+  the window or fix my line. I fixed the line: `--pace " --pace" --pace ""`, and
+  the legs now name themselves from `--leg-name` instead of from a guess. Green at
+  84 s against the twin's 83 s.
+- **the modes seat silently required an already-quiet sky.** Measured with the
+  standing yard deliberately raised first: `check_modes.sh` goes red at **268 s**
+  with `stuck in stage 'sense'` and eight `GS_TCP/16` events, and my runner did
+  the same until the default changed - so the fragility was the seat's, not the
+  runner's. Cause: stopping `orrery-cfs:dev` containers leaves the per-vehicle
+  tables the yard LANDED, and this bench names its vehicle `chief` too, so the
+  yard's chief keeps writing the story its own scenario told (the same
+  shared-table trap `check_cam_downlink.sh` documents). `fleet.sh down` removes
+  the yard AND re-lands the union, so that is the runner's default. Result on the
+  state a ladder actually leaves behind: **268 s red becomes 100 s green**.
+  `--quiet-yard none` survives only for measuring this, never for a gate.
+
+Proven through the runner before anything was deleted - modes 100 s, burn 31 s,
+fuel 65 s, clock 84 s - then re-flown through the ladder on the clean tree, and
+pinned offline by `tests/test_plant_probe.py`, which also runs EVERY ladder line
+that names the runner: a claim that lives on a gate line needs its nouns checked
+somewhere, because nothing else reads that line until a plant boots.
+
