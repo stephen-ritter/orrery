@@ -26,7 +26,7 @@ import pytest
 from sim import gcc_screen_seat as seat
 
 REPO = Path(__file__).resolve().parents[1]
-DRIVER = REPO / "scripts" / "check_count_screen.sh"
+DRIVER = REPO / "scripts" / "phase_screen.sh"
 
 
 def test_the_screen_is_the_source_of_the_list(
@@ -197,30 +197,32 @@ def test_the_gate_is_registered_with_a_driver_and_a_station_probe() -> None:
     assert line is not None, "the operator seat is not in the ladder: it would never be flown"
     fields = line.split("|")
     assert fields[0].strip().lstrip('"') == "live"
-    assert fields[-2].strip() == "bash scripts/check_count_screen.sh", (
-        "the gate must name its driver"
+    want_cmd = (
+        "bash scripts/fleet.sh up sim/scenarios/twin_ops.toml && bash scripts/phase_screen.sh 0"
+    )
+    assert fields[-2].strip() == want_cmd, (
+        "the folded gate must raise the yard once, then grade through the phase"
     )
     assert fields[-1].strip().rstrip('"') == "ground", (
         "the station probe is what makes a missing gem fail fast"
     )
 
 
-def test_the_driver_puts_the_yard_back_when_it_leaves() -> None:
-    """A station seat that leaves its own fleet standing costs the operator the yard.
+def test_the_phase_grades_a_standing_yard_and_boots_nothing() -> None:
+    """A phase is not a seat: it borrows the yard, it never raises one.
 
-    Measured on this seat's first flight: it brought the standing scenario up (both birds,
-    as its two-number-lines leg needs), passed, and verify.sh's restore then refused -
-    `fleet.sh` will not start a world while its renderer port has a listener, and the
-    listener was this seat's own camera. The gate that grades the operator's console must
-    not be the thing that empties their yard, so the seat takes its world down and says
-    what to run if that fails.
+    Measured on the folded seat's first flight: it brought the standing scenario up
+    (both birds, as its two-number-lines leg needs), passed, and verify.sh's restore
+    then refused - `fleet.sh` will not start a world while its renderer port has a
+    listener, and the listener was this seat's own camera. A seat therefore had to
+    sweep what it started. A phase removes the hazard instead of mopping it up: the
+    registry line raises the yard ONCE for the whole phase family, and the phase
+    refuses outright when nothing stands, so it can never empty the operator's yard
+    on its way out - nor quietly grade a bench that is not there.
     """
     shell = DRIVER.read_text(encoding="utf-8")
-    assert 'bash "$REPO/scripts/fleet.sh" down' in shell, "the seat must sweep what it started"
-    assert "trap" in shell, "and sweep it on the failure paths too, not only on the happy one"
-    assert "DURATION=inf bash scripts/fleet.sh up" in shell, (
-        "name the recovery command in the failure text"
-    )
+    assert "fleet.sh" not in shell, "a phase grades a standing yard; it never boots one"
+    assert "orrery-world" in shell, "and it refuses outright when no world stands"
 
 
 def test_the_driver_refuses_a_station_that_is_not_running_this_tree() -> None:
@@ -236,4 +238,6 @@ def test_the_driver_refuses_a_station_that_is_not_running_this_tree() -> None:
         "say what the version mismatch means, not just that numbers differ"
     )
     assert "sim.gcc_screen_seat" in shell
-    assert "twin_ops.toml" in shell, "two number lines need both birds"
+    assert "refuses to run" in shell, (
+        "say why the yard is missing - never grade an absent instrument as a pass"
+    )

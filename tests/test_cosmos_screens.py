@@ -139,8 +139,9 @@ def test_the_command_count_screen_is_the_account(
     GCC_STATION, LAST_BAD_*) are the ones an operator reaches for mid-incident.
 
     Five sentences are pinned too, because a screen teaches or it misleads - and every
-    one of them is re-graded live by `scripts/check_count_screen.sh`, so a sentence here
-    that stops being true fails a gate rather than an operator's afternoon:
+    one of them is re-graded live by `scripts/phase_screen.sh` (folded 2026-12-09 from
+    the `count-screen` seat), so a sentence here that stops being true fails a gate
+    rather than an operator's afternoon:
 
       * **the cure that ANSWERS** - `GS_TCP_RESYNC`, a command the operator can send from
         the command sender, with its cost written next to it (a re-baseline skips every
