@@ -291,9 +291,9 @@ static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
  * Put the last decoded sensor frame on the bus as BSK_LINK_SENSOR_FRAME_TLM.
  *
  * The payload copies the fields that came out of the EdsLib decode, so this
- * MsgId is byte-for-byte what the link carried (orrery_bus_msg.h pins the
- * layout; sim/wire_audit.py proves it against the generated defs on the
- * wire). One EVS event on the first publish failure, then counting: a
+ * MsgId is byte-for-byte what the link carried: orrery_bus_msg.h pins the
+ * layout with compile-time size asserts, and both ends decode the same
+ * EDS. One EVS event on the first publish failure, then counting: a
  * rejected publish means the control loop is open, which must never be quiet.
  */
 static void BSK_Link_PublishSensorFrame(void)

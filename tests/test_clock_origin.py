@@ -1,6 +1,6 @@
 """The clock-origin knob labels the world's timecodes; physics stays raw.
 
-TAG-LAW v2's fire witness (sim/months_flight.py) seeds the world ~30 days in,
+The fire witness seeds the world ~30 days in,
 so a 30-day ATS tag is ~100 ticks away instead of a month of wall clock. The
 knob is honest only if it NEVER touches the plant: Basilisk integrates from
 zero, the burn stamps and cam deadlines read raw nanos, and pace divides

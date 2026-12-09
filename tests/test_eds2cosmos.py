@@ -155,7 +155,7 @@ def test_model_drift_exclusion(packets: list[Packet]) -> None:
     assert "CF_HK_TLM" not in emit_c_table(kept, "088b2fa")
     cmd_text, tlm_text = emit_cosmos(kept)
     assert "CF_HK_TLM" not in tlm_text and "CF_HK_TLM" not in cmd_text
-    assert MODEL_DRIFT_EXCLUSIONS  # list exists; wire_audit keeps it honest
+    assert MODEL_DRIFT_EXCLUSIONS  # list exists; each entry is honored above
 
 
 def test_cf_eot_survives_the_vendor_typo(packets: list[Packet]) -> None:

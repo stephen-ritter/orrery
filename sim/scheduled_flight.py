@@ -61,8 +61,8 @@ physics second. The first flight seated the wake on the sensor frame itself and 
 the result - sc measures its wakeup struct, refused every 56-byte frame as a bad length,
 and the ATS sat frozen once per second. A wake the app refuses is not a wake. Since the
 frame-exact cure the wake also carries the waking frame's physics time (header + timecode,
-16 bytes), and sc's ATS decides on THAT rather than the free-running CFE clock - the
-sub-second bench (subsecond_flight.py) is what proved the difference.
+16 bytes), and sc's ATS decides on THAT rather than the free-running CFE clock -
+a difference a sub-second pass measured.
 
 Offsets and MsgIds read from the EDS model, so this client and the flight dictionary
 cannot quietly disagree.

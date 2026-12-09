@@ -264,8 +264,9 @@ def emit_cosmos(packets: list[Packet], target: str = TARGET) -> tuple[str, str]:
 # (CFE_EDS_ENABLED=false) message. Excluded from BOTH the ground defs and the
 # beacon subscription: a wrong def misidentifies live traffic, and a
 # subscription without a def is an UNKNOWN-packet storm on the ground.
-# sim/wire_audit.py is the check that keeps this list honest in both
-# directions; drop an entry when the XML (or cFS) is fixed upstream.
+# An entry is honored in both directions, offline: the packet appears in
+# neither the ground defs nor the beacon subscription. Drop an entry when
+# the XML (or cFS) is fixed upstream.
 MODEL_DRIFT_EXCLUSIONS = {
     "CF_HK_TLM": "CF EDS XML does not match the default (non-EDS) CF_HkPacket "
     "layout: modeled 94 B vs 184 B observed on the wire (QueueIdx/counter drift)",

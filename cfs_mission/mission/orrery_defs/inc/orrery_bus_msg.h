@@ -6,7 +6,8 @@
  * bsk_link moves these exact payload bytes across the ZMQ link. That makes
  * sizeof() a wire contract, so every payload here is packed and pinned:
  * an edit that introduces implicit padding fails this header, not the
- * spacecraft. sim/wire_audit.py re-checks the same lengths on the live wire.
+ * spacecraft, and the size asserts below tie each payload to the byte
+ * count its published decoder expects.
  */
 #ifndef ORRERY_BUS_MSG_H
 #define ORRERY_BUS_MSG_H

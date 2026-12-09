@@ -25,7 +25,7 @@
     honours it, which is precisely what broke the core-service payloads.
 
     Bus-struct twins: orrery_defs/inc/orrery_bus_msg.h mirrors these
-    layouts as packed C; wire_audit re-checks the byte sizes on the live wire.
+    layouts as packed C, with compile-time asserts on every byte size.
 -->
 <PackageFile xmlns="http://www.ccsds.org/schema/sois/seds">
   <Package name="BSK_LINK" shortDescription="Basilisk to cFS link frames (target-native little endian)">
