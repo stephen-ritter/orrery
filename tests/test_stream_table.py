@@ -1,4 +1,4 @@
-"""The world->wire table lives in the registry (FACTORY rung 4a).
+"""The world->wire table lives in the registry.
 
 The seven if-lines this replaced carried their own surrender in a
 docstring - fitting a part "is meant to cost one ``if`` line in this

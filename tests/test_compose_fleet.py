@@ -1,4 +1,4 @@
-"""The compose fan-out is derived, refused, and byte-identical (FACTORY 3a).
+"""The compose fan-out is derived, refused, and byte-identical.
 
 `codegen/compose_fleet.py` decides which birds a scenario adds to the
 services compose.yml already writes by hand. Three laws, three test

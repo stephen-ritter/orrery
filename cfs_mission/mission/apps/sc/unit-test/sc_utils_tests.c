@@ -104,7 +104,7 @@ void SC_PackAbsTime_Test(void)
     UtAssert_UINT64_EQ(SC_PackAbsTime(Time), (((SC_AbsTimeTag_t)1234 << 16) | 5678));
 
     /* the ceiling saturates, never wraps: a wrapped tag would read as
-       a time in the past and fire commands it owes. LAW v2: the ceiling
+       a time in the past and fire commands it owes. The ceiling
        is the u32 seconds max - 2^32-1 s, ~136 y - reachable in
        arithmetic only. */
     /* v2 makes saturation UNREACHABLE through a CFE_TIME pair (its u32

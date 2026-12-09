@@ -1,6 +1,6 @@
 """The ground command count's byte law, pinned on both sides of the airgap.
 
-COMMAND-COUNT puts four bytes ahead of every uplink frame. Two independent writers
+The ground command count puts four bytes ahead of every uplink frame. Two independent writers
 produce them - the yard's probes through `sim/gcc_link.py`, and the station through a
 protocol inside the COSMOS plugin - and one reader, `gs_tcp.c` in flight software.
 Three implementations of one wire is the classic way to lose a flight to endianness,

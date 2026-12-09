@@ -26,7 +26,7 @@ INTERFACE GS_TCP_INT openc3/interfaces/tcpip_client_interface.py <%= gs_tcp_host
   # total octets = field + 7; fill on write). No per-packet protocol code.
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 True None
-  # COMMAND-COUNT C2: the station numbers its own commands, LAST in the WRITE
+  # The station numbers its own commands, LAST in the WRITE
   # chain so the tag rides outside the length-counted frame (order is law;
   # tests/test_gcc_stamp.py pins it). Without this line the vehicle refuses
   # every frame this interface writes - no count, no obey.

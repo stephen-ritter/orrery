@@ -335,12 +335,12 @@ def test_command_dictionary_is_the_schedulable_law(packets: list[Packet]) -> Non
     # telemetry never enters a command dictionary
     assert "FCS_HK_TLM" not in names
     # and the retired sequencer stays out of it: sps left the EDS source set,
-    # so a schedule can name no sps packet - the tripwire for its Phase 3 exit.
+    # So a schedule can name no sps packet - the tripwire for its exit.
     assert not [name for name in names if name.startswith("SPS")]
 
 
 def test_the_retired_sequencer_leaves_every_surface(packets: list[Packet]) -> None:
-    """SPS is retired the total way Phase 3.
+    """SPS is retired the total way.
 
     Its packets must be absent from the model, the ground defs and the beacon
     table; its MIDs go unclaimed and unrecycled (orrery_topicids.h says the
@@ -650,7 +650,7 @@ def test_topicids_header_mirrors_xml() -> None:
     # mirror count grows exactly when a row or a command lands, which is the
     # test saying so)
     assert len(xml_topics) == len(c_topics) == 36
-    # sps's four topics left BOTH sides (Phase 3) and stay out: a retired ID
+    # sps's four topics left BOTH sides and stay out: a retired ID
     # is not a free ID, so neither the XML nor the C mirror may hand it out.
     assert not [n for n in c_topics if n.startswith("SPS")]
 
@@ -833,7 +833,7 @@ def test_seds_states_reach_the_generated_def(eds: Eds) -> None:
         if isinstance(i, Leaf)
     }
     assert contact["Visible"].states == {0: "OUT OF CONTACT", 1: "IN CONTACT"}
-    # GROUND-LINK(c): why-dark speaks in words off the same dictionary the
+    # why-dark speaks in words off the same dictionary the
     # screen reads - a code the defs cannot name is a blank cell nobody
     # noticed, the screen-linter lesson applied to the wire's own ledger.
     assert contact["DarkCode"].states == {

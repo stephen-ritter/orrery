@@ -32,8 +32,8 @@
 #                 handshake counts these ids per row, so a verdict names
 #                 the instance that stalled, not just the part. Landed
 #                 frame rows only, and the manifest holds four slots.
-#   stream_slot / presence / provider  the world->wire table (FACTORY rung
-#                 4): the row's position in the publish order the digest
+#   stream_slot / presence / provider  the world->wire table: the row's
+#                 position in the publish order the digest
 #                 ledger hashes (unique, dense from one - the file order
 #                 and the stream order legitimately differ), the named
 #                 FACT saying a plant can feed the frame, and the rig
@@ -317,7 +317,7 @@ evs_info = "BSK_LINK_FUEL_INF_EID"
 evs_info_id = 22                       # 14..16 frames, 17..19 the FIT verdict, 20/21 opnav/camstate
 evs_label = "fuel ledger"
 consumer = "bsk_link"                  # the generic consumer: zero C edits at landing
-subscribers = []                       # the craft stays fuel-blind by owner decision: no
+subscribers = []                       # the craft stays fuel-blind by design: no
 #                                       app reads the tank. The row exists so the OPERATOR
 #                                       can watch the books from downlink bytes alone.
 
@@ -361,7 +361,7 @@ name = "sunaspect"
 display = "sun aspect (coarse sun sensor cosines, on the bus)"
 landed = true                          # the circuit exists end to end
 bskforge_type = "coarseSunSensor"      # the plant's own sun cells: the first row landed
-#                                       by PURE SELECTION (FACTORY rung 4b) - registry row +
+#                                       By PURE SELECTION - registry row +
 #                                       provider method, the rig's table walk streaming it
 #                                       with no shared code opened. Existing fleets that
 #                                       already mount sun cells gain the frame the moment

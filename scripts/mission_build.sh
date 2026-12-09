@@ -73,7 +73,7 @@ fi
 [ -f "$REPO/cfs_mission/mission/orrery_defs/inc/orrery_store.h" ] ||
     (cd "$REPO" && uv run python -m codegen.emit_store >/dev/null)
 
-# Factory face (FIRMWARE-FACTORY step 1a): `ORRERY_VEHICLE=chief` in the host
+# Factory face: `ORRERY_VEHICLE=chief` in the host
 # environment builds ONE bird's plane (`mission/build-chief`) instead of the
 # shared one. The name is checked here so the host refuses its own typos
 # before a container starts; build.sh re-checks in case it was run directly.

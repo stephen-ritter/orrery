@@ -1,6 +1,6 @@
 """Compose fan-out: a stranger's bird name gets services from the SCENARIO.
 
-FIRMWARE-FACTORY rung 3a. Until now `compose.yml` named the birds: the
+Until now `compose.yml` named the birds: the
 first edit a newcomer's `my-sat.toml` demanded was a second file, YAML,
 full of ports nobody should type - the docs admitted it ("add the service
 pair"). This module ends that. It reads a scenario's [[spacecraft]] names

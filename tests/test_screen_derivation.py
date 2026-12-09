@@ -1,4 +1,4 @@
-"""Derived screens: catalog from rows, widgets only from defs (FACTORY 3b).
+"""Derived screens: catalog from rows, widgets only from defs.
 
 `codegen/emit_screens.py` writes each vehicle's `carries.txt` from the
 scenario's mounts, the registry rows, and - as the law of what a widget
@@ -9,7 +9,7 @@ may reference - the target's GENERATED defs. Three families of proof:
   cannot advertise a widget that would error on open - the
   execute-or-refuse doctrine at the operator layer),
 * a synthetic reel/tape world with nothing named "camera" flights the
-  whole generator (the amnesia proof, rung 2's idiom), and a mounted row
+  whole generator (the amnesia proof), and a mounted row
   whose frame is absent REFUSES rather than draws a quiet hole.
 """
 
@@ -89,7 +89,7 @@ def test_a_reel_world_forgets_the_camera(tmp_path: Path) -> None:
     """The amnesia proof: unknown row, unknown type, unknown packet - lands.
 
     Nothing in this world is a camera; the recorder line proves the
-    store-capability path is part-agnostic too (rung 2b's law, spoken at
+    store-capability path is part-agnostic too (the same law, spoken at
     the operator layer).
     """
     scen, plugin = _scratch_world(
@@ -180,7 +180,7 @@ def test_twin_pair_and_the_eye_catalog_their_own_mounts(tmp_path: Path) -> None:
     deputy = (plugin / "targets" / "SAT_DEPUTY" / "screens" / "carries.txt").read_text()
     # TWIN-MISSION: both GEO birds carry an eye AND a sized store, so the
     # camera rows and the recorder line must appear on BOTH - and the sun
-    # box (FACTORY 4b) reads on both too: every widget below is one row's
+    # box reads on both too: every widget below is one row's
     # fact about a mount, never a hand-told story.
     assert "[attitude]" in chief
     for name, text in (("chief", chief), ("deputy", deputy)):
@@ -201,7 +201,7 @@ def test_every_widget_references_a_real_item(tmp_path: Path) -> None:
 
     The screen is generated from those files, so a failure here means the
     generator invented a widget - which is precisely the class of operator
-    lie (a button that errors, a row that lies) rung 2 swore to end.
+    lie (a button that errors, a row that lies) the doctrine swore to end.
     """
     plugin = _ship_scratch(tmp_path, "SAT_CHIEF", "SAT_DEPUTY")
     for scen in (SCENARIOS / "twin_ops.toml", SCENARIOS / "camera_record.toml"):

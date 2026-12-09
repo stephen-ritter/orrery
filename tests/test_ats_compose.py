@@ -32,7 +32,7 @@ def dictionary() -> tuple[dict, dict]:
 
 
 def test_dictionary_covers_the_ladder(dictionary: tuple[dict, dict]) -> None:
-    """The Phase 5 ladder commands, each at its true subtype payload length."""
+    """The ladder commands, each at its true subtype payload length."""
     rows, _by_name = dictionary
     assert rows[(0x18C8, 1)] == ("FCS_CMD.EnableCmd", 0)
     assert rows[(0x18CA, 0)] == ("FCS_SET_GAIN", 32)  # Kp trio + frame stamp

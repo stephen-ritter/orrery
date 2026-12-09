@@ -8,7 +8,7 @@ close on the printed numbers. Then the rung's other half: thin the tank and
 the second leg is bought only PARTLY. The transfer strands mid-mission:
 the orbit itself (not a counter) says the spacecraft never circularized,
 while the yard gate's starved ticks count the refusal. Fuel earns its keep
-HERE; on every rung before this one it was an accountant.
+HERE; on every earlier flight it was an accountant.
 
 Numbers are MEASURED, not predicted (the same measurement flight that sized
 the bench): leg 1 = 50 N x 36 s = 1800 N s -> apoapsis 7,042,659 m (a finite

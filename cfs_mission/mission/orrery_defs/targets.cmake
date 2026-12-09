@@ -99,7 +99,7 @@ SET(SPACECRAFT_ID 0x42)
 # APPEARS later (a swept yard waking a scenario) would sleep through every
 # build. A globbed path re-checks at build time: appear, change, vanish, all
 # reconfigure.
-# Factory face (FIRMWARE-FACTORY step 1a): a plane is fed by the fragment its
+# Factory face: a plane is fed by the fragment its
 # MARKER names, written by `cfs_mission/build.sh` at the plane's root. The
 # marker - not a -D - is the carrier because cFS re-reads this file FRESH in
 # the subordinate per-CPU cmake invocations, and a -D given to the top

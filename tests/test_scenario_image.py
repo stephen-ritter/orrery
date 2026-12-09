@@ -276,7 +276,7 @@ def test_the_landed_fragment_moves_the_provenance_stamp() -> None:
             APPLIST_FRAGMENT.unlink(missing_ok=True)
 
 
-# --- the factory face (FIRMWARE-FACTORY step 1a): one fragment per bird -----------
+# --- the factory face: one fragment per bird -----------
 
 
 def test_the_eye_is_compiled_only_for_the_bird_that_mounted_it() -> None:

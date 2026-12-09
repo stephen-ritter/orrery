@@ -50,8 +50,8 @@ typedef struct
 } __attribute__((packed)) BskNavState_Payload_t;
 
 /* BSK_LINK/FuelState: the tank's thermodynamic ledger, sampled onto the bus
- * by the world. No onboard app reads it - the craft stays fuel-blind by owner
- * decision; this row exists so the operator can watch the books from
+ * by the world. No onboard app reads it - the craft stays fuel-blind by
+ * design; this row exists so the operator can watch the books from
  * downlink bytes. Counts ride as double: the whole frame is LE doubles. */
 typedef struct
 {
@@ -729,7 +729,7 @@ _Static_assert(sizeof(BskCamStorage_Payload_t) == 96, "CamStorage payload drift 
 _Static_assert(sizeof(BskCamState_Payload_t) == 64, "CamState payload drift vs bsk_link.xml row");
 _Static_assert(sizeof(BskImageChunkHeader_t) == 24, "IMG chunk header drift vs sim framing");
 
-/* gs_tcp ground command count (COMMAND-COUNT). The three command structs are
+/* gs_tcp ground command count. The three command structs are
  * payloadless BY LAW (gs_tcp.xml): the resync baseline rides the frame's own
  * GCC tag, so the packet that re-baselines the window cannot contradict it.
  * The row is the bridge's first telemetry and the operator's only window into

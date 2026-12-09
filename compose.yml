@@ -123,7 +123,7 @@ services:
       ORRERY_CMD_PORT: "${CHIEF_UPLINK:-5051}"
       ORRERY_ZMQ_SENSOR_ENDPOINT: "tcp://127.0.0.1:${CHIEF_SENSOR:-5580}"
       ORRERY_ZMQ_CMD_ENDPOINT: "tcp://127.0.0.1:${CHIEF_CMD:-5581}"
-      # contact gate (GROUND-LINK b): the flag file is plant equipment - the
+      # Contact gate: the flag file is plant equipment - the
       # shell (fleet.sh link-gate) writes it, gs_tcp re-reads it ~1 Hz, and
       # `down` sweeps it. The boot env is the blunt door for a whole run.
       # fleet.sh exports these per scenario; unset means never armed.

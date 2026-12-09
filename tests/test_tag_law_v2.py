@@ -1,8 +1,8 @@
-"""TAG LAW v2: the craft holds a ladder of months.
+"""The tag law: the craft holds a ladder of months.
 
-The ask, in the owner's words: *"We should be planning weeks to months in
-terms of the mission time."* Law v1 packed the tag as (secs u16, frac u16 @
-1/65536 s) - 65 535 s, ~18.2 h of MET. v2 widens the seconds half to u32
+The ask is weeks to months of planning horizon. Law v1 packed the tag as
+(secs u16, frac u16 @ 1/65536 s) - 65 535 s, ~18.2 h of MET. v2 widens the
+seconds half to u32
 (CFE_TIME's own width), keeps the fraction half EXACTLY as is, and reorders
 the ATS entry header to ``[Secs u32][CmdNumber u16][Frac u16]`` - 8 bytes,
 naturally aligned, no pad - so the buffer math and the load-time byte-count

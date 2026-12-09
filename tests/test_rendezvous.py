@@ -404,7 +404,7 @@ def test_the_declared_camera_is_the_graded_eye() -> None:
     scenario now DECLARES a [[camera]] on the chief,
     and this test welds the story to the machine: the verdict band must
     be exactly 80% of the declared lens's half-FOV, the mount must be the
-    very axis the law steers, and the outlet must be the owner's ruling -
+    very axis the law steers, and the outlet must be the mission's ruling -
     snap mode, commanded frames only, the vehicle stores nothing.
     """
     from sim.rendezvous_ats import POINTING_MAX_RAD
@@ -420,7 +420,7 @@ def test_the_declared_camera_is_the_graded_eye() -> None:
     # the camera's view axis on -Z_B, the boresight convention of gaze.py
     assert tuple(float(v) for v in cam["sigma_CB"]) == (1.0, 0.0, 0.0)
     assert tuple(float(v) for v in cam["camera_pos_B"]) == (0.0, 0.0, 0.0)
-    # the owner's ruling, in bytes: optics, not paperwork
+    # the ruling in bytes: optics, not paperwork
     assert cam["record_mode"] == "snap"
     # and the eye needs a visualization to register with - enabled plain
     # (no live_stream, no save_file) never opens a socket: the unrecorded

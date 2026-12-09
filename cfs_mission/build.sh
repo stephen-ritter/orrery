@@ -20,7 +20,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFS_DIR="${CFS_DIR:-$HERE/cFS}"
 MISSION_DIR="$HERE/mission"
-# Factory face (FIRMWARE-FACTORY step 1a): ORRERY_VEHICLE binds this build to
+# Factory face: ORRERY_VEHICLE binds this build to
 # ONE bird's plane, `mission/build-<vehicle>`, beside the shared `mission/build`
 # (naming follows the `build-fsw` precedent). Unset means the yard's face:
 # same directory, same stamp path, same everything - the factory face is

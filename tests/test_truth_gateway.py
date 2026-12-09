@@ -69,10 +69,10 @@ class TestGateLaw:
     def test_unarmed_link_or_bypassed_opens_and_nothing_else(self) -> None:
         """Three doors open it - and only the verdict-plus-default closes it.
 
-        (GROUND-LINK c) The verdict is now the world's why-dark: LINK
+ The verdict is now the world's why-dark: LINK
         opens, BOTH darknesses shut, and an unknown code obeys as dark -
         only zero opens a door. The fail-open before the first row is the
-        ABSENCE law, kept deliberately (the step-(c) design decision, not
+        ABSENCE law, kept deliberately (a design decision, not
         an accident): a vehicle without
         a referenced station ships no rows by design, and a door that shut
         without a verdict would cut every station-less truth stream the
@@ -81,8 +81,8 @@ class TestGateLaw:
         """
         assert gate_open(False, 2, False)  # unarmed: always-on wire, even at a code
         assert gate_open(True, 0, False)  # LINK: the world says the sky is enough
-        assert not gate_open(True, 1, False)  # BELOW HORIZON: rung (b)'s shut
-        assert not gate_open(True, 2, False)  # BELOW MARGIN: rung (c)'s new shut
+        assert not gate_open(True, 1, False)  # BELOW HORIZON: horizon-only, shut
+        assert not gate_open(True, 2, False)  # BELOW MARGIN: the margin's new shut
         assert not gate_open(True, 3, False)  # beyond the dictionary: obey the number
         assert gate_open(True, 2, True)  # force-linked against the verdict
 

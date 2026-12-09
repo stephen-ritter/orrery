@@ -195,11 +195,12 @@ command_path = "none by design: the tank drains through the burn door; nothing c
 first_hop = ""
 scenarios = ["fuel.toml", "hohmann.toml"]
 owner = ""
-why = """FUEL-BUS : the world samples its own FuelTank outmsg onto
-the bus every tick - the same read truth() reports, no re-derivation - so the
+why = """The fuel ledger on the bus: the world samples its own FuelTank
+outmsg onto the bus every tick - the same read truth() reports, no
+re-derivation - so the
 operator watches the tank from downlink bytes alone. The craft stays
-fuel-blind by owner decision: subscribers = [], no app reads the ledger, and
-the firmware's knowledge boundary is exactly where the fuel rung left it.
+fuel-blind by design: subscribers = [], no app reads the ledger, and the
+firmware's knowledge boundary is exactly where the fuel law left it.
 Books-not-open rides the wire: an unwritten outmsg means NaN, never a zero
 pretending to be stock. The thrusters row above stays command-path for what
 the craft CLAIMS; this row is what the world KNOWS - a different part, and

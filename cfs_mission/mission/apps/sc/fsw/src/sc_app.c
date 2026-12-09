@@ -250,7 +250,7 @@ CFE_Status_t SC_AppInit(void)
                       SC_MISSION_REV);
 
     /* ORRERY: name the tag law this binary was built with, once per boot.
-       LAW v2: the ceiling is a fact of the seconds half (u32, ~136 y of
+       the ceiling is a fact of the seconds half (u32, ~136 y of
        MET - weeks-to-months ladders fit with 3 orders of margin); the
        resolution is a fact of the fraction half (1/65536 s), unchanged
        from v1. Tables encoded under EITHER older law - v1's secs u16 at

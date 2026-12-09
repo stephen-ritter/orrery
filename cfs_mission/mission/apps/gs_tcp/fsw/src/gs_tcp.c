@@ -59,7 +59,7 @@ static union
 
 /* -------------------------------------------------------------------------- */
 /*
- * The contact gate (GROUND-LINK b): the airgap becomes one only if the bus
+ * The contact gate: the airgap becomes one only if the bus
  * ever says so.
  *
  * The WORLD computes the horizon (groundLocation), MEASURES the link
@@ -87,16 +87,16 @@ static union
  *
  * This file carries TWO message-aware exceptions, and both are deliberate. The
  * door above decides on the world's verdict without asking the mission; the
- * ground command count below (COMMAND-COUNT) decides, from the bytes themselves,
+ * Ground command count below decides, from the bytes themselves,
  * whether a frame identifies itself as the ground's next frame. Neither is the
  * SB side's business: the craft's FSW sees the same injected packets either way,
  * and what changes is whether the bridge obeys a frame and what it says when it
  * does not. A third exception here would want a very good reason.
  */
 
-/* Door law (GROUND-LINK c): the world's why-dark is the one authority.
+/* Door law: the world's why-dark is the one authority.
  * A tie-less reference keeps the tail's zero sentinel - dark reads 0 while
- * visible - so this degenerates EXACTLY into rung (b)'s law: same
+ * visible - so this degenerates EXACTLY into the horizon-only law: same
  * crossings, same swallow-by-ordering, no new door any old yard walks
  * into. The floor rides no wire and this door cannot even know the
  * threshold; it obeys the verdict, never the arithmetic. An unknown code
@@ -675,7 +675,7 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
         uint16 LawMsgId;
 
         /*
-         * Ground command count (COMMAND-COUNT). The tag is the
+         * Ground command count. The tag is the
          * leading nibble of the first byte, so ONE comparison says whether a
          * count is present - and it cannot be a false positive from a real
          * frame, whose first byte is a 14-bit message id and so never exceeds
@@ -1113,7 +1113,7 @@ static int32 GS_TCP_AppInit(void)
         }
     }
 
-    /* COMMAND-COUNT: the bridge's own commands ride their own pipe. The two
+    /* The bridge's own commands ride their own pipe. The two
      * subscriptions are hand-written because the generated table carries
      * TELEMETRY only (commands are not forwarded to the beacon - there is
      * nowhere to forward a frame the ground just wrote). */

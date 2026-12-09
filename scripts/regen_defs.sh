@@ -69,7 +69,7 @@ for pair in $targets; do
     esac
 done
 
-# Carries screens (FIRMWARE-FACTORY 3b): the catalog voice - each vehicle's
+# Carries screens: the catalog voice - each vehicle's
 # mounts x registry rows, reading BACK the defs just regenerated as the law
 # of what a widget may reference. Last scenario naming a vehicle wins (the
 # operational default below is the face the yard ships); judgment screens

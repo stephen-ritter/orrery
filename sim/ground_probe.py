@@ -75,9 +75,10 @@ class GroundClient:
     Two connections, mirroring the satellite: telemetry arrives on the beacon
     port, commands leave on the uplink port.
 
-    Every command leaving this class carries the ground command count (COMMAND-COUNT,
-    `sim/gcc_link.py`): four bytes ahead of the frame, stamped here and nowhere else,
-    one counter per session. That is the single point the rung depends on - the count
+    Every command leaving this class carries the ground command count
+    (`sim/gcc_link.py`): four bytes ahead of the frame, stamped here and
+    nowhere else, one counter per session. That is the single point the law
+    depends on - the count
     is stamped AT SEND, the only moment the ground knows it sent - and
     `tests/test_uplink_chokepoint.py` is what keeps it the single point.
 

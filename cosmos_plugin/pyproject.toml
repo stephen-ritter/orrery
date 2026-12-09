@@ -24,7 +24,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "openc3-cosmos-orrery-lib"
 version = "0.1.0"
-description = "orrery station protocols: the ground command count stamper (COMMAND-COUNT C2)"
+description = "orrery station protocols: the ground command count stamper"
 requires-python = ">=3.11"
 dependencies = []
 

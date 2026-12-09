@@ -204,7 +204,7 @@
     <Define name="OBC_HK_TLM_TOPICID"                 value="${CFE_MISSION/TELEMETRY_BASE_TOPICID} + 205" />
     <Define name="OBC_HK_CMD_TOPICID"                 value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 204" />
     <Define name="OBC_HK_SEND_HK_TOPICID"             value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 205" />
-    <!-- sps is retired Phase 3: time-tagged execution now rides
+    <!-- sps is retired: time-tagged execution now rides
          the pristine cFS SC's ATS tables. Its four IDs (TLM 206; CMD
          206/207/208) are retired, not recycled - a retired ID stays retired
          so a stale log or an old ground def can never be mistaken for live
@@ -233,7 +233,7 @@
     <Define name="BSK_LINK_TIME_SET_TOPICID"          value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 217" />
     <Define name="BSK_LINK_TIME_SYNC_TOPICID"         value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 218" />
 
-    <!-- COMMAND-COUNT (gs_tcp): the bridge's first command ports and first
+    <!-- The bridge's first command ports and first
          telemetry row. GS_TCP_CMD carries NOOP and SEND_VCC; GS_TCP_RESYNC
          rebaselines the ground-count window and is payloadless BY LAW - the new
          baseline rides the frame's own GCC tag, and an argument written in two

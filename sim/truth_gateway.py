@@ -56,7 +56,7 @@ from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT
 assert TRUTH_HEADER_BYTES == 4  # frame contract below; defs say "field + 4"
 
 HEARTBEAT_S = 30.0
-CONTACT_FMT = "<dQQdd" + "ddddQ"  # verdict five + RF tail (GROUND-LINK(c)), 80 B
+CONTACT_FMT = "<dQQdd" + "ddddQ"  # verdict five + RF tail, 80 B
 CONTACT_BYTES = struct.calcsize(CONTACT_FMT)
 GATE_FMT = "<QQQdQQ"  # BSK_LINK/GateState, field order of the EDS container
 
@@ -74,12 +74,12 @@ DARK_WORDS = {0: "LINK", 1: "BELOW HORIZON", 2: "BELOW MARGIN"}
 def gate_open(contact_seen: bool, dark_code: int, bypass: bool) -> bool:
     """The door law: unarmed (no station referenced) or LINK or bypassed.
 
-    (GROUND-LINK c) The verdict the door obeys is the world's why-dark:
+ The verdict the door obeys is the world's why-dark:
     both darknesses shut, LINK opens, and only LINK opens - an unknown
     code obeys as dark, because the defs' dictionary is the contract and
     a code beyond it is a drift the door must not launder into "open".
     A tie-less reference keeps the tail's zero sentinel (dark 0 while
-    visible), so this is EXACTLY rung (b)'s law for every station-less-
+    visible), so this is EXACTLY the horizon-only law for every station-less-
     by-configuration flight. Fail-open before the first row is the
     ABSENCE law kept deliberately - see the C door's law comment; the
     two sentences are one law in two languages.
@@ -155,7 +155,7 @@ class TruthGateway:
         self._stopping = False
         self.unknown_topics: set[bytes] = set()
 
-        # --- contact gate (GROUND-LINK b), same law as the beacon gate -----
+        # --- contact gate, same law as the beacon gate -----
         self.flag_path = os.environ.get("ORRERY_LINK_GATE_FILE", "")
         self.bypass = os.environ.get("ORRERY_LINK_GATE", "") == "force-link"
         self.bypass_source = 1 if self.bypass else 0  # 0 default, 1 env, 2 file

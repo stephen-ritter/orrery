@@ -33,7 +33,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Factory face (FIRMWARE-FACTORY step 1a): ORRERY_VEHICLE aims this guard at
+# Factory face: ORRERY_VEHICLE aims this guard at
 # ONE bird's plane - `mission/build-<vehicle>/` - exactly as build.sh built it.
 # Unset is the yard's union face, paths and all, byte-for-byte the historic
 # behavior. The name is checked before it can touch any path.

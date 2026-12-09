@@ -10,7 +10,7 @@
 # within a second WHILE the truth rows keep reading visible=0, and a
 # release must re-cut it. A narrow gate is scenario geometry chosen for bench
 # tempo, not a
-# claimed antenna pattern (there are no antennas in rung (b) - the verdict
+# claimed antenna pattern (there are no antennas on this door - the verdict
 # is still the bare horizon).
 #
 [simulation]
@@ -38,7 +38,7 @@ long = 2.5
 elevation = 0.0
 min_elevation = 75.0
 
-[ground_station.antenna]     # the site's one RF end (GROUND-LINK(c))
+[ground_station.antenna]     # the site's one RF end
 frequency = 8.4e9             # X-band
 directivity_db = 40.0
 tx_power = 20.0
@@ -162,7 +162,7 @@ name = "gnss"
 [spacecraft.logging.state]
 sample_time = 1.0
 
-# --- the tie: chief's end of the radio path to bench_gate (GROUND-LINK(c)) --
+# --- the tie: chief's end of the radio path to bench_gate --
 # The first live RF in a yard graph. It BUDGETS, it never feeds physics: the
 # door still cuts on geometry alone until step (3) swaps the predicate, and
 # the crossing times this bench grades must not move one tick. min_cnr_db is

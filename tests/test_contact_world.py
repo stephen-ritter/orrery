@@ -49,7 +49,7 @@ def vehicle(
     """A hub-only vehicle on an equatorial circular orbit over ``longitude_deg``.
 
     ``tie`` is an optional ``[[spacecraft.link]]`` body: passing one radios
-    the named site (GROUND-LINK c) - a craft antenna and the floor its
+    the named site - a craft antenna and the floor its
     receiver needs, declared exactly as a scenario would.
     """
     lam = math.radians(longitude_deg)
@@ -198,7 +198,7 @@ class TestUnionRule:
 
 
 class TestRfTail:
-    """GROUND-LINK(c): the electrical reading beside the verdict, world law.
+    """The electrical reading beside the verdict, world law.
 
     The division of labor, graded at the plant: the budget MEASURES (the
     row's CNR/FSPL/Rx arrive from the modules, never re-derived here), the
@@ -277,9 +277,9 @@ class TestRfTail:
 
 
 class TestMixedStrengthUnion:
-    """The step-(4) exhibit's world law, offline: visible = OR, dB = BEST.
+    """The mixed-strength union, offline: visible = OR, dB = BEST.
 
-    The union rule was rung (b)'s - visible is an OR over referenced sites
+    The union rule predates the RF tail - visible is an OR over referenced sites
     and geometry comes from the best - and the RF tail inherited it: the
     row's dB is what the BEST station can actually hear. Nobody had flown
     the MIXED case: one site strong and visible while another is visible
@@ -350,7 +350,7 @@ class TestMixedStrengthUnion:
         assert frame.dark_code == 2
 
     def test_dark_everywhere_names_the_horizon_not_the_margin(self) -> None:
-        """Neither eye up: horizon outranks fade, exactly rung (c)'s ordering."""
+        """Neither eye up: horizon outranks fade - horizon first, then margin."""
         body, _ = fly_first_vehicle(
             doc(
                 [

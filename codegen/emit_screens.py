@@ -1,6 +1,6 @@
 """Derived screens: "this bird carries", assembled from rows, never typed.
 
-FIRMWARE-FACTORY rung 3b. The registry law says a part's behavior is
+The registry law says a part's behavior is
 written once, in its row; the operator's face should obey the same law.
 This module writes ONE screen per vehicle - `screens/carries.txt` inside
 the COSMOS target - from three sources, none of them hand-copied:

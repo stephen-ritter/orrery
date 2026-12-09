@@ -441,7 +441,7 @@ def test_the_mission_build_stamps_itself() -> None:
 def test_the_eds_archive_is_rebuilt_when_the_xml_moves(tmp_path: Path) -> None:
     """The FSW schema archive is judged FRESH, not merely present.
 
-    Measured on the power rung: firmware rebuilt hours after the EDS XML grew
+    Measured once: firmware rebuilt hours after the EDS XML grew
     PowerState still linked the morning's ``orrery_eds_db.a``, because
     ``edslink_prep`` recompiled it only when it was entirely absent - and
     bsk_link's runtime guard woke the next bench with "PowerState is 0 bytes
@@ -474,7 +474,7 @@ def test_the_eds_archive_is_rebuilt_when_the_xml_moves(tmp_path: Path) -> None:
     assert fresh.returncode != 0, "an archive newer than every XML must not rebuild"
 
 
-# --- the factory face (FIRMWARE-FACTORY step 1a): one stamp per bird ---------------
+# --- the factory face: one stamp per bird ---------------
 
 
 def test_a_vehicle_stamp_hashes_its_own_fragment(tmp_path: Path) -> None:

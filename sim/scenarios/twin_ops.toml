@@ -59,7 +59,7 @@ position = [1.496e11, 0.0, 0.0]
 [environment.magnetic_field]
 type = "centered_dipole"
 
-# --- the yard's own site (GROUND-LINK: places on the planet, not parts) ---
+# --- the yard's own site (places on the planet, not parts) ---
 # One station, held continuously by construction: the birds are sidereal-
 # synced and the site's meridian sits under inertial +X at t=0 (contact_-
 # door's phase convention), so "in view" never flips for 24 hours. The
@@ -220,7 +220,7 @@ noise_sigma = 1.0e-8
 type = "gpsReceiver"
 name = "gnss"
 
-# The downlink TIE (GROUND-LINK(c) shape): the craft's antenna at the yard
+# The downlink TIE: the craft's antenna at the yard
 # site, with the floor the craft declares and the world measures. The
 # threshold never rides the wire - the door reads the world's verdict, and
 # the row carries only measurements and the why-dark word.

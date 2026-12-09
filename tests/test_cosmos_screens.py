@@ -15,7 +15,7 @@ a screen promises to show, the defs actually contain.
 Two judgement laws ride the same file, because both are about what a screen
 *is*: the count law's row must be on both vehicles in full, with its cure, its
 absence-reading and its limit in words, and no screen may act - the shell
-and the script runner are the control, which is the owner's design for anything
+and the script runner are the control, which is the design for anything
 that re-baselines a window (see `link_gate.txt`).
 """
 

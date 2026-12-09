@@ -141,7 +141,7 @@ FIT_HASH = registry_digest(load_registry())
 OPNAV_PLANET_TARGET = 2
 
 
-# The world->wire table (FACTORY rung 4). The rig walks the registry's
+# The world->wire table. The rig walks the registry's
 # streamed rows in slot order: each row's FACT says whether this plant can
 # feed its frame (absence declared, not zero-filled), each row's PROVIDER
 # names the method that packs the container. What this replaces was seven
@@ -541,7 +541,7 @@ class ForgeBody:
             for (station, vehicle), msg in ctx.ground_access_msgs.items()
             if vehicle == self.name
         ]
-        # GROUND-LINK(c): the radio reading beside the verdict, for stations a
+        # The radio reading beside the verdict, for stations a
         # tie actually radios. The LinkBudget (downlink: craft transmits, the
         # site's antenna receives) is SAMPLED, never re-derived; the declared
         # floor is scenario config, so the row carries the DERIVED margin and
@@ -1262,7 +1262,7 @@ class ForgeBody:
     def css_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
         """Pack one ``SunAspect``: the cells' own cosines, sampled not derived.
 
-        SUNASPECT law (rung 4b): every cell rides its ``OutputData`` exactly
+        SUNASPECT law: every cell rides its ``OutputData`` exactly
         as OnboardState reads it - same subscribers, same order, no second
         arithmetic. The four-frame shape is the bank the mount law caps; an
         absent cell is NaN, because zero is a physical answer (sun
@@ -1333,7 +1333,7 @@ class ForgeBody:
     def fuel_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
         """Pack one ``FuelState``: the tank's ledger, sampled not derived.
 
-        FUEL-BUS law: every field is exactly what ``truth()`` reports from
+        The fuel law: every field is exactly what ``truth()`` reports from
         the same read - the stock through the unwritten-message quirk, the
         spent pair through the same clamp, and the starved/throttled counts
         from ``apply_burn``'s own consumed-side ledger. The bus and the truth
@@ -1366,7 +1366,7 @@ class ForgeBody:
         elevation rather than a placeholder. Nothing here re-derives from the
         truth state - these are the ``groundLocation`` module's own numbers,
         and the bench's independent recompute is what makes them testable.
-        The RF tail (GROUND-LINK(c)) reads the BEST station's own budget -
+        The RF tail reads the BEST station's own budget -
         the row names one station's geometry, so it reports that station's
         electrical state, and an unmeasured tick keeps the zero sentinel:
         NaN never rides this wire, because the two-wire law compares fields
@@ -2251,7 +2251,7 @@ def main(argv: list[str] | None = None) -> int:
         type=float,
         default=0.0,
         help="start the timecodes at this origin (labels only; physics integrates "
-        "from 0). TAG-LAW v2 fire witness: ~2.59e6 makes a 30-day ATS tag ordinary",
+        "from 0). Fire witness: ~2.59e6 makes a 30-day ATS tag ordinary",
     )
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
@@ -2394,7 +2394,7 @@ def _main_fleet(args: argparse.Namespace, names: list[str]) -> int:
     install_stop_handlers(fleet.rig)
     try:
         # duration is ELAPSED world time; run_to reads the labeled clock, so a
-        # seeded origin moves the stop line along with the label (TAG-LAW v2)
+        # Seeded origin moves the stop line along with the label
         fleet.run_to(args.clock_offset + args.duration)
     except LockStalled as exc:
         print(f"LOCKSTEP STALL: {exc}", flush=True)

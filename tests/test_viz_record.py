@@ -186,10 +186,9 @@ def _writer_holes(frames: list[bytes], every: int) -> tuple[bytes, list[bytes]]:
     This is the fault measured on the rendezvous recording, where
     Basilisk's headless-camera path returns between the length prefix
     (``vizInterface.cpp:1295``) and the body write (``:1398``): the file
-    keeps a prefix for every skipped frame and loses the payload. The holes
-    arrived every render rate - 695 of them, 5.00 s apart - plus the first
-    11 messages of the run, and the owner's player called the result
-    "parsing failed on message".
+    keeps a prefix for every skipped frame and loses the payload - holes at
+    the render rate plus the run's opening messages, and the player calls
+    the result "parsing failed on message".
     """
     out = bytearray()
     survivors: list[bytes] = []

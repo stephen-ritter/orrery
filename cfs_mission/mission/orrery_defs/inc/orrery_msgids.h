@@ -53,7 +53,7 @@
 #define FCS_BURN_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_FCS_BURN_TOPICID)
 
 /** \brief gs_tcp bridge commands: NOOP / SEND_VCC (ground only;
- * COMMAND-COUNT - the bridge's first command channel) */
+ * the bridge's first command channel) */
 #define GS_TCP_CMD_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_GS_TCP_CMD_TOPICID)
 
 /** \brief gs_tcp window rebaseline (ground only; payloadless - the new

@@ -140,7 +140,7 @@ def plan() -> dict[str, float]:
     Rocket equation for each leg's delta-v (mass before the leg, Isp fixed),
     vis-viva for the transfer ellipse the first leg buys, and half the
     transfer period for the coast. No truth data enters here: this IS the
-    ground plan the owner asked for, and the orbit later either agrees or the
+    ground's own plan, and the orbit later either agrees or the
     bench says so.
     """
     m0 = BUS_KG + TANK_KG

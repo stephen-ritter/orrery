@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
     orrery ground-station bridge (gs_tcp_app) - hand-authored, and this
-    package exists because of COMMAND-COUNT. Until now gs_tcp had no command
+    package exists because of the ground command count. Until now gs_tcp had no command
     channel and no telemetry: the bridge was a pure wire, deciding silently
     whether frames crossed. A wire that enforces a law must declare it, so the
     window the bridge owns gets the two things every law needs: a command to

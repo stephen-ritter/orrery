@@ -147,9 +147,9 @@ def test_declared_mask_reads_the_manifest_not_the_wire() -> None:
     # claims both wires. A manifest that names one sensor is not naming one
     # part, and the handshake report says so in two bits.
     assert declared_mask(["starTracker"], None, rows) == bit("onboard") | bit("attitude")
-    # The sun cells fan out the same way now that sunaspect has landed
-    # (rung 4b): one device feeds the onboard bundle AND its own registry
-    # frame - the fan-out law applied to the first row landed by pure
+    # The sun cells fan out the same way: one device feeds the onboard
+    # bundle AND its own registry frame - the fan-out law applied to the
+    # first row landed by pure
     # selection, its presence voice arriving with the row, not with code.
     assert declared_mask(["coarseSunSensor"], None, rows) == bit("onboard") | bit("sunaspect")
     wheels_and_nav = declared_mask(["reactionWheels", "gpsReceiver"], None, rows)
@@ -308,7 +308,7 @@ def test_the_fit_report_is_bus_internal_like_the_barrier_ack() -> None:
     traffic - can carry the fit to the operator's one honest surface. Like
     the step ack it is BEACON-EXCLUDED by codegen: a second ground copy of
     the handshake verdict would be a second number to grade, and the
-    handshake rung already settled which one is authoritative. The plugin tripwire is the
+    handshake already settled which one is authoritative. The plugin tripwire is the
     same one the manifest obeys: regeneration that leaks the def shows up
     as an UNKNOWN packet, never as a quiet decode.
     """

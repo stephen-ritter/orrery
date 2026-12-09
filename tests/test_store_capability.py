@@ -1,4 +1,4 @@
-"""The store law is capability-driven (behavior registry, FACTORY rung 2b).
+"""The store law is capability-driven (the behavior registry).
 
 `emit_store` must not know the camera exists. The old door detected
 writers by reading `doc["camera"]` by name, which made "an organ that

@@ -253,5 +253,5 @@ def test_truth_wire_carries_the_fuel_rows() -> None:
     assert float(obj["FuelTicksStarved"]()) == 4.0
     assert float(obj["FuelTicksThrottled"]()) == 2.0
     assert np.isnan(float(obj["FuelSpentKg"]())), "NaN must survive the wire as a declaration"
-    # Everything the burn rung already promised still rides unchanged.
+    # Everything the burn law already promised still rides unchanged.
     assert float(obj["BurnImpulseAppliedNs"]()) == pytest.approx(42.5, rel=1e-12)

@@ -21,7 +21,7 @@ COMPOSE_BASE="${COMPOSE:-docker compose -f $REPO/compose.yml -p orrery}"
 COMPOSE="$COMPOSE_BASE"
 STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 DURATION="${DURATION:-600}"
-# Factory face (FIRMWARE-FACTORY step 1b): ORRERY_FACTORY=1 flies every
+# Factory face: ORRERY_FACTORY=1 flies every
 # vehicle on ITS OWN build plane (mission/build-<vehicle>), built, stamped
 # and gated per bird; unset flies the shared all-parts union exactly as
 # always. A launcher fact, never a mount accident: no plane is ever chosen
@@ -97,7 +97,7 @@ for v in scenario_vehicles('$SCENARIO', port_base=$PORT_BASE):
 export_env() {
     export ORRERY_REPO="$REPO" ORRERY_STATE="$STATE_DIR" ORRERY_DURATION="$DURATION"
     export ORRERY_UID="$(id -u)" ORRERY_GID="$(id -g)"
-    # contact-gate flag files (GROUND-LINK b): one per vehicle under
+    # contact-gate flag files: one per vehicle under
     # state/plants/, addressed by the RUNNING scenario's stem so two yards
     # never share a bypass. Container-visible /work paths (gs_tcp and the
     # gateway both mount the repo there); `down` sweeps them.
@@ -134,7 +134,7 @@ scenario_up() {
     scenario_facts
     export_env
 
-    # the compose fan-out (FACTORY 3a): a scenario naming a bird compose.yml
+    # The compose fan-out: a scenario naming a bird compose.yml
     # does not gets a GENERATED overlay - one service pair per stranger,
     # addressed by the scenario's stem, never hand-edited. Canonical-only
     # scenarios write nothing and compose exactly the graph they always did

@@ -265,7 +265,7 @@ sample_time = 1.0
 # entry is a real Basilisk device - the recorder's stream carries its
 # config, so the FOV cone rides the tape and the playback shows the eye
 # doing what the arithmetic says it did. the previous renderer feeds the device its
-# renders; snap mode (the owner's ruling) means frames exist ONLY on
+# renders; snap mode is the ruling here: frames exist ONLY on
 # command: no cadence, no store, no airgap traffic. Optics, not paper.
 # This block needs a visualization to register with, so the section
 # below opens one: enabled WITHOUT live_stream or save_file never opens

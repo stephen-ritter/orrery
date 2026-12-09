@@ -106,10 +106,10 @@ class Part:
     instance_field: str = ""
     # declared behavior: this part owns a recorder outlet, or it is None.
     # The store generator iterates capabilities instead of naming parts,
-    # so "which organs keep files" is a registry fact (behavior registry,
-    # FACTORY rung 2: a piece's consequences are written once, elsewhere).
+    # so "which organs keep files" is a registry fact (the behavior
+    # registry: a piece's consequences are written once, elsewhere).
     store: "StoreCapability | None" = None
-    # the stream law (FACTORY rung 4): the world->wire table lives in the
+    # The stream law: the world->wire table lives in the
     # registry, not in the rig's control flow. A row that STREAMS its frame
     # names its slot in the publish order (1..N unique, no gaps - the order
     # is hashed into the digest ledger, so it is a wire contract, not a
@@ -217,7 +217,7 @@ def _validate_stream_law(parts: list[Part], path: str | Path) -> None:
 
     The publish order is hashed into the digest ledger - the walk over these
     rows must reproduce the order the yard has flown, and a gap or a
-    duplicate is a silent reshuffle of a published stream (rung 0's law for
+    duplicate is a silent reshuffle of a published stream (the law for
     a new door: the order the ledger hashes is a wire contract, not file
     trivia). A streamed row without fact or provider, and a fact or
     provider on a row that streams nothing, are half a wire each - the

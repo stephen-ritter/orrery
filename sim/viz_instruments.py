@@ -31,7 +31,7 @@ C++ and two instrumented tapes):
 What the previous renderer plots: ``currentThrust`` is the payload's ``thrustForce`` in
 newtons, so plume brightness scales force over maxThrust - honest hardware
 units end to end. Whether FILE PLAYBACK paints plumes is the player's
-question; bench bytes and the owner's eyes are the court of record, not
+question; bench bytes and a human eye are the court of record, not
 documentation.
 """
 

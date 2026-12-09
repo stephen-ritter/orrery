@@ -74,7 +74,7 @@ SC_TimeAccessor_t SC_LookupTimeAccessor(SC_TimeRef_Enum_t TimeRef)
 /*   low 16, in units of 1/65536 s (~15.3 us). Upstream truncated  */
 /*   the CFE clock to whole seconds and split those across the     */
 /*   header halves; law v1 carried seconds u16 (ceiling 18.2 h);   */
-/*   the owner asked for weeks-to-months, and CFE_TIME's own       */
+/*   the mission asks for weeks-to-months, and CFE_TIME's own      */
 /*   seconds were always u32 - only the wire capped the reach.     */
 /*   The fraction is UNCHANGED: the sub-second ruler and the       */
 /*   frame-exact wake carry over verbatim; only the reach moved.    */

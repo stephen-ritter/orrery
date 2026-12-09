@@ -156,7 +156,7 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
 #define GS_TCP_PRIMARY_HDR 6
 
 /**
- * The ground command count (COMMAND-COUNT): four bytes the GROUND writes ahead of
+ * The ground command count: four bytes the GROUND writes ahead of
  * every uplink frame, stripped here before the packet-boundary loop.
  *
  * The tag lives in the LEADING nibble on purpose. It makes "is a count present"
@@ -275,7 +275,7 @@ typedef struct
     CFE_SB_PipeId_t TlmPipe;
     CFE_SB_PipeId_t EvtPipe;  /* event messages ride here, not in TlmPipe   */
     CFE_SB_PipeId_t HotPipe;  /* bsk_link's per-step rows ride here          */
-    CFE_SB_PipeId_t CmdPipe;  /* COMMAND-COUNT: the bridge's own commands,
+    CFE_SB_PipeId_t CmdPipe;  /* The bridge's own commands,
                                * GS_TCP_CMD and GS_TCP_RESYNC, dispatched in
                                * the pump. First command channel this app had. */
 
@@ -295,7 +295,7 @@ typedef struct
     uint32   StrayDownlinkRxBytes; /* bytes written to the beacon port: ignored */
     uint32   DropNoClientCount;    /* telemetry dropped with no downlink peer  */
 
-    /* --- contact gate (GROUND-LINK b): the airgap becomes one only if the
+    /* --- contact gate: the airgap becomes one only if the
      * bus ever says so. A vehicle with no referenced station never publishes
      * a CONTACTSTATE row, this state never arms, and both sockets stay the
      * always-on wire they have always been - byte-identical absence. ------ */

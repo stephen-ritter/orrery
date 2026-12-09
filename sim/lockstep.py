@@ -490,7 +490,7 @@ class LockstepRig:
         row - reads a world that started at the origin. With the default 0
         nothing anywhere moves; the offset exists so a bench can witness an
         ATS tag months into a mission without the bench months of wall clock
-        (TAG-LAW v2's fire receipt), and pace/elapsed math must use
+        (the fire receipt), and pace/elapsed math must use
         ``sim_time_s - time_origin_s``, never the bare label.
         """
         return self.sim.TotalSim.CurrentNanos * 1e-9 + self.time_origin_s

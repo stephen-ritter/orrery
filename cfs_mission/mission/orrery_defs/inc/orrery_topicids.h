@@ -33,8 +33,8 @@
 #define CFE_MISSION_OBC_HK_CMD_TOPICID 204
 #define CFE_MISSION_OBC_HK_SEND_HK_TOPICID 205
 
-/* Time-tagged command execution moved to the pristine cFS SC (ATS tables,
- * Phase 4). SPS's four IDs (TLM 206; CMD 206/207/208) are RETIRED, not
+/* Time-tagged command execution moved to the pristine cFS SC (ATS tables).
+ * SPS's four IDs (TLM 206; CMD 206/207/208) are RETIRED, not
  * recycled: a retired ID stays retired so a stale log or an old ground def
  * can never be mistaken for live traffic. */
 
@@ -69,7 +69,7 @@
  * second ground copy of the handshake (TM+217, see cfe-topicids.xml). */
 #define CFE_MISSION_BSK_LINK_FIT_STATE_TLM_TOPICID 217
 
-/* COMMAND-COUNT (gs_tcp): the bridge's first command ports and its first
+/* The bridge's first command ports and its first
  * telemetry row. RESYNC is payloadless by law: the new baseline rides the
  * frame's own GCC tag (gs_tcp.xml says why). Fresh tops: CMD space was 218,
  * TLM space 217 - retired IDs stay retired, these are new ground. */

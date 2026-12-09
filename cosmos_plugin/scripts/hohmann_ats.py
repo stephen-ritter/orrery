@@ -16,7 +16,7 @@ Verdict source is a switch, not a fork: HOHMANN_VERDICTS=truth (default)
 judges from the ground stream, exactly as the bench always did;
 HOHMANN_VERDICTS=bus judges from OPERATOR-VISIBLE PACKETS ALONE - the quiet
 GNSS opinion for the orbit, BSK_LINK_FUEL_STATE_TLM for the tank, FCS HK for
-the craft's claims (FUEL-BUS's exit). The two ledgers' agreement is published
+the craft's claims. The two ledgers' agreement is published
 as the two-sided exhibit; the applied-impulse ledger has no bus row by design,
 so on the bus path it is QUOTED from the bench, never proven - which is
 exactly the operator's honest position. The mode arrives as a run-time
@@ -195,7 +195,7 @@ def tv() -> dict[str, float]:
 # opinion; r/v ride the GNSS opinion (15 m / 0.01 m/s), which is exactly what
 # an operator holds; BURN_ID becomes the craft's OWN claim row, LAST_BURN_ID -
 # a different provenance with the same verdict, and the wording says so.
-# BURN_IMPULSE_APPLIED_NS has NO bus row by owner decision (FUEL-BUS): the
+# BURN_IMPULSE_APPLIED_NS has no bus row by design: the
 # bus path fills it with NaN and the exhibit refuses to grade it.
 VERDICTS = os.environ.get("HOHMANN_VERDICTS", "truth").strip().lower()
 
@@ -510,7 +510,7 @@ require(
 if VERDICTS == "bus":
     # The bus proves what was CLAIMED, what the tank became, and how the
     # world answered - starved/throttled are world-side counts riding the
-    # frame. Applied impulse has no bus row by FUEL-BUS decision: on this
+    # frame. Applied impulse has no bus row by design: on this
     # path it is QUOTED from the bench ledger, never graded. A bus run that
     # graded it would be grading a number the operator cannot see.
     quote = tv()  # the bench's eye: quoting is legal, grading on it is not
