@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # The acceptance ladder, in one command, in the only order that works.
 #
+#   scripts/verify.sh --quick          THE FAST SCENARIO: one plant, every law that
+#                                      does not need its own, minutes not hours
+#   scripts/verify.sh --census         the deep census: every plant, the nightly beat
 #   scripts/verify.sh                      offline + build + live (a full sweep)
 #   scripts/verify.sh --tier offline       the mirrors, ~10 s
 #   scripts/verify.sh --tier build         EDS database + mission image
@@ -83,6 +86,7 @@ GATES=(
     "build|cfs-pin|the core on disk IS the pinned core: right commit, pristine, complete|bash scripts/fetch_cfs.sh --verify|"
     "build|edslink|EDS database + binding: each container's REAL size, checked against struct.pack|bash edslink/build.sh all|"
     "build|mission-build|cFS builds, every registry row resolves against the linked schema|bash scripts/mission_build.sh|"
+    "live|grand-tour|THE FAST SCENARIO: one plant, every law that does not need its own - the count law at the door, the operator's truth-wire read, the station's count book on both birds; each law declares its plant freshness and the session prints what each cost|bash scripts/tour_session.sh|",
     "live|cosmos-pin|the ground station on disk IS the pinned station: checkout and image tag agree|bash scripts/get_cosmos.sh --verify|ground"
     "live|pair-digest|witness + anchored pair digests: the sim timeline, not the host clock|bash scripts/check_pair_digest.sh|"
     "live|fingerprint-scope|what the digest actually watches: a metre of orbit slips through, 1e-4 rad/s cannot|bash scripts/check_fingerprint_scope.sh|"
@@ -154,6 +158,8 @@ while [ $# -gt 0 ]; do
         --list) LIST_ONLY=1; shift ;;
         --allow-dirty) ALLOW_DIRTY=1; shift ;;
         --no-restore) NO_RESTORE=1; shift ;;
+        --quick) ONLY="grand-tour"; TIER=live; shift ;;
+        --census) TIER=live; shift ;;
         --only) ONLY="${2:?--only wants a name fragment}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "verify.sh: unknown option $1 (try --help)" >&2; exit 2 ;;

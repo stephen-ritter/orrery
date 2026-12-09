@@ -2,7 +2,7 @@
 
 Generated from `scripts/verify.sh` - regenerate with `bash scripts/law_ledger.sh`.
 
-Stamped 2026-12-09T05:34Z. A seat may be folded or retired ONLY when its claim moves to a
+Stamped 2026-12-09T05:41Z. A seat may be folded or retired ONLY when its claim moves to a
 named home (a phase, a preflight, or another seat) - the retirement row must say
 where. A claim with no seat and no preflight fails the build (the ratchet).
 
@@ -23,10 +23,11 @@ where. A claim with no seat and no preflight fails the build (the ratchet).
 | `edslink` | EDS database + binding: each container's REAL size, checked against struct.pack | `` |
 | `mission-build` | cFS builds, every registry row resolves against the linked schema | `scripts/mission_build.sh` |
 
-## live - 47 gate(s)
+## live - 48 gate(s)
 
 | gate | claim | driver |
 | --- | --- | --- |
+| `grand-tour` | THE FAST SCENARIO: one plant, every law that does not need its own - the count law at the door, the operator's truth-wire read, the station's count book on both birds; each law declares its plant fres | `scripts/tour_session.sh` |
 | `cosmos-pin` | the ground station on disk IS the pinned station: checkout and image tag agree | `scripts/get_cosmos.sh` |
 | `pair-digest` | witness + anchored pair digests: the sim timeline, not the host clock | `scripts/check_pair_digest.sh` |
 | `fingerprint-scope` | what the digest actually watches: a metre of orbit slips through, 1e-4 rad/s cannot | `scripts/check_fingerprint_scope.sh` |
@@ -75,4 +76,4 @@ where. A claim with no seat and no preflight fails the build (the ratchet).
 | `contact-exhibit` | three horizons one ear: the union horizon never blinks, and the door opens and shuts INSIDE it on the best-ear handoffs - IN CONTACT earned only by the site that can hear, darknesses named, the reason | `scripts/check_exhibit.sh` |
 | `rendezvous` | a chief climbs 80 km on two tagged legs and holds its boresight on the deputy: the plan was arithmetic before it was a table, the stare is truth-witnessed, and the flight records itself for the owner' | `scripts/check_rendezvous.sh` |
 
-Total: 54 gates (47 live). The rework target is two fast scenarios + preflights; this page is what must map onto them, claim for claim.
+Total: 55 gates (48 live). The rework target is two fast scenarios + preflights; this page is what must map onto them, claim for claim.
