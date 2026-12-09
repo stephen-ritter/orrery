@@ -79,14 +79,24 @@ def test_every_fold_names_a_home_that_exists_and_states_its_proof() -> None:
         assert "Claim" in body, f"'{gate}' never states the claim that moved"
 
 
-def test_no_folded_gate_still_runs_its_attic_wrapper() -> None:
-    """The attic is where retired drivers go to be read, never to be flown."""
+def test_retirement_deletes_the_wrapper_instead_of_parking_it() -> None:
+    """The house law, from the check_trio precedent of 2026-12-05.
+
+    "An abandoned bench should be deleted, not silently un-counted." An attic
+    directory is that law's loophole: `scripts/check_*.sh` is what the membership
+    test reads, so a wrapper moved into `scripts/attic/` leaves the sweep's sight
+    without leaving the tree. Retirement means `git rm`, with the proof on
+    docs/fold_log.md and the bytes in history.
+    """
+    parked = REPO / "scripts" / "attic"
+    assert not parked.exists() or not any(parked.iterdir()), (
+        "scripts/attic/ holds retired wrappers: delete them and cite the fold-log entry"
+    )
     for line in REGISTRY.read_text(encoding="utf-8").splitlines():
-        if not line.startswith('    "live|'):
-            continue
-        fields = line.strip()[1:-1].split("|")
-        if len(fields) > 3 and "attic" in fields[3]:
-            raise AssertionError(f"'{fields[1]}' still flies a wrapper from scripts/attic/")
+        if "attic" in line:
+            raise AssertionError(
+                f"a registry line still points into the attic: {line.strip()[:100]}"
+            )
 
 
 def test_a_phase_grades_a_standing_yard_and_boots_nothing() -> None:

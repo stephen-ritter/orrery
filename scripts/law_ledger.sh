@@ -51,7 +51,17 @@ for tier in ("offline", "build", "live"):
     w.write(f"## {tier} - {len(seats)} gate(s)\n\n")
     w.write("| gate | claim | driver |\n| --- | --- | --- |\n")
     for name, claim, driver in seats:
-        w.write(f"| `{name}` | {claim[:150]} | `{driver}` |\n")
+        # A folded claim must be readable AS folded on the map: the note is the
+        # point of the line, so it is not the part to truncate away. The claim
+        # keeps its own words and the home is named in bold.
+        shown = claim
+        folded = re.search(r"\[(FOLDED[^]]*)\]", claim)
+        if folded:
+            home = re.search(r"(scripts/(?:phase_[a-z0-9_]+|tour_session)\.sh)", folded.group(1))
+            tail = f" -> `{home.group(1)}`" if home else ""
+            head = claim[: folded.start()].strip()
+            shown = f"{head[:120].rstrip()} **[folded{tail}]**"
+        w.write(f"| `{name}` | {shown[:200]} | `{driver}` |\n")
     w.write("\n")
 counts = {t: len(by_tier.get(t, [])) for t in ("offline", "build", "live")}
 w.write(

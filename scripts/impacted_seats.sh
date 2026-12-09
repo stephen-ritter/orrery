@@ -100,10 +100,6 @@ while read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
         scripts/verify.sh|scripts/ladder_change.py) continue ;;
-        # Attic wrappers are retired by definition: no gate line names them, so
-        # editing one cannot move a verdict. tests/test_fold_log.py is what
-        # keeps the attic honest (a folded claim must not still fly a wrapper).
-        scripts/attic/*) continue ;;
         docs/*|tests/*|state/*|*.md|*.gitignore|scripts/law_ledger.sh|scripts/impacted_seats.sh|scripts/fold_into_phase.sh) continue ;;
     esac
     hit=0

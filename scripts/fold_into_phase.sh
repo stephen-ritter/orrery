@@ -90,19 +90,19 @@ if ! bash -n scripts/verify.sh; then
 fi
 
 if [ -n "$DRIVER" ] && [ -f "$DRIVER" ]; then
-    mkdir -p scripts/attic
-    git mv "$DRIVER" "scripts/attic/$(basename "$DRIVER")"
-    echo "attic: $DRIVER -> scripts/attic/$(basename "$DRIVER")"
+    git rm -q "$DRIVER"
+    echo "deleted: $DRIVER (git history keeps it; the fold log entry is the proof)"
 elif [ -n "$DRIVER" ]; then
     echo "REFUSES: the registry named $DRIVER and it is not on disk - an earlier fold" >&2
-    echo "         stopped halfway. Move it into scripts/attic/ (or restore it), then re-run." >&2
+    echo "         stopped halfway. Restore it (git checkout -- $DRIVER) or drop the" >&2
+    echo "         registry line, then re-run." >&2
     exit 1
 else
     echo "note: the registry line named no check_*.sh driver, so no file moved"
 fi
 # A half fold is worse than none: the ladder would fly a phase while an
-# unregistered wrapper still squats in scripts/. Say it here, loudly, rather
-# than leaving the offline ratchet to find it after a commit.
+# unregistered wrapper still squats in scripts/, where the membership test will
+# call it an un-decided bench. Say it here, loudly, before a commit.
 if [ -n "$DRIVER" ] && [ -e "$DRIVER" ]; then
     echo "REFUSES: $DRIVER is still in place after the move" >&2
     exit 1

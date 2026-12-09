@@ -7,8 +7,16 @@ through the registry, on a clean tree. `tests/test_fold_log.py` fails the build
 if a `[FOLDED ...]` line in `scripts/verify.sh` has no entry here, or an entry
 here names a seat the ladder no longer folds.
 
-The old wrappers live in `scripts/attic/` until a census retires them. They are
-not run by anything: the ladder no longer names them.
+**Retirement deletes the wrapper.** There is no `scripts/attic/`: I parked the
+first three there "until a census", which is this repository's own law broken -
+`tests/test_check_sweep_membership.py` carries it from the `check_trio` precedent
+of 2026-12-05, *"an abandoned bench should be deleted, not silently un-counted"*,
+and its exception list is empty on purpose. An attic is that law's loophole: a
+file parked where the membership test cannot see it, kept as a talisman of an
+equivalence this page is the actual proof of. Git holds the bytes (`git log
+--diff-filter=D -- scripts/check_*.sh`), and each entry below names the claim,
+the home and the run that paid for it. `tests/test_fold_log.py` now fails the
+build if an attic reappears or a registry line still points into one.
 
 ## command-count
 
