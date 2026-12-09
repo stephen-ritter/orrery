@@ -197,9 +197,7 @@ def test_the_gate_is_registered_with_a_driver_and_a_station_probe() -> None:
     assert line is not None, "the operator seat is not in the ladder: it would never be flown"
     fields = line.split("|")
     assert fields[0].strip().lstrip('"') == "live"
-    want_cmd = (
-        "bash scripts/yard_ensure.sh sim/scenarios/twin_ops.toml && bash scripts/phase_screen.sh 0"
-    )
+    want_cmd = "bash scripts/tour_session.sh --only screen"
     assert fields[-2].strip() == want_cmd, (
         "the folded gate must ensure a plant it can prove, then grade through the phase"
     )
