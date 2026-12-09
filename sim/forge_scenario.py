@@ -1733,8 +1733,8 @@ class ForgeScenario:
     """bskforge-built rigid body, commanded externally, ridden by the rig.
 
     The single-vehicle world: same harness surface as ``DetumbleScenario``
-    (attach_link/run_to/truth/gyro/...), so ``scripts/fly_world.sh``
-    treats the two modules as interchangeable via ``SIM_MODULE``.
+    (attach_link/run_to/truth/gyro/...), so the flight harness treats the
+    two modules as interchangeable via ``SIM_MODULE``.
     """
 
     def __init__(

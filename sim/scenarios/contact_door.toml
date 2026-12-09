@@ -8,8 +8,8 @@
 # starts at AOS by itself, ends at LOS by itself - and the scripted legs
 # that follow live in the dark: a force-link engage must resume the wire
 # within a second WHILE the truth rows keep reading visible=0, and a
-# release must re-cut it. scripts/check_contact.sh is the reader of all of
-# it; a narrow gate is scenario geometry chosen for bench tempo, not a
+# release must re-cut it. A narrow gate is scenario geometry chosen for bench
+# tempo, not a
 # claimed antenna pattern (there are no antennas in rung (b) - the verdict
 # is still the bare horizon).
 #

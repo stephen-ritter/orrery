@@ -131,7 +131,7 @@ omega_BN_B = [0.0, 0.0, 0.0]
 # eclipse drama lives in the bskforge offline tests (analytic shadow, craft
 # behind the planet), not here. READ-ONLY LAW: these modules watch the
 # flight - the anchored twin digests must print unchanged with the section
-# on or off, and check_power.sh grades exactly that.
+# on or off. That is the law.
 [spacecraft.power]
 [spacecraft.power.battery]
 capacity_ws = 1800000.0                 # 500 W-h of books (joules; the W-h

@@ -129,10 +129,9 @@ typedef struct
  *  with it (FrameTime: the timecode of the sensor frame that strobed this
  *  wake - the same value the link slaved MET to in the same breath). The
  *  ATS decides on THAT, not on the free-running CFE clock: between frames
- *  that clock free-runs on the wall (check_clock.sh measures its worth at
- *  a wake), and at sub-second frame rates the slop swamps the tag fraction
- *  - the sub-second bench measured exactly that slop stretching a 3-frame
- *  tag spacing into 5. The wire mirror lives in orrery_bus_msg.h
+ *  that clock free-runs on the wall, and at sub-second frame rates the slop
+ *  swamps the tag fraction - measured, a 3-frame tag spacing stretched to 5.
+ *  The wire mirror lives in orrery_bus_msg.h
  *  (ScWakeupCmd_t); both ends pin the size at compile time, so drift is a
  *  build failure, not a frozen sequencer.
  */

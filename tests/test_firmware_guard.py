@@ -383,9 +383,9 @@ def test_the_override_flies_with_a_banner(tmp_path: Path) -> None:
 def test_every_container_launcher_demands_provenance() -> None:
     """Every script that launches `container-start` must ask what built it.
 
-    The guard's value is that it covers the paths nobody remembers - including
-    `scripts/fly_fleet.sh` run straight from a shell, bypassing the runner.
-    A new launcher that forgets the check fails here, naming itself. The count
+    The guard's value is that it covers the paths nobody remembers: every
+    launcher is swept, however it is invoked. A new launcher that forgets
+    the check fails here, naming itself. The count
     floor only proves the glob found the yard; the invariant is the forgotten
     list, so deleting a launcher never weakens this test.
     """
@@ -553,9 +553,9 @@ def test_the_factory_face_is_a_launcher_fact_not_a_mount_accident() -> None:
     assert 'ORRERY_VEHICLE="${_fact%% *}" bash "$REPO/scripts/firmware.sh" check' in fleet
     assert "emit_applist --sweep-all" in fleet, "down left factory fragments standing"
 
-    # The per-bird plane used to be mounted by `scripts/fly_fleet.sh`; the yard is the only
-    # launcher now, so the same law is pinned where it lives today: the launcher DECLARES
-    # each bird's plane and compose mounts that declaration. A mount that happens to exist
+    # The yard is the only launcher, so the law is pinned where it lives: the
+    # launcher DECLARES each bird's plane and compose mounts that declaration.
+    # A mount that happens to exist
     # is the poisoning doctrine's named enemy, which is why both ends of the handover are
     # asserted rather than one.
     assert "ORRERY_PLANE_" in fleet and "mission/build-" in fleet, (

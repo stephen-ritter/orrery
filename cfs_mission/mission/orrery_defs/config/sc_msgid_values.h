@@ -7,7 +7,7 @@
  * with no idea what the physics world is doing. This mission's heartbeat is
  * the bsk_link sensor frame - one frame, one sim second, every consumer woken
  * on the same edge with the mission clock just slaved to the frame's timecode
- * (bsk_link.c, scripts/check_clock.sh). A sequencer that evaluates
+ * (bsk_link.c). A sequencer that evaluates
  * whole-second ATS tags must decide on that edge, not on a timer beside it,
  * so the link sends SC its wakeup once per frame, right after slaving the
  * clock: TC+171 keeps its stock number and gets a new sender.

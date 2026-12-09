@@ -326,7 +326,7 @@ typedef struct
     /* TIME AUTHORITY. While TimeFollowFrame is true the sensor frame re-slaves
      * MET every tick (BSK_Link_SyncMissionTime) and a ground TIME SET is
      * REFUSED - one authority at a time, so a set never quietly races the next
-     * frame's SET by the one tick check_clock.sh measures. FREEZE hands the
+     * frame's SET by a tick. FREEZE hands the
      * clock to the ground: the frame stops touching it, TIME SET is obeyed
      * forward-only, and every verdict is an EVS event - the craft compared the
      * ground's claim to its own last frame time and says which it believed.

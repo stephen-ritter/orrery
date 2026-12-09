@@ -610,9 +610,9 @@ static int BSK_Link_WorldFrameLookup(const char *Topic)
  * sim time does, and the time-tagged schedule waits with the sim. Between
  * frames the TIME task's 1 Hz software tone free-runs - sub-second wall-clock
  * slop on pure observability traffic, which is all a watching link is.
- * Control-path logic that must be frame-exact reads the frame's SimTimeS;
- * the wake-time clock bench (scripts/check_clock.sh) measures what the CFE
- * clock is worth at a wake, because a stored-command evaluator decides on it.
+ * Control-path logic that must be frame-exact reads the frame's SimTimeS:
+ * between frames the CFE clock free-runs on the wall, and a stored-command
+ * evaluator must not decide on slop that no frame ordered.
  *
  * TIME answers every accepted command with its own EVS event and counts it
  * in its HK: the sync is audible on the console and auditable on the beacon.

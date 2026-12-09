@@ -9,7 +9,7 @@
 # hovers 100 m below it, so the sister vehicle rides the frame center while
 # the Earth fills the narrow FOV as the measuring cloth.
 #
-# Pointing laws, measured (scripts/check_formation_eye.sh re-verifies):
+# Pointing laws, measured:
 #   * the previous renderer's capture camera renders the OTHER spacecraft - the default
 #     model at TRUE physical size (~2 m across). At 100 m through a 0.2 rad
 #     FOV that is a legible ~40-140 px blob; at 5 km it would be sub-pixel.

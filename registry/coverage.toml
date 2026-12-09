@@ -304,17 +304,15 @@ ride here too - the site owns its place and its end, the craft owns the tie."""
 [[area]]
 name = "ground_station"
 status = "used"
-why = """Flown in three registers. Declared: sim/scenarios/chief_contact.toml
-references a site and scripts/check_ground_access.sh grades the access verdict
-on both wires. Enforced: sim/scenarios/contact_door.toml flies a whole pass
-inside one run (AOS ~20 s, LOS ~67 s) and scripts/check_contact.sh proves the
-door - dark before AOS, silent after LOS, uplink refused in the dark, the
-probe re-adding the whole link budget from the declared hardware beside it -
-and the bench bypass (fleet.sh link-gate writes a flag file the bridges
-re-read at ~1 Hz). And dB: the tie's declared floor gives the door a second
-darkness, proven by scripts/check_fade.sh (a pass the horizon opens and the
-margin never does) and scripts/check_exhibit.sh (three sites, one ear that
-works - the wire opens and shuts INSIDE a horizon that never blinks)."""
+why = """The door is real geometry plus a yard bypass. Declared: a scenario
+references a site and the access verdict reads on both wires. Enforced: a
+pass inside one run is dark before AOS and silent after LOS, uplink is
+refused in the dark, and the probe re-adds the whole link budget from the
+declared hardware beside it. The yard can open the door by hand (fleet.sh
+link-gate writes a flag file the bridges re-read at ~1 Hz). NOT covered
+live: the full horizon cycle - AOS/LOS edges, a dB fade that closes the
+link inside an open horizon, multi-site selection. Those rest on the code
+path and its offline pins."""
 
 [[area]]
 name = "comm_links"

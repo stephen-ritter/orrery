@@ -10,8 +10,8 @@ the first and last tags lost (cfs_mission/.../sc/fsw/inc/sc_events.h).
 These offline pins hold the shape of that promise - the id agrees across header,
 client and probe; both skip paths speak; the text names tags through the yard's
 own tag law, not a private re-derivation of it. That the event actually arrives
-is flown live by ``scripts/fly_scheduled.sh``, whose past-tagged NOOP is the
-deliberate skipped row the voice is graded against.
+is flown live by the scheduled-ladder chapter of the mission, whose past-tagged
+NOOP is the deliberate skipped row the voice is graded against.
 """
 
 from __future__ import annotations
