@@ -10,20 +10,19 @@ deputy and holds it.
 Everything the ground decides, it decides BEFORE the first command, from
 two-body arithmetic alone:
 
-* the leg axes are the exact prograde directions at their fire instants,
-  not the plant's folklore ``+Y/-Y`` - a leg along the true velocity keeps
-  the apsis line unrotated, which retires the Hohmann era's measured ~29 s
-  apsidal bias outright (that bias was the price of firing at a fixed body
-  axis 60 s into the flight);
-* the deputy's BORN PHASE is chosen so that at the transfer's arrival
-  second the deputy rides exactly ``STANDOFF_M`` ahead along-track: one
-  Hohmann fixes arrival time and place together, so the phasing is the
-  only knob, and the scenario's TOML carries its answer (the offline test
-  checks the TOML against this arithmetic);
-* the gaze engage second is a pure function of the same plan, and the
-  bench hands it to the WORLD (``forge_scenario --gaze chief:deputy:T``) -
-  one arithmetic, two doors, and an offline test refusing drift between
-  the scenario, the flag, and this client.
+* the leg axes are the exact prograde directions at their fire instants, not
+  the plant's folklore ``+Y/-Y`` - a leg along the true velocity keeps the
+  apsis line unrotated, which retires the Hohmann era's measured apsidal
+  bias (that bias was the price of firing at a fixed body axis);
+* the deputy's BORN PHASE is chosen so that at the transfer's arrival second
+  the deputy rides exactly ``STANDOFF_M`` ahead along-track: one Hohmann
+  fixes arrival time and place together, so the phasing is the only knob,
+  and the scenario's TOML carries its answer (the offline test checks the
+  TOML against this arithmetic);
+* the gaze engage second is a pure function of the same plan, and the bench
+  hands it to the WORLD (``forge_scenario --gaze chief:deputy:T``) - one
+  arithmetic, two doors, and an offline test refusing drift between the
+  scenario, the flag, and this client.
 
 The verdicts, all measured from the two truth streams: the orbit lands
 circular, the fuel books close, the separation arrives inside the stand-off

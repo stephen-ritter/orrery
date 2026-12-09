@@ -179,26 +179,22 @@ class LegLedger:
     """The world's applied books, split per burn leg.
 
     The truth wire carries CUMULATIVE rows - BurnImpulseAppliedNs and
-    FuelSpentKg rise since boot and never reset (fcs_app.h calls the HK twin
-    "a claim, not a measurement"; this is the measurement). A total books
-    clean while one leg robs the other, and the yard has seen exactly that:
-    the trio climb priced 0.4703 kg, flew 0.5150 kg, 9.5 % over,
-    while the total impulse sat inside its band - the miss that opened
-    TRIO-ARRIVAL-MISS. Which leg paid is invisible until the books are cut
-    by leg.
+    FuelSpentKg rise since boot and never reset (fcs calls the HK twin "a
+    claim, not a measurement"; this is the measurement). A total books clean
+    while one leg robs the other - the yard has seen a fuel overshoot hide
+    inside a total impulse inside its band. Which leg paid is invisible
+    until the books are cut by leg.
 
     The leg boundary is the world's OWN ordinal, never a wall clock: truth
-    row 17 (BurnId) is the craft ordinal of the last APPLIED tick
-    (forge_scenario.py stamps it per tick), so a leg is exactly one BurnId
-    era. This ledger watches the cumulative rows, and when BurnId steps to a
-    new era the previous era is history: its impulse/tick/fuel/fuel-flag
-    deltas are final at the frame BEFORE the step, because the world applies
-    nothing outside a burn.
+    row 17 (BurnId) is the craft ordinal of the last APPLIED tick, so a leg
+    is exactly one BurnId era. When BurnId steps to a new era the previous
+    era is history: its impulse/tick/fuel/fuel-flag deltas are final at the
+    frame BEFORE the step, because the world applies nothing outside a burn.
 
-    A settle arms on the craft's BURN_DONE word, and the bake discipline after it
-    is not decoration: the word outruns the fuel ledger by a tick, so the verdict
-    waits until the era truly ends. A close taken mid-era is a
-    partial read, and a partial read is recorded as a gap - never as a
+    A settle arms on the craft's BURN_DONE word, and the bake discipline
+    after it is not decoration: the word outruns the fuel ledger by a tick,
+    so the verdict waits until the era truly ends. A close taken mid-era is
+    a partial read, and a partial read is recorded as a gap - never as a
     verdict.
     """
 

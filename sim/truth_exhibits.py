@@ -1,33 +1,30 @@
 """Truth-boundary acceptance: truth on its own ports, the boundary MEASURED.
 
-Two vehicles (``ORRERY_SCENARIO=sim/scenarios/twin_ops.toml`` is the fleet this was
-built for); per vehicle: a flight
-target on the classic pair and a TRUTH target on the gateway port. Proven
-through JSON-RPC:
+Two vehicles (``ORRERY_SCENARIO=sim/scenarios/twin_ops.toml``); per vehicle,
+a flight target on the classic pair and a TRUTH target on the gateway port.
+Proven through JSON-RPC:
 
 1. all four interfaces CONNECTED and streaming - truth included;
-2. TRUTH_STATE_TLM arrives FRESH (SIM_TIME_S advancing - the truth frame
-   has no SEQUENCE by design: it is not CCSDS, it never met a satellite);
-3. the boundary, both directions at once: truth ω and onboard-knowledge
-   ω (0x08C8) DIFFER (they are not the same wire, vector gap >1e-6 at
-   strictly paired epochs) yet AGREE (same world, <3e-3 while coasting) -
-   bias/noise scale, the provenance rule as a measurement;
+2. TRUTH_STATE_TLM arrives FRESH (SIM_TIME_S advancing) - the truth frame
+   has no SEQUENCE by design: it is not CCSDS, it never met a satellite;
+3. the boundary, both directions at once: truth ω and onboard-knowledge ω
+   (0x08C8) DIFFER (not the same wire - vector gap >1e-6 at strictly paired
+   epochs) yet AGREE (same world - <3e-3 while coasting); the provenance
+   rule as a measurement;
 3b. the same rule on every LANDED part whose registry row promises a
-   ``truth_pair`` exhibit (registry-driven): flight
-   opinion and navigator truth must DIFFER at device scale and AGREE as
-   one world - and the scale is DECLARED: the sigmas named by the row's
-   ``declared`` map are read from the vehicle's own device block (0.2
-   sigma floor, the Gauss-Markov 3-sigma clamp as ceiling), so acceptance
-   judges every vehicle by the manifest that built it, not by folklore; a
-   vehicle that declares no device is expected to stream no frame at all.
-   A landed row whose exhibit this check cannot honestly execute stops the
-   run loudly - a part never registers quietly ahead of its proof;
+   ``truth_pair`` exhibit: flight opinion and navigator truth must DIFFER at
+   device scale and AGREE as one world - and the scale is DECLARED, the
+   sigmas read from the vehicle's own device block (0.2 sigma floor, the
+   Gauss-Markov 3-sigma clamp as ceiling), so acceptance judges every
+   vehicle by the manifest that built it. A vehicle that declares no device
+   is expected to stream no frame at all. A landed row whose exhibit this
+   check cannot honestly execute stops the run loudly - a part never
+   registers quietly ahead of its proof;
 4. truth watches physics answer the FLIGHT side: FCS_CMD EnableCmd uplinks
    on the flight target only, and the TRUTH stream shows |ω| fall below
-   half - the commanded detumble happened in the world, seen by the side
-   that has no idea anyone asked;
-5. the truth target cannot be commanded at all: the cmd API fails on a
-   TRUTH target because truth has no command defs - absence as tripwire.
+   half - the commanded detumble seen by the side with no idea anyone asked;
+5. the truth target cannot be commanded at all: the cmd API fails because
+   truth has no command defs - absence as tripwire.
 
 Freshness is change-verified throughout (the TLM caching lesson).
 """

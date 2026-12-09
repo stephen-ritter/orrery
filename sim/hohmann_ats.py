@@ -1,34 +1,30 @@
 """Rung B: a ground-computed Hohmann transfer flies as ONE stored ATS.
 
-The closed-loop era caught apoapsis live (radial-velocity flip on the truth
-stream) and fired the second leg by decision. The owner's ruling retires that
-posture: "the burns for the hohmann transfer would be calculated on the ground
-and all of the burns would be uploaded at once to the vehicle through an ATS."
-So this client computes the whole mission BEFORE the first command: the three
-legs the closed-loop era measured (50 N x 36 s prograde, 50 N x 34 s at
-apoapsis, the over-priced 240 s ask), the apoapsis the first leg buys, the
-coast half an orbit long, and the whole-second tags each fire belongs to. The
-plan ships as one table image - composed by ``sim.ats_compose`` against the
-mission's own dictionary, PUT into the craft's /cf over CFDP (``sim.cf_put``,
-verdict and byte count included), loaded over the bus, and started once. The
-ground then WATCHES: the truth stream remains the verdict machine, and every
-acceptance the closed-loop bench held still holds here - with one added, that
-the MEASURED apoapsis must agree with the PREDICTED one, because a plan that
-cannot be checked against physics is just a guess with a schedule.
+The closed-loop era caught apoapsis live and fired the second leg by
+decision; the mission posture retires that: the burns are computed on the
+ground and all uploaded at once, to fire from an ATS aboard. So this client
+computes the whole mission BEFORE the first command - the three measured
+legs, the apoapsis the first leg buys, the coast half an orbit long, and the
+whole-second tags each fire belongs to - and ships the plan as one table
+image: composed by ``sim.ats_compose`` against the mission's dictionary, PUT
+into /cf over CFDP (``sim.cf_put``), loaded over the bus, started once. The
+ground then WATCHES: the truth stream remains the verdict machine, every
+closed-loop acceptance still holds, and one is added - the MEASURED apoapsis
+must agree with the PREDICTED one, because a plan that cannot be checked
+against physics is a guess with a schedule.
 
-Why the stored form is the honest one (the doctrine, restated): the ATS fires
-on the world's frame at absolute sim seconds, so a table that is on board
-before its first tag is immune to delivery phase - the slip that makes the
-fleet digest context-shaped cannot touch a command that left the ground
-thousands of frames early. Determinism moves from the clock into the table.
+Why the stored form is the honest one: the ATS fires on the world's frame at
+absolute sim seconds, so a table on board before its first tag is immune to
+delivery phase - the slip that makes a fleet digest context-shaped cannot
+touch a command that left the ground thousands of frames early. Determinism
+moves from the clock into the table.
 
 The prediction is arithmetic, not folklore: rocket-equation delta-v from the
-plant's declared mass and the factory Isp, the transfer ellipse from vis-viva,
-and the coast from half the transfer period, all over the same constants the
-scenario declares (r = 7.0e6 m at exactly circular speed, 150 kg bus, 5.5 kg
-tank). The numbers the closed-loop era MEASURED stay as the acceptance bands
-(the plan does not tune its own grades); the module prints prediction and
-measurement side by side either way.
+plant's declared mass and the factory Isp, the transfer ellipse from
+vis-viva, the coast from half the transfer period, all over the constants
+the scenario declares. The numbers the closed-loop era MEASURED stay as the
+acceptance bands (the plan does not tune its own grades); prediction and
+measurement print side by side either way.
 """
 
 from __future__ import annotations

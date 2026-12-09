@@ -7,27 +7,24 @@ serves it as a length-framed TCP stream on the vehicle's truth port
 from the ZMQ topic the frame arrived on (state=1, contact=2) - and forwards
 the EDS-encoded container without decoding it; the generated defs stay the
 single source of layout truth, exactly like the beacon path. The one field
-it reads anywhere is ``Visible`` in the contact row - the verdict this door
-enforces - and the one payload it writes itself is ``GATE_STATE_TLM`` (id 3),
-its own state for the operator's glance; both layouts are pinned against the
+it reads is ``Visible`` in the contact row - the verdict this door enforces
+- and the one payload it writes itself is ``GATE_STATE_TLM`` (id 3), its own
+state for the operator's glance; both layouts are pinned against the
 generated defs by test.
 
-The boundary is the link idiom, mirrored: truth is TELEMETRY-ONLY by
+The boundary mirrors the link idiom: truth is TELEMETRY-ONLY by
 construction. Inbound bytes on the truth port are counted, refused, and
-loudly logged - the same way ``gs_tcp`` treats commands on the beacon.
-There is no truth uplink because truth has no actuators.
+loudly logged - the way ``gs_tcp`` treats commands on the beacon. There is
+no truth uplink because truth has no actuators.
 
-GROUND-LINK(b) makes the metaphor literal: this gateway ENFORCES the
-verdict it carries. Out of contact it forwards nothing - a ground station
-that cannot see the bird receives no truth about it either, the way a real
-one would. The bypass law is the beacon gate's, identical by design (flag
-file > boot env > enforce; a present-but-unparsable file says enforce);
-force-link keeps frames flowing while the rows keep honestly saying LOS,
-and the gate's own packet (id 3) says force-linked=1 while it lasts. The
-indicator flows only while the wire is open: the silence of a closed door
-IS the honest reading of enforce-out-of-contact. A vehicle that references
-no station never emits contact rows, so this gate never arms and the truth
-stream stays exactly what it has always been.
+The gateway also ENFORCES the verdict it carries. Out of contact it forwards
+nothing: a station that cannot see the bird receives no truth about it
+either. The bypass law is the beacon gate's, identical by design (flag file
+> boot env > enforce; a present-but-unparsable file says enforce).
+force-link keeps frames flowing while the rows keep honestly saying LOS, and
+the gate's own packet says force-linked=1 while it lasts. A vehicle that
+references no station emits no contact rows, so the gate never arms and the
+truth stream stays byte-for-byte what it always was.
 
 The gateway is a pure ZMQ observer: it never acks and never blocks the sim
 (a PUB drops frames with no subscriber), so it is physics-neutral by
