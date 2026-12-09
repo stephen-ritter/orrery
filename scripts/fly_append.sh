@@ -49,6 +49,33 @@
 #   bash scripts/fleet.sh up sim/scenarios/twin_ops.toml
 set -euo pipefail
 
+# RUNG is chosen here, not by a wrapper: `bash scripts/fly_append.sh --rung jump`.
+# The five ATP laws always shared this rig, and each one's only own file was three
+# executable lines - a preflight this rig runs again, then `exec env RUNG=<name>`.
+# A gate whose script adds nothing to its command is a gate whose command should
+# carry the switch, so the ladder can say which rung it flies. Unknown rungs die
+# before the yard is touched. The RUNG environment variable still works for a
+# human at 2 a.m. with a shell and a receipt to re-run.
+RUNG="${RUNG:-good}"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --rung)
+            RUNG="${2:?--rung wants good, refusals, rollover, jump or drain}"
+            case "$RUNG" in
+                good | refusals | rollover | jump | drain) ;;
+                *)
+                    echo "fly_append.sh: no such rung '$RUNG' (good, refusals, rollover," >&2
+                    echo "                 jump, drain)" >&2
+                    exit 2
+                    ;;
+            esac
+            shift 2
+            ;;
+        -h|--help) sed -n '2,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        *) echo "fly_append.sh: unknown option $1 (try --help)" >&2; exit 2 ;;
+    esac
+done
+
 # Fail fast, not slow: the station's transfer ids ride a field whose width is a MIB value, and a
 # counter that outruns it makes every transfer look like the craft lost the file - fourteen seats
 # blamed their own airgap that way once. Read-only; it names the cliff before this seat spends
@@ -71,14 +98,14 @@ BOOT_TIMEOUT="${BOOT_TIMEOUT:-120}"
 # firing at all, so its world is short; RUNG=rollover hands the ATP from ATS A to
 # ATS B mid-mission and grades what A leaves behind (its last row is due at 230).
 # Duration is ELAPSED world time on the 1 Hz paced grid, no clock origin for any.
-RUNG="${RUNG:-good}"
 case "$RUNG" in
     good) CLIENT="sim.append_flight"; DEFAULT_DURATION=230 ;;
     refusals) CLIENT="sim.append_refusals"; DEFAULT_DURATION=145 ;;
     rollover) CLIENT="sim.append_rollover"; DEFAULT_DURATION=270 ;;
     jump) CLIENT="sim.append_jump"; DEFAULT_DURATION=205 ;;
     drain) CLIENT="sim.switch_drain"; DEFAULT_DURATION=185 ;;
-    *) echo "RUNG must be good or refusals (got '$RUNG')" >&2; exit 2 ;;
+    *) echo "RUNG must be good, refusals, rollover, jump or drain (got '$RUNG')" >&2
+        exit 2 ;;
 esac
 SIM_DURATION="${SIM_DURATION:-$DEFAULT_DURATION}"
 LOG="${LOG:-/tmp/opencode/append_scenario_forge.log}"

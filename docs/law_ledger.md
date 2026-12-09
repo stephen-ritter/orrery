@@ -2,7 +2,7 @@
 
 Generated from `scripts/verify.sh` - regenerate with `bash scripts/law_ledger.sh`.
 
-Stamped 2026-12-09T05:57Z. A seat may be folded or retired ONLY when its claim moves to a
+Stamped 2026-12-09T06:03Z. A seat may be folded or retired ONLY when its claim moves to a
 named home (a phase, a preflight, or another seat) - the retirement row must say
 where. A claim with no seat and no preflight fails the build (the ratchet).
 
@@ -31,10 +31,10 @@ where. A claim with no seat and no preflight fails the build (the ratchet).
 | `cosmos-pin` | the ground station on disk IS the pinned station: checkout and image tag agree | `scripts/get_cosmos.sh` |
 | `truth-wire` | the operator's truth-wire reader works on the first try: framed rows, planted separation **[folded -> `scripts/phase_truth.sh`]** | `scripts/phase_truth.sh` |
 | `append-ats` | a stored ladder is EXTENDED while it runs: the empty append is refused by name, the merged rows interleave BY TIME (NextAtsTime reads the appended 150 s before the original 180 s), AtpFreeBytes falls  | `scripts/fly_append.sh` |
-| `append-refusals` | the three append refusals speak in GUARD order (target, source, fit), the fit refusal's three numbers match the ground's bytes converted to the craft's words, and a refused append leaves the ATS untou | `scripts/fly_append_refusals.sh` |
-| `append-rollover` | the ATP hands over mid-mission: appending to the IDLE ATS leaves the running one alone, SWITCH is queued (EID 31) for under a second and caught by a pulled housekeeping packet, and the handover is a K | `scripts/fly_append_rollover.sh` |
-| `append-jump` | JUMP_ATS re-plans a RUNNING ladder: forward past a row and it resumes at the landing tag with the voice naming what it cost, past the end and the ATP DIES (its pending row never fires), with nothing r | `scripts/fly_append_jump.sh` |
-| `switch-drain` | a rollover asked for against a DRAINING ladder is queued (EID 31, flag set on a pulled packet) then CANCELLED IN SILENCE - EID 34 never speaks, the command counter still counts the switch as accepted, | `scripts/fly_switch_drain.sh` |
+| `append-refusals` | the three append refusals speak in GUARD order (target, source, fit), the fit refusal's three numbers match the ground's bytes converted to the craft's words, and a refused append leaves the ATS untou | `scripts/fly_append.sh` |
+| `append-rollover` | the ATP hands over mid-mission: appending to the IDLE ATS leaves the running one alone, SWITCH is queued (EID 31) for under a second and caught by a pulled housekeeping packet, and the handover is a K | `scripts/fly_append.sh` |
+| `append-jump` | JUMP_ATS re-plans a RUNNING ladder: forward past a row and it resumes at the landing tag with the voice naming what it cost, past the end and the ATP DIES (its pending row never fires), with nothing r | `scripts/fly_append.sh` |
+| `switch-drain` | a rollover asked for against a DRAINING ladder is queued (EID 31, flag set on a pulled packet) then CANCELLED IN SILENCE - EID 34 never speaks, the command counter still counts the switch as accepted, | `scripts/fly_append.sh` |
 | `command-count` | ENFORCEMENT in flight: stamped lands with the count quoted back, the REPLAY and the GAP both die at the door (EID 19 nam **[folded -> `scripts/phase_door.sh`]** | `scripts/phase_door.sh` |
 | `count-screen` | the operator's half of the count law, flown FROM the station: the LOADED gem decodes all twelve rows on both birds (a sa **[folded -> `scripts/phase_screen.sh`]** | `scripts/phase_screen.sh` |
 | `cam-command` | a commanded eye lands on both views while the digests refuse to move | `scripts/check_cam_command.sh` |
