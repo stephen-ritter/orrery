@@ -32,6 +32,7 @@ def _ledger_gates() -> set[str]:
 
 
 def test_ledger_mirrors_the_registry() -> None:
+    """Registry and ledger must list the same gates; drift says what to regenerate."""
     registry, ledger = _registry_gates(), _ledger_gates()
     assert registry == ledger, (
         f"law ledger is stale - in registry only: {sorted(registry - ledger)}, "
