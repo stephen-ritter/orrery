@@ -30,13 +30,32 @@ if [ -z "$CHANGED" ]; then
     exit 0
 fi
 
-# Global inputs: firmware (digest moves with these), station, yard contract,
-# the ladder itself, and the python world. Any of these voids every green.
-GLOBAL_RE='^(cfs_mission/|cosmos/|scripts/verify\.sh$|scripts/fleet\.sh$|compose.*\.yml$|pyproject\.toml$|uv\.lock$|requirements)'
+# Global inputs: firmware (the digest moves with these), the station, the yard
+# contract and the python world. Any of these voids every green. The ladder is
+# NOT in this list: it is split below, because gate-line edits and runner edits
+# are not the same claim.
+GLOBAL_RE='^(cfs_mission/|cosmos/|scripts/fleet\.sh$|compose.*\.yml$|pyproject\.toml$|uv\.lock$|requirements)'
 if grep -qE "$GLOBAL_RE" <<<"$CHANGED"; then
-    echo "ALL (a global input moved - firmware digest, station, yard, or the ladder):"
+    echo "ALL (a global input moved - firmware digest, station, yard, or the python world):"
     grep -E "$GLOBAL_RE" <<<"$CHANGED" | sed 's/^/    /' | head -6
     exit 0
+fi
+
+# The ladder carries two things and they cost differently. Its gate lines name
+# exactly the gates that moved (a fold, a re-worded claim); its runner - sweep,
+# order, grading, restore - is part of every verdict, so a runner edit voids all
+# the greens (scripts/ladder_change.py makes the call, and says what it saw).
+# Without this split, no fold could ever land without paying a full census,
+# which is the cost this whole rework exists to remove.
+LADDER_GATE_NAMES=""
+if grep -qx "scripts/verify.sh" <<<"$CHANGED"; then
+    LADDER="$(git diff -U0 "${REF}..HEAD" -- scripts/verify.sh | uv run python scripts/ladder_change.py)"
+    case "$LADDER" in
+        ALL*) echo "ALL ($LADDER)" >&2; exit 0 ;;
+        "") echo "ALL (the ladder changed and nothing could be read from its diff)" >&2; exit 0 ;;
+        *) LADDER_GATE_NAMES="$LADDER"
+           echo "note: ladder gate lines moved - these gates fly because their claim or command moved: $LADDER_GATE_NAMES" >&2 ;;
+    esac
 fi
 
 # Live registry: name and driver lines, straight from verify.sh.
@@ -46,6 +65,7 @@ grep -oE '"live\|[^"]+"' scripts/verify.sh | sed 's/^"live|//; s/"$//' >"$BOARD"
 }
 
 SEATS=()
+for moved in $LADDER_GATE_NAMES; do SEATS+=("$moved"); done
 UNMAPPED=("$CHANGED")
 while IFS='|' read -r name claim_driver; do
     [ -n "$name" ] || continue
@@ -55,7 +75,14 @@ while IFS='|' read -r name claim_driver; do
     # and scenario manifests the driver names.
     refs="$( { grep -oE 'sim/[a-z0-9_]+\.py|sim/scenarios/[a-z0-9_]+\.toml' "$driver" 2>/dev/null || true
             grep -oE '\bsim\.[a-z0-9_]+' "$driver" 2>/dev/null | sed -E 's|^sim\.|sim/|; s|$|.py|' || true
-            grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" 2>/dev/null || true; } | sort -u )"
+            grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" 2>/dev/null || true
+            # One hop further: a session script composes phases and plant
+            # helpers, and a change to what it calls is a change to what the
+            # gate flies. One hop, on purpose - an unbounded walk would claim
+            # the whole bench for every edit and answer ALL forever.
+            for hop in $(grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" 2>/dev/null); do
+                [ -f "$hop" ] && grep -oE 'scripts/[a-z0-9_]+\.sh' "$hop" 2>/dev/null || true
+            done; } | sort -u )"
     while read -r path; do
         [ -n "$path" ] || continue
         case "$path" in
@@ -72,7 +99,12 @@ LEFT=()
 while read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
-        docs/*|tests/*|state/*|*.md|scripts/law_ledger.sh|scripts/impacted_seats.sh|scripts/fold_into_phase.sh) continue ;;
+        scripts/verify.sh|scripts/ladder_change.py) continue ;;
+        # Attic wrappers are retired by definition: no gate line names them, so
+        # editing one cannot move a verdict. tests/test_fold_log.py is what
+        # keeps the attic honest (a folded claim must not still fly a wrapper).
+        scripts/attic/*) continue ;;
+        docs/*|tests/*|state/*|*.md|*.gitignore|scripts/law_ledger.sh|scripts/impacted_seats.sh|scripts/fold_into_phase.sh) continue ;;
     esac
     hit=0
     while IFS='|' read -r name claim_driver; do
@@ -80,7 +112,14 @@ while read -r path; do
         [ -n "$driver" ] || continue
         refs="$( { grep -oE 'sim/[a-z0-9_]+\.py|sim/scenarios/[a-z0-9_]+\.toml' "$driver" 2>/dev/null || true
             grep -oE '\bsim\.[a-z0-9_]+' "$driver" 2>/dev/null | sed -E 's|^sim\.|sim/|; s|$|.py|' || true
-            grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" 2>/dev/null || true; } | sort -u )"
+            grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" 2>/dev/null || true
+            # One hop further: a session script composes phases and plant
+            # helpers, and a change to what it calls is a change to what the
+            # gate flies. One hop, on purpose - an unbounded walk would claim
+            # the whole bench for every edit and answer ALL forever.
+            for hop in $(grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" 2>/dev/null); do
+                [ -f "$hop" ] && grep -oE 'scripts/[a-z0-9_]+\.sh' "$hop" 2>/dev/null || true
+            done; } | sort -u )"
         [ "$path" = "$driver" ] && hit=1
         for r in $refs; do [ "$path" = "$r" ] && hit=1; done
     done <"$BOARD"
