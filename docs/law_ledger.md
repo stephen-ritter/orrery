@@ -2,7 +2,7 @@
 
 Generated from `scripts/verify.sh` - regenerate with `bash scripts/law_ledger.sh`.
 
-Stamped 2026-12-09T03:07Z. A seat may be folded or retired ONLY when its claim moves to a
+Stamped 2026-12-09T03:31Z. A seat may be folded or retired ONLY when its claim moves to a
 named home (a phase, a preflight, or another seat) - the retirement row must say
 where. A claim with no seat and no preflight fails the build (the ratchet).
 
@@ -47,7 +47,7 @@ where. A claim with no seat and no preflight fails the build (the ratchet).
 | `append-jump` | JUMP_ATS re-plans a RUNNING ladder: forward past a row and it resumes at the landing tag with the voice naming what it cost, past the end and the ATP  | `scripts/fly_append_jump.sh` |
 | `switch-drain` | a rollover asked for against a DRAINING ladder is queued (EID 31, flag set on a pulled packet) then CANCELLED IN SILENCE - EID 34 never speaks, the co | `scripts/fly_switch_drain.sh` |
 | `sc-boot` | the revived sequencer boots, stores nothing, refuses the phantom, answers ground | `scripts/check_sc.sh` |
-| `command-count` | ENFORCEMENT in flight: stamped lands with the count quoted back, the REPLAY and the GAP both die at the door (EID 19 naming gcc/vcc/msgid, FCS unmoved | `scripts/check_command_count.sh` |
+| `command-count` | ENFORCEMENT in flight: stamped lands with the count quoted back, the REPLAY and the GAP both die at the door (EID 19 naming gcc/vcc/msgid, FCS unmoved | `scripts/phase_door.sh` |
 | `count-screen` | the operator's half of the count law, flown FROM the station: the LOADED gem decodes all twelve rows on both birds (a same-version load installs nothi | `scripts/check_count_screen.sh` |
 | `fit-handshake` | the four boot verdicts: matched, silent, denied, abort | `scripts/check_fit_handshake.sh` |
 | `fit-report` | the standing fit report: presence bytes the rows cannot see, ages that read the world's silence | `scripts/check_fit_report.sh` |
