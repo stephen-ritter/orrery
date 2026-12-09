@@ -54,7 +54,8 @@ while IFS='|' read -r name claim_driver; do
     # what this seat touches: its driver, and one level down - sim modules
     # and scenario manifests the driver names.
     refs="$( { grep -oE 'sim/[a-z0-9_]+\.py|sim/scenarios/[a-z0-9_]+\.toml' "$driver" 2>/dev/null || true
-            grep -oE '\bsim\.[a-z0-9_]+' "$driver" 2>/dev/null | sed -E 's|^sim\.|sim/|; s|$|.py|' || true; } | sort -u )"
+            grep -oE '\bsim\.[a-z0-9_]+' "$driver" 2>/dev/null | sed -E 's|^sim\.|sim/|; s|$|.py|' || true
+            grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" 2>/dev/null || true; } | sort -u )"
     while read -r path; do
         [ -n "$path" ] || continue
         case "$path" in
@@ -78,7 +79,8 @@ while read -r path; do
         driver="$(grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" | head -1)"
         [ -n "$driver" ] || continue
         refs="$( { grep -oE 'sim/[a-z0-9_]+\.py|sim/scenarios/[a-z0-9_]+\.toml' "$driver" 2>/dev/null || true
-            grep -oE '\bsim\.[a-z0-9_]+' "$driver" 2>/dev/null | sed -E 's|^sim\.|sim/|; s|$|.py|' || true; } | sort -u )"
+            grep -oE '\bsim\.[a-z0-9_]+' "$driver" 2>/dev/null | sed -E 's|^sim\.|sim/|; s|$|.py|' || true
+            grep -oE 'scripts/[a-z0-9_]+\.sh' <<<"$claim_driver" 2>/dev/null || true; } | sort -u )"
         [ "$path" = "$driver" ] && hit=1
         for r in $refs; do [ "$path" = "$r" ] && hit=1; done
     done <"$BOARD"

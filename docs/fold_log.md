@@ -70,6 +70,42 @@ not run by anything: the ladder no longer names them.
   names both suspect classes (dark = horizon, wrong = frames) instead of
   assuming either.
 
+## The boot bill (measured), and what reuse paid
+
+**The fact**: `fleet.sh up` on a yard already flying the right scenario
+RECREATES the containers - **66 s** (measured twice: 66 s, 70 s), and the ladder
+sweeps the yard exactly ONCE before the first live gate (`SWEPT` is a one-time
+flag in `scripts/verify.sh`). So every graded law re-made a plant nobody had
+broken: ~48 minutes of a full sweep in boots alone, across 44 seats.
+
+**The mechanism**: `scripts/yard_ensure.sh` reuses a yard on three proofs, each
+read from the running containers or the tree, never from a remembered file - the
+yard flies THIS scenario (read off the containers' own `ORRERY_SCENARIO`; the
+world container declares none in this deployment, so the plant containers answer,
+exactly as `fleet.sh:running_stem()` falls back to), every DECLARED vehicle is
+running (the list comes from `sim.fleet.scenario_vehicles`, the authority
+`fleet.sh` builds the fleet from), and the firmware digest matches the receipt
+written at boot. No receipt, no reuse. A switch or a half-dead plant re-boots.
+
+**What it paid**: reuse decided in **0 s** where a boot costs 70 s, and the
+gates that only READ a plant now declare it in their own command -
+`count-screen` and `truth-wire` call `yard_ensure`, and `command-count` keeps
+`fleet.sh up` with `FRESH PLANT REQUIRED` written on its claim, because the
+count law numbers its own ground session. Freshness is a declared property of a
+gate, visible on `docs/law_ledger.md`, not an accident of which script a driver
+happened to call.
+
+**Tested where it cannot be tested live**: `tests/test_yard_ensure.py` hands the
+predicate a shimmed `$RUNTIME` and grades all six decisions offline (reuse with
+its proof named, no receipt, moved digest, wrong scenario, one bird down, world
+down). A reuse predicate that only gets exercised on a sweep night is a way to
+grade a plant that is not the one the bench thinks it has.
+
+**Resolver gap closed by the same change**: a folded gate names two scripts
+(`yard_ensure` then a `phase_*`), and `scripts/impacted_seats.sh` read only the
+first, so a change to a phase itself answered ALL instead of naming the seat.
+Safe-side, but a gap is a gap: every script a gate names is now a reason to fly it.
+
 ## What the next session owes, with tonight's number
 
 **The rate measurement (2026-12-09, standing twin_ops yard, no load).** Read off

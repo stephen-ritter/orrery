@@ -2,7 +2,7 @@
 
 Generated from `scripts/verify.sh` - regenerate with `bash scripts/law_ledger.sh`.
 
-Stamped 2026-12-09T04:01Z. A seat may be folded or retired ONLY when its claim moves to a
+Stamped 2026-12-09T04:44Z. A seat may be folded or retired ONLY when its claim moves to a
 named home (a phase, a preflight, or another seat) - the retirement row must say
 where. A claim with no seat and no preflight fails the build (the ratchet).
 

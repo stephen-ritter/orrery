@@ -198,10 +198,10 @@ def test_the_gate_is_registered_with_a_driver_and_a_station_probe() -> None:
     fields = line.split("|")
     assert fields[0].strip().lstrip('"') == "live"
     want_cmd = (
-        "bash scripts/fleet.sh up sim/scenarios/twin_ops.toml && bash scripts/phase_screen.sh 0"
+        "bash scripts/yard_ensure.sh sim/scenarios/twin_ops.toml && bash scripts/phase_screen.sh 0"
     )
     assert fields[-2].strip() == want_cmd, (
-        "the folded gate must raise the yard once, then grade through the phase"
+        "the folded gate must ensure a plant it can prove, then grade through the phase"
     )
     assert fields[-1].strip().rstrip('"') == "ground", (
         "the station probe is what makes a missing gem fail fast"
