@@ -460,11 +460,35 @@ def main(argv: list[str] | None = None) -> int:
     #    twins again, and the extra claim the bypass must earn is that it does
     #    not falsify the verdict: the DARK rows still arrive, and they still
     #    read visible=0, frame for frame with the source.
+    #    SAMENESS IS GRADED WHERE BOTH WIRES COULD HEAR. The taps attach at
+    #    moments of the bench's own choosing: truth is a SUB that dials before
+    #    the world binds, and its FIRST frame is a kernel-race coin flip (two
+    #    sweeps, deterministic: frame 1 was written while the connection was
+    #    still completing and the subscription landed for frame 2 onward - the
+    #    classic slow-joiner window; the dumps show truth starting at frame 2
+    #    while the beacon listener, dialed by the mission at its own moment,
+    #    had it). A frame one side never received cannot agree or disagree, so
+    #    the law lives mid-pass: every frame INSIDE the window both taps
+    #    demonstrably stood for must be on both wires, and the starts are bound
+    #    separately by the frames[0] <= 5 claim below, which is what protects
+    #    the dark-to-lit crossing. Boundary frames are printed, never silently
+    #    forgiven; a falsified, dropped or reordered row mid-pass still dies
+    #    here exactly as the strict set-equality killed it before.
+    lo = frames[0] if frames else 0
+    hi = frames[-1] if frames else 0
+    truth_only = sorted(set(truth.verdicts) - set(beacon.verdicts))
+    beacon_only = sorted(set(beacon.verdicts) - set(truth.verdicts))
+    truth_holes = [f for f in truth_only if lo <= f <= hi]
+    beacon_holes = [f for f in beacon_only if lo <= f <= hi]
+    if truth_only or beacon_only:
+        print(
+            "  boundary frames (each tap's own attach/drain moment, not verdicts): "
+            f"truth-only {truth_only[:4]!r}, beacon-only {beacon_only[:4]!r}"
+        )
     require(
-        set(truth.verdicts) == set(beacon.verdicts),
-        "both wires carry the SAME frames "
-        f"(truth-only: {sorted(set(truth.verdicts) - set(beacon.verdicts))[:4]!r}, "
-        f"beacon-only: {sorted(set(beacon.verdicts) - set(truth.verdicts))[:4]!r})",
+        not truth_holes and not beacon_holes,
+        "both wires carry the SAME frames mid-pass "
+        f"(truth holes: {truth_holes[:4]!r}, beacon holes: {beacon_holes[:4]!r})",
     )
     require(
         bool(frames) and frames[0] <= 5,
