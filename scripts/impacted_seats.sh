@@ -71,7 +71,7 @@ LEFT=()
 while read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
-        docs/*|tests/*|state/*|*.md|scripts/law_ledger.sh|scripts/impacted_seats.sh) continue ;;
+        docs/*|tests/*|state/*|*.md|scripts/law_ledger.sh|scripts/impacted_seats.sh|scripts/fold_into_phase.sh) continue ;;
     esac
     hit=0
     while IFS='|' read -r name claim_driver; do

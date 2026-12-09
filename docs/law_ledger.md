@@ -2,7 +2,7 @@
 
 Generated from `scripts/verify.sh` - regenerate with `bash scripts/law_ledger.sh`.
 
-Stamped 2026-12-09T03:31Z. A seat may be folded or retired ONLY when its claim moves to a
+Stamped 2026-12-09T04:01Z. A seat may be folded or retired ONLY when its claim moves to a
 named home (a phase, a preflight, or another seat) - the retirement row must say
 where. A claim with no seat and no preflight fails the build (the ratchet).
 
@@ -30,7 +30,7 @@ where. A claim with no seat and no preflight fails the build (the ratchet).
 | `cosmos-pin` | the ground station on disk IS the pinned station: checkout and image tag agree | `scripts/get_cosmos.sh` |
 | `pair-digest` | witness + anchored pair digests: the sim timeline, not the host clock | `scripts/check_pair_digest.sh` |
 | `fingerprint-scope` | what the digest actually watches: a metre of orbit slips through, 1e-4 rad/s cannot | `scripts/check_fingerprint_scope.sh` |
-| `truth-wire` | the operator's truth-wire reader works on the first try: framed rows, planted separation | `scripts/check_truth_wire.sh` |
+| `truth-wire` | the operator's truth-wire reader works on the first try: framed rows, planted separation [FOLDED 2026-12-09 into scripts/phase_truth.sh - same probe ( | `scripts/phase_truth.sh` |
 | `power` | the budget speaks and the flight never hears it: digest unmoved, beacon closes the books | `scripts/check_power.sh` |
 | `ops-replay` | the scheduled flight repeats itself AND disagrees with the reactive one | `scripts/check_ops_replay.sh` |
 | `fleet-fly` | one world, N containers, both digests, no stale anchor | `scripts/fly_fleet.sh` |
@@ -48,7 +48,7 @@ where. A claim with no seat and no preflight fails the build (the ratchet).
 | `switch-drain` | a rollover asked for against a DRAINING ladder is queued (EID 31, flag set on a pulled packet) then CANCELLED IN SILENCE - EID 34 never speaks, the co | `scripts/fly_switch_drain.sh` |
 | `sc-boot` | the revived sequencer boots, stores nothing, refuses the phantom, answers ground | `scripts/check_sc.sh` |
 | `command-count` | ENFORCEMENT in flight: stamped lands with the count quoted back, the REPLAY and the GAP both die at the door (EID 19 naming gcc/vcc/msgid, FCS unmoved | `scripts/phase_door.sh` |
-| `count-screen` | the operator's half of the count law, flown FROM the station: the LOADED gem decodes all twelve rows on both birds (a same-version load installs nothi | `scripts/check_count_screen.sh` |
+| `count-screen` | the operator's half of the count law, flown FROM the station: the LOADED gem decodes all twelve rows on both birds (a same-version load installs nothi | `scripts/phase_screen.sh` |
 | `fit-handshake` | the four boot verdicts: matched, silent, denied, abort | `scripts/check_fit_handshake.sh` |
 | `fit-report` | the standing fit report: presence bytes the rows cannot see, ages that read the world's silence | `scripts/check_fit_report.sh` |
 | `cam-command` | a commanded eye lands on both views while the digests refuse to move | `scripts/check_cam_command.sh` |
