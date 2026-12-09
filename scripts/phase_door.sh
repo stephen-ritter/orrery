@@ -17,6 +17,18 @@
 # door seats retire here, their claims already mapped in docs/law_ledger.md.
 #
 # Usage: scripts/phase_door.sh [instance]   (default 0)
+#
+# KNOWN v0 CONSTRAINT (measured the first time it was exercised twice): the
+# door probe it orchestrates numbers its own gcc sequence and assumes an
+# interface no ground session has spent yet. Run twice against one standing
+# door and the LAW is fine - it refuses out-of-window writes with exactly the
+# right numbers - but the probe reads its own stale sequence as a fault. This
+# is the reconnect trap, the same species that closed five seats this week:
+# the sanctioned cure is a GS_TCP_RESYNC preamble before the graded writes,
+# which the grand tour's session API will own (resync once per phase block).
+# Until then: one phase pass per fresh interface (restart the station link, or
+# bring the yard up), and a re-run's red is the PHASE talking about itself -
+# read for "CMD REJECTED gcc=.. vcc=.. expected .." before blaming the craft.
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
