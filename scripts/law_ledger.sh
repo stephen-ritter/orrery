@@ -22,10 +22,11 @@ import sys
 from datetime import datetime, timezone
 
 verify, out = sys.argv[1], sys.argv[2]
+TIERS = ("offline", "build", "live", "census")
 rows = []
 for line in open(verify, encoding="utf-8"):
     parts = line.strip().strip('",').split("|")
-    if len(parts) >= 3 and parts[0] in ("offline", "build", "live"):
+    if len(parts) >= 3 and parts[0] in TIERS:
         claim = parts[2].strip()
         driver = ""
         m = re.search(r"scripts/[a-z0-9_]+\.sh", line)
@@ -46,7 +47,7 @@ w.write(
     "named home (a phase, a preflight, or another seat) - the retirement row must say\n"
     "where. A claim with no seat and no preflight fails the build (the ratchet).\n\n"
 )
-for tier in ("offline", "build", "live"):
+for tier in TIERS:
     seats = by_tier.get(tier, [])
     w.write(f"## {tier} - {len(seats)} gate(s)\n\n")
     w.write("| gate | claim | driver |\n| --- | --- | --- |\n")
@@ -63,10 +64,12 @@ for tier in ("offline", "build", "live"):
             shown = f"{head[:120].rstrip()} **[folded{tail}]**"
         w.write(f"| `{name}` | {shown[:200]} | `{driver}` |\n")
     w.write("\n")
-counts = {t: len(by_tier.get(t, [])) for t in ("offline", "build", "live")}
+counts = {t: len(by_tier.get(t, [])) for t in TIERS}
 w.write(
-    f"Total: {sum(counts.values())} gates ({counts['live']} live). The rework target is "
-    "two fast scenarios + preflights; this page is what must map onto them, claim for claim.\n"
+    f"Total: {sum(counts.values())} gates. The daily path flies offline + build + "
+    f"{counts['live']} live gates; {counts['census']} are held for the census beat "
+    "(verify.sh --census), owed when firmware or the station moves. This page is what "
+    "must map onto the scenarios, claim for claim.\n"
 )
 w.close()
 print(f"law ledger: {sum(counts.values())} gates written to {out}")

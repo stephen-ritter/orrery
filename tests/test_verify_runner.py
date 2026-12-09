@@ -24,7 +24,7 @@ TEXT = RUNNER.read_text(encoding="utf-8")
 
 # Commands must be resolvable without this file's environment; a token list is
 # also the honest description of what a sweep needs installed.
-ALLOWED_ENTRY = re.compile(r'^\s*"(?P<entry>(?:offline|build|live)\|[^"]*)"\s*$')
+ALLOWED_ENTRY = re.compile(r'^\s*"(?P<entry>(?:offline|build|live|census)\|[^"]*)"\s*$')
 
 
 def gate_entries() -> list[dict[str, str]]:
@@ -53,7 +53,10 @@ def test_the_table_is_not_empty_or_hollow() -> None:
     for check in checks:
         assert check["proves"], f"{check['name']}: a check that proves nothing is a sleep"
         assert check["cmd"], f"{check['name']}: no command"
-    assert {g["tier"] for g in checks} == {"offline", "build", "live"}
+    assert {g["tier"] for g in checks} == {"offline", "build", "live", "census"}, (
+        "the ladder schedules in exactly four tiers; a fifth would be work that no "
+        "test knows to run and no map knows to owe"
+    )
 
 
 def test_no_gate_depends_on_the_runners_own_environment() -> None:
@@ -127,6 +130,51 @@ def test_tiers_are_cumulative_and_cheap_to_inspect() -> None:
     assert tiers("--tier", "offline", "--list") == {"offline"}
     assert tiers("--tier", "build", "--list") == {"offline", "build"}
     assert tiers("--list") == {"offline", "build", "live"}, "live must imply build"
+
+
+def _listed(*args: str) -> str:
+    """The plan, printed free: --list never touches the yard."""
+    result = subprocess.run(
+        ["bash", str(RUNNER), "--list", *args],
+        cwd=REPO,
+        env={**os.environ, "GIT_DIR": ""},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout
+
+
+def test_the_census_tier_is_held_back_without_being_lost() -> None:
+    """The whole point of the tier, and the whole risk of it, in one test.
+
+    The daily path must not fly the plant-physics and cold-boot flights (that is the
+    hours the owner asked back), and a census run must fly EVERY one of them - or the
+    tier is not a schedule, it is a place coverage goes to die.
+    """
+    in_table = [c["name"] for c in gate_entries() if c["tier"] == "census"]
+    assert len(in_table) >= 20, f"expected the census to hold the heavy flights, found {in_table}"
+
+    daily = _listed()
+    assert "[census" not in daily, "the default path flew a census gate: nothing was saved"
+    for name in in_table:
+        assert f"] {name}" not in daily, f"{name} is census-tier but the default plan lists it"
+
+    deep = _listed("--tier", "census")
+    assert "[live" in deep, "census must be cumulative: it flies the daily path too"
+    listed_census = [n for n in in_table if f"] {n}\n" in deep or f"] {n} " in deep]
+    assert listed_census == in_table, f"the census run dropped {set(in_table) - set(listed_census)}"
+
+
+def test_census_gates_are_one_contiguous_block_at_the_end_of_the_table() -> None:
+    """A census gate boots its own plant.
+
+    Interleaving them would cost the daily family a teardown and a re-boot per
+    gate, for no verdict whatsoever.
+    """
+    tiers = [c["tier"] for c in gate_entries()]
+    first_census = tiers.index("census")
+    assert set(tiers[first_census:]) == {"census"}, "the census block must be the tail of the table"
 
 
 def test_an_unknown_tier_is_refused_rather_than_flying_everything() -> None:

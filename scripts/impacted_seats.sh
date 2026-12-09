@@ -19,6 +19,29 @@
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
+# "What do I owe?" has two halves: which seats this diff must re-fly, and whether
+# the CENSUS itself is overdue. The ladder asks this before it runs the live tier,
+# so a tier that holds work back is a visible debt and never a silent lapse.
+if [ "${1:-}" = "--debt" ]; then
+    DEBT_REF="$(head -1 state/last_full_sweep 2>/dev/null || true)"
+    if [ -z "$DEBT_REF" ]; then
+        echo "OWED - no census on record (state/last_full_sweep is empty): bash scripts/verify.sh --tier census"
+        exit 0
+    fi
+    MOVED="$(git diff --name-only "${DEBT_REF}..HEAD" 2>/dev/null | grep -cE '^(cfs_mission/|cosmos/)' || true)"
+    THEN="$(git show -s --format=%ct "$DEBT_REF" 2>/dev/null || echo 0)"
+    AGE=$(( ( $(date +%s) - THEN ) / 86400 ))
+    WHY=""
+    [ "${MOVED:-0}" -gt 0 ] && WHY="${MOVED} firmware/station file(s) moved since ${DEBT_REF:0:7}; "
+    [ "$THEN" != "0" ] && [ "$AGE" -ge 7 ] && WHY="${WHY}the last census is ${AGE} d old (the weekly beat is due); "
+    if [ -n "$WHY" ]; then
+        echo "OWED - ${WHY%; }  ->  bash scripts/verify.sh --census"
+    else
+        echo "current: the census at ${DEBT_REF:0:7} is ${AGE} d old; nothing global has moved since"
+    fi
+    exit 0
+fi
+
 REF="${1:-$(head -1 state/last_full_sweep 2>/dev/null || true)}"
 if [ -z "$REF" ]; then
     echo "ALL (no recorded full-sweep receipt in state/last_full_sweep - trust nothing)"

@@ -88,29 +88,14 @@ GATES=(
     "build|mission-build|cFS builds, every registry row resolves against the linked schema|bash scripts/mission_build.sh|"
     "live|grand-tour|THE FAST SCENARIO: one plant, every law that does not need its own - the count law at the door, the operator's truth-wire read, the station's count book on both birds; each law declares its plant freshness and the session prints what each cost|bash scripts/tour_session.sh|",
     "live|cosmos-pin|the ground station on disk IS the pinned station: checkout and image tag agree|bash scripts/get_cosmos.sh --verify|ground"
-    "live|pair-digest|witness + anchored pair digests: the sim timeline, not the host clock|bash scripts/check_pair_digest.sh|"
-    "live|fingerprint-scope|what the digest actually watches: a metre of orbit slips through, 1e-4 rad/s cannot|bash scripts/check_fingerprint_scope.sh|"
     "live|truth-wire|the operator's truth-wire reader works on the first try: framed rows, planted separation [FOLDED 2026-12-09 into scripts/phase_truth.sh - same probe (sim.truth_client) and the same plant grade, live-green on a standing twin_ops yard: five framed rows in one command, median 100.000 m against the 100 m V-bar; former wrapper DELETED: git history holds the bytes, docs/fold_log.md holds the proof]|bash scripts/tour_session.sh --only truth|"
-    "live|power|the budget speaks and the flight never hears it: digest unmoved, beacon closes the books|bash scripts/check_power.sh|"
-    "live|ops-replay|the scheduled flight repeats itself AND disagrees with the reactive one|bash scripts/check_ops_replay.sh|"
-    "live|fleet-fly|one world, N containers, both digests, no stale anchor|bash scripts/fly_fleet.sh|"
-    "live|modes|the supervisor trips, refuses, and recovers on a live bus|bash scripts/check_modes.sh|"
-    "live|burn|the quota door, the per-tick stream, both ledgers on a live bus|bash scripts/check_burn.sh|"
-    "live|fuel|the tank sells and the world withholds: EXACT-zero dry, starved ticks, an unbroken claim|bash scripts/check_fuel.sh|"
-    "live|hohmann|a ground-computed transfer flies as ONE stored ATS: predicted apoapsis, circularized orbit, a stranded thin-tank ask|bash scripts/check_hohmann.sh|"
-    "live|clock|the mission clock is the sensor feed's: wake-time skew under half a tick at BOTH paces|bash scripts/check_clock.sh|"
-    "live|subsecond|a tag carrying a fraction of a second fires on the frame whose timecode reads it: three-frame effect spacing at fsw 0.1, graded in frames AND the sensor frames' own SimTimeS|bash scripts/check_subsecond.sh|"
-    "live|months-tag|a 30-day tag FIRES on its own frame and the 31-day rung stays stored: the clock-origin knob labels MET while physics integrates from zero, NextAtsTime reads the u64 tag whole|bash scripts/fly_months_tag.sh|"
     "live|append-ats|a stored ladder is EXTENDED while it runs: the empty append is refused by name, the merged rows interleave BY TIME (NextAtsTime reads the appended 150 s before the original 180 s), AtpFreeBytes falls by the segment's own cost, the restart's skip voice speaks without double-firing (and the append waits for proof the first row fired - a torque frame on the default gains), and a REPLAYED APPEND_ATS (same bytes, count it already carried) dies at the bridge with the live ladder untouched - sc charged no error, said 'entries appended' once, free bytes unmoved|bash scripts/fly_append.sh|"
     "live|append-refusals|the three append refusals speak in GUARD order (target, source, fit), the fit refusal's three numbers match the ground's bytes converted to the craft's words, and a refused append leaves the ATS untouched|bash scripts/fly_append_refusals.sh|"
     "live|append-rollover|the ATP hands over mid-mission: appending to the IDLE ATS leaves the running one alone, SWITCH is queued (EID 31) for under a second and caught by a pulled housekeeping packet, and the handover is a KILL - every row left on ATS A is ABANDONED, which FCS counts as exactly four commands instead of five|bash scripts/fly_append_rollover.sh|"
     "live|append-jump|JUMP_ATS re-plans a RUNNING ladder: forward past a row and it resumes at the landing tag with the voice naming what it cost, past the end and the ATP DIES (its pending row never fires), with nothing running it is refused by name|bash scripts/fly_append_jump.sh|"
     "live|switch-drain|a rollover asked for against a DRAINING ladder is queued (EID 31, flag set on a pulled packet) then CANCELLED IN SILENCE - EID 34 never speaks, the command counter still counts the switch as accepted, and the recovery is START B, not a retry|bash scripts/fly_switch_drain.sh|"
-    "live|sc-boot|the revived sequencer boots, stores nothing, refuses the phantom, answers ground|bash scripts/check_sc.sh|"
     "live|command-count|ENFORCEMENT in flight: stamped lands with the count quoted back, the REPLAY and the GAP both die at the door (EID 19 naming gcc/vcc/msgid, FCS unmoved), ONE resync heals and the killed frame lands, the BARE frame dies too (no count no obey), and the GS_TCP_VCC_TLM row closes the books (vcc=counter, rejected=2, bare=1, resyncs=1, offender named) and prices them: 1 refusal held for want of a number, 0 lost - the station's cost, not the craft's fault [FOLDED 2026-12-09 into scripts/phase_door.sh - same probe, one law on a standing yard, live-green; former wrapper DELETED: git history holds the bytes, docs/fold_log.md holds the proof] [FRESH PLANT REQUIRED: the count law numbers its own ground session]|bash scripts/tour_session.sh --only door|"
     "live|count-screen|the operator's half of the count law, flown FROM the station: the LOADED gem decodes all twelve rows on both birds (a same-version load installs nothing), the cure that ANSWERS is GS_TCP_RESYNC and the command after it is OBEYED, a SECOND ground's re-anchor makes this station's next frame die OUT OF WINDOW with the count and the message it carried named (LAST_BAD_*) while the station's own reply says SUCCESS, the two surfaces that look like doors and are not stay graded as such (protocol_cmd refused as unauthorized, interface_cmd moves the counter nothing), each bird keeps its own number line, and the books close accepted+3 lost+1 tagged+1 bare+0 resyncs+3 with the station left in step [FOLDED 2026-12-09 into scripts/phase_screen.sh - same probe (sim.gcc_screen_seat) and the gem-version refusal migrated with the claim, live-green on a standing yard: twelve rows on both birds, the cure answers, a desyncing second ground dies out of window naming its frame; former wrapper DELETED: git history holds the bytes, docs/fold_log.md holds the proof]|bash scripts/tour_session.sh --only screen|ground"
-    "live|fit-handshake|the four boot verdicts: matched, silent, denied, abort|bash scripts/check_fit_handshake.sh|"
-    "live|fit-report|the standing fit report: presence bytes the rows cannot see, ages that read the world's silence|bash scripts/check_fit_report.sh|"
     "live|cam-command|a commanded eye lands on both views while the digests refuse to move|bash scripts/check_cam_command.sh|"
     "live|cam-record|image files cross the airgap byte-identical while physics refuses to move|bash scripts/check_cam_record.sh|"
     "live|cam-downlink|the ground names a file from the manifest and receives it byte-identical; the link heals without a bounce|bash scripts/check_cam_downlink.sh|ground"
@@ -118,25 +103,40 @@ GATES=(
     "live|cam-store|a full store says no and spends only real receipts: inherited proven files recycle oldest-first, unproven ones stand|bash scripts/check_cam_store.sh|"
     "live|cam-ack|a class-2 receipt closes a frame's life: CF's EOT evicts on the spot, and no receipt means no eviction|bash scripts/check_cam_ack.sh|ground"
     "live|viz-record|the world's own the previous renderer recording is a real file: frames rise in sim time, a craft moved, the manifest names the decoders it ages with|bash scripts/check_viz_record.sh|"
-    "live|two-eyes|one bird, two eyes, one law per eye: each keeps its own cadence and store, ids tallied on the raw port|bash scripts/check_two_eyes.sh|"
-    "live|formation-eye|the sister vehicle through the whole loop: pixels have no mass, and the blob's crawl fits the orbit law|bash scripts/check_formation_eye.sh|ground"
-    "live|cf-put|a composed ATS image flies INTO the craft and loads as a table; a name the craft cannot keep never leaves the ground|bash scripts/check_cf_put.sh|ground"
-    "live|startup-table|the scenario is the core's wake list: silence undeclared, CAM_HK declared, heard on the raw port|bash scripts/check_startup_config.sh|"
-    "live|ground-scope|the station offers each vehicle exactly what its scenario wakes - and takes it back cleanly|bash scripts/check_ground_scope.sh|ground"
-    "live|scenario-image|the manifest decides which organs exist at all: cut plane boots clean, whole plane answers, union restored|bash scripts/check_scenario_image.sh|"
-    "live|factory-planes|the factory face flown: per-bird planes mounted, the eye compiled only where declared, stamps mounts boots and wire agreeing bird by bird|bash scripts/check_factory_planes.sh|"
-    "live|first-bird|the stranger's clean-clone proof: a git clone, a doc-extracted one-file mission, a cold plane through the shipped door, defs and a carries screen derived for a name the yard never knew|bash scripts/check_first_bird.sh|"
-    "live|part-landing|the registry law flown, not asserted: one TOML line lands a registered part, and its acceptance exhibits arrive on their own|bash scripts/check_part_landing.sh|ground"
-    "live|truth-exhibits|exhibits at device scale, truth uncommandable, refusal logged|bash scripts/check_truth_exhibits.sh|ground"
-    "live|beacon-wrap|beacon table vs generated defs, both ways, 0 UNKNOWN|bash scripts/check_beacon_tables.sh|ground"
     "live|ground-access|one verdict on two wires + an independent elevation recompute + the anchored digest that must not move (a CONTENT seat: it flies force-linked, and says so)|bash scripts/check_ground_access.sh|"
     "live|contact-door|the wire obeys the horizon: dark before AOS, silent after LOS, uplink refused in the dark, the shell's bypass heals the link mid-dark and the release re-cuts it|bash scripts/check_contact.sh|"
     "live|contact-fade|the wire obeys the margin: a pass the horizon opens and the door never does, uplink refused by margin not horizon, the bypass heals it anyway, and the console never once says IN CONTACT|bash scripts/check_fade.sh|"
     "live|contact-exhibit|three horizons one ear: the union horizon never blinks, and the door opens and shuts INSIDE it on the best-ear handoffs - IN CONTACT earned only by the site that can hear, darknesses named, the reason-note speaks at the final LOS|bash scripts/check_exhibit.sh|"
-    "live|rendezvous|a chief climbs 80 km on two tagged legs and holds its boresight on the deputy: the plan was arithmetic before it was a table, the stare is truth-witnessed, and the flight records itself for the owner's replay|bash scripts/check_rendezvous.sh|ground"
+    "census|pair-digest|witness + anchored pair digests: the sim timeline, not the host clock|bash scripts/check_pair_digest.sh|"
+    "census|fingerprint-scope|what the digest actually watches: a metre of orbit slips through, 1e-4 rad/s cannot|bash scripts/check_fingerprint_scope.sh|"
+    "census|power|the budget speaks and the flight never hears it: digest unmoved, beacon closes the books|bash scripts/check_power.sh|"
+    "census|ops-replay|the scheduled flight repeats itself AND disagrees with the reactive one|bash scripts/check_ops_replay.sh|"
+    "census|fleet-fly|one world, N containers, both digests, no stale anchor|bash scripts/fly_fleet.sh|"
+    "census|modes|the supervisor trips, refuses, and recovers on a live bus|bash scripts/check_modes.sh|"
+    "census|burn|the quota door, the per-tick stream, both ledgers on a live bus|bash scripts/check_burn.sh|"
+    "census|fuel|the tank sells and the world withholds: EXACT-zero dry, starved ticks, an unbroken claim|bash scripts/check_fuel.sh|"
+    "census|hohmann|a ground-computed transfer flies as ONE stored ATS: predicted apoapsis, circularized orbit, a stranded thin-tank ask|bash scripts/check_hohmann.sh|"
+    "census|clock|the mission clock is the sensor feed's: wake-time skew under half a tick at BOTH paces|bash scripts/check_clock.sh|"
+    "census|subsecond|a tag carrying a fraction of a second fires on the frame whose timecode reads it: three-frame effect spacing at fsw 0.1, graded in frames AND the sensor frames' own SimTimeS|bash scripts/check_subsecond.sh|"
+    "census|months-tag|a 30-day tag FIRES on its own frame and the 31-day rung stays stored: the clock-origin knob labels MET while physics integrates from zero, NextAtsTime reads the u64 tag whole|bash scripts/fly_months_tag.sh|"
+    "census|sc-boot|the revived sequencer boots, stores nothing, refuses the phantom, answers ground|bash scripts/check_sc.sh|"
+    "census|fit-handshake|the four boot verdicts: matched, silent, denied, abort|bash scripts/check_fit_handshake.sh|"
+    "census|fit-report|the standing fit report: presence bytes the rows cannot see, ages that read the world's silence|bash scripts/check_fit_report.sh|"
+    "census|two-eyes|one bird, two eyes, one law per eye: each keeps its own cadence and store, ids tallied on the raw port|bash scripts/check_two_eyes.sh|"
+    "census|formation-eye|the sister vehicle through the whole loop: pixels have no mass, and the blob's crawl fits the orbit law|bash scripts/check_formation_eye.sh|ground"
+    "census|cf-put|a composed ATS image flies INTO the craft and loads as a table; a name the craft cannot keep never leaves the ground|bash scripts/check_cf_put.sh|ground"
+    "census|startup-table|the scenario is the core's wake list: silence undeclared, CAM_HK declared, heard on the raw port|bash scripts/check_startup_config.sh|"
+    "census|ground-scope|the station offers each vehicle exactly what its scenario wakes - and takes it back cleanly|bash scripts/check_ground_scope.sh|ground"
+    "census|scenario-image|the manifest decides which organs exist at all: cut plane boots clean, whole plane answers, union restored|bash scripts/check_scenario_image.sh|"
+    "census|factory-planes|the factory face flown: per-bird planes mounted, the eye compiled only where declared, stamps mounts boots and wire agreeing bird by bird|bash scripts/check_factory_planes.sh|"
+    "census|first-bird|the stranger's clean-clone proof: a git clone, a doc-extracted one-file mission, a cold plane through the shipped door, defs and a carries screen derived for a name the yard never knew|bash scripts/check_first_bird.sh|"
+    "census|part-landing|the registry law flown, not asserted: one TOML line lands a registered part, and its acceptance exhibits arrive on their own|bash scripts/check_part_landing.sh|ground"
+    "census|truth-exhibits|exhibits at device scale, truth uncommandable, refusal logged|bash scripts/check_truth_exhibits.sh|ground"
+    "census|beacon-wrap|beacon table vs generated defs, both ways, 0 UNKNOWN|bash scripts/check_beacon_tables.sh|ground"
+    "census|rendezvous|a chief climbs 80 km on two tagged legs and holds its boresight on the deputy: the plan was arithmetic before it was a table, the stare is truth-witnessed, and the flight records itself for the owner's replay|bash scripts/check_rendezvous.sh|ground"
 )
 
-declare -A TIER_RANK=([offline]=1 [build]=2 [live]=3)
+declare -A TIER_RANK=([offline]=1 [build]=2 [live]=3 [census]=4)
 
 usage() {
     # the header comment IS the help: one place, no drift
@@ -159,19 +159,22 @@ while [ $# -gt 0 ]; do
         --allow-dirty) ALLOW_DIRTY=1; shift ;;
         --no-restore) NO_RESTORE=1; shift ;;
         --quick) ONLY="grand-tour"; TIER=live; shift ;;
-        --census) TIER=live; shift ;;
+        --census) TIER=census; shift ;;
         --only) ONLY="${2:?--only wants a name fragment}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "verify.sh: unknown option $1 (try --help)" >&2; exit 2 ;;
     esac
 done
 
-[ "$TIER" = all ] && TIER=live
+[ "$TIER" = all ] && TIER=census
 if [ -z "${TIER_RANK[$TIER]:-}" ]; then
-    echo "verify.sh: no such tier '$TIER' (offline, build, live, all)" >&2
+    echo "verify.sh: no such tier '$TIER' (offline, build, live, census, all)" >&2
     exit 2
 fi
 WANTED_TIER="${TIER_RANK[$TIER]}"
+if [ -n "$ONLY" ] && [ "$WANTED_TIER" -lt "${TIER_RANK[census]}" ]; then
+    WANTED_TIER="${TIER_RANK[census]}"
+fi
 
 # --- plan -------------------------------------------------------------------
 selected() {
@@ -305,6 +308,13 @@ run_gate() {
     [ "$status" = PASS ] && return 0
     return 1
 }
+
+# What the default path is NOT proving, said before it runs rather than after
+# the fact: the census tier holds back the plant-physics and cold-boot flights,
+# so the ladder names the debt and the command that pays it.
+if [ "$WANTED_TIER" -ge "${TIER_RANK[live]}" ] && [ "$LIST_ONLY" -eq 0 ]; then
+    bash scripts/impacted_seats.sh --debt 2>&1 | sed "s/^/  census: /" || true
+fi
 
 GROUND_OK=""
 while IFS='|' read -r tier name proves cmd tag; do

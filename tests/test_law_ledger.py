@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-TIERS = ("offline", "build", "live")
+TIERS = ("offline", "build", "live", "census")
 
 
 def _registry_gates() -> set[str]:

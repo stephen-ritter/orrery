@@ -72,7 +72,7 @@ def gate_commands() -> set[str]:
     """Script names the runner actually invokes (its `command` column)."""
     commands = set()
     for line in RUNNER.read_text(encoding="utf-8").splitlines():
-        row = re.match(r'\s*"(offline|build|live)\|([^|]*)\|([^|]*)\|([^|]*)\|', line)
+        row = re.match(r'\s*"(offline|build|live|census)\|([^|]*)\|([^|]*)\|([^|]*)\|', line)
         if row:
             commands.update(re.findall(r"scripts/(check_[a-z0-9_]+\.sh)", row.group(4)))
     assert commands, "no check drivers found in the runner table: did it change shape?"
