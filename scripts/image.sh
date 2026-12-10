@@ -3,6 +3,7 @@
 #
 #   scripts/image.sh cfs             build orrery-cfs:dev if it is not there
 #   scripts/image.sh basilisk        build orrery-bsk:dev (the Basilisk engine)
+#   scripts/image.sh render          build orrery-render:dev (the scene generator)
 #   scripts/image.sh cfs --rebuild   build it again from the current Dockerfile
 #   scripts/image.sh --list          what the repository expects, and what is here
 #
@@ -25,7 +26,16 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNTIME="${RUNTIME:-docker}"
 CFS_IMAGE="${CFS_IMAGE:-orrery-cfs:dev}"
 BSK_IMAGE="${BSK_IMAGE:-orrery-bsk:dev}"
+RENDER_IMAGE="${RENDER_IMAGE:-orrery-render:dev}"
 DOCKERFILE_DIR="$REPO/docker"
+
+# The generator's version comes from scryer.lock, never from a tag line in a
+# Dockerfile: one file holds the fact, and a rebuild of an unchanged lock
+# produces the same generator.
+scryer_pin() {
+    local key=$1 lock="$REPO/scryer.lock"
+    awk -F'"' -v key="$key" '$1 ~ "^"key"[[:space:]]*=" { print $2; exit }' "$lock"
+}
 
 die() {
     echo "image.sh: $*" >&2
@@ -52,14 +62,16 @@ describe() {
 build() {
     local tag=$1 dockerfile=$2 label=$3 started=$SECONDS
     echo "building $label ($tag) from ${dockerfile#"$REPO"/}"
-    "$RUNTIME" build ${NO_CACHE:+--no-cache} -t "$tag" -f "$dockerfile" "$DOCKERFILE_DIR" ||
+    "$RUNTIME" build ${NO_CACHE:+--no-cache} ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} \
+        -t "$tag" -f "$dockerfile" "$DOCKERFILE_DIR" ||
         die "image build failed: $dockerfile"
     echo "$label image ready in $((SECONDS - started))s"
 }
 
 list() {
     local line label tag dockerfile
-    for line in "cfs|$CFS_IMAGE|cfs.Dockerfile" "basilisk|$BSK_IMAGE|basilisk.Dockerfile"; do
+    for line in "cfs|$CFS_IMAGE|cfs.Dockerfile" "basilisk|$BSK_IMAGE|basilisk.Dockerfile" \
+        "render|$RENDER_IMAGE|render.Dockerfile"; do
         IFS='|' read -r label tag dockerfile <<<"$line"
         if present "$tag"; then
             printf '  %-8s %s\n' "$label" "$(describe "$tag")"
@@ -85,15 +97,16 @@ image.sh — build the images this repository builds and runs on.
 
   scripts/image.sh cfs             build orrery-cfs:dev if it is not there
   scripts/image.sh basilisk        build orrery-bsk:dev (the Basilisk engine)
+  scripts/image.sh render          build orrery-render:dev (scryer, from scryer.lock)
   scripts/image.sh cfs --rebuild   build it again from the current Dockerfile
   scripts/image.sh --list          what the repository expects, and what is here
 
-Environment: CFS_IMAGE, BSK_IMAGE (tags), RUNTIME (docker|podman), NO_CACHE=1.
+Environment: CFS_IMAGE, BSK_IMAGE, RENDER_IMAGE (tags), RUNTIME (docker|podman), NO_CACHE=1.
 EOF
         exit 0
         ;;
-    cfs | basilisk) TARGET=$arg ;;
-    *) die "unknown argument '$arg' (cfs, basilisk, --rebuild, --list, --help)" ;;
+    cfs | basilisk | render) TARGET=$arg ;;
+    *) die "unknown argument '$arg' (cfs, basilisk, render, --rebuild, --list, --help)" ;;
     esac
 done
 
@@ -101,10 +114,21 @@ done
 "$RUNTIME" info >/dev/null 2>&1 ||
     die "$RUNTIME is not answering - the images build inside $RUNTIME, start the daemon first"
 
+BUILD_ARGS=()
 case "$TARGET" in
     cfs) image=$CFS_IMAGE; dockerfile=cfs.Dockerfile; label="cfs mission" ;;
     basilisk) image=$BSK_IMAGE; dockerfile=basilisk.Dockerfile; label="basilisk engine" ;;
-    *) die "no such image '$TARGET' (cfs, basilisk)" ;;
+    render)
+        image=$RENDER_IMAGE; dockerfile=render.Dockerfile; label="scene generator"
+        # The lock file is the version: pass it in rather than trusting the
+        # Dockerfile's default, so an edited pin cannot be ignored by a build
+        # that happened to reuse a cached ARG line.
+        scryer_rev="$(scryer_pin commit)"
+        scryer_url="$(scryer_pin repository)"
+        [ -n "$scryer_rev" ] || die "scryer.lock names no commit: the generator has no version to build"
+        BUILD_ARGS=(--build-arg "SCRYER_URL=$scryer_url" --build-arg "SCRYER_REV=$scryer_rev")
+        ;;
+    *) die "no such image '$TARGET' (cfs, basilisk, render)" ;;
 esac
 if [ "$REBUILD" -eq 0 ] && present "$image"; then
     echo "$TARGET image already here: $(describe "$image")"

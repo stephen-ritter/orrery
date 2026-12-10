@@ -21,10 +21,10 @@ ENGINE = {"sync", "truth-chief", "truth-deputy", "world"}
 
 
 def test_the_shipped_services_are_the_twin_yard() -> None:
-    """Services: two inits, chief/deputy pairs, one world; no renderer service.
-    
-    The scene generator is a host process scripts/renderer.sh stages: no image, no
-    X server, no licensed mount.
+    """Services: two inits, chief/deputy pairs, one world, one scene generator.
+
+    `render` is the generator the cameras fly on, built at the commit scryer.lock
+    pins: no X server, no licensed mount, and nothing depends on it.
     """
     assert set(SERVICES) == {
         "mission",
@@ -34,12 +34,13 @@ def test_the_shipped_services_are_the_twin_yard() -> None:
         "truth-chief",
         "truth-deputy",
         "world",
+        "render",
     }
 
 
 def test_the_cold_start_lives_in_this_document() -> None:
     """Both images build from their Dockerfiles; both inits finish before the fleet.
-    
+
     A cold clone plus `docker compose up` must boot a fleet: the images arrive by
     `build:`, the mission by the mission service, the Python world by sync, and
     nothing that consumes them starts before they finish.
@@ -68,7 +69,7 @@ def test_container_names_follow_the_convention_the_yard_sweeps_on() -> None:
 
 def test_the_resolver_is_the_only_root_and_its_chain_reaches_bash_whole() -> None:
     """Root builds, host UID owns: the chain must be one bash -c script.
-    
+
     A string command at an ENTRYPOINT-less image is argv, not shell: an
     `a && b` chain would run only `a` and exit 0 regardless.
     """
@@ -109,36 +110,65 @@ def test_the_world_takes_scenario_duration_and_fit_knobs_from_the_environment() 
     assert "${ORRERY_FIT_ARGS:-}" in cmd
 
 
-def test_the_scene_socket_has_no_service_in_this_document() -> None:
-    """The compose document has no renderer service and no trace of one.
-    
-    The scene generator is a host process the launcher stages; the world keeps one
-    environment line naming which generator wrote its record (empty when no camera
-    world is up).
+def test_the_scene_generator_is_composed_from_the_pin() -> None:
+    """`render` is in the document, built from docker/render.Dockerfile.
+
+    It is not an init service and nothing depends on it: the door stages it only for
+    a scenario carrying [[camera]]. It OWNS the scene socket - binds tcp/5556, the
+    world connects out - so readiness is its own bind and no service can wait on it.
+    Host networking is what lets a world on the host stack reach that bind.
     """
-    assert "camera" not in SERVICES, "the renderer is staged by scripts/renderer.sh, not composed"
+    render = SERVICES["render"]
+    assert render["image"] == "orrery-render:dev"
+    assert render["build"]["dockerfile"] == "render.Dockerfile"
+    assert render["network_mode"] == "host"
+    assert "depends_on" not in render, "the door stages the generator; nothing waits on its bind"
+    assert "profiles" not in render, (
+        "a camera world asks for the service, it is not hidden behind one"
+    )
+    assert render["command"][:2] == ["--bind", "tcp://127.0.0.1:${CHIEF_VIZ:-5556}"]
+    assert render["command"][2:] == ["--assets", "/opt/scryer/assets"]
+    assert any(v.endswith(":/state") for v in render["volumes"]), (
+        "a harness that asks for the frames it was served reads them back from /state"
+    )
     text = (REPO / "compose.yml").read_text()
-    # What a renderer service would need, named by shape rather than name: an
-    # image, a read-only mount of a fetched unpack, an X server, and a profiles
-    # block. A re-add trips on one of these whatever it is called.
+    # What the retired licensed player needed, named by shape rather than name: an
+    # image of its own, a read-only mount of a fetched unpack, an X server.
     for retired in ("orrery-viz", "viz.Dockerfile", "xvfb-run", "Xvfb", "profiles:"):
         assert retired not in text, f"{retired} belongs to the renderer that used to live here"
     world = SERVICES["world"]["environment"]
     assert world["ORRERY_RENDERER_RECORD"] == "${ORRERY_RENDERER_RECORD:-}"
 
 
-def test_the_staged_renderer_is_a_swept_host_process() -> None:
-    """scripts/renderer.sh stages the generator as a host process the launcher cleans.
-    
+def test_the_render_image_builds_the_generator_the_lock_pins() -> None:
+    """The build stage is a toolchain; the runtime layer is a loader and an ICD.
+
+    Headless is not device-free: Vulkan needs a loader plus an ICD, so the runtime
+    stage carries Mesa's software rasterizer and a machine with no GPU still draws.
+    A device override is a separate overlay file, never an edit to this service.
+    """
+    text = (REPO / "docker" / "render.Dockerfile").read_text()
+    assert text.count("FROM ") == 2, "the Rust toolchain stays out of the layer every seat pulls"
+    assert "mesa-vulkan-drivers" in text, "no GPU is a working configuration, not a refusal"
+    assert "libvulkan1" in text, "the loader is what makes the binary runnable at all"
+    assert "cargo build --release --locked" in text, "the crate's own Cargo.lock is the build"
+    assert 'ENTRYPOINT ["/usr/local/bin/scryer"]' in text
+    for device in ("docker/render-dri.yml", "docker/render-nvidia.yml"):
+        assert (REPO / device).is_file(), f"{device} is how a seat asks for its own GPU"
+
+
+def test_the_staged_renderer_is_swept_whatever_runs_it() -> None:
+    """scripts/renderer.sh stages the generator and its teardown, image or host.
+
     A world with [[camera]] gets a generator, a world without one gets nothing. The
     generator binds the scene socket and waits, so the script never connects to it:
     readiness is read from the kernel's socket table, a fact about its own bind;
     a probe connection while the world waits would poison its latch. A listener
     that is not ours is refused before anything starts.
-    
-    The pidfile and record sit beside the fleet's other state and are removed on
-    `down`: a renderer that outlives its world answers the next run with a stale
-    scene. What ran is written down.
+
+    Both backends are swept and both write a record beside the fleet's other state:
+    a renderer that outlives its world answers the next run with a stale scene, and
+    a record naming a generator that draws nothing is a lie a manifest repeats.
     """
     script = (REPO / "scripts" / "renderer.sh").read_text()
     assert r"\[\[camera\]\]" in script, "a world without a camera stages no renderer"
@@ -153,16 +183,27 @@ def test_the_staged_renderer_is_a_swept_host_process() -> None:
     assert "--assets" in script, "bodies and maps come from the generator's own assets"
     assert "VK_ICD_FILENAMES" in script, "a box with no GPU is told what a box with no GPU needs"
 
+    # the container backend: the same four rules, one service instead of a pid
+    assert "$COMPOSE stop render" in script, "a container renderer is swept on `down` too"
+    assert "fleet_*_renderer.json" in script, "a container record is swept with its container"
+    assert 'command -v "${COMPOSE%% *}"' in script, (
+        "a seat with no runtime still clears its records"
+    )
+    assert "logs --tail" in script, "a generator that binds nothing says why in its own words"
+    assert "org.opencontainers.image.revision" in script, "the record names the commit it drew from"
+
     door = (REPO / "scripts" / "fleet.sh").read_text()
     assert 'RENDERER="${RENDERER:-scryer}"' in door, "the scene socket has one answerer"
-    assert 'bash "$REPO/scripts/renderer.sh" stage' in door, "the launcher stages the scene generator with the world"
+    assert 'bash "$REPO/scripts/renderer.sh" stage' in door, (
+        "the launcher stages the scene generator with the world"
+    )
     assert 'bash "$REPO/scripts/renderer.sh" down' in door, "and takes it down with the world"
     assert "COMPOSE_PROFILES" not in door, "there is no profile left to attach for a camera"
 
 
 def test_volumes_are_declared_and_name_pinned() -> None:
     """Undeclared volumes make compose reject the document.
-    
+
     Unpinned names get the project prefix, so each project would rebuild its own
     engine venv.
     """
@@ -197,7 +238,7 @@ def test_compose_itself_accepts_the_document() -> None:
 
 def test_bash_actually_sees_the_loop_compose_does_not_eat_it() -> None:
     """Grade what the container's bash receives, not what the document says.
-    
+
     Compose interpolates a bare `$v` into nothing at config time and escapes a
     literal `$` as `$$` in the config output; that escaped form is the single `$`
     bash wakes with.
@@ -219,7 +260,7 @@ def test_bash_actually_sees_the_loop_compose_does_not_eat_it() -> None:
 
 def test_the_factory_face_mounts_each_birds_plane_and_builds_planes_by_name() -> None:
     """ORRERY_FACTORY fan-out, pinned as a document fact.
-    
+
     The mission init loops over the vehicles its launcher names (an empty
     environment means the all-parts union, the unchanged default face), and each
     craft's service mounts ${ORRERY_PLANE_<BIRD>} OVER the shared build path: the

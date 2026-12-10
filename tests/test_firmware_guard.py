@@ -391,15 +391,17 @@ def test_every_container_launcher_demands_provenance() -> None:
     """
     # The launch forms are `./container-start` (a hand-run craft) and `$COMPOSE up`
     # (orrery, which is how every craft is raised now that the seat drivers are gone).
-    # A count floor of three was a fact about the old fleet, not about the rule: it would
-    # have failed on a tree that had simply become smaller and quieter. What still matters
-    # is that a launcher exists to be guarded, and that none of them forgot the stamp.
+    # A service-named `up` raises one service, and `render` carries no flight firmware:
+    # the scene generator is a Rust binary drawing frames, so the stamp gate has
+    # nothing to say about starting it.
     launchers = sorted(
         p
         for p in SCRIPTS.glob("*.sh")
-        if "./container-start" in (text := p.read_text()) or "$COMPOSE up" in text
+        if "./container-start" in (text := p.read_text())
+        or any("$COMPOSE up" in line and "render" not in line for line in text.splitlines())
     )
     assert launchers, "no script launches a craft: this guard's subject has moved, name where"
+    assert "fleet.sh" in [p.name for p in launchers], "the yard's door raises craft"
 
     forgotten = [
         p.name

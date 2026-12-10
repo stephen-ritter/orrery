@@ -93,8 +93,10 @@ why = """scryer paints the frame, the Basilisk camera module receives it, and th
 limb/horizon estimators turn pixels into a planet vector - the OPNAV frame
 carries that KNOWLEDGE (LOS + verdict flags), never the image. The check
 grades the LOS against truth rotated into body, bounded by the declared FOV;
-the renderer is a host process orrery stages beside the world and clears with
-it (scripts/renderer.sh), not a service with an image and a licensed mount.
+the generator is orrery's own build inside orrery-render:dev, at the commit
+scryer.lock pins - the door stages it with the world and clears it with the world
+(scripts/renderer.sh), with no licensed mount and no display, and the flight's
+record names the commit, the image digest and the device that drew.
 When the world carries a second vehicle the same capture PAINTS it:
 to the orbit rule. Measured scale rule - the default model renders TRUE-size
 (~2 m, legible 50-500 m, sub-pixel by ~1 km); named model_key meshes are

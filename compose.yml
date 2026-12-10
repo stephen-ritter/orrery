@@ -98,6 +98,33 @@ services:
         "uv sync --frozen -q && EDSLINK_PYTHON=/opt/engine/venv/bin/python EDSLINK_BUILD_DIR=/opt/edslink/build EDSLINK_DIST=/opt/edslink/dist bash edslink/build.sh && chown -R ${ORRERY_UID:-0}:${ORRERY_GID:-0} /opt/engine /opt/edslink",
       ]
 
+  # the scene generator behind every camera in this world: scryer, built from
+  # the commit pinned in scryer.lock (docker/render.Dockerfile). Not an init
+  # service - the door starts it only when the scenario carries [[camera]].
+  # It OWNS the scene socket: it binds tcp/5556 and the world connects out, so
+  # readiness is read from our own bind and nothing ever probe-connects to it.
+  # The image renders on Mesa's software rasterizer, so a machine with no GPU
+  # still flies cameras; docker/render-gpu.yml hands it the host device instead.
+  render:
+    image: orrery-render:dev
+    build:
+      context: ${ORRERY_REPO:-.}/docker
+      dockerfile: render.Dockerfile
+    container_name: orrery-render
+    network_mode: host
+    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
+    volumes:
+      # a harness that asks for the frames it is served written to disk
+      # (SCRYER_ARGS --dump-images) writes them where the host can read them back
+      - ${ORRERY_STATE:-/tmp/opencode}:/state
+    command:
+      [
+        "--bind",
+        "tcp://127.0.0.1:${CHIEF_VIZ:-5556}",
+        "--assets",
+        "/opt/scryer/assets",
+      ]
+
   # ---- vehicles: copy this pair (chief) to add one ------------------------
   chief:
     image: orrery-cfs:dev

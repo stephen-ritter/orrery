@@ -16,8 +16,9 @@ software, and the ground station can never disagree about what was built.
 ## Getting started
 
 Requirements: Linux or macOS with **Docker** and **[uv](https://docs.astral.sh/uv/)**.
-No cFS source, no COSMOS checkout, no Python setup — the build fetches and pins
-those itself. Writing your own mission? Start at
+No cFS source, no COSMOS checkout, no Python setup, no Rust toolchain for the
+cameras and no Vulkan driver to install — the build fetches and pins those itself.
+Writing your own mission? Start at
 [docs/your_first_mission.md](docs/your_first_mission.md) — no prior knowledge
 of cFS or Basilisk assumed.
 
@@ -39,6 +40,15 @@ the Basilisk engine and the EDS binding exist:
    content hash of the sources it was built from. Incremental on a warm tree.
 2. **`sync`** builds the Basilisk engine image, resolves `uv.lock` into the
    engine volume, and builds the EdsLib binding inside that same interpreter.
+
+A scenario carrying `[[camera]]` brings up one more service: **`render`** — scryer,
+built into `orrery-render:dev` at the commit `scryer.lock` pins. Not an init service:
+a world without a camera needs no generator, so `scripts/renderer.sh` stages it with
+the world and `scripts/fleet.sh down` clears it. Rendering is headless and the image
+carries Mesa's software rasterizer, so a machine with no GPU still draws;
+`RENDERER=scryer-host` runs a checkout's own build against this machine's GPU, and
+`RENDER_GPU=dri` or `nvidia` hands the container the card. Which device drew a
+flight's frames is in that flight's renderer record.
 
 `scripts/fleet.sh` is the documented door (bare `docker compose up` works once
 `ORRERY_UID`/`ORRERY_GID` are exported, but skips the checks `fleet.sh` performs
@@ -99,11 +109,11 @@ them is expected under fuel exhaustion or hardware saturation, and the sim is
 the only place both are visible.
 
 **Camera operations across the airgap.** scryer, orrery's own scene generator
-(Rust and Vulkan, headless, staged by `scripts/renderer.sh` beside the world),
-generates each camera's view of the scene; limb and
-horizon estimators turn those pixels into planet vectors, so what the bus
-carries is knowledge, never image bytes. Pointing commands land on both the
-vehicle's view and the station's views; recorded image files cross to the
+(headless Vulkan in its own container, built at the commit `scryer.lock` pins and
+staged by `scripts/renderer.sh` beside the world), generates each camera's view of
+the scene; limb and horizon estimators turn those pixels into planet vectors, so
+what the bus carries is knowledge, never image bytes. Pointing commands land on
+both the vehicle's view and the station's views; recorded image files cross to the
 ground byte-identical; the ground selects a file by name from the onboard
 store's manifest and receives it, recovering from link interruptions without
 restarting the transfer — with the trajectory digests unchanged throughout.
@@ -186,7 +196,7 @@ derived from its scenario position.
 flowchart LR
   WORLD["world — one Basilisk process,<br/>all vehicles, one clock"]
   VEH["vehicle — cFS flight software<br/>+ bsk_link decoder"]
-  REND["scryer<br/>scene generator, a host process"]
+  REND["scryer<br/>scene generator, its own container"]
   GW["truth relay"]
   subgraph GS["COSMOS ground station"]
     SAT["SAT_&lt;vehicle&gt;<br/>what the vehicle knows"]
@@ -297,4 +307,4 @@ and the honest account of what remains hand-authored and why.
 | `cosmos_plugin/` | the OpenC3 plugin: `SAT_<vehicle>` and `TRUTH_<vehicle>` targets, screens, and interfaces |
 | `scripts/` | `fleet.sh` (the standard entry point), `cosmos_stack.sh`, `mission.sh` (the one live flight), `verify.sh` (the acceptance ladder) |
 | `tests/` | the offline half of the ladder: units, wire pins, codegen idempotence, pinned trajectory baselines |
-| `docker/` | the two image recipes, built by the init services or `scripts/image.sh` |
+| `docker/` | the three image recipes, built by the init services or `scripts/image.sh`: the cFS build plane, the Basilisk engine, and the scene generator at `scryer.lock`'s pin |

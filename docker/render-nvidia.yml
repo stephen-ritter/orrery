@@ -1,0 +1,15 @@
+# The scene generator on an NVIDIA card. Added by scripts/renderer.sh with
+# RENDER_GPU=nvidia; the flight's renderer record names which device path drew
+# the frames.
+#
+# This needs the NVIDIA Container Toolkit on the host: the vendor Vulkan ICD and
+# its libraries are injected by the `nvidia` container runtime, and neither
+# /dev/dri alone nor the software ICD gets a discrete NVIDIA device. renderer.sh
+# checks the runtime exists before it asks, and refuses with that sentence
+# rather than quietly flying a camera on a different rasterizer than the seat
+# asked for.
+services:
+  render:
+    runtime: nvidia
+    devices:
+      - /dev/dri

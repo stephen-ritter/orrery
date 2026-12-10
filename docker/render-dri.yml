@@ -1,0 +1,11 @@
+# The scene generator on the host's GPU through Mesa (Intel, AMD, Arm) instead
+# of the software rasterizer. Added by scripts/renderer.sh with RENDER_GPU=dri;
+# the flight's renderer record names which device path drew the frames.
+#
+# /dev/dri is the whole requirement: the container's Mesa ICDs talk to the card
+# directly, and scryer's device picker prefers a discrete GPU when the loader
+# can see one. No vendor runtime is involved on this path.
+services:
+  render:
+    devices:
+      - /dev/dri

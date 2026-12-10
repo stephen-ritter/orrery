@@ -21,12 +21,14 @@ COMPOSE="$COMPOSE_BASE"
 STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 DURATION="${DURATION:-600}"
 # The world's scene socket (tcp/5556) has one answerer: scryer, staged by
-# scripts/renderer.sh whenever a scenario carries [[camera]]. Any other
-# `RENDERER` refuses with the reason. `RENDERER=external RENDERER_PID=<pid>`
-# hands the socket to the caller - the mode for flying another generator
-# against this world - and the pid must be live now, so the mode cannot smuggle
-# a squatter past the guard. SCRYER_BIN points at a generator built elsewhere;
-# SCRYER_ARGS carries its flags through.
+# scripts/renderer.sh whenever a scenario carries [[camera]]. `scryer` is the
+# build inside orrery-render:dev, at the commit scryer.lock pins; `scryer-host`
+# runs this machine's own checkout against its own GPU. Any other `RENDERER`
+# refuses with the reason. `RENDERER=external RENDERER_PID=<pid>` hands the
+# socket to the caller - the mode for flying another generator against this
+# world - and the pid must be live now, so the mode cannot smuggle a squatter
+# past the guard. SCRYER_BIN points a host flight at a generator built
+# elsewhere; SCRYER_ARGS carries its flags through.
 RENDERER="${RENDERER:-scryer}"
 export SCRYER_BIN="${SCRYER_BIN:-}"
 export SCRYER_ARGS="${SCRYER_ARGS:-}"
@@ -165,7 +167,7 @@ scenario_up() {
     # container starts turns an unowned port into one actionable line.
     if grep -qE '^[[:space:]]*\[\[camera\]\]' "$SCENARIO" 2>/dev/null; then
         case "$RENDERER" in
-        scryer)
+        scryer | scryer-host)
             # orrery-door squat guard: the world's REP connects to tcp/5556
             # (the renderer owns it), so a listener here BEFORE anything starts
             # is a renderer squatting from a dead world - it would accept the
@@ -173,8 +175,14 @@ scenario_up() {
             # mid-flight).
             if ss -tln | grep -qE ':5556([[:space:]]|$)'; then
                 echo "[$STEM] tcp/5556 already has a listener: clear the squatting renderer" >&2
-                echo "        (pkill -x scryer; scripts/renderer.sh down; docker ps for a stray)" >&2
+                echo "        (scripts/renderer.sh down; pkill -x scryer for a host one; docker ps for a stray)" >&2
                 return 1
+            fi
+            # scryer is the image build (scryer.lock's commit, no host toolchain);
+            # scryer-host is this machine's own checkout against its own GPU.
+            if [ "$RENDERER" = scryer-host ]; then
+                echo "[$STEM] renderer=scryer-host: this machine's build, not the image"
+                export RENDERER_BACKEND=host
             fi
             bash "$REPO/scripts/renderer.sh" stage "$SCENARIO" "$STEM" || return 1
             # The world reads orrery's state directory as /state, so this is the
@@ -201,7 +209,8 @@ scenario_up() {
         *)
             echo "[$STEM] RENDERER='$RENDERER' names no renderer orrery runs:" >&2
             echo "        the scene socket belongs to scryer, staged by" >&2
-            echo "        scripts/renderer.sh. To fly some other generator against this" >&2
+            echo "        scripts/renderer.sh - 'scryer' for the image build, 'scryer-host'" >&2
+            echo "        for this machine's own. To fly some other generator against this" >&2
             echo "        world, say RENDERER=external RENDERER_PID=<pid> and own the port" >&2
             echo "        yourself." >&2
             return 1

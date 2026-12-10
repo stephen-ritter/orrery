@@ -6,9 +6,11 @@
 #
 # When a scenario carries [[camera]], the scene generator joins orrery the way
 # every other part of it does: started by the harness that flies the world, and
-# torn down by that harness when the world comes down. The generator is scryer, a
-# host process rendering offscreen, so nothing is fetched, mounted or unpacked
-# before a camera world can fly.
+# torn down by that harness when the world comes down. The generator is scryer,
+# and orrery starts it either way: by default the build inside
+# `orrery-render:dev` at the commit `scryer.lock` pins, so a cold machine needs
+# no toolchain, no checkout and no driver hunt; `RENDERER=scryer-host` runs a
+# seat's own build against its own GPU.
 #
 # Four rules still run this launch, and each one is here because of something
 # that was measured going wrong.
@@ -29,11 +31,11 @@
 # (scripts/fleet.sh) and again here. A listener that is not ours accepts the
 # world's connect with a silent scene and stalls the flight in silence.
 #
-# FOUR: the pidfile is orrery's. `$STATE_DIR/fleet_<stem>_renderer.pid` and its
-# log beside it are what `down` clears, so a renderer cannot outlive its world and
-# leave the next flight to discover it. What ran is printed at stage time - the
-# binary's hash and, where the generator is a checkout, its commit - because a
-# frame is evidence about a program and the program has to be nameable.
+# FOUR: what ran is nameable, and `down` clears it. The host backend owns
+# `$STATE_DIR/fleet_<stem>_renderer.pid` and its log; the container backend owns
+# no pidfile because compose owns that service. Both write
+# `fleet_<stem>_renderer.json` - hash, commit, the device that drew - because a
+# frame is evidence about a program, and the program has to be nameable.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,6 +45,10 @@ STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 SCRYER_HOME="${SCRYER_HOME:-$REPO/../scryer}"
 SCRYER_BIN="${SCRYER_BIN:-$SCRYER_HOME/target/release/scryer}"
 SCRYER_ASSETS="${SCRYER_ASSETS:-$SCRYER_HOME/assets}"
+# container: build the generator into an image and run it (the default).
+# host: run a checkout's binary on this machine - RENDERER=scryer-host at the
+# fleet door, or RENDERER_BACKEND=host called directly.
+BACKEND="${RENDERER_BACKEND:-container}"
 PORT="${CHIEF_VIZ:-5556}"
 # Extra flags for the generator, word-split on purpose: a harness that wants the
 # frames it is served written to disk (the acceptance runs do) says so here.
@@ -88,6 +94,149 @@ gather_identity() {
     [ -n "$SCRYER_VERSION" ] || SCRYER_VERSION="unknown"
 }
 
+# ---- the container backend: the door's default ------------------------------
+#
+# The generator built into `orrery-render:dev` (docker/render.Dockerfile, at the
+# commit scryer.lock pins) is how a camera world starts rendering on a machine
+# that has never heard of scryer: no Rust toolchain, no checkout beside this
+# repository, no driver hunt. The host backend below stays for a seat that wants
+# its own build against its own GPU - `RENDERER=scryer-host` at the fleet door.
+# Neither backend probe-connects, and both write the same record the world reads
+# back through /state.
+COMPOSE="${COMPOSE:-docker compose -f $REPO/compose.yml -p orrery}"
+RENDER_IMAGE="${RENDER_IMAGE:-orrery-render:dev}"
+
+# Which device path the container draws on, and the overlay that asks for it.
+# Both are globals: a record written from a subshell loses the fact it carries.
+# A seat that asks for hardware it cannot get is refused rather than quietly
+# rendered somewhere else - the record would then describe a rasterizer that
+# never touched the frames.
+choose_device() {
+    RENDER_OVERLAY=""
+    case "${RENDER_GPU:-}" in
+    "") RENDER_DEVICE="lavapipe (software)" ;;
+    nvidia)
+        docker info --format '{{join (keys .Runtimes) " "}}' 2>/dev/null | grep -qw nvidia ||
+            refuse "RENDER_GPU=nvidia needs the NVIDIA Container Toolkit on this host: install it, or unset RENDER_GPU and render on the software device"
+        RENDER_DEVICE="host GPU via the nvidia runtime"
+        RENDER_OVERLAY="$REPO/docker/render-nvidia.yml"
+        ;;
+    dri)
+        [ -e /dev/dri ] ||
+            refuse "RENDER_GPU=dri and this host has no /dev/dri: unset RENDER_GPU and render on the software device"
+        RENDER_DEVICE="host GPU via /dev/dri"
+        RENDER_OVERLAY="$REPO/docker/render-dri.yml"
+        ;;
+    *) refuse "RENDER_GPU='${RENDER_GPU:-}' names no device path (nvidia, dri, or unset for software)" ;;
+    esac
+}
+
+# What the image is, from the image: the layer digest, the revision label the
+# Dockerfile stamped from scryer.lock, and the version the crate declares. The
+# generator has no --version flag; the labels are what it says about itself.
+image_identity() {
+    SCRYER_SHA="$(docker image inspect --format '{{.Id}}' "$RENDER_IMAGE" 2>/dev/null |
+        sed 's/^sha256://' || echo unknown)"
+    SCRYER_COMMIT="$(docker image inspect --format \
+        '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$RENDER_IMAGE" 2>/dev/null || true)"
+    [ -n "$SCRYER_COMMIT" ] || SCRYER_COMMIT="unknown"
+    SCRYER_VERSION="$(docker run --rm --entrypoint cat "$RENDER_IMAGE" /opt/scryer/VERSION 2>/dev/null |
+        sed -n 's/^version=//p' | head -1)"
+    [ -n "$SCRYER_VERSION" ] || SCRYER_VERSION="unknown"
+}
+
+# The generator's extra flags (SCRYER_ARGS) reach the container through a
+# generated overlay: compose replaces `command` wholesale, and a shell wrapper
+# would take the container's SIGTERM instead of the generator. Refusing an
+# argument that cannot be quoted safely beats writing a corrupt overlay.
+args_overlay() {
+    local where="$1" arg
+    case "$SCRYER_EXTRA" in
+    *[![:print:]]*) refuse "SCRYER_ARGS carries a control character: the render overlay cannot carry it" ;;
+    esac
+    for arg in $SCRYER_EXTRA; do
+        case "$arg" in
+        *'"'* | *"'"*) refuse "SCRYER_ARGS carries a quote ('$arg'): the render overlay cannot carry it" ;;
+        esac
+    done
+    mkdir -p "$(dirname "$where")"
+    {
+        echo 'services:'
+        echo '  render:'
+        echo '    command:'
+        printf '      - "--bind"\n      - "tcp://127.0.0.1:%s"\n' "$PORT"
+        printf '      - "--assets"\n      - "/opt/scryer/assets"\n'
+        for arg in $SCRYER_EXTRA; do printf '      - "%s"\n' "$arg"; done
+    } >"$where"
+}
+
+container_stage() {
+    local record="$1" overlay=()
+    if listening; then
+        [ "$(docker ps --filter name=^orrery-render$ --format '{{.Names}}' 2>/dev/null)" =
+            "orrery-render" ] ||
+            refuse "tcp/$PORT already has a listener that is not this fleet's render container - clear it before flying cameras"
+        echo "--- renderer already staged (orrery-render on tcp/$PORT) ---"
+        return 0
+    fi
+    choose_device
+    bash "$REPO/scripts/image.sh" render >/dev/null ||
+        refuse "the scene generator image would not build (scripts/image.sh render)"
+    image_identity
+    # The record has to land where the world can read it: compose mounts
+    # $ORRERY_STATE as /state, and this script's own state directory is the
+    # same one when the fleet door called it.
+    export ORRERY_STATE="$STATE_DIR"
+    if [ -n "$SCRYER_EXTRA" ]; then
+        local cmd_overlay="$STATE_DIR/compose/${stem}.render.yml"
+        args_overlay "$cmd_overlay"
+        overlay+=(-f "$cmd_overlay")
+    fi
+    [ -n "$RENDER_OVERLAY" ] && overlay+=(-f "$RENDER_OVERLAY")
+    # shellcheck disable=SC2086  # the overlay array is empty unless something was asked for
+    $COMPOSE ${overlay[@]+"${overlay[@]}"} up -d render >/dev/null 2>&1 ||
+        refuse "the render container would not start: $COMPOSE up -d render"
+    # Rule ONE still holds with a container: the bind is the readiness, and it is
+    # read from the socket table. A generator that cannot open a Vulkan device
+    # says so here, in its own words, instead of leaving a world that waits for
+    # frames from a service that is already gone.
+    for ((t = 0; t < 60; ++t)); do
+        listening && break
+        sleep 0.5
+    done
+    if ! listening; then
+        $COMPOSE ${overlay[@]+"${overlay[@]}"} logs --tail 8 render 2>&1 |
+            sed -n 's/^/  render| /p' >&2 || true
+        $COMPOSE ${overlay[@]+"${overlay[@]}"} stop render >/dev/null 2>&1 || true
+        refuse "the render container bound nothing on tcp/$PORT in 30 s (its log above) - the image carries Mesa's software rasterizer, so a device failure here is a broken image or a refused socket, not a missing GPU"
+    fi
+    printf '{"name":"scryer","version":"%s","binary":"%s","sha256":"%s","commit":"%s","port":%s,"backend":"container","device":"%s","staged_utc":"%s"}\n' \
+        "$SCRYER_VERSION" "image:$RENDER_IMAGE" "$SCRYER_SHA" "$SCRYER_COMMIT" \
+        "$PORT" "$RENDER_DEVICE" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$record"
+    echo "--- renderer staged: orrery-render on tcp/$PORT, image sha256 ${SCRYER_SHA:0:16}" \
+        "commit ${SCRYER_COMMIT:0:12} version $SCRYER_VERSION, device $RENDER_DEVICE ---"
+}
+
+container_down() {
+    # `command -v` first: a seat with no container runtime still gets its stale
+    # records cleared, and the door's teardown is not where a missing binary is
+    # announced.
+    if command -v "${COMPOSE%% *}" >/dev/null 2>&1; then
+        $COMPOSE stop render >/dev/null 2>&1 || true
+        $COMPOSE rm -f render >/dev/null 2>&1 || true
+    fi
+    # The container owns no pidfile, so nothing else pairs a record with the
+    # generator that wrote it, and a record naming a stopped generator is the lie
+    # `down` exists to prevent. Only container records: a host flight's record
+    # describes a process this door did not stop.
+    local where
+    for where in "$STATE_DIR"/fleet_*_renderer.json; do
+        if [ -f "$where" ] && grep -q '"backend":"container"' "$where"; then
+            rm -f "$where"
+        fi
+    done
+}
+
 action="${1:-}"
 # The stem keys the pidfile, so two fleets on one host teardown their own renderers.
 # `stage` takes it third (its second argument is the scenario); `down` takes it
@@ -108,6 +257,12 @@ case "$action" in
         scenario="${2:?usage: scripts/renderer.sh stage <scenario.toml> [stem]}"
         grep -qE '^[[:space:]]*\[\[camera\]\]' "$scenario" ||
             refuse "$(basename "$scenario") carries no [[camera]] - nothing to stage"
+        # The image backend owns no pidfile: compose owns the service and `down`
+        # stops it. Everything after this point is the host backend's contract.
+        if [ "$BACKEND" = container ]; then
+            container_stage "$record"
+            exit 0
+        fi
         if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
             echo "--- renderer already staged (pid $(cat "$pidfile") on tcp/$PORT) ---"
             exit 0
@@ -155,6 +310,7 @@ case "$action" in
         # renderer left behind is the silent stall the next flight inherits. The
         # record goes with the process - a record naming a generator that is
         # no longer drawing anything is a lie a manifest would repeat.
+        container_down
         shopt -s nullglob
         for file in "${pidfile}" "$STATE_DIR"/fleet_*_renderer.pid; do
             [ -f "$file" ] || continue

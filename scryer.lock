@@ -1,0 +1,38 @@
+# The scene generator the cameras fly on. A pin, not a checkout.
+#
+# scryer is not part of this repository. It answers the `vizInterface` scene
+# socket and hands back the frames the Basilisk camera module receives, so the
+# generator is part of what a camera flight IS: an image is evidence about the
+# program that drew it. The commit is committed and the source is not, and
+# `docker/render.Dockerfile` is the only thing that fetches it (cfs.lock is the
+# sibling: same shape, different fetcher, because the core is a compile input
+# and this is a running program).
+#
+# Nothing here is edited by hand except to move the yard to a new generator.
+# That is a deliberate act: it changes the renderer record every flight manifest
+# carries, and frames drawn by a different generator are different evidence.
+
+repository = "https://github.com/stephen-ritter/scryer.git"
+
+# Upstream publishes no tags, so `commit` is the only version fact, and it is a
+# 40-hex commit rather than a branch name: a branch moves under a rebuild, which
+# would silently change what every camera draws.
+commit = "87662b14fd451323a07eeedd0cb83af1016dfec8"
+
+# Where the clone lands: inside the image, never in this tree. A host checkout
+# stays available to a seat that wants its own GPU build (RENDERER=scryer-host,
+# SCRYER_HOME), but the image never trusts one.
+checkout = "in-image: /src/scryer"
+
+# Paths whose presence proves the clone landed at a generator this yard can
+# actually build and then run: the workspace and its lock, the binary's crate,
+# the device picker that decides GPU-or-software, and the manifest of the assets
+# the runtime stage copies beside the binary.
+[verify]
+required_paths = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "crates/scryer/src/main.rs",
+    "crates/renderer-vk/src/device.rs",
+    "assets/MANIFEST",
+]
