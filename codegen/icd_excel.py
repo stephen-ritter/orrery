@@ -262,7 +262,7 @@ def _readme_lines(
     """The front page: provenance, counts, and the reading rules (flag=True bold)."""
     dispatched = sum(1 for b in commands if b.fcn != "")
     lines = [
-        (True, "Interface Control Document - rittersat/orrery fleet (GENERATED: do not edit)"),
+        (True, "Interface Control Document - orrery fleet (GENERATED: do not edit)"),
         (False, ""),
         (False, "This workbook is rendered from the same resolved EDS database that"),
         (False, "generates the COSMOS cmd/tlm defs and the gs_tcp routing table:"),

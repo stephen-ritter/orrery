@@ -299,7 +299,7 @@ def test_first_tick_holds_for_a_late_dialer(
     """
     monkeypatch.setenv("ORRERY_FIRST_TICK_WAIT_S", "10")
     sink: list[np.ndarray] = []
-    rig, _ = _rig(tmp_path, [_channel("rittersat", sink)], ack_timeout_s=3.0, ack_retry_s=0.1)
+    rig, _ = _rig(tmp_path, [_channel("late-dialer", sink)], ack_timeout_s=3.0, ack_retry_s=0.1)
     late: list[_Acker] = []
     appended = threading.Event()
 
