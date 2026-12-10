@@ -2502,6 +2502,16 @@ def _main_single(args: argparse.Namespace) -> int:
                 f"bad={scenario.bad_frames} retransmits={scenario.sensor_retransmits} "
                 "(stale/foreign/bad must be 0 in a healthy lockstep run)"
             )
+    # The same bench diagnostic the fleet path prints above: a `.rate-dump` file
+    # at the repo root makes the world print the raw (sim time, |omega|) series
+    # this digest hashes. A single craft has one trajectory and no vehicle to
+    # name, so the line carries the craft's own name. It exists because the
+    # digest covers the WHOLE run: two legs that stop at different ticks print
+    # different digests for that reason alone, and a hash that moves names
+    # nothing. The series is what two runs can be DIFFED on.
+    if (Path(__file__).resolve().parent.parent / ".rate-dump").exists():
+        for tick_time, rate in scenario.rate_history:
+            print(f"RATESERIES {scenario.name} {tick_time:.6f} {rate!r}")
     # Same machine-readable acceptance line as the hand-written scenario:
     # parity and determinism checks both read it, and they demand equality.
     print(f"trajectory sha256 {trajectory_sha256(scenario.rate_history)}")
