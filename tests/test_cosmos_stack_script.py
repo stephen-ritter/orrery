@@ -50,7 +50,8 @@ def test_a_loaded_plugin_must_be_SERVING_before_the_script_says_loaded() -> None
 
 
 def test_the_crash_and_the_lie_still_refuse() -> None:
-    """Both guards survive a rewrite: the crash backtrace and the lying cache."""
+    """ Both guards survive a rewrite: the crash backtrace and the lying cache.
+    """
     text = STACK.read_text(encoding="utf-8")
     assert "in '<main>'" in text, "the crash signature check is gone"
     assert "No version change detected" in text, "the lying-registry check is gone"

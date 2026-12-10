@@ -1,17 +1,7 @@
 /*
- * bsk_link: Basilisk <-> cFS bridge application.
- *
- * Connects as a ZeroMQ SUB to the Basilisk scenario and decodes the sensor feed with
- * the mission's own EDS schema. The frames are the packed payload of
- * BSK_LINK/SensorFrame, and the database that describes them is the one edslink/
- * compiles from the same XML that codegen/eds2cosmos turns into the ground
- * definitions - so this app, the simulator and COSMOS cannot disagree about a field
- * order without the build failing.
- *
- * Wire format: ZMQ multipart, frame 1 the topic ("SENSOR"), frame 2 the EDS payload.
- * Payload fields are target-native little-endian, which is what the XML declares and
- * what EdsLib therefore reads here (see edslink/README.md for the measurement).
- */
+ * bsk_link: Basilisk <-> cFS bridge application. Connects as a ZeroMQ SUB to
+ * the Basilisk scenario and decodes the sensor feed with the mission's own EDS
+ * schema. */
 
 #include "bsk_link_app.h"
 
@@ -62,20 +52,19 @@ static bool  BSK_LinkZmqConnected = false;
 static void *BSK_LinkZmqPushSocket = NULL;
 
 /*
- * Identity of BSK_LINK/SensorFrame inside the linked-in database. Resolved at startup
- * from its EDS name and cross-checked against the constant the generated header
- * derives from the same XML: the name is what a human reads in an EVS event, the
- * constant is what the compiler checked, and agreeing proves this app and the schema
- * were built from the same tree.
- */
+ * Identity of BSK_LINK/SensorFrame inside the linked-in database. Resolved at
+ * startup from its EDS name and cross-checked against the constant the
+ * generated header derives from the same XML: the name is what a human reads
+ * in an EVS event, the constant is what the compiler checked, and agreeing
+ * proves this app and the schema were built from the same tree. / */
 static EdsLib_Id_t BSK_LinkSensorTypeId = EDSLIB_ID_INVALID;
 
 /*
- * Decode scratch space, allocated once at startup and reused every frame. EdsLib
- * reference-counts managed buffers and has no public release call, so allocating per
- * frame would leak one buffer per frame for the life of the app; a single buffer held
- * for the app's whole life has nothing to release. This app is single threaded.
- */
+ * Decode scratch space, allocated once at startup and reused every frame.
+ * EdsLib reference-counts managed buffers and has no public release call, so
+ * allocating per frame would leak one buffer per frame for the life of the
+ * app; a single buffer held for the app's whole life has nothing to release.
+ * This app is single threaded. / */
 static EdsLib_Binding_Buffer_Content_t *BSK_LinkFrameBuffer = NULL;
 
 /* Boot handshake: the FitManifest container, resolved like every other
@@ -99,15 +88,14 @@ static size_t BSK_LinkSensorFrameSize = 0;
 static EdsLib_Id_t                      BSK_LinkWorldTypeIds[BSK_LINK_FRAME_ROWS];
 static EdsLib_Binding_Buffer_Content_t *BSK_LinkWorldBuffers[BSK_LINK_FRAME_ROWS];
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Report a decode failure once, with the reason.
- *
- * A schema mismatch is a build-time fault, not a runtime condition: without this the
- * symptom is a silently dead link, which is the worst possible failure mode for a
- * telemetry path.
- */
+ * Report a decode failure once, with the reason. A schema mismatch is a
+ * build-time fault, not a runtime condition: without this the symptom is a
+ * silently dead link, which is the worst possible failure mode for a telemetry
+ * path. / */
 static void BSK_Link_ReportDecodeFailure(const char *Where, size_t Size, size_t Expected)
 {
     if (BSK_LinkAppData.MalformedMsgCount == 0)
@@ -118,16 +106,13 @@ static void BSK_Link_ReportDecodeFailure(const char *Where, size_t Size, size_t 
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Read one scalar field out of a decoded container.
- *
- * Returns the EDS basic type of what it found, or EDSLIB_BASICTYPE_NONE when the
- * schema has no such field or it is not a scalar. During development a NONE means the
- * XML and this app have drifted apart, which is exactly the failure this decode path
- * exists to make loud.
- */
+ * Read one scalar field out of a decoded container. Returns the EDS basic type
+ * of what it found, or EDSLIB_BASICTYPE_NONE when the schema has no such field
+ * or it is not a scalar. */
 static EdsLib_BasicType_t BSK_Link_ReadScalar(const EdsLib_Binding_DescriptorObject_t *Frame, const char *Name,
                                               double *Out)
 {
@@ -168,13 +153,12 @@ static EdsLib_BasicType_t BSK_Link_ReadScalar(const EdsLib_Binding_DescriptorObj
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Decode one BSK_LINK/SensorFrame payload.
- *
- * OmegaBnB is a Vector3 array, so it is walked element by element after the container
- * itself has been unpacked.
+ * Decode one BSK_LINK/SensorFrame payload. OmegaBnB is a Vector3 array, so it
+ * is walked element by element after the container itself has been unpacked. /
  */
 static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
 {
@@ -184,11 +168,11 @@ static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
     uint16                            SubIndex;
 
     /*
-     * A descriptor without a backing buffer cannot be unpacked into, which is exactly
-     * what the first attempt here got wrong (silently: every frame failed to decode).
-     * So attach the startup buffer, apply the EDS-declared defaults, and only then
-     * unpack the wire bytes over it - the same order the EdsLib CPython binding uses.
-     */
+     * A descriptor without a backing buffer cannot be unpacked into, which is
+     * exactly what the first attempt here got wrong (silently: every frame
+     * failed to decode). So attach the startup buffer, apply the EDS-declared
+     * defaults, and only then unpack the wire bytes over it - the same order
+     * the EdsLib CPython binding uses. / */
     EdsLib_Binding_InitDescriptor(&Frame, &ORRERY_DATABASE, BSK_LinkSensorTypeId);
     EdsLib_Binding_SetDescBuffer(&Frame, BSK_LinkFrameBuffer);
     EdsLib_Binding_InitStaticFields(&Frame);
@@ -211,8 +195,8 @@ static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
         return false;
     }
 
-    /* Frame is a counter, not a measurement: accept either integer width, reject
-     * anything else, and never reinterpret the storage. */
+    /* Frame is a counter, not a measurement: accept either integer width,
+     * reject anything else, and never reinterpret the storage. */
     {
         double FrameValue = 0.0;
         if (BSK_Link_ReadScalar(&Frame, BSK_LINK_FIELD_FRAME, &FrameValue) == EDSLIB_BASICTYPE_NONE)
@@ -223,19 +207,15 @@ static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
         BSK_LinkAppData.LastFrame = (uint64)FrameValue;
 
         /* Learn the tick this craft rides, in sim time (frame-exact, no host
-         * clock), and derive the pipe dwell from it: ONE PERIOD, clamped. The
-         * first rule divided by ten, and the clock bench convicted it: at a 1 s
-         * tick the dwell fell to 100 ms and the wake skew every frame consumer
-         * inherits rose from the measured +0.12 s to +0.72..+0.84 s, sign
-         * flipping run to run (one run read -0.90 s), which is a full tick of
-         * drift on the quantity the SC arc schedules tags against. Fixed values
-         * were tried to separate value from learning - 50, 100 and 250 ms all
-         * failed the same way while 500 ms passed - so the harm is a dwell
-         * SHORTER THAN THE TICK, not the learning: a pipe that times out two to
-         * ten times per frame puts the link's per-pass work at a phase unrelated
-         * to the frame it is supposed to be reading. One period still beats the
-         * old flat 500 ms wherever the tick is faster than 0.5 s: fsw 0.1 dwells
-         * 100 ms, not 500. See BSK_LINK_SB_DWELL_MIN_MS. */
+         * clock), and derive the pipe dwell from it: ONE PERIOD, clamped.
+         * Fixed values were tried to separate value from learning - 50, 100
+         * and 250 ms all failed the same way while 500 ms passed - so the harm
+         * is a dwell SHORTER THAN THE TICK, not the learning: a pipe that
+         * times out two to ten times per frame puts the link's per-pass work
+         * at a phase unrelated to the frame it is supposed to be reading. One
+         * period still beats the old flat 500 ms wherever the tick is faster
+         * than 0.5 s: fsw 0.1 dwells 100 ms, not 500. See
+         * BSK_LINK_SB_DWELL_MIN_MS. */
         if ((BSK_LinkAppData.DwellPrevSimTimeS > 0.0) &&
             (BSK_LinkAppData.LastSimTimeS > BSK_LinkAppData.DwellPrevSimTimeS))
         {
@@ -285,17 +265,14 @@ static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
     return true;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
  * Put the last decoded sensor frame on the bus as BSK_LINK_SENSOR_FRAME_TLM.
- *
  * The payload copies the fields that came out of the EdsLib decode, so this
  * MsgId is byte-for-byte what the link carried: orrery_bus_msg.h pins the
- * layout with compile-time size asserts, and both ends decode the same
- * EDS. One EVS event on the first publish failure, then counting: a
- * rejected publish means the control loop is open, which must never be quiet.
- */
+ * layout with compile-time size asserts, and both ends decode the same EDS. */
 static void BSK_Link_PublishSensorFrame(void)
 {
     CFE_Status_t Status;
@@ -318,22 +295,15 @@ static void BSK_Link_PublishSensorFrame(void)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Re-announce the craft's fit state on the bus.
- *
- * A syslog line cannot reach an operator: it is true, single-use, and grepable
- * by exactly one audience (the bench). obc_hk - the passive mirror
- * that owns the beacon's housekeeping surface - may only mirror bus traffic,
- * so for the fit to reach an operator screen the fit must cross the bus.
- * This packet is that crossing: a RESTATEMENT of state the last manifest
- * produced, never a re-judgement, published every tick beside the sensor
- * frame so the report itself can age. Like StepAck it is bus-internal and
- * beacon-excluded twice over (no RS row, no ground def): the operator's one
- * honest surface is OBC_HK's mirror, not a second copy beside it. Knowledge
- * rides beside the trajectory - never gates, never acks, touches no rule.
- */
+ * Re-announce the craft's fit state on the bus. A syslog line cannot reach an
+ * operator: it is true, single-use, and grepable by exactly one audience (the
+ * bench). obc_hk - the passive mirror that owns the beacon's housekeeping
+ * surface - may only mirror bus traffic, so for the fit to reach an operator
+ * screen the fit must cross the bus. */
 static void BSK_Link_AnnounceFitState(void)
 {
     static BskFitState_Payload_t Last;
@@ -354,23 +324,21 @@ static void BSK_Link_AnnounceFitState(void)
     Now.WorldHash     = App->FitFrameCount ? App->FitDeclaredHash : 0u;
     Now.DeclaredTypes = App->FitDeclaredTypes;
 
-    /* Measured rule on the anchored twin - told once wrongly, then told
-     * true. A version of this announce rode every sensor-frame wake and
-     * moved the chief digest every flight (8f0def1f -> f393a441); a slow
-     * wall-clock keepalive at the loop bottom still moved it on some.
-     * All of it blamed the publish - and the bench cleared the publish:
-     * a build that announced NOTHING moved the digest just as reliably.
-     * The real mover was the arrival-timed SET_GAIN command, whose
-     * effect frame hinged on which pipe wake ran first; that command is
-     * stamped to its frame now (see fcs), and no report seat had anything
-     * to do with it. This announce stays change-only on its own merits,
-     * not out of timing fear: re-stating unchanged knowledge carries no
-     * information, so a healthy session crosses exactly the boot report
-     * and then silence - silence is the normal shape of health, not a
-     * liveness problem, and the HK ages read it that way. The operator's
-     * surface stays alive regardless: obc_hk mirrors the last knowledge
-     * into OBC_HK on its own 1 Hz wake, so the screen keeps flowing while
-     * the fit report's age grows uneventfully beside it. */
+    /* A version of this announce rode every sensor-frame wake and moved the
+     * chief digest every flight (8f0def1f -> f393a441); a slow wall-clock
+     * keepalive at the loop bottom still moved it on some. All of it blamed
+     * the publish - and the bench cleared the publish: a build that announced
+     * NOTHING moved the digest just as reliably. The real mover was the
+     * arrival-timed SET_GAIN command, whose effect frame hinged on which pipe
+     * wake ran first; that command is stamped to its frame now (see fcs), and
+     * no report seat had anything to do with it. This announce stays
+     * change-only on its own merits, not out of timing fear: re-stating
+     * unchanged knowledge carries no information, so a healthy session crosses
+     * exactly the boot report and then silence - silence is the normal shape
+     * of health, not a liveness problem, and the HK ages read it that way. The
+     * operator's surface stays alive regardless: obc_hk mirrors the last
+     * knowledge into OBC_HK on its own 1 Hz wake, so the screen keeps flowing
+     * while the fit report's age grows uneventfully beside it. */
     if (HaveLast && Last.Verdict == Now.Verdict && Last.DeclaredBits == Now.DeclaredBits &&
         Last.StreamedBits == Now.StreamedBits && Last.SilentBits == Now.SilentBits &&
         Last.DeniedBits == Now.DeniedBits && Last.BuiltHash == Now.BuiltHash &&
@@ -396,16 +364,13 @@ static void BSK_Link_AnnounceFitState(void)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Validate one member of a world frame, descending through composites.
- *
- * Scalars must LOAD (a corrupt buffer fails right here); arrays refuse an
- * atomic load by design, so their elements are validated one level down.
- * The depth cap is generous for anything the EDS tree declares - a schema
- * that nests deeper than this has bigger problems than this walk.
- */
+ * Validate one member of a world frame, descending through composites. Scalars
+ * must LOAD (a corrupt buffer fails right here); arrays refuse an atomic load
+ * by design, so their elements are validated one level down. */
 static bool BSK_Link_ValidateMember(const EdsLib_Binding_DescriptorObject_t *Parent, uint16 Index, size_t Size,
                                     uint16 Want, unsigned Depth)
 {
@@ -455,25 +420,7 @@ static bool BSK_Link_ValidateMember(const EdsLib_Binding_DescriptorObject_t *Par
 }
 
 /**
- * Generic world-frame consumer: decode, validate, publish.
- *
- * One decoder and publisher serves every observability part: the registry
- * knows each container, so one function covers every row of
- * orrery_frames.h.
- *
- *   - the size must be exactly what the row declares,
- *   - EdsLib unpacks the packed buffer for the container,
- *   - every top-level member must load - a whole-schema pass with no
- *     per-field C, so a container that grew a field still fails loudly,
- *   - SimTimeS and Frame are read by name for the event line (the SENSOR
- *     control path keeps its own named walk: its values drive physics),
- *   - the published payload is the raw container bytes: the EDS container IS
- *     the bus image, so fcs, obc_hk and the generated ground defs keep
- *     casting the same structs.
- *
- * A disabled row or a malformed frame is counted, never fatal: missing
- * knowledge changes the screen, not the physics.
- */
+ * Generic world-frame consumer: decode, validate, publish. */
 static bool BSK_Link_WorldFrame(unsigned RowIndex, const void *Payload, size_t Size)
 {
     const BskLink_WorldFrameDef_t        *Row        = &BskLink_WorldFrames[RowIndex];
@@ -585,24 +532,14 @@ static int BSK_Link_WorldFrameLookup(const char *Topic)
     return -1;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
  * Slave the mission clock to the link timecode: the sim is the spacecraft's
- * time source, the HIL pattern in software.
- *
- * Every sensor frame carries SimTimeS. Promote it with the same TIME ground
- * commands an operator uses, both terms of SCT = MET + STCF: SET_STCF pins
- * the spacecraft-time offset at zero, SET_MET pins elapsed time to the
- * frame's timecode. Left alone, the platform's 1e6 s default STCF sits under
- * every timestamp.
- *
- * A frozen sim freezes MET, and the time-tagged schedule waits with the sim.
- * Between frames the TIME task's 1 Hz software tone free-runs, so control
- * logic that must be frame-exact reads the frame's SimTimeS rather than the
- * clock. TIME answers each accepted command with its own EVS event and
- * counts it in its HK: the sync is audible and auditable.
- */
+ * time source, the HIL pattern in software. Every sensor frame carries
+ * SimTimeS. A frozen sim freezes MET, and the time-tagged schedule waits with
+ * the sim. */
 static void BSK_Link_SyncMissionTime(void)
 {
     CFE_TIME_SetMETCmd_t  MetCmd;
@@ -653,18 +590,10 @@ static void BSK_Link_SyncMissionTime(void)
 
 /**
  * TIME SET (ground): move MET, only while FREEZE, only forward, recorded.
- *
- * Freeze-gated because in FOLLOW the next frame re-slaves MET anyway: a
- * ground set there either vanishes or wins the race by one tick and moves the
- * clock under every decision in that frame. One authority at a time - the
- * ground says FREEZE first, and the refusal names the missing step.
- *
- * Forward-only because MET is what ATS and SC compare on, and a step back is
- * the accident class rather than a nuisance. Every accepted set is graded
- * against the last frame's physics time: within tolerance, quiet truth;
- * beyond it, the event line says the craft just believed the ground over
- * physics. The set still lands - the FREEZE was commanded, and obedience
- * with a shout beats second-guessing an operator.
+ * Freeze-gated because in FOLLOW the next frame re-slaves MET anyway: a ground
+ * set there either vanishes or wins the race by one tick and moves the clock
+ * under every decision in that frame. Forward-only because MET is what ATS and
+ * SC compare on, and a step back is the accident class rather than a nuisance.
  */
 static void BSK_Link_HandleTimeSet(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize)
 {
@@ -753,7 +682,7 @@ static void BSK_Link_HandleTimeSet(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize
 /**
  * TIME SYNC (ground): choose the time authority. Loud either way - the mode
  * decides whether the next tick's clock belongs to physics or to the ground,
- * and a silent flip of that is exactly the mystery this rung exists to kill.
+ * and a silent flip of that is exactly the mystery this rung exists to kill. /
  */
 static void BSK_Link_HandleTimeSync(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize)
 {
@@ -786,36 +715,12 @@ static void BSK_Link_HandleTimeSync(const CFE_SB_Buffer_t *BufPtr, size_t MsgSiz
     BSK_LinkAppData.TimeFollowFrame = Follow;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
  * Strobe the stored-command sequencer: sc's own wakeup, once per frame,
- * carrying the waking frame's physics time.
- *
- * The sensor frame is this mission's heartbeat, so the frame wakes the
- * sequencer: an ATS tag of N is a promise about the frame whose timecode
- * reads N, and a decision made on a wall-clock timer beside the frame is a
- * decision made on somebody else's clock. The wake therefore follows
- * BSK_Link_SyncMissionTime, in the same breath that publishes the frame.
- *
- * The wake carries that time rather than reading CFE_TIME, which free-runs
- * on the wall between frames; at sub-second frame rates the slop swamps the
- * tag fraction. sc decides on the carried time and never consults the wall
- * clock for a fire decision. (Wire mirror: ScWakeupCmd_t in
- * orrery_bus_msg.h; both ends pin the size at compile time.)
- *
- * It is a message of its own because sc checks its wakeup length
- * (SC_VerifyCmdLength, sizeof(SC_WakeupCmd_t)). Riding a wider container
- * means sc refuses every wake, an EVS error and a command-error tick each
- * second while the ATS sits frozen. So the frame keeps its own MsgId and the
- * wake is the envelope sc asked for, on the topic the mission EDS mints for
- * it (orrery_topicids.h carries the mirror rule; an app does not read
- * another app's headers).
- *
- * Failure is one event, then counting: a sequencer that stops being strobed
- * stops executing the future, which must not be quiet - and at frame cadence
- * it must not flood the bus either.
- */
+ * carrying the waking frame's physics time. */
 static void BSK_Link_WakeSequencer(void)
 {
     ScWakeupCmd_t Wake;
@@ -863,21 +768,16 @@ static void BSK_Link_WakeSequencer(void)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
  * Write one payload out the egress PUSH as a multipart frame [topic, payload].
- *
  * The bus payload is already the little-endian BSK_LINK wire layout (same
  * schema, same packing, checked by _Static_assert at build and by the sim's
  * EdsLib decode at the far end), so encode and forward are the same memcpy,
- * and neither can drift from the XML.
- *
- * Returns false if there is no socket or either part was rejected (queue
- * full). On the mixed case - topic sent, payload refused - the peer would see
- * a one-frame message; loopback PUSH with HWM headroom has not done that, and
- * both callers count the drop either way.
- */
+ * and neither can drift from the XML. Returns false if there is no socket or
+ * either part was rejected (queue full). */
 static bool BSK_Link_EgressFrame(const void *Payload, size_t Size, const char *TopicText)
 {
     zmq_msg_t Topic;
@@ -906,11 +806,11 @@ static bool BSK_Link_EgressFrame(const void *Payload, size_t Size, const char *T
     return false;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Forward one torque command from the bus out to the Basilisk sim.
- */
+ * Forward one torque command from the bus out to the Basilisk sim. / */
 static void BSK_Link_ForwardTorque(const CFE_SB_Buffer_t *BufPtr)
 {
     const CFE_MSG_Message_t *Msg    = &BufPtr->Msg;
@@ -954,16 +854,15 @@ static void BSK_Link_ForwardTorque(const CFE_SB_Buffer_t *BufPtr)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Forward one lockstep barrier ack from the bus out to the Basilisk sim.
- *
- * This frame is the sim's clock: its gate holds the next Basilisk step until
- * the ack for the frame it published arrives, so an ack that never leaves
- * cFS does not drop a nicety, it stops the simulation (loudly, on a timeout,
- * with this counter nonzero as the reason).
- */
+ * Forward one lockstep barrier ack from the bus out to the Basilisk sim. This
+ * frame is the sim's clock: its gate holds the next Basilisk step until the
+ * ack for the frame it published arrives, so an ack that never leaves cFS does
+ * not drop a nicety, it stops the simulation (loudly, on a timeout, with this
+ * counter nonzero as the reason). / */
 static void BSK_Link_ForwardStepAck(const CFE_SB_Buffer_t *BufPtr)
 {
     const CFE_MSG_Message_t *Msg    = &BufPtr->Msg;
@@ -1004,17 +903,13 @@ static void BSK_Link_ForwardStepAck(const CFE_SB_Buffer_t *BufPtr)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Forward one accepted camera config from the bus out to the Basilisk sim.
- *
- * The sim drains this topic between ticks and applies it at the next
- * frame boundary; nothing here waits for an answer. A failed egress is rare
- * (configs are commanded, not streamed) and loud: the ground will otherwise
- * see CAM_HK.RenderRateCmd frozen against CamState.RenderRateS and chase the
- * wrong wire.
- */
+ * Forward one accepted camera config from the bus out to the Basilisk sim. The
+ * sim drains this topic between ticks and applies it at the next frame
+ * boundary; nothing here waits for an answer. */
 static void BSK_Link_ForwardCamConfig(const CFE_SB_Buffer_t *BufPtr)
 {
     const CFE_MSG_Message_t *Msg    = &BufPtr->Msg;
@@ -1050,18 +945,15 @@ static void BSK_Link_ForwardCamConfig(const CFE_SB_Buffer_t *BufPtr)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Forward one per-tick burn frame from the bus out to the Basilisk sim.
- *
- * The frame stream IS the thrust: fcs egresses one frame per sensor frame
- * while a quota is open, the sim buys one tick of thrust per frame received,
- * so a stall here costs exactly one tick of under-thrust - never a lingering
- * wrong force the sim would keep applying. Frames are small and paced by
- * the control loop (1 Hz while a burn runs, silent otherwise), so the event
- * throttle is the torque one: first frame plus every N, drops loud once.
- */
+ * Forward one per-tick burn frame from the bus out to the Basilisk sim. The
+ * frame stream IS the thrust: fcs egresses one frame per sensor frame while a
+ * quota is open, the sim buys one tick of thrust per frame received, so a
+ * stall here costs exactly one tick of under-thrust - never a lingering wrong
+ * force the sim would keep applying. */
 static void BSK_Link_ForwardBurn(const CFE_SB_Buffer_t *BufPtr)
 {
     const CFE_MSG_Message_t *Msg    = &BufPtr->Msg;
@@ -1101,24 +993,17 @@ static void BSK_Link_ForwardBurn(const CFE_SB_Buffer_t *BufPtr)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Pull one multipart frame off the feed, if one is fully queued, and account for it.
- *
- * Reading topic and payload together matters: a topic consumed without its payload
- * desynchronises every later frame from its topic, and a payload read without its
- * topic loses the channel identity. A poll first means a half-arrived message is
- * simply left in the queue for the next cycle.
- */
-/* -------------------------------------------------------------------------- */
+ * Pull one multipart frame off the feed, if one is fully queued, and account
+ * for it. Reading topic and payload together matters: a topic consumed without
+ * its payload desynchronises every later frame from its topic, and a payload
+ * read without its topic loses the channel identity. */
 
 /**
- * Name the rows a mask selects, for an event line a human can act on.
- *
- * Truncation is deliberate: the event text has a limit and a fleet's part list
- * is short; a mask wider than the line still reports its bits.
- */
+ * Name the rows a mask selects, for an event line a human can act on. */
 static void BSK_Link_FitMaskNames(uint32 Mask, char *Out, size_t Size)
 {
     size_t Used = 0;
@@ -1145,23 +1030,9 @@ static void BSK_Link_FitMaskNames(uint32 Mask, char *Out, size_t Size)
 }
 
 /**
- * Compare the three views of this vehicle's fit: the manifest CLAIMS one,
- * this binary was BUILT from a registry digest, and the bus STREAMS what
- * actually decoded. The two ways they disagree are different, and the code
- * says so.
- *
- *   - Digests differ: this firmware and the world's catalog are different
- *     builds. Sizes may match while layouts differ, so a decoded field could
- *     be another field's bytes. Latch the abort, refuse the barrier, and name
- *     both digests - a stall with a cause beats drifting on invented fields.
- *   - Bits differ with agreed digests: a claimed part that never streams
- *     (SILENT), or a stream the manifest denies (DENIED). Both are facts
- *     about the vehicle, not lies about the schema, so the mission flies and
- *     the event names the rows.
- *
- * Events fire on transitions only: the manifest arrives every tick, and a
- * verdict repeated at 1 Hz would drown the console it reports to.
- */
+ * Compare the three views of this vehicle's fit: the manifest CLAIMS one, this
+ * binary was BUILT from a registry digest, and the bus STREAMS what actually
+ * decoded. The two ways they disagree are different, and the code says so. */
 static const char *BSK_Link_FitSlotLabel(uint8 Slot)
 {
     for (unsigned Index = 0; Index < BSK_LINK_FRAME_ROWS; ++Index)
@@ -1335,13 +1206,11 @@ static void BSK_Link_EvaluateFit(void)
 }
 
 /**
- * Decode and judge one BSK_LINK/FitManifest.
- *
- * The handshake fields are the declared fit mask, the registry digest, and
- * the instance-id slots; SimTimeS and Frame exist so the frame reads like
- * every other frame on the wire, and so a stale counter in the operator's
- * log is a stale counter rather than an unreadable packet.
- */
+ * Decode and judge one BSK_LINK/FitManifest. The handshake fields are the
+ * declared fit mask, the registry digest, and the instance-id slots; SimTimeS
+ * and Frame exist so the frame reads like every other frame on the wire, and
+ * so a stale counter in the operator's log is a stale counter rather than an
+ * unreadable packet. / */
 static bool BSK_Link_DecodeFitFrame(const void *Payload, size_t Size)
 {
     EdsLib_Binding_DescriptorObject_t Frame;
@@ -1412,27 +1281,7 @@ static bool BSK_Link_DecodeFitFrame(const void *Payload, size_t Size)
 }
 
 /* --------------------------------------------------------------------------
- * The recorder: obeying the [[store]] row the scenario compiled in.
- *
- * The bounds arrive via codegen/emit_store (orrery_store.h): this vehicle
- * looks up its own name (ORRERY_VEHICLE) and either owns a recorder or flies
- * unclaimed - unclaimed means bytes land unbounded, and the telemetry reports
- * state 3 rather than pretending.
- *
- * Occupancy is a RAM ledger of the files standing under /cf/img, restored at
- * boot from the store's catalog (/cf/img/.catalog: path, size, creation, and
- * whether an acknowledged transfer proved the ground holds that path). Boot
- * nets are one-directional: a standing file the catalog never heard of joins
- * UNPROVEN, and a catalog line whose file is gone is dropped with an event.
- * The catalog can be wrong, but never dangerous.
- *
- * Three lanes: a capture is admitted while there is headroom; a PROVEN frame
- * is recycled the moment its receipt lands, with or without pressure; a full
- * recorder with nothing proven refuses captures and says so on the event bus.
- * Proof needs an acknowledged (class 2) transfer recorded on CF's own command
- * MID plus a clean end-of-transaction for that exact path. A class 1
- * completion says the bytes were sent, proves nothing, recycles nothing.
- * -------------------------------------------------------------------------- */
+ * The recorder: obeying the [[store]] row the scenario compiled in. */
 static void BSK_Link_EmitCamStorage(void); /* defined with the outlet below     */
 
 #define BSK_LINK_STORE_LEDGER_MAX   512 /* same RAM budget as cam's manifest walk;
@@ -1488,24 +1337,9 @@ static void BSK_Link_FormatUtc(int64 Seconds, char *Buf, size_t Len)
              (unsigned long long)(Secs % 60));
 }
 
-/* The ground's inventory: /cf/manifest.txt, published by the store itself.
- *
- * The inventory rule: whoever admits, lands, and recycles files is the only
- * author who can never be behind its own story. The catalog rewrites at the
- * boot census and at every mutation; the ground's CSV rides those same
- * moments. But its lines come from a FRESH WALK of the store directory,
- * not the ledger: the ledger knows the frames the outlet landed, while the
- * directory knows everything - a CFDP upload from the ground or a file an
- * operator placed by hand becomes requestable the instant it stands, and
- * an inventory that waits for the next outlet frame to notice it would
- * hide a file the store already answers for. Cam's clerk walked; the store
- * walks. The format is kept byte-for-byte (header path,size_bytes,
- * created_utc; FULL path first, because a reader must not rebuild
- * locations from bare names; creation order with ties by path, because
- * capture order is the order a reader can act on - filesystem hash order
- * reads as random): the file the ground fetches is an API, and APIs do
- * not twitch. Draft-and-swap: a CFDP read already in flight holds the
- * whole old inventory while the new one lands. */
+/* The ground's inventory: /cf/manifest.txt, published by the store itself. The
+ * inventory rule: whoever admits, lands, and recycles files is the only author
+ * who can never be behind its own story. */
 typedef struct
 {
     char   Path[BSK_LINK_STORE_PATH_MAX];
@@ -1976,9 +1810,8 @@ static void BSK_Link_StoreEvictOne(void)
     BSK_Link_EmitCamStorage(); /* the manifest's turn to follow the store's */
 }
 
-/* Room for one more capture, making it if the recorder can honestly say it
- * may forget. False means: at the bound, and every byte in here is a byte
- * the ground has not been proven to hold. */
+/* False means: at the bound, and every byte in here is a byte the ground has
+ * not been proven to hold. */
 static bool BSK_Link_StoreHasRoom(void)
 {
     uint32 Guard = 0;
@@ -2127,7 +1960,7 @@ static void BSK_Link_StoreSeed(void)
     BSK_Link_StoreUpdateState();
     /* Boot signs the inventory: whatever the census settled - empty, seeded,
      * or a store this boot adopted from a previous life - is exactly what
-     * /cf/manifest.txt now says. No ground command arms anything anymore. */
+     * /cf/manifest.txt now says. */
     BSK_Link_ManifestWrite();
 }
 
@@ -2271,15 +2104,9 @@ static void BSK_Link_WitnessEot(const CFE_SB_Buffer_t *BufPtr, size_t Size)
      * leaves no claim behind: the store can only forget its own frames. */
 }
 
-/* Store outlet: the sim's IMG chunks become /cf/img files.
- *
- * The framing is orrery's own and deliberately OUTSIDE the EDS model (the
- * STEP_ACK precedent for non-ground frames): a packed 24 B header - cam id,
- * capture ordinal, part index, part total - then the binary slice. TCP
- * orders, ZMQ frames, and NOTHING here acks: an incomplete capture stays a
- * `.part` file, a visible corpse on the record rather than a retransmit
- * request. Paths ride OSAL so the PSP's /cf mapping keeps its meaning even
- * when orrery moves the binary's cwd. */
+/* Store outlet: the sim's IMG chunks become /cf/img files. TCP orders, ZMQ
+ * frames, and NOTHING here acks: an incomplete capture stays a `.part` file, a
+ * visible corpse on the record rather than a retransmit request. */
 static void BSK_Link_EmitCamStorage(void)
 {
     BSK_LinkAppData.CamStorageTlm.Payload.SimTimeS    = BSK_LinkAppData.LastSimTimeS;
@@ -2677,7 +2504,8 @@ static void BSK_Link_DrainOneFrame(void)
     zmq_msg_close(&Body);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void BSK_Link_ResolveEndpoint(char *Buffer, const char *EnvName)
 {
@@ -2819,15 +2647,11 @@ static int32 BSK_Link_AppInit(void)
     BSK_Link_StoreResolve();
     BSK_Link_StoreSeed();
 
-    /* Resolve the linked-in database before accepting any traffic: if the schema is
-     * not there, every frame would otherwise count as malformed. Looking the type
-     * name up also proves the display half of the database survived the link
-     * (whole-archive is what keeps it there at all).
-     *
-     * The name is the identity we resolve at runtime. The generated constant from
-     * bsk_link_eds_defines.h is a data-type-dictionary INDEX, not a packed EdsLib_Id_t
-     * (which also encodes genre/app/format), so the two are not comparable - the
-     * constant's job is to prove this app was compiled against the same EDS tree. */
+    /* Resolve the linked-in database before accepting any traffic: if the
+     * schema is not there, every frame would otherwise count as malformed.
+     * Looking the type name up also proves the display half of the database
+     * survived the link (whole-archive is what keeps it there at all). The
+     * name is the identity we resolve at runtime. */
     EdsLib_Binding_Initialize();
     BSK_LinkSensorTypeId = EdsLib_DisplayDB_LookupTypeName(&ORRERY_DATABASE, BSK_LINK_SENSOR_TYPE_NAME);
 
@@ -2979,7 +2803,8 @@ static int32 BSK_Link_AppInit(void)
     return CFE_SUCCESS;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void BSK_Link_ZmqTryConnect(void)
 {
@@ -3030,7 +2855,8 @@ static void BSK_Link_ZmqTryConnect(void)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void BSK_Link_DrainZmq(void)
 {
@@ -3055,7 +2881,8 @@ static void BSK_Link_DrainZmq(void)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 void BSK_LINK_AppMain(void)
 {

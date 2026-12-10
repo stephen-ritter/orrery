@@ -80,10 +80,7 @@ def fleet_rows(path: Path = SCENARIO) -> list[tuple[str, str, str, str, str]]:
     ]
 
 
-# Landed registry rows whose truth_pair check this check executes.
-# What it can execute HONESTLY today: a one-device opinion part declaring
-# pos/vel sigma field names, a 3-sigma-clamped ceiling (Basilisk's
-# Gauss-Markov bound per component), and strict epochs. A landed row
+# Landed registry rows whose truth_pair check this check executes. A landed row
 # promising anything else STOPS the run - a part may register ahead of its
 # circuit, never quietly ahead of its proof.
 def truth_pair_rows() -> list[Part]:
@@ -194,12 +191,8 @@ FLEET_ROWS = fleet_rows()
 SIGMAS = declared_sigmas()
 
 
-# The registry word "strict": raw velocity pairs may not cross any epoch
-# gap. One frame of orbital acceleration is ~8 m/s - three orders of
-# magnitude over this fleet's velocity sigma - so a skew beyond this window
-# means the samples are simply not comparable (measured, and the reason the pair
-# only passed while two caches happened to share a millisecond). Position
-# still gets the first-order v*dt ride, whose residual is a*dt^2/2 -
+# The registry word "strict": raw velocity pairs may not cross any epoch gap.
+# Position still gets the first-order v*dt ride, whose residual is a*dt^2/2 -
 # millimetres at one second.
 STRICT_EPOCH_S = 0.5
 
@@ -393,14 +386,12 @@ def run_truth_pair(
         _run_rotation_pair(token, name, flight, truth, row, float(sigmas[0]))
         return
     if ex.compare == "los_angle":
-        # A camera that renders a black sky has no planet for a limb finder to
-        # find, and the craft says exactly that: its OPNAV frame rides with
-        # VALID=0 for the whole flight (measured on twin_ops: VALID=0 on every
-        # sample while sim time advanced, epochs aligned to 0.000 s, the renderer
-        # connected). This plant's optics are a record pair - chief films
-        # deputy against black - so the limb check is NOT APPLICABLE here, and
-        # it is said out loud rather than skipped: a real OpNav check needs an
-        # camera whose sky holds the target the estimator names.
+        # VALID=0 on every sample while sim time advanced, epochs aligned to
+        # 0.000 s, the renderer connected). This plant's optics are a record
+        # pair - chief films deputy against black - so the limb check is NOT
+        # APPLICABLE here, and it is said out loud rather than skipped: a real
+        # OpNav check needs an camera whose sky holds the target the estimator
+        # names.
         sky = opnav_eye_sky(name)
         if sky == "black":
             print(
@@ -544,14 +535,10 @@ def check_vehicle(
     t0 = wait_stream(token, truth, "TRUTH_STATE_TLM", FIRST_PACKET_S, f"{name} truth")
     w_truth = omega_norm(t0)
     r_norm = sum(num(t0, f"R_BN_N_{a}") ** 2 for a in range(3)) ** 0.5
-    # sanity fence, and now it is the PLANT's promise rather than a dead plant's
-    # folklore: the old 0.001 < |ω| < 0.5 window was written for a tumbling LEO
-    # twin and refused the re-missioned zero-rate world for reporting the truth
-    # (measured: the wire honestly carried |ω| = 0.000e+00, exactly the declared
-    # [0.0, 0.0, 0.0]). Zero is no longer the same thing as garbage: NaN, a
-    # frozen stream, or a truth feed that drifts from the world it claims to
-    # watch all still die here. The REAL per-vehicle proofs remain the
-    # truth-vs-knowledge gap and the commanded decay below.
+    # Zero is no longer the same thing as garbage: NaN, a frozen stream, or a
+    # truth feed that drifts from the world it claims to watch all still die
+    # here. The REAL per-vehicle proofs remain the truth-vs-knowledge gap and
+    # the commanded decay below.
     declared_w = declared_omega_norm(name)
     assert math.isfinite(w_truth), f"{name}: truth |omega| is not a number: {w_truth}"
     assert abs(w_truth - declared_w) < 0.05, (
@@ -560,12 +547,6 @@ def check_vehicle(
     assert r_norm > 1e5, f"{name}: truth |r| not orbit-scale: {r_norm}"
 
     # the boundary, measured: differ (two wires) yet agree (one world).
-    # Hygiene, the absence rule applied to the rate pair too: strictly
-    # shared epochs AND a vector difference. knowledge = truth + bias +
-    # noise, so |Δω| at one epoch IS the sensor-error scale - while a
-    # difference of NORMS over unpaired caches could geometrically cancel
-    # (measured: one unlucky cache race squeezed deputy's norm gap to 6.4e-7,
-    # under the floor, while every honest gap sits at 4e-6 and up).
     k0 = wait_stream(token, flight, "BSK_LINK_SENSOR_FRAME_TLM", 90.0, f"{name} knowledge")
     gaps: list[float] = []
     pairs = 0

@@ -64,54 +64,43 @@
 #define FCS_KP_MAX 2000.0
 
 /**
- * Wheel-supervisor defaults, rad/s. The orrery wheel spec is
- * 628 rad/s (sim/scenarios/chief.toml); 95% of spec is "the machine is
- * telling you it is running out of headroom", and the trip must fire before
- * the plant's own clamp does. The upper bound only rejects nonsense uploads:
- * no reaction wheel on this bird spins near it.
- */
+ * Wheel-supervisor defaults, rad/s. The orrery wheel spec is 628 rad/s
+ * (sim/scenarios/chief.toml); 95% of spec is "the machine is telling you it is
+ * running out of headroom", and the trip must fire before the plant's own
+ * clamp does. The upper bound only rejects nonsense uploads: no reaction wheel
+ * on this bird spins near it. / */
 #define FCS_WHEEL_LIMIT_DEFAULT 596.6
 #define FCS_WHEEL_LIMIT_MAX     10000.0
 
-/** Knowledge staleness bound, in sensor frames. The simulator publishes ONBOARD
- * right after SENSOR, so a live link is at most 1 frame behind; anything
- * older is not evidence about THIS actuator state and must not trip the rule. */
+/** Knowledge staleness bound, in sensor frames. */
 #define FCS_ONBOARD_MAX_AGE 5
 
-/** Rate-feed stall bound, in housekeeping wakes. A silent sensor
- * feed cannot report its own silence: the control law wakes ON the frames,
- * so "no news" and "no world" are byte-identical from inside a frame-driven
- * task. The watchdog therefore runs on the one heartbeat that survives
- * silence - fcs's own scheduler tick - and judges frame numbers, not wall
- * clock: FCS_SEND_HK every 7.8 s without a new sensor frame is the sentence.
- * Two beats (~16 wall seconds) so a single late wake is jitter, not an
- * event; on a lockstep world a genuinely stalled feed also stalls the gate,
- * and what this trip exists for is the resume: the rule does not silently
- * restart on knowledge that skipped an unknown interval. */
+/** Rate-feed stall bound, in housekeeping wakes. A silent sensor feed cannot
+ * report its own silence: the control law wakes ON the frames, so "no news"
+ * and "no world" are byte-identical from inside a frame-driven task.
+ * FCS_SEND_HK every 7.8 s without a new sensor frame is the sentence. Two
+ * beats (~16 wall seconds) so a single late wake is jitter, not an event; on a
+ * lockstep world a genuinely stalled feed also stalls the gate, and what this
+ * trip exists for is the resume: the rule does not silently restart on
+ * knowledge that skipped an unknown interval. */
 #define FCS_SENSOR_STALL_BEATS 2
 
 /**
- * Burn doors, Rung 1 (FCS_BURN quota). The firmware owns the DOORS, never
- * the plant: it cannot know this spacecraft's cluster rating, so the caps
- * reject nonsense (a NaN, an ocean, a week-long burn) while honest
- * over-demand is answered honestly DOWNSTREAM - the sim's world saturates
- * against the real nozzles and its truth ledger records what was ACHIEVED.
- * The claim ledger here therefore promises force x nominal tick per frame
- * forwarded; it is a claim, and only the bench reads both ledgers.
- */
+ * Burn doors, Rung 1 (FCS_BURN quota). The claim ledger here therefore
+ * promises force x nominal tick per frame forwarded; it is a claim, and only
+ * the bench reads both ledgers. / */
 #define FCS_BURN_MAX_FORCE_N    100.0
 #define FCS_BURN_MAX_DURATION_S 900.0
 
 /**
- * Quota-clock grid guard (s). The close comparison rides sim-time doubles,
- * and a duration on the tick grid can land a hair ABOVE it: in rehearsal
- * a 4.6 s quota closed AT its 4.6 s frame -
- * 45 frames flown of 46, 5 N s short of the receipted window). Half a tick
- * is the smallest tolerance that makes the comparison mean the decimal
- * rule: a frame AT the duration is not past it; the first frame past it
- * closes the quota. The window rule is unchanged - [tag+0.1, tag+0.1+D] -
- * the guard only stops a float rounding from shaving its last frame.
- */
+ * Quota-clock grid guard (s). The close comparison rides sim-time doubles, and
+ * a duration on the tick grid can land a hair ABOVE it: in rehearsal a 4.6 s
+ * quota closed AT its 4.6 s frame - 45 frames flown of 46, 5 N s short of the
+ * receipted window). Half a tick is the smallest tolerance that makes the
+ * comparison mean the decimal rule: a frame AT the duration is not past it;
+ * the first frame past it closes the quota. The window rule is unchanged -
+ * [tag+0.1, tag+0.1+D] - the guard only stops a float rounding from shaving
+ * its last frame. / */
 #define FCS_BURN_CLOSE_GUARD_S 0.05
 
 /** Nominal tick promised per forwarded burn frame [s]: one frame buys one
@@ -134,31 +123,18 @@ typedef struct
     FCS_Mode_t Mode;
     double     Kp[FCS_AXES];
 
-    /* Staged gain rule (frame-stamped SET_GAIN). Arrival order decided
-     * whether a retune landed in frame G or G+1 - a race the anchored twin
-     * measured (digests differing at exactly the retune frame). A stamped
-     * command makes the rule a function of the FRAME: it waits here until
-     * the sensor watermark reaches ApplyFrame, and any arrival earlier than
-     * that is merely early. It belongs to the armed authority: DISABLE or
-     * any SAFE trip clears it, and ground recovery re-arms a fresh rule. */
+    /* Staged gain rule (frame-stamped SET_GAIN). A stamped command makes the
+     * rule a function of the FRAME: it waits here until the sensor watermark
+     * reaches ApplyFrame, and any arrival earlier than that is merely early.
+     * It belongs to the armed authority: DISABLE or any SAFE trip clears it,
+     * and ground recovery re-arms a fresh rule. */
     double PendingKp[FCS_AXES];
     uint64 PendingApplyFrame;
     uint8  PendingValid;
 
     /* Staged authority rule (frame-stamped ENABLE/DISABLE), same doctrine as
-     * the staged gain: the frame stamp, not the arrival, decides which
-     * frame's torque is the first to carry authority. Interlocks, stated
-     * once because four code paths touch these fields:
-     *   - a SAFE trip clears a staged rule (both directions): the trip has
-     *     already stopped the loop, and recovery becomes a fresh ground
-     *     decision, never a scheduled one;
-     *   - a legacy immediate ENABLE/DISABLE overrides a staged rule: last
-     *     ground order wins over the earlier future one, in either direction;
-     *   - a staged ENABLE is REFUSED at its apply frame if the legacy
-     *     refusal condition holds then (SAFE + fresh + wheel at limit):
-     *     staging cannot schedule past an actuator statement;
-     *   - ApplyFrame 0 means on arrival, the legacy semantics, for stored
-     *     ceremonies written before the stamp. */
+     * the staged gain: the frame stamp, not the arrival, decides which frame's
+     * torque is the first to carry authority. */
     uint8  PendingMode;      /* FCS_Mode_t the rule will enter           */
     uint64 PendingAuthFrame; /* the frame it enters on                  */
     uint8  PendingAuthValid;

@@ -80,11 +80,10 @@ EID_SC_ATS_SKIPPED = 140
 GAP = 1.0  # s between rungs: one frame's worth of pipe drain, never a burst
 RUNG_WAIT = 25.0  # s for a rung's word: the table service breathes every 4.8 s (sch table)
 START_WAIT = 15.0  # s for sc's answer to START_ATS, which needs no service cycle at all
-# The images cross an airgap, not a bind mount. CFDP-PUT (sim/cf_put) carries each
-# image INTO the craft's /cf and returns the craft's own verdict - engine condition,
-# file and delivery codes, and the byte count the engine says it moved - before the
-# table service is offered anything. The retired channel was a host-side write onto
-# PSP's ./cf mapping: instant, silent, and unable to say the file had arrived.
+# The images cross an airgap, not a bind mount. CFDP-PUT (sim/cf_put) carries
+# each image INTO the craft's /cf and returns the craft's own verdict - engine
+# condition, file and delivery codes, and the byte count the engine says it
+# moved - before the table service is offered anything.
 GOOD_FILE = "sc_ats_fly.tbl"
 BAD_FILE = "sc_ats_broken.tbl"
 
@@ -557,15 +556,12 @@ def _verify(
     if not bad_refused:
         return "the malformed ATS table was never refused by SC (no verify error event)"
 
-    # the sequencer ran: START_ATS is the one command SC counted since boot. Its error
-    # ledger must be explainable line by line, and flight four measured what the lines are:
-    # upstream SC charges a refused Start-RTS to CmdErrCtr (sc_rtsrq.c, the RTS-Disabled
-    # branch), the factory ships no RTS tables, and the boot autostart therefore ends with
-    # exactly one error - recorded on EVS as "Start RTS 001 Rejected: RTS Disabled" at
-    # sim t~6, AFTER the first housekeeping packet, so it lands in this delta and cannot be
-    # assumed into the baseline. Every error is then either the craft's own boot refusal or
-    # a START the bench was refused; an error with neither record means sc was unhappy on
-    # its own, which is the thing this check exists to catch.
+    # the sequencer ran: START_ATS is the one command SC counted since boot.
+    # RTS Disabled" at sim t~6, AFTER the first housekeeping packet, so it
+    # lands in this delta and cannot be assumed into the baseline. Every error
+    # is then either the craft's own boot refusal or a START the bench was
+    # refused; an error with neither record means sc was unhappy on its own,
+    # which is the thing this check exists to catch.
     base = sc_base.cmd if sc_base else 0
     if sc_last.cmd - base != 1:
         return f"SC CmdCtr delta {sc_last.cmd - base}: expected 1 (START_ATS)"

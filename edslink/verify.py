@@ -77,9 +77,7 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
     # The ground access verdict (contact rung). 80 B is the C twin's contract
     # (orrery_bus_msg.h). Visible rides as uint64 so every field stays an
     # 8-byte scalar - one LE layout, and a negative elevation (out of contact,
-    # truth never blanks) stays a possible reading, not a type accident. The
-    # RF tail is the electrical reading of the same instant;
-    # the golden sample speaks a measured, margin-positive LINK row.
+    # truth never blanks) stays a possible reading, not a type accident.
     "ContactState": (
         "<dQQdd" + "ddddQ",
         {

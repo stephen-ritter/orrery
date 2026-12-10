@@ -359,12 +359,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # THE LADDER IS THIS MISSION'S OWN, sized by the image above: it loads the
     # file this client lands, and the craft's counts must read this table back
-    # (build_ladder carries the bench story of the borrowed ladder). THE CRAFT
-    # COUNTS EACH COMMAND WITH ITS ATS ENTRY HEADER: VerifyATS's byte count is
-    # the per-entry header plus the packet, measured twice over the one
-    # image() writer - the Hohmann table's 3 commands reported "byte count =
-    # 168" (3 x (8 + 48)), and the re-fly refused its OWN table
-    # for asking 96: a raw packet sum is not what the craft says.
+    # (build_ladder carries the bench story of the borrowed ladder).
     rungs, ladder_next = build_ladder(
         len(seq.entries),
         sum(ATS_HDR_BYTES + len(packet) for _, packet in seq.entries),

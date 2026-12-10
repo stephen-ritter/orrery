@@ -76,4 +76,3 @@ WORKDIR /work
 
 # A bare `docker run` of this image answers with the two ways in, instead of
 # starting a container that does nothing and waits to be noticed.
-CMD ["bash", "-c", "echo 'orrery-cfs: build environment for the cFS mission layer.'; echo '  from the host:  scripts/mission_build.sh'; echo '  inside:         cd /work/cfs_mission && ./build.sh all'; echo '  (mount the repository at /work and run as your host UID)'"]

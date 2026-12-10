@@ -78,7 +78,7 @@ def test_the_inventory_speaks_no_receipts() -> None:
 
 
 def test_cam_holds_no_clerk_left_to_wake() -> None:
-    """Retirement is total or it is folklore: no path, no flag, no writer."""
+    """ Retirement is total or it is folklore: no path, no flag, no writer."""
     text = CAM_C.read_text() + "\n" + CAM_C.with_suffix(".h").read_text()
     for residue in ("CAM_MANIFEST", "ManifestWrite", "HandleManifest", "FormatUtc"):
         assert residue not in text, f"the retired clerk left {residue} behind in cam"
@@ -108,6 +108,5 @@ def test_the_fleet_door_boots_every_world_on_an_empty_store() -> None:
     assert re.search(r"store_stage\.sh sweep", door), (
         "fleet.sh no longer sweeps the store stage inside up"
     )
-    # The seat that tested INHERITANCE (a deliberate FRESH_STORE=0) is gone with the
-    # fleet it belonged to. What remains is the door's own rule, and it is unchanged: a
-    # world that adopts its predecessor's /cf/img publishes an inventory of ghosts.
+    # What remains is the door's own rule, and it is unchanged: a world that
+    # adopts its predecessor's /cf/img publishes an inventory of ghosts.

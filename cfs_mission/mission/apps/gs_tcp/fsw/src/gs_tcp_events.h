@@ -1,6 +1,5 @@
 /*
- * gs_tcp event identifiers.
- */
+ * gs_tcp event identifiers. / */
 
 #ifndef GS_TCP_EVENTS_H
 #define GS_TCP_EVENTS_H

@@ -114,8 +114,9 @@ def test_a_named_override_keeps_the_store_and_announces_itself(tmp_path: Path) -
     )
     assert made["img"].exists() and made["manifest.txt"].exists()
     assert "FRESH_STORE=0" in done.stdout and "inheritance is the thing under test" in done.stdout
-    # the override has to survive a `docker` boundary, so the door writes it down,
-    # as a STEM: a craft knows its scenario as a path (/work/... in a container)
+    # the override has to survive a `docker` boundary, so the door writes it
+    # down, as a STEM: a craft knows its scenario as a path (/work/... in a
+    # container)
     assert (tmp_path / "KEEP_STORE").read_text(encoding="utf-8").strip() == "camera_store"
 
 

@@ -239,14 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         inst = _vehicle_instance(args.scenario, args.vehicle)
         sock = connect(args.host, ports(inst).truth_tcp, args.timeout)
-        # BOTH sessions open before either is drained. The old order read the
-        # chief to completion and only then dialled the peer, so the peer's
-        # window started strictly after the chief's last consumed frame: at the
-        # plant's 1 Hz truth tick the two windows shared no instant for ANY
-        # --n (measured: chief t=19..23, peer t=24..28, twice, with the peer's
-        # feed alive throughout - `docker logs orrery-truth-deputy` reported
-        # frames=1004 dropped_closed_gate=0). Kernel buffering holds the peer's
-        # stream while the chief drains, so both windows cover the same world.
+        # BOTH sessions open before either is drained. Kernel buffering holds
+        # the peer's stream while the chief drains, so both windows cover the
+        # same world.
         psock = None
         if args.peer is not None:
             peer_inst = _vehicle_instance(args.scenario, args.peer)

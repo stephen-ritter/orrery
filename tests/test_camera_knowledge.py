@@ -433,10 +433,9 @@ FOV narrow.
     assert "viz" not in deputy, "a named model mesh renders km-wide at this range"
 
     px_per_m = cam["resolution"][0] / (2 * math.tan(cam["field_of_view"] / 2) * (rc - rd))
-    # Each craft carries its own circular speed; the lower one is faster,
-    # and the line of sight leads at their difference:
-    # |v_d| - |v_c| ~ (1/2)*n*dr = 0.008 m/s, reading as ~0.2 px/s
-    # across the 20 m frame.
+    # Each craft carries its own circular speed; the lower one is faster, and
+    # the line of sight leads at their difference: |v_d| - |v_c| ~ (1/2)*n*dr =
+    # 0.008 m/s, reading as ~0.2 px/s across the 20 m frame.
     vc = math.dist(chief["orbit"]["rv"]["velocity"], [0.0, 0.0, 0.0])
     vd = math.dist(deputy["orbit"]["rv"]["velocity"], [0.0, 0.0, 0.0])
     crawl = (vd - vc) * px_per_m

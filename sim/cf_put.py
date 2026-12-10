@@ -36,8 +36,7 @@ BUCKET_DIR = os.environ.get("ORRERY_BUCKET_DIR", "/data/config/DEFAULT/targets_m
 RUNTIME = os.environ.get("ORRERY_RUNTIME", "docker")
 #: The engine-relative prefix a PUT source key starts with.
 STAGE_PREFIX = "DEFAULT/targets_modified/CFDP/tmp"
-#: Volumes a ground PUT may aim at. Measured: the craft stores wherever OSAL mounts
-#: a file system (/ram accepted a file happily), so this list IS the policy.
+# : Volumes a ground PUT may aim at.
 SANCTIONED_VOLUMES = ("/cf",)
 
 CONFIG_XML = (
@@ -482,8 +481,7 @@ def put(
 # the refusals, runnable without a station                                    #
 # --------------------------------------------------------------------------- #
 
-#: (destination, expected outcome) for :func:`refusal_demo`. Each expectation names
-#: the measured craft failure the check exists to make unnecessary.
+# : (destination, expected outcome) for :func:`refusal_demo`.
 REFUSAL_CASES: tuple[tuple[str, str], ...] = (
     ("/cf/sc_ats_tbl1.tbl", "ok"),
     ("/cf/" + "x" * 15 + ".tbl", "ok"),  # exactly at the 19-character ceiling

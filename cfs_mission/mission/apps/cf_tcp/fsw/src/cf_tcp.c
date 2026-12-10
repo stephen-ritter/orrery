@@ -55,18 +55,16 @@ static union
 
 static uint8 CF_TCP_TxFrame[CF_TCP_LEN_BYTES + CF_TCP_ID_BYTES + CF_TCP_PDU_MAX];
 
-/* CF reads and writes PDUs at different offsets depending on the message
- * type, and the bridge must honor each rule exactly (both measured, the hard
- * way): CF's TX messages are telemetry - CCSDS primary PLUS the 7-byte CFE
- * time secondary, which is where offsetof(CF_PduTlmMsg_t, ph) points; PDUs
- * arriving on the command RX MID are parsed at offsetof(CF_PduCmdMsg_t, ph)
+/* CF's TX messages are telemetry - CCSDS primary PLUS the 7-byte CFE time
+ * secondary, which is where offsetof(CF_PduTlmMsg_t, ph) points; PDUs arriving
+ * on the command RX MID are parsed at offsetof(CF_PduCmdMsg_t, ph)
  * - primary plus the 2-byte function/checksum secondary, the same shape a
- * ground upload has. One type each: if the mission ever changes a message
- * header, the matching side moves with it. */
+ * ground upload has. */
 #define CF_TCP_TX_HDR ((size_t)sizeof(CFE_MSG_TelemetryHeader_t))
 #define CF_TCP_RX_HDR ((size_t)sizeof(CFE_MSG_CommandHeader_t))
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static uint16 CF_TCP_ResolvePort(const char *EnvName, uint16 CompiledDefault)
 {
@@ -127,15 +125,11 @@ static int CF_TCP_BindListener(uint16 Port)
     return Fd;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Drop the peer and clear the slot.
- *
- * Closing is the only repair the bridge knows: CF's own timers notice the
- * stalled transaction (inactivity/NAK limits) and the engine reconnects,
- * so the pipe never pretends to have retransmitted something it dropped.
- */
+ * Drop the peer and clear the slot. */
 static void CF_TCP_CloseClient(CF_TCP_Client_t *Client, const char *Why)
 {
     CFE_EVS_SendEvent(CF_TCP_CLIENT_LOST_INF_EID, CFE_EVS_EventType_INFORMATION,
@@ -150,12 +144,10 @@ static void CF_TCP_CloseClient(CF_TCP_Client_t *Client, const char *Why)
 }
 
 /**
- * Write one whole frame: length (stream id + PDU), stream id, PDU.
- *
- * Partial writes are link death, not a queue: the peer's framing cannot
- * resynchronise from half a PDU, so the frame that cannot be completed
- * takes the conversation down and the counters say which.
- */
+ * Write one whole frame: length (stream id + PDU), stream id, PDU. Partial
+ * writes are link death, not a queue: the peer's framing cannot resynchronise
+ * from half a PDU, so the frame that cannot be completed takes the
+ * conversation down and the counters say which. / */
 static void CF_TCP_SendFrame(CF_TCP_Client_t *Client, const uint8 *Pdu, size_t PduLen)
 {
     size_t LenField = CF_TCP_ID_BYTES + PduLen;
@@ -189,16 +181,11 @@ static void CF_TCP_SendFrame(CF_TCP_Client_t *Client, const uint8 *Pdu, size_t P
     CF_TCP_AppData.TxPdus++;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Hand one complete inbound PDU to the bus on the CF channel RX MID.
- *
- * The message must look exactly like a ground upload: CF parses command-type
- * messages at CF_PduCmdMsg_t's ph offset, so the primary is stamped by hand
- * from the compile-time MID and the 2-byte command secondary is zero-filled;
- * the PDU begins where CF's command struct says it begins.
- */
+ * Hand one complete inbound PDU to the bus on the CF channel RX MID. */
 static void CF_TCP_InjectPdu(const uint8 *Pdu, size_t PduLen)
 {
     CFE_Status_t Status;
@@ -224,17 +211,12 @@ static void CF_TCP_InjectPdu(const uint8 *Pdu, size_t PduLen)
 }
 
 /**
- * Rebuild whole segments from what the buffer holds, refuse what cannot be framed.
- *
- * The stream id is checked but not yet load-bearing; the length limits are
- * the rule: a declared length outside [id+1, id+PDU_MAX] cannot be trusted
- * to ever deliver a clean byte boundary, so the link resets on it.
- *
- * Eof says the peer sent its FIN and no more bytes are coming, which is what
- * turns a half-segment from patience into a dead link.  Called after every
- * read, so a burst larger than the buffer is ordinary: parse what is whole,
- * keep the rest, read again.
- */
+ * Rebuild whole segments from what the buffer holds, refuse what cannot be
+ * framed. The stream id is checked but not yet load-bearing; the length limits
+ * are the rule: a declared length outside [id+1, id+PDU_MAX] cannot be trusted
+ * to ever deliver a clean byte boundary, so the link resets on it. Eof says
+ * the peer sent its FIN and no more bytes are coming, which is what turns a
+ * half-segment from patience into a dead link. */
 static void CF_TCP_DrainFrames(CF_TCP_Client_t *Client, bool Eof)
 {
     for (;;)
@@ -335,22 +317,15 @@ static void CF_TCP_DrainFrames(CF_TCP_Client_t *Client, bool Eof)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Drain the socket into whole segments, one read at a time.
- *
- * The parse comes FIRST, before every read, because the buffer is exactly one
- * maximum segment: a ground burst bigger than it is normal (a file upload is
- * one metadata, then a run of file-data PDUs, then an EOF, back to back in
- * milliseconds), and recv() asked for zero bytes answers 0 - the very value a
- * FIN answers.  Reading straight into a packed buffer therefore invents a
- * goodbye the peer never sent.  A large upload in flight is enough to fill the
- * buffer, and the resulting false FIN closes the link with six
- * frames still unread, and CF sat on an empty temp file until its own 30 s
- * inactivity timer discarded the transaction.  A full buffer is patience, not
- * a dead peer.
- */
+ * Drain the socket into whole segments, one read at a time. The parse comes
+ * FIRST, before every read, because the buffer is exactly one maximum segment:
+ * a ground burst bigger than it is normal (a file upload is one metadata, then
+ * a run of file-data PDUs, then an EOF, back to back in milliseconds), and
+ * recv() asked for zero bytes answers 0 - the very value a FIN answers. */
 static void CF_TCP_ServiceRx(CF_TCP_Client_t *Client)
 {
     bool Eof = false;
@@ -399,7 +374,8 @@ static void CF_TCP_ServiceRx(CF_TCP_Client_t *Client)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void CF_TCP_AcquirePeer(void)
 {
@@ -435,11 +411,11 @@ static void CF_TCP_AcquirePeer(void)
         }
         else
         {
-            /* One file pipe has one peer: the second dialer is refused
-             * loudly rather than displacing the conversation in flight.
-             * (INFORMATION, not error: refusing a squatter is the app
-             * behaving exactly as designed - and the severity ladder has
-             * no WARNING rung anyway.) */
+            /* One file pipe has one peer: the second dialer is refused loudly
+             * rather than displacing the conversation in flight. (INFORMATION,
+             * not error: refusing a squatter is the app behaving exactly as
+             * designed - and the severity ladder has no WARNING rung anyway.)
+             */
             close(ClientFd);
             CFE_EVS_SendEvent(CF_TCP_REFUSE_INF_EID, CFE_EVS_EventType_INFORMATION,
                               "second cfdp dialer refused: link already has a peer");
@@ -456,7 +432,8 @@ static void CF_TCP_ServiceTcp(void)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static int32 CF_TCP_AppInit(void)
 {
@@ -509,7 +486,8 @@ static int32 CF_TCP_AppInit(void)
     return CFE_SUCCESS;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 void CF_TCP_AppMain(void)
 {

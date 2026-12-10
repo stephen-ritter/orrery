@@ -462,9 +462,7 @@ def test_set_gain_carries_its_payload(packets: list[Packet]) -> None:
     assert any(n.endswith(".Kp_0") for n in names)
     assert any(n.endswith(".Kp_1") for n in names)
     assert any(n.endswith(".Kp_2") for n in names)
-    # The frame stamp is part of the gain rule: arrival once decided whether
-    # a retune landed in frame G or G+1, and the anchored twin measured both
-    # answers as different digests. The stamp makes the frame the clock.
+    # The stamp makes the frame the clock.
     assert any(n.endswith(".ApplyFrame") for n in names)
     assert gain.total_bytes() == 40  # 8 B command header + 24 B Kp + 8 B stamp
     cmd_text, _ = emit_cosmos(packets)
@@ -650,8 +648,8 @@ def test_topicids_header_mirrors_xml() -> None:
     # mirror count grows exactly when a row or a command lands, which is the
     # test saying so)
     assert len(xml_topics) == len(c_topics) == 36
-    # sps's four topics left BOTH sides and stay out: a retired ID
-    # is not a free ID, so neither the XML nor the C mirror may hand it out.
+    # sps's four topics left BOTH sides and stay out: a retired ID is not a
+    # free ID, so neither the XML nor the C mirror may hand it out.
     assert not [n for n in c_topics if n.startswith("SPS")]
 
 
@@ -706,7 +704,8 @@ def test_the_wake_is_scs_own_message_not_the_frame() -> None:
     wake_mid = "ORRERY_SC_WAKEUP_MID (SAMPLE_CPU1_CMD_MID_BASE + ORRERY_SC_WAKEUP_TOPICID)"
     assert wake_mid in msgids
 
-    # the seam stays empty: the borrowed-frame seat is what flight one measured broken
+    # the seam stays empty: the borrowed-frame seat is what flight one measured
+    # broken
     seam = (REPO / "cfs_mission/mission/orrery_defs/config/sc_msgid_values.h").read_text()
     assert "BSK_LINK_SENSOR_FRAME_TLM_MID" not in seam
     assert (
@@ -833,9 +832,9 @@ def test_seds_states_reach_the_generated_def(eds: Eds) -> None:
         if isinstance(i, Leaf)
     }
     assert contact["Visible"].states == {0: "OUT OF CONTACT", 1: "IN CONTACT"}
-    # why-dark speaks in words off the same dictionary the
-    # screen reads - a code the defs cannot name is a blank cell nobody
-    # noticed, the screen-linter lesson applied to the wire's own ledger.
+    # why-dark speaks in words off the same dictionary the screen reads - a
+    # code the defs cannot name is a blank cell nobody noticed, the
+    # screen-linter lesson applied to the wire's own ledger.
     assert contact["DarkCode"].states == {
         0: "LINK",
         1: "BELOW HORIZON",

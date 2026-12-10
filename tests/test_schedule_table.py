@@ -37,13 +37,9 @@ MISSION_DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs" / "eds"
 
 CORE = "core"
 
-# The committed schedule, stem by stem: the topicid name (the macro minus
-# _MID) and the app whose organ it pokes. The camera is absent on purpose: its
-# housekeeping answers the ground, not a timer. The timer speaks only to the core
-# and the baseline organs that answer it (registry/apps.toml). sc has a SEND_HK
-# row and deliberately NO wakeup row: sc's wake is the bsk_link sensor frame
-# (orrery_defs/config/sc_msgid_values.h), so a timer row aimed at that MsgId
-# would inject a bogus frame every second.
+# The committed schedule, stem by stem: the topicid name (the macro minus _MID)
+# and the app whose organ it pokes. The camera is absent on purpose: its
+# housekeeping answers the ground, not a timer.
 LEDGER = {
     "CFE_ES_SEND_HK": CORE,
     "CFE_EVS_SEND_HK": CORE,
@@ -112,7 +108,8 @@ def owners_on_wire() -> Counter[str]:
     return seen
 
 
-# --- the offline door: the committed table, ledger by ledger --------------------
+# --- the offline door: the committed table, ledger by ledger
+# --------------------
 
 
 def test_the_committed_schedule_is_exactly_the_ledger() -> None:
@@ -150,7 +147,8 @@ def test_the_eye_never_ticks_from_the_timer() -> None:
     assert not [stem for stem in scheduled_stems() if stem.startswith("CAM_")]
 
 
-# --- the wire truth: the built image, where one exists --------------------------
+# --- the wire truth: the built image, where one exists
+# --------------------------
 
 
 @pytest.mark.skipif(not TABLE_BIN.exists(), reason="no mission build on this machine")

@@ -330,7 +330,8 @@ def test_world_waits_then_stalls_when_nobody_dials(
     try:
         with pytest.raises(LockStalled, match="no StepAck"):
             rig.control_tick()
-        # the stall message is the loud sentence; the gate only delays it honestly
+        # the stall message is the loud sentence; the gate only delays it
+        # honestly
         assert time.monotonic() - started >= 0.2
         assert rig.frame == 1
     finally:

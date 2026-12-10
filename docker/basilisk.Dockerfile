@@ -44,14 +44,10 @@ LABEL org.opencontainers.image.title="orrery-bsk" \
 
 # uv at build time, venv at first run: the build context stays blind to the
 # checkout. Curl-pipe because Ubuntu's python is PEP 668 externally managed.
-RUN curl -LsSf https://astral.sh/uv/install.sh \
-    | env UV_UNMANAGED_INSTALL=/usr/local/bin sh
 
-# The venv volume mounts at /opt/engine, NOT at the venv itself: uv deletes
-# and recreates a venv whose interpreter moved, and nothing can delete a
-# mount point. The venv must be a directory inside the mount.
-ENV UV_PROJECT_ENVIRONMENT=/opt/engine/venv \
-    UV_LINK_MODE=copy
+# The venv volume mounts at /opt/engine, NOT at the venv itself: uv deletes and
+# recreates a venv whose interpreter moved, and nothing can delete a mount
+# point. The venv must be a directory inside the mount.
 
 WORKDIR /work
 

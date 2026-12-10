@@ -16,9 +16,8 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
-# EDSLINK_DIST is how edslink/build.sh is told where artifacts go; the
-# importer honors the same knob so the binding always matches the importing
-# interpreter.
+# EDSLINK_DIST is how edslink/build.sh is told where artifacts go; the importer
+# honors the same knob so the binding always matches the importing interpreter.
 DIST = Path(os.environ.get("EDSLINK_DIST") or REPO / "edslink" / "dist")
 DB_NAME = "orrery"
 

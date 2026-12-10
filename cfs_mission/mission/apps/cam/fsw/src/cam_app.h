@@ -65,11 +65,10 @@
 #define CAM_SB_TIMEOUT 500
 
 /**
- * Render-rate bounds for SET_CONFIG uploads, seconds. The lower bound is
- * the rule (zero is a divide-by-zero in the render modulo, not a
- * config); the upper bound only rejects nonsense - one image per hour is a
- * dead payload, not a payload with opinions.
- */
+ * Render-rate bounds for SET_CONFIG uploads, seconds. The lower bound is the
+ * rule (zero is a divide-by-zero in the render modulo, not a config); the
+ * upper bound only rejects nonsense - one image per hour is a dead payload,
+ * not a payload with opinions. / */
 #define CAM_RENDER_RATE_MAX 3600.0
 
 typedef struct

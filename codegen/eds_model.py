@@ -257,13 +257,7 @@ class Eds:
 
     # ---- loading -------------------------------------------------------- #
 
-    # One typo in NASA's CF EDS, repaired at load time instead of in the
-    # core. Its source is pristine by rule (cfs_mission/cfs.lock); this dict
-    # is the mission-side record of the drift, like MODEL_DRIFT_EXCLUSIONS -
-    # but here the measured symptom was silence, not mismatch: the value of
-    # ``EotTlmTopicId`` closes its ${...} one byte late, so the constant
-    # never resolves and CF's whole EOT packet - the only per-file testimony
-    # CF gives - drops out of the defs and the beacon subscription table.
+    # One typo in NASA's CF EDS, repaired at load time instead of in the core.
     # The wire carries 180-byte EOTs either way; the ground just cannot read
     # them. Drop an entry when the pin moves past the upstream fix: a repair
     # that finds nothing to repair is reported as a warning below, so this
@@ -348,13 +342,6 @@ class Eds:
         # CCSDS/CFE_HDR go on the wire network-order (the message module
         # encodes them), and explicit byteOrder="bigEndian" says the same;
         # everything else is a C struct field: target-native order (x86 LE).
-        #
-        # This deliberately overrides CFE_MISSION/DATA_BYTE_ORDER (which cFS sets to
-        # bigEndian, and which cFE ignores for payloads in a non-EDS build). Proven
-        # item-by-item against live packets: the runtime is big-endian headers +
-        # little-endian payload, and flipping that define to littleEndian instead
-        # would byte-swap the time secondary header, because the header types inherit
-        # it from vendored cFS XML we keep pristine. So the override is load-bearing.
         enc = _find_any(elem, "IntegerDataEncoding", "RealDataEncoding", "FloatDataEncoding")
         be = owner in ("CCSDS", "CFE_HDR") or (
             enc is not None and enc.get("byteOrder") == "bigEndian"

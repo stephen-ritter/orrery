@@ -105,7 +105,8 @@ def _burn_for_ticks(
         _advance(sim, first_tick + tick + 1.0)
 
 
-# ---- the physics: fuel buys impulse, and the tank's books are the books --------
+# ---- the physics: fuel buys impulse, and the tank's books are the books
+# --------
 
 
 def test_generous_tank_drains_natively_while_the_door_buys(tmp_path: Path) -> None:
@@ -221,7 +222,8 @@ def test_no_tank_declares_absence_not_zero_stock(tmp_path: Path) -> None:
     assert burned.fuel_ticks_starved == 0.0 and burned.fuel_ticks_throttled == 0.0
 
 
-# ---- the wire: the fuel rows ride the truth frame bit-honestly ------------------
+# ---- the wire: the fuel rows ride the truth frame bit-honestly
+# ------------------
 
 
 def test_truth_wire_carries_the_fuel_rows() -> None:

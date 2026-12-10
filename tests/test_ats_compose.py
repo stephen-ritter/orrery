@@ -56,9 +56,8 @@ def test_start_ats_packs_its_number(dictionary: tuple[dict, dict]) -> None:
 
 
 def test_the_checksum_is_the_crafts_law(dictionary: tuple[dict, dict]) -> None:
-    """The stored image's checksum is the craft's fold: 0xFF XOR over the packet,
-    valid when the fold lands on 0.
-    """
+    """ The stored image's checksum is the craft's fold: 0xFF XOR over the packet,
+    valid when the fold lands on 0."""
     upstream = bytes.fromhex("18a9c0000001008f")
     assert cfs_checksum(upstream[:7] + b"\x00" + upstream[8:]) == upstream[7] == 0x8F
     assert cfe_fold(upstream) == 0  # what CFE_MSG_ValidateChecksum asks for

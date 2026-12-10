@@ -94,14 +94,8 @@ cfs_checkout() {
 # the exclusions and the inclusion of every header and source that changes the
 # binary.
 provenance_inputs() {
-    # NUL-separated, because paths are data and a filename with a space is a real
-    # thing that has broken build scripts before.
-    #
-    # The scenario's build fragment (mission_applist.cmake) is not tracked - it
-    # lives exactly as long as orrery (scripts/fleet.sh lands it, clears it) -
-    # but while it exists it decided WHICH APPS got compiled, so it is part of
-    # the fact being hashed: an image built for another scenario's list fails
-    # the check exactly like stale sources do.
+    # NUL-separated, because paths are data and a filename with a space is a
+    # real thing that has broken build scripts before.
     (
         cd "$REPO" 2>/dev/null || die "cannot enter $REPO to list its inputs"
         {

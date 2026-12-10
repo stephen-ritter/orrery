@@ -76,9 +76,8 @@ def test_the_ladder_is_a_path_that_ends_at_start() -> None:
 
 
 def test_the_malformed_image_dies_on_form_not_on_bytes() -> None:
-    """The malformed image is refused by sc's validator, not by the loader: its file magic,
-table name, and checksum are valid.
-    """
+    """ The malformed image is refused by sc's validator, not by the loader: its
+    file magic, table name, and checksum are valid."""
     image = bad_ats_image()
     assert image[:4] == b"cFE1"  # the loader's file magic: the load itself must succeed
     assert b"SC.ATS_TBL1" in image[64:116]  # the table it claims to be

@@ -1,6 +1,5 @@
 /*
- * gs_tcp application global data and constants.
- */
+ * gs_tcp application global data and constants. / */
 
 #ifndef GS_TCP_APP_H
 #define GS_TCP_APP_H
@@ -12,9 +11,7 @@
 #include "rs_mid_table.h"
 
 /**
- * \name Configuration
- * \{
- */
+ * \name Configuration \{ / */
 
 /** Downlink (telemetry beacon) TCP endpoint; app binds and accepts multiple */
 #define GS_TCP_TLM_PORT 5050
@@ -25,48 +22,13 @@
 /** Max simultaneously served clients per direction */
 #define GS_TCP_MAX_CLIENTS 4
 
-/** SB receive timeout in ms, i.e. how long an idle bridge waits for a row before it
- *  gives the sockets their turn.
- *
- *  250 ms was the original value, kept as a named constant because it is the
- *  variable that decides which way unexplained packet loss goes. The queue is not
- *  deepenable (OS_QUEUE_MAX_DEPTH = 50, pinned core) and the reader is innocent -
- *  never away, no work, batches of <=24 - so what remains is the interval in
- *  which the app is technically waiting yet has committed itself to a quarter
- *  second of not looking. Halving it to 50 ms costs nothing measurable in CPU and
- *  says, in one flight, whether the drops track the wait at all: fewer drops means
- *  wake latency, same drops means an arrival flood bigger than 50 rows.
- */
+/** SB receive timeout in ms, i.e. how long an idle bridge waits for a row
+ * before it gives the sockets their turn. 250 ms was the original value, kept
+ * as a named constant because it is the variable that decides which way
+ * unexplained packet loss goes. */
 #define GS_TCP_SB_TIMEOUT 50
 
-/** SB pipe depth for the beacon's input: 50, which IS the ceiling.
- *
- *  The original comment said "OSAL queues cap at 50" and that was CORRECT - I
- *  called it wrong this morning, raised the depth to 200 and shipped it, and the
- *  next boot answered with the app dead at init:
- *
- *    CFE_SB 2: CreatePipeErr:Bad Input Arg:app=GS_TCP,ptr=...,depth=200,maxdepth=50
- *    GS_TCP 2: pipe create failed, status=CA000003
- *
- *  The ceiling is OS_QUEUE_MAX_DEPTH, from OSAL, printed by the core in that very
- *  line (cfe_sb_api.c passes it as maxdepth). The 256 I quoted is
- *  CFE_PLATFORM_SB_MAX_PIPE_DEPTH in cFS/apps/sbn/examples/cFS/sample_defs -
- *  somebody else's example tree, and not a macro this build resolves: name the
- *  constant you actually link against, not the one you found by grep. And the
- *  value belongs to pinned code, so depth is not a lever GS_TCP owns. The
- *  _Static_assert below is what should have caught me: a depth this app cannot
- *  request must be a build failure, not a 27-second red flight with an app-init
- *  error and six of them in a row.
- *
- *  What that leaves, and why it is still the fix: the real ceiling was never the
- *  number of slots, it was that the app removed ONE row per loop pass and then
- *  went to service eight TCP sockets. So the queue sat near full whenever traffic
- *  pulsed, and a host that stopped scheduling this process for a second or two had
- *  no room left to give - which is how 342 rows went missing  while
- *  fleet-fly looked haunted. Draining the pipe on every wake (GS_TCP_DRAIN_MAX)
- *  keeps occupancy near zero between bursts, so the full 50 is headroom instead of
- *  whatever survived the last pulse.
- */
+/** SB pipe depth for the beacon's input: 50, which IS the ceiling. */
 #define GS_TCP_PIPE_DEPTH 50
 
 /* The core's own ceiling, the number it prints when it refuses: CFE_SB's
@@ -108,45 +70,24 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  *  path, so a bridge that only testifies on the way out testifies to nobody. */
 #define GS_TCP_WITNESS_S 30
 
-/** Rows forwarded per loop pass before the sockets get the turn. It is a bound,
- *  not a target, and it is deliberately one deeper than the queue so a single
- *  wake can always empty the pipe. */
+/** Rows forwarded per loop pass before the sockets get the turn. */
 #define GS_TCP_DRAIN_MAX (GS_TCP_PIPE_DEPTH + 1)
 
 /** The two MsgIds that carry events. They are the bursty traffic on the bus -
- *  every app in the craft writes to them, and an enable boundary or a table load
- *  puts a dozen of them on the bus in the same microsecond - so they get their
- *  own 50-slot queue instead of spending the telemetry queue's headroom. OSAL
- *  pins any single queue at OS_QUEUE_MAX_DEPTH, so the only way to give the
- *  bridge more room is to give it more queues.
- */
+ * every app in the craft writes to them, and an enable boundary or a table
+ * load puts a dozen of them on the bus in the same microsecond - so they get
+ * their own 50-slot queue instead of spending the telemetry queue's headroom.
+ * OSAL pins any single queue at OS_QUEUE_MAX_DEPTH, so the only way to give
+ * the bridge more room is to give it more queues. / */
 #define GS_TCP_EVT_LONG_MID  0x0808
 #define GS_TCP_EVT_SHORT_MID 0x0809
 
 /** Messages of ONE MsgId this pipe may hold at once - a different ceiling than
- *  the depth, and the one that was quietly failing.
- *
- *  The core default (CFE_PLATFORM_SB_DEFAULT_MSG_LIMIT) is 4, and it counts
- *  copies of a SINGLE MsgId, not a share of the queue's 50 slots. Every EVS event
- *  shares MsgId 0x808, and bsk_link's every-hundredth-frame set (onboard state,
- *  GNSS fix, ST attitude, fuel ledger, sun aspect) publishes six informational
- *  events in one pass. So a burst of six against a per-id ceiling of four drops
- *  two, and it drops whichever two the TCP drain had not reached: intermittent,
- *  load-sensitive, and invisible to the world's own ledger.
- *
- *  This is how fleet-fly started failing about one run in three while the craft
- *  testified to the opposite. The deputy's console for the 06:48Z run carries
- *  "FCS 27: staged authority in force from frame 130: ENABLED" - sent - while
- *  the ground's probe waited on that very event and gave up, and the same
- *  console logs "Msg Limit Err,MsgId 0x808,pipe GS_TCP.TlmPipe,sender BSK_LINK"
- *  mid-flight.
- *
- *  32 is one burst plus margin, inside the queue's own 50 slots. The
- *  fix is capacity, deliberately: the acceptance rules on the ground stay exactly
- *  as strict, because a row lost to a queue depth is not a row the satellite
- *  failed to send, and loosening the ground's rule to match the plumbing would
- *  have hidden every future real frame-skip behind today's bug.
- */
+ * the depth, and the one that was quietly failing. The core default
+ * (CFE_PLATFORM_SB_DEFAULT_MSG_LIMIT) is 4, and it counts copies of a SINGLE
+ * MsgId, not a share of the queue's 50 slots. This is how fleet-fly started
+ * failing about one run in three while the craft testified to the opposite. 32
+ * is one burst plus margin, inside the queue's own 50 slots. */
 #define GS_TCP_MSG_LIMIT_PER_ID 32
 
 /** Read chunk for one non-blocking recv() per client per cycle */
@@ -156,41 +97,12 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
 #define GS_TCP_PRIMARY_HDR 6
 
 /**
- * The ground command count: four bytes the GROUND writes ahead of
- * every uplink frame, stripped here before the packet-boundary loop.
- *
- * The tag lives in the LEADING nibble on purpose. It makes "is a count present"
- * one comparison that cannot be guessed at: a message id in this mission is 14
- * bits, so byte 0 of a real CCSDS frame never exceeds 0x3F and can never wear the
- * tag. An untagged count would leave the peel loop unable to tell a counter from
- * a header, which is not a nuisance but a lost frame boundary for everything
- * behind it. The count is 28 bits (268M frames: a forever-run at one command a
- * second wraps in 8 years), and it belongs to the GROUND - the vehicle's job is
- * to notice a repeat or a gap, not to keep its own opinion of the sequence.
- *
- * ENFORCEMENT: accept iff gcc == (vcc + 1) mod
+ * The ground command count: four bytes the GROUND writes ahead of every uplink
+ * frame, stripped here before the packet-boundary loop. The tag lives in the
+ * LEADING nibble on purpose. ENFORCEMENT: accept iff gcc == (vcc + 1) mod
  * 2^28; a repeat or a gap is REFUSED with an ERROR quoting both numbers, and a
- * frame with NO count is REFUSED too - no count, no obey. The unnumbered frames
- * this catches today are the station's own, and that refusal is load-bearing while
- * the station is unnumbered: a ground that cannot number its commands is a ground
- * whose commands cannot be trusted to fire once. RESYNC (GS_TCP_RESYNC_MID) is
- * the exempt command that re-baselines the window, and it is exempt BY MSGID,
- * at the peel site, before any arithmetic - a counter that cannot be re-baselined
- * is a deadbolt. The door still outranks all of this: out of contact every frame
- * is swallowed untouched, including RESYNC, because you cannot re-baseline a
- * link you cannot reach.
- *
- * TWO GROUNDS, TWO BOOKS. The orrery writes numbered frames (sim/gcc_link.py) and
- * the operator's station writes them bare until it stamps its own commands, so a
- * refusal has to say
- * whether it COST anything: GccStation counts refusals that would have been
- * LEGAL by count, GccLost counts frames that would have been lost even with a
- * number (out of window). "The station is unnumbered but orderly" and "the
- * station is disorderly" are different findings with the same surface, and a
- * bare refusal counted once is one finding while a bare refusal counted BOTH
- * ways is two. The operator's move on any refusal is read-only first: SEND_VCC,
- * read Vcc, resync to it, resend.
- */
+ * frame with NO count is REFUSED too - no count, no obey. TWO GROUNDS, TWO
+ * BOOKS. */
 #define GS_TCP_GCC_PREFIX_BYTES 4
 #define GS_TCP_GCC_TAG          0xA0u /* leading nibble, tested under GS_TCP_GCC_TAG_MASK */
 #define GS_TCP_GCC_TAG_MASK     0xF0u
@@ -209,38 +121,11 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
 
 /** \} */
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
  * Downlink backlog: whole packets, bounded, FIFO, one ring per beacon client.
- *
- * Handing each row straight to send() on a nonblocking socket and, on EAGAIN,
- * abandoning it, does two different things depending on
- * where the kernel's buffer was:
- *
- *   - nothing written: one row lost, stream still framed;
- *   - PARTIAL write: a truncated CCSDS frame on a stream the reader parses by
- *     length, so the reader is misaligned from there until it resynchronizes
- *     and every row in between is lost too.
- *
- * The second is what made fleet-fly fail about one run in three with a missing
- * torque row here and a missing staged-authority event there, on a world whose
- * own ledger was clean, and the craft's console proved the row was sent. The
- * old comment called this tolerable because "COSMOS resynchronizes on the next
- * packet boundary" - true of a tuner with a resync loop, and this bench's
- * readers do resync; they simply lose the rows in between, which several gates
- * read as the satellite failing to answer.
- *
- * So a row now goes into the ring and leaves the ring only when every byte of
- * it has been written. A partial send resumes at its own offset instead of
- * being abandoned mid-frame, and the backlog is drained on every pass of the
- * TCP service (the loop wakes at least 4x/s on the SB timeout), so a peer that
- * was descheduled for a few hundred ms loses nothing.
- *
- * GS_TCP_TX_SLOTS of 8 is ~8 s of 1 Hz beacon traffic: a transient stall is
- * absorbed and a genuinely dead reader is distinguished from one, which is what
- * a bound is for. Memory is 8 x CFE_MISSION_SB_MAX_SB_MSG_SIZE per beacon slot,
- * demand-paged, and only the rows actually queued touch it.
  */
 #define GS_TCP_TX_SLOTS 8
 
@@ -295,10 +180,8 @@ typedef struct
     uint32   StrayDownlinkRxBytes; /* bytes written to the beacon port: ignored */
     uint32   DropNoClientCount;    /* telemetry dropped with no downlink peer  */
 
-    /* --- contact gate: the airgap becomes one only if the
-     * bus ever says so. A vehicle with no referenced station never publishes
-     * a CONTACTSTATE row, this state never arms, and both sockets stay the
-     * always-on wire they have always been - byte-identical absence. ------ */
+    /* --- contact gate: the airgap becomes one only if the bus ever says so.
+     */
     bool     ContactSeen;    /* first verdict row armed the gate            */
     bool     VerdictVisible; /* verdict of the latest row (meaningless pre-arm) */
     uint64   VerdictDark;    /* latest row's why-dark (0 LINK / 1 horizon / 2 margin) */
@@ -313,10 +196,7 @@ typedef struct
     uint32   BlackoutCount;  /* edges into silence, this boot                 */
 
     /* --- ground command-count rule (see the prefix rule above): accept iff
-     * gcc == (vcc + 1) mod 2^28, RESYNC exempt by msgid,
-     * no count no obey. These are the numbers a reject quotes and a row
-     * carries; the operator heals the window by reading them, never by
-     * remembering them. ---------------------------------------------------- */
+     * gcc == (vcc + 1) mod 2^28, RESYNC exempt by msgid, no count no obey. */
     uint32 Vcc;              /* last count accepted: the vehicle's memory    */
     uint32 GccPrefixed;      /* stamped frames read, whatever they became    */
     uint32 GccAccepted;      /* stamped frames obeyed                        */
@@ -345,8 +225,7 @@ typedef struct
 extern GS_TCP_AppData_t GS_TCP_AppData;
 
 /**
- * \brief Application entry point (startup table: GS_TCP_AppMain).
- */
+ * \brief Application entry point (startup table: GS_TCP_AppMain). / */
 void GS_TCP_AppMain(void);
 
 #endif /* GS_TCP_APP_H */

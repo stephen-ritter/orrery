@@ -97,8 +97,9 @@ class Mission:
         self.client: GroundClient | None = None
         self.results: list[dict[str, object]] = []
         self.prefix = f"mission_{int(time.time())}_"
-        # the newest row of each packet a feature grades against, and the camera
-        # rows seen, so "exactly one vehicle" is measured rather than assumed
+        # the newest row of each packet a feature grades against, and the
+        # camera rows seen, so "exactly one vehicle" is measured rather than
+        # assumed
         self._vcc_pkt: bytes | None = None
         self._cam_pkt: bytes | None = None
         self._fcs_pkt: bytes | None = None
@@ -106,7 +107,8 @@ class Mission:
         self._manifest_rows: list[str] = []
         self.started = time.monotonic()
 
-    # --- the ground: sessions, telemetry, the craft's own console ----------------
+    # --- the ground: sessions, telemetry, the craft's own console
+    # ----------------
     def session(self) -> GroundClient:
         """Open a counted ground session, announcing it so the door doesn't refuse us.
 
@@ -255,7 +257,8 @@ class Mission:
         return FcsCounters(self._fcs_pkt, self.pkts["FCS_HK_TLM"]).command
 
     def watch_telemetry(self, seconds: float) -> int:
-        """Collect, and remember the newest row of each packet we grade against."""
+        """ Collect, and remember the newest row of each packet we grade against.
+        """
         want = {
             self.pkts["GS_TCP_VCC_TLM"].msgid: "_vcc_pkt",
             self.pkts["CAM_HK_TLM"].msgid: "_cam_pkt",
@@ -296,7 +299,8 @@ class Mission:
                 return True, time.monotonic() - began
         return False, time.monotonic() - began
 
-    # --- the ground station's landing folder ------------------------------------
+    # --- the ground station's landing folder
+    # ------------------------------------
     def bucket(self, *args: str) -> str:
         """Run something in the ground station's landing folder."""
         return sh(self.runtime, "exec", BUCKET, *args).stdout
@@ -342,7 +346,8 @@ class Mission:
             state = "CONNECTED (asked)"
         print(f"  transfer interface CFDP_INT: {state}")
 
-    # --- reporting ---------------------------------------------------------------
+    # --- reporting
+    # ---------------------------------------------------------------
     def record(self, feature: str, ok: bool, evidence: str, why: str = "") -> None:
         """Log one verdict with the evidence that earned it, and print it now."""
         self.results.append(
@@ -380,7 +385,8 @@ class Mission:
         return 1 if failed else 0
 
 
-# --- the features, in flight order --------------------------------------------
+# --- the features, in flight order
+# --------------------------------------------
 def f_boot_identity(m: Mission) -> None:
     """The craft came up, the world is publishing, and housekeeping answers."""
     markers = [

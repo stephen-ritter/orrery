@@ -1,6 +1,5 @@
 /*
- * bsk_link application global data and constants.
- */
+ * bsk_link application global data and constants. / */
 
 #ifndef BSK_LINK_APP_H
 #define BSK_LINK_APP_H
@@ -13,9 +12,7 @@
 #include "orrery_frames.h"
 
 /**
- * \name Configuration
- * \{
- */
+ * \name Configuration \{ / */
 
 /** Basilisk scenario ZMQ sensor feed (Basilisk binds PUB; see protos/README.md).
  *  The mission container shares the host network namespace, so loopback reaches
@@ -62,11 +59,9 @@
 #define BSK_LINK_IMG_TOPIC      "IMG"
 #define BSK_LINK_IMG_SLICE_MAX  16384
 
-/* The recorder (the scenario's [[store]] row for this vehicle).
- *
- * The bound is compiled in, so the only flight-time question is what the store
- * holds right now. The watermark is the point where a full recorder is still
- * avoidable from the ground: warn there, refuse only at the bound. */
+/* The recorder (the scenario's [[store]] row for this vehicle). The bound is
+ * compiled in, so the only flight-time question is what the store holds right
+ * now. */
 #define BSK_LINK_STORE_DIR        "/cf/img"
 #define BSK_LINK_STORE_CATALOG     BSK_LINK_STORE_DIR "/.catalog"
 #define BSK_LINK_STORE_CATALOG_PART BSK_LINK_STORE_DIR "/.catalog.part"
@@ -91,13 +86,11 @@
                                      * store is written, never enforced          */
 
 /**
- * Sensor frame to decode off the link.
- *
- * These are EDS identities from the mission's own XML, compiled into
- * orrery_eds_db by edslink/ and linked into this app: the simulator and the
- * flight software are literaly reading the same compiled schema, so a changed
- * field order is a link/build failure rather than silently wrong floats.
- * \{ */
+ * Sensor frame to decode off the link. These are EDS identities from the
+ * mission's own XML, compiled into orrery_eds_db by edslink/ and linked into
+ * this app: the simulator and the flight software are literaly reading the
+ * same compiled schema, so a changed field order is a link/build failure
+ * rather than silently wrong floats. \{ */
 #define BSK_LINK_SENSOR_TYPE EdsContainer_BSK_LINK_SensorFrame_DATADICTIONARY
 #define BSK_LINK_SENSOR_TYPE_NAME "BSK_LINK/SensorFrame"
 #define BSK_LINK_FIELD_SIMTIME "SimTimeS"
@@ -110,34 +103,24 @@
 /** \} */
 
 /**
- * Field walks are declared in the generated registry table
- * (orrery_frames.h), which carries every observability identity. The payload
- * structs they
- * decode INTO remain the bus contract in orrery_bus_msg.h - fcs and obc_hk
- * still cast the bus image to them - but the generic consumer produces
- * that image from raw container bytes, so no field name lives in C per
- * observability part anymore.
- */
+ * Field walks are declared in the generated registry table (orrery_frames.h),
+ * which carries every observability identity. */
 
 /** Command pipe depth. Lockstep puts TWO egress messages per sensor frame on
  *  this pipe (torque when enabled, always the ack), so the depth counts in
  *  pairs, not frames. */
 #define BSK_LINK_PIPE_DEPTH 8
 
-/** SB receive dwell bounds, ms (bounds ZMQ drain latency).
- *  This bound IS the pace: the lockstep barrier pays one full dwell per tick
- *  because a sensor frame idles in the ZMQ socket until this read times out
- *  (receipts: fsw 0.1 -> 5.7 s/sim-s, fsw 1.0 -> ~0.8 s/sim-s, while the
- *  standalone world runs at ~0.002 s/sim-s). One CONSTANT cannot serve two
- *  tick rates, and that cost is measured, not feared: 5 ms flat reclaimed 500
- *  ms per tick at fsw 0.1 (5.7 -> 0.205 s/sim-s) and cost NINE TIMES the pace
- *  at fsw 1.0 (1.0 -> 8.9 s/sim-s, fleet-fly's 180 s stage deadline unreachable
- *  at frame ~22 of 60), because a 1 s tick then pays 200 empty wakes instead
- *  of 2. So the dwell is DERIVED - a tenth of the frame period this craft is
- *  paced on, clamped to these bounds - which keeps the fast-tick win, gives
- *  the slow tick 100 ms instead of 500, and restores the measured 1.0 s/sim-s.
- *  Frame SEMANTICS are untouched - the drain still takes
- *  each frame exactly once, the burn rule still rides frames, not wakes. */
+/** SB receive dwell bounds, ms (bounds ZMQ drain latency). This bound IS the
+ * pace: the lockstep barrier pays one full dwell per tick because a sensor
+ * frame idles in the ZMQ socket until this read times out (receipts: fsw 0.1
+ * -> 5.7 s/sim-s, fsw 1.0 -> ~0.8 s/sim-s, while the standalone world runs at
+ * ~0.002 s/sim-s). 5 ms flat reclaimed 500 ms per tick at fsw 0.1 (5.7 ->
+ * 0.205 s/sim-s) and cost NINE TIMES the pace at fsw 1.0 (1.0 -> 8.9 s/sim-s,
+ * fleet-fly's 180 s stage deadline unreachable at frame ~22 of 60), because a
+ * 1 s tick then pays 200 empty wakes instead of 2. Frame SEMANTICS are
+ * untouched - the drain still takes each frame exactly once, the burn rule
+ * still rides frames, not wakes. */
 #define BSK_LINK_SB_DWELL_MIN_MS 5
 #define BSK_LINK_SB_DWELL_MAX_MS 500
 
@@ -148,12 +131,10 @@
  * included), tight enough that a jump is never silent. */
 #define BSK_LINK_TIME_SET_TOL_S 0.5
 
-/* The fit report is event telemetry: it re-crosses the bus only when the
- * fit KNOWLEDGE changes (boot handshake, session events). No keepalive
- * exists on purpose - measured on the anchored twin, even a ~2 s
- * wall-gated publish flipped the trajectory digest one flight in four.
- * The operator's heartbeat is obc_hk's OBC_HK, which mirrors the last
- * knowledge every second regardless. Never on the tick the physics rides. */
+/* The fit report is event telemetry: it re-crosses the bus only when the fit
+ * KNOWLEDGE changes (boot handshake, session events). The operator's heartbeat
+ * is obc_hk's OBC_HK, which mirrors the last knowledge every second
+ * regardless. Never on the tick the physics rides. */
 
 /** Emit one EVS event per N decoded sensor frames (plus the first) */
 #define BSK_LINK_SENSOR_EVENT_EVERY 100
@@ -179,16 +160,12 @@
 
 /** \} */
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Generic world-frame message: header + raw container bytes.
- *
- * One slot per registry row, sized for the largest observability payload.
- * The image is byte-identical to the typed messages this app emitted per
- * frame before the registry refactor (16 B telemetry header + plain LE
- * container), which is why fcs/obc_hk/ground defs need nothing new.
- */
+ * Generic world-frame message: header + raw container bytes. One slot per
+ * registry row, sized for the largest observability payload. */
 typedef struct
 {
     CFE_MSG_TelemetryHeader_t TelemetryHeader;
@@ -196,15 +173,10 @@ typedef struct
 } BSK_Link_WorldFrameTlm_t;
 
 /**
- * Fit verdict: one of three agreements, or the one disagreement that
- * stops the mission.
- *
- * DEGRADED and DENIED are reported and flown on: a channel that is off is a
- * channel that is off, and the FSW never invents the missing data (the
- * absence rule). STALE is different in kind - the bytes may decode into the
- * wrong fields entirely - and no amount of flying on knowledge that may be
- * mislabelled is worth the ambiguity, so the link refuses the barrier.
- */
+ * Fit verdict: one of three agreements, or the one disagreement that stops the
+ * mission. DEGRADED and DENIED are reported and flown on: a channel that is
+ * off is a channel that is off, and the FSW never invents the missing data
+ * (the absence rule). */
 typedef enum
 {
     BSK_LINK_FIT_UNKNOWN = 0, /* no manifest heard (a world without the frame) */
@@ -251,9 +223,7 @@ typedef struct
     uint64 FilesStored;        /* complete files under /cf/img since boot        */
     uint64 BytesStored;        /* payload bytes across those files               */
     /* The recorder's bound, compiled in from the flying scenario's [[store]]
-     * rows (codegen/emit_store). Occupancy is deliberately SEPARATE from
-     * FilesStored/BytesStored above: those are the boot's history, and a file
-     * that leaves the store - recycled or refused - must not rewrite it. */
+     * rows (codegen/emit_store). */
     uint8  StoreClaimed;       /* 1: this vehicle ships a declared recorder      */
     uint64 StoreCapacityBytes;
     uint32 StoreCapacityFiles;
@@ -314,27 +284,24 @@ typedef struct
     double OmegaBnB[BSK_LINK_OMEGA_AXES];
     uint64 LastFrame;
 
-    /* DWELL LEARNING. The pipe dwell is derived from the frame period the craft
-     * is actually paced on, so SbDwellMs is that period/10 clamped to
+    /* DWELL LEARNING. The pipe dwell is derived from the frame period the
+     * craft is actually paced on, so SbDwellMs is that period/10 clamped to
      * [BSK_LINK_SB_DWELL_MIN_MS, BSK_LINK_SB_DWELL_MAX_MS]. Zero means "no
-     * period observed yet" and the read falls back to the cap. PrevSimTimeS is
-     * the previous consumed frame's sim time - the ruler the period is measured
-     * with, in the only clock the frame is authoritative for. */
+     * period observed yet" and the read falls back to the cap. */
     uint32 SbDwellMs;
     double DwellPrevSimTimeS;
 
     /* TIME AUTHORITY. While TimeFollowFrame is true the sensor frame re-slaves
      * MET every tick (BSK_Link_SyncMissionTime) and a ground TIME SET is
      * REFUSED - one authority at a time, so a set never quietly races the next
-     * frame's SET by a tick. FREEZE hands the
-     * clock to the ground: the frame stops touching it, TIME SET is obeyed
-     * forward-only, and every verdict is an EVS event - the craft compared the
-     * ground's claim to its own last frame time and says which it believed.
-     * Boot state is FOLLOW (forgetting can only leave the clock in physics'
-     * hands, the gate flag's default direction). bsk_link owns this because it
-     * owns the sync loop: time is the one subject this bridge is allowed an
-     * opinion about, and the opinion is only ever "these bytes are not a clock
-     * I should believe yet". */
+     * frame's SET by a tick. FREEZE hands the clock to the ground: the frame
+     * stops touching it, TIME SET is obeyed forward-only, and every verdict is
+     * an EVS event - the craft compared the ground's claim to its own last
+     * frame time and says which it believed. Boot state is FOLLOW (forgetting
+     * can only leave the clock in physics' hands, the gate flag's default
+     * direction). bsk_link owns this because it owns the sync loop: time is
+     * the one subject this bridge is allowed an opinion about, and the opinion
+     * is only ever "these bytes are not a clock I should believe yet". */
     bool   TimeFollowFrame;
     uint32 TimeSetCount;        /* accepted sets (any mode)                  */
     uint32 TimeSetRefusedCount; /* refused sets: mode, direction, or schema   */
@@ -344,8 +311,7 @@ typedef struct
      * observability frames are one generic slot per registry row: the payload
      * is the raw EDS container image, byte-identical to the typed messages
      * this app emitted before the registry table (plain LE payload, no
-     * padding),
-     * so every bus consumer keeps casting the same struct. */
+     * padding), so every bus consumer keeps casting the same struct. */
     BskSensorFrameTlm_t SensorFrameTlm;
     BskFitStateTlm_t    FitStateTlm;   /* fit report for obc_hk (bus-internal)  */
     uint32              FitStatePublishFail; /* rejected publishes (counted)    */
@@ -355,8 +321,7 @@ typedef struct
 extern BSK_LinkAppData_t BSK_LinkAppData;
 
 /**
- * \brief Application entry point (startup table: BSK_LINK_AppMain).
- */
+ * \brief Application entry point (startup table: BSK_LINK_AppMain). / */
 void BSK_LINK_AppMain(void);
 
 #endif /* BSK_LINK_APP_H */

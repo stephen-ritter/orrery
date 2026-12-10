@@ -90,12 +90,7 @@ FIT_ROWS = frame_rows(load_registry())
 FIT_HASH = registry_digest(load_registry())
 
 
-# The celestial id this Basilisk's message stream assigns Earth (CAM). Not a
-# guess and not a name: the scene generator tags its limb findings with it
-# (measured on the reference renderer: planetIds sample == 2), and horizonOpNav
-# reads its planet RADIUS
-# through the same index - aiming it elsewhere keeps the LOS honest but
-# silently borrows another body's radius for the range.
+# The celestial id this Basilisk's message stream assigns Earth (CAM).
 OPNAV_PLANET_TARGET = 2
 
 
@@ -422,13 +417,10 @@ class ForgeBody:
         # The plume ledger joins the nozzles' own hardware bookkeeping
         # (sim/viz_instruments.py): None until a registration succeeds.
         self._plumes: PlumeLedger | None = None
-        # Fuel (fuel rung): the tank is plant hardware and Basilisk's books
-        # on it are native - but measured on 2.12, an empty tank does NOT
-        # gate the force: the set keeps thrusting. So the world reads the
-        # tank each tick and withholds what it cannot afford: starve when
-        # dry, squeeze the ask when partly full. The craft's claim ledger
-        # stays what it was; the divergence when the tank dies is physics,
-        # and only the bench reads both ledgers.
+        # So the world reads the tank each tick and withholds what it cannot
+        # afford: starve when dry, squeeze the ask when partly full. The
+        # craft's claim ledger stays what it was; the divergence when the tank
+        # dies is physics, and only the bench reads both ledgers.
         self._fuel_out = None
         self._fuel_per_ns_per_n: np.ndarray | None = None  # kg per N of thrust-sec, per device
         self._fuel_load0_kg = 0.0
@@ -499,16 +491,14 @@ class ForgeBody:
             for (station, vehicle), msg in ctx.ground_access_msgs.items()
             if vehicle == self.name
         ]
-        # The radio reading beside the verdict, for stations a
-        # tie actually radios. The LinkBudget (downlink: craft transmits, the
-        # site's antenna receives) is SAMPLED, never re-derived; the declared
-        # floor is scenario config, so the row carries the DERIVED margin and
-        # the threshold itself never crosses the wire. A referenced station
-        # with no tie stays verdict-only: the RF tail keeps Basilisk's own
-        # zero sentinel - "no RF declared", never a measurement of silence.
-        # The budget measures and the satellite never feels it: SimpleAntenna
-        # and LinkBudget read state and write forces to nothing, so the
-        # anchored digests must print unchanged with a tie on or off.
+        # The radio reading beside the verdict, for stations a tie actually
+        # radios. The LinkBudget (downlink: craft transmits, the site's antenna
+        # receives) is SAMPLED, never re-derived; the declared floor is
+        # scenario config, so the row carries the DERIVED margin and the
+        # threshold itself never crosses the wire. The budget measures and the
+        # satellite never feels it: SimpleAntenna and LinkBudget read state and
+        # write forces to nothing, so the anchored digests must print unchanged
+        # with a tie on or off.
         self._contact_rf: dict[str, tuple[Any, float | None, Any]] = {}
         for station, _ in self._contact_pairs:
             budget = ctx.link_budgets.get((station, self.name))
@@ -521,12 +511,10 @@ class ForgeBody:
         # POWER rung: the plant's electrical family, found by tag - the
         # bskforge power phase registers exactly one battery per declared
         # [spacecraft.power], with the array, the housekeeping sink, and one
-        # wheel load per wheel under the vehicle's own prefixes. The battery
-        # IS the declaration: a scenario that never speaks of watts builds
-        # no battery, fits no handle, and its bus ships no power frame
-        # (absence declared, never zero-filled). The handles read module
-        # OUTPUT MESSAGES only - the budget's read-only rule survives the
-        # loop: sampling watts cannot nudge the plant.
+        # wheel load per wheel under the vehicle's own prefixes. The battery IS
+        # the declaration: a scenario that never speaks of watts builds no
+        # battery, fits no handle, and its bus ships no power frame (absence
+        # declared, never zero-filled).
         self._power: dict[str, Any] | None = None
         battery = ctx.modules_by_tag.get(f"{self.name}_battery")
         if battery is not None:
@@ -605,12 +593,9 @@ class ForgeBody:
         self._bias = np.asarray(gyro_bias_rads, dtype=float)
         self._noise_sigma = gyro_noise_sigma_rads
         self._rng = np.random.default_rng(seed)
-        # The GNSS receiver is plant hardware now. A TOML
-        # ``gpsReceiver`` line builds a native SimpleNav in the world model;
-        # this reads its output message the way the IMU line above reads the
-        # gyro's - the scenario-layer error model retired with sim/gps.py.
-        # No receiver block means no opinion: the NAVSTATE channel stays off,
-        # absence visible rather than zero-filled.
+        # The GNSS receiver is plant hardware now. No receiver block means no
+        # opinion: the NAVSTATE channel stays off, absence visible rather than
+        # zero-filled.
         self._gps_sub = None
         gps = next((s for s in sc_cfg.sensors if s.type == "gpsReceiver"), None)
         if gps is not None:
@@ -731,12 +716,11 @@ class ForgeBody:
                     "dir": store_dir,
                     "sent": [],
                     "count": 0,
-                    # shutter-pulse state: outstanding SNAP asks (each
-                    # carries the capture count at its command instant),
-                    # the delivered total, and the shutter to restore
-                    # when the queue drains (the ground's last steady
-                    # command - a pulse owns the shutter, it does not
-                    # redefine it)
+                    # shutter-pulse state: outstanding SNAP asks (each carries
+                    # the capture count at its command instant), the delivered
+                    # total, and the shutter to restore when the queue drains
+                    # (the ground's last steady command - a pulse owns the
+                    # shutter, it does not redefine it)
                     "snap": [],
                     "snaps": 0,
                     "steady_shutter": 1,
@@ -899,15 +883,11 @@ class ForgeBody:
     ) -> bytes:
         """Pack one camera's ``CamState`` (see cam_state_bytes for the pair rule)."""
         camera_id, module, _, _, _, image_recorder, _ = eye
-        # timeTag is the camera's own stamp on each received frame - in
-        # NANOSECONDS (measured live: t=2 s arrives as 2e9), while the PNG
-        # name is std::to_string of the SECONDS value to 6 decimals. One
-        # division reconciles them; the same double formatted on both sides
+        # One division reconciles them; the same double formatted on both sides
         # of the airgap is what makes the pairing exact. Distinct positive
         # values at recorder granularity is the honest capture door
-        # (CameraImageMsg carries no writeTime - the recorder's payload
-        # fields are exactly the message's, proven the hard way by a live
-        # flight).
+        # (CameraImageMsg carries no writeTime - the recorder's payload fields
+        # are exactly the message's, proven the hard way by a live flight).
         captures = sorted({t / 1e9 for t in image_recorder.timeTag if t > 0.0})
         captured = len(captures)
         # The store outlet rides this same per-tick door: every Nth
@@ -1005,8 +985,7 @@ class ForgeBody:
         baseline = len({t for t in image_recorder.timeTag if t > 0.0})
         # The frame must RENDER before it can leave: an open shutter meets
         # vizInterface's rate modulo, so the deadline gives six render periods
-        # and a floor of eight seconds. A pulse that misses it is dropped and
-        # said so - it is not counted, and CamState will not pretend.
+        # and a floor of eight seconds.
         deadline = self.sim_time_s + max(6.0 * module.renderRate * 1e-9, 8.0)
         store["snap"].append({"baseline": baseline, "deadline_s": deadline})
         module.cameraIsOn = 1
@@ -1439,13 +1418,9 @@ class ForgeBody:
         # the class is what calls at runtime.
         payload = messaging.THRArrayOnTimeCmdMsgPayload()  # ty: ignore[not-callable]
         payload.OnTimeRequest = alloc.on_times_s.tolist()
-        # The stamp is deliberate, not defaulted: the effector's ReadInputs
-        # guards on the COMMAND TIMESTAMP (``prevCommandTime == timeWritten``
-        # is "stale"), and a bare ``write()`` stamps 0 - the first quota
-        # would fire and every later one would read as a retransmit. Basilisk's
-        # own thruster unit test writes with an explicit time for the same
-        # reason. The stamp doubles as the firing window's start: quota N,
-        # written at boundary t, thrusts over [t, t + on-time], and a
+        # Basilisk's own thruster unit test writes with an explicit time for
+        # the same reason. The stamp doubles as the firing window's start:
+        # quota N, written at boundary t, thrusts over [t, t + on-time], and a
         # message-less tick rewrites nothing - apply-once in the C++ too.
         self._burn_msg.write(payload, macros.sec2nano(self.sim_time_s))
         stats = self._burn_stats

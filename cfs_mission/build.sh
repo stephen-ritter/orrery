@@ -69,16 +69,14 @@ prep() {
     edslink_prep
     # search-path entries are PARENTS of module directories
     export CFS_APP_PATH="$MISSION_DIR/apps"
-    # CFE_EDS_ENABLED=false deliberately: the in-tree EDS build encodes packet
-    # headers and payloads with host little-endian bit-packing, which is not
-    # CCSDS ground format. EDS XML remains the definition source: codegen/
-    # eds2cosmos derives the COSMOS defs and gs_tcp MsgId table from it, and the
-    # non-EDS runtime emits identical MsgIds with the big-endian headers ground
-    # systems expect. The Basilisk link is the exception: it is not a CCSDS
-    # ground packet, so bsk_link decodes it through the EdsLib runtime database.
-    # The plane's identity travels as a marker file, not a cmake define: cFS
-    # re-reads targets.cmake fresh in the per-CPU cmake invocations, and no -D
-    # given here reaches them. A union prep removes the marker.
+    # EDS XML remains the definition source: codegen/ eds2cosmos derives the
+    # COSMOS defs and gs_tcp MsgId table from it, and the non-EDS runtime emits
+    # identical MsgIds with the big-endian headers ground systems expect. The
+    # Basilisk link is the exception: it is not a CCSDS ground packet, so
+    # bsk_link decodes it through the EdsLib runtime database. The plane's
+    # identity travels as a marker file, not a cmake define: cFS re-reads
+    # targets.cmake fresh in the per-CPU cmake invocations, and no -D given
+    # here reaches them. A union prep removes the marker.
     if [ -n "$ORRERY_VEHICLE" ]; then
         mkdir -p "$BUILD_DIR"
         printf '%s\n' "mission_applist_${ORRERY_VEHICLE}.cmake" \

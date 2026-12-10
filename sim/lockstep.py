@@ -83,26 +83,15 @@ ECHO_ENDPOINT = "tcp://*:5591"
 # loud-after-how-long, never whether the run fails.
 ACK_TIMEOUT_S = 10.0
 
-# The check retransmits sensor{N} at this interval while it waits. A fresh ZMQ
-# PUB/SUB pair silently eats frames published before the subscription lands -
-# measured here: the mission's SUB connects before the sim's PUB exists, so
-# frame 1 dies exactly when a lockstep run needs it most. Retransmission makes
-# the barrier a real handshake (shout until the shout lands), and fcs answers a
-# repeat frame idempotently, so control-rule runs and counters stay once-per-
-# frame. Mid-run this also lets a mission RESTART heal the check within the ack
-# timeout instead of dooming the run.
-#
-# Retransmission heals a LATE subscriber; it cannot heal an EARLY one, measured
-# with the FIT probes: when the craft connects a port whose listener has
-# already exited, the kernel completes the connect into a dead backlog - the
-# SUB believes itself connected forever, libzmq never re-attaches, and the
-# re-shout has no peer to reach: a green-booting craft receiving nothing,
-# forever. That is what ``LockstepRig._await_subscribers`` exists to forbid.
+# The check retransmits sensor{N} at this interval while it waits.
+# Retransmission makes the barrier a real handshake (shout until the shout
+# lands), and fcs answers a repeat frame idempotently, so control-rule runs and
+# counters stay once-per- frame. Mid-run this also lets a mission RESTART heal
+# the check within the ack timeout instead of dooming the run. That is what
+# ``LockstepRig._await_subscribers`` exists to forbid.
 ACK_RETRY_S = 0.5
 
-# The first-subscriber gate's ceiling (see _await_subscribers). Generous
-# because a cold compose boot is honestly slow; loud because a timeout there
-# means the barrier is about to fly against a wall.
+# The first-subscriber gate's ceiling (see _await_subscribers).
 SUBSCRIBER_WAIT_S = 90.0
 
 

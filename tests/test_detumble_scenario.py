@@ -84,9 +84,7 @@ def test_sensor_frame_reports_the_gyro_not_the_truth() -> None:
     assert np.allclose(measured - truth, dz.GYRO_BIAS_RADS, atol=1e-3)
     assert not np.allclose(measured, truth)
 
-    # And once the transient is gone the closed loop settles at the gyro bias, not at
-    # zero: the controller drives the *measured* rate to zero, so truth parks at
-    # -bias. That residual is the honest signature of an onboard-knowledge-only loop.
+    # That residual is the honest signature of an onboard-knowledge-only loop.
     perfect = dz.DetumbleScenario(control_period_s=1.0, gyro_noise_sigma_rads=0.0)
     perfect.run_to(180.0)
     residual = np.asarray(perfect.truth().omega_bn_b, dtype=float)

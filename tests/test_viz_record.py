@@ -182,8 +182,8 @@ def test_manifest_certifies_the_decoder_generations(
         "note": "the .bin ages with this generator",
     }
 
-    # a record that cannot be read is the same admitted blank: the recorder does
-    # not fall back to a version it happens to remember
+    # a record that cannot be read is the same admitted blank: the recorder
+    # does not fall back to a version it happens to remember
     monkeypatch.setenv("ORRERY_RENDERER_RECORD", str(tmp_path / "gone.json"))
     write_manifest(bin_path, SCENARIO, 20.0, completed=True)
     assert read_manifest(bin_path)["renderer"]["name"] == "unknown"

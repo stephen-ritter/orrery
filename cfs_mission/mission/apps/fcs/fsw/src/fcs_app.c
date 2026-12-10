@@ -1,10 +1,8 @@
 /*
  * fcs: rate-damping flight control (see fcs_app.h for the contract).
- *
  * Event-driven where it matters: the control step runs the moment a sensor
- * frame arrives, not on a timer, so the loop delay is one link hop plus one
- * SB hop regardless of the scheduler phase.
- */
+ * frame arrives, not on a timer, so the loop delay is one link hop plus one SB
+ * hop regardless of the scheduler phase. / */
 
 #include <math.h>
 #include <string.h>
@@ -23,21 +21,13 @@ static const double FCS_DEFAULT_KP[FCS_AXES] = {60.0, 50.0, 45.0};
 
 FCS_AppData_t FCS_AppData;
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * The rate-feed watchdog, then the housekeeping report.
- *
- * Silence is the one fact a silent feed cannot report: the control law wakes
- * on the frames, so when they stop, every record inside the stream stops with
- * them. The scheduler's 7.8 s beat - independent of the judged feed - is the
- * watchman. It judges the frame watermark in world time, since a stall is a
- * fact about the link and not the host, and after FCS_SENSOR_STALL_BEATS
- * wakes without movement a live ENABLED rule latches SAFE: torque must not
- * restart mid-stride on a gyro belief that skipped an unknown interval. No
- * frame ever seen is nothing to judge (a craft booted before its world is
- * healthy, not stalled), and a DISABLED rule is already inert.
- */
+ * The rate-feed watchdog, then the housekeeping report. Silence is the one
+ * fact a silent feed cannot report: the control law wakes on the frames, so
+ * when they stop, every record inside the stream stops with them. */
 static void FCS_SendHk(void)
 {
     if (FCS_AppData.SensorFramesReceived != 0)
@@ -75,7 +65,8 @@ static void FCS_SendHk(void)
     CFE_SB_TransmitMsg(CFE_MSG_PTR(FCS_AppData.HkTlm.TelemetryHeader), true);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static const char *FCS_ModeName(FCS_Mode_t Mode)
 {
@@ -91,14 +82,10 @@ static const char *FCS_ModeName(FCS_Mode_t Mode)
 }
 
 /**
- * Is the onboard knowledge fresh enough to judge the actuators now?
- *
- * Fresh means at least one snapshot whose frame is within a few sensor frames
- * of the one being processed (the simulator publishes ONBOARD right after
- * SENSOR, so a live link sits at age 1). A simulator that never publishes
- * onboard state keeps this permanently false: the supervisor stays unarmed,
- * and old knowledge about a restarted sim never trips a modern rule.
- */
+ * Is the onboard knowledge fresh enough to judge the actuators now? Fresh
+ * means at least one snapshot whose frame is within a few sensor frames of the
+ * one being processed (the simulator publishes ONBOARD right after SENSOR, so
+ * a live link sits at age 1). */
 static bool FCS_OnboardFresh(uint64 SensorFrame)
 {
     if (FCS_AppData.OnboardFramesReceived == 0)
@@ -133,14 +120,14 @@ static bool FCS_WheelsAtLimit(void)
     return FCS_WorstWheelAbs() >= FCS_AppData.WheelLimit;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
  * Close the open quota and stamp HK. Shared by BURNSTOP, the clock, and the
  * session-restart guard; the EVS belongs to the CALLER, because only the
  * caller knows whether the ground, the duration, or a dead world ended the
- * burn - and a bench reading events later should never have to guess.
- */
+ * burn - and a bench reading events later should never have to guess. / */
 static void FCS_CloseBurn(void)
 {
     FCS_AppData.BurnActive              = 0;
@@ -149,13 +136,9 @@ static void FCS_CloseBurn(void)
 
 /**
  * One tick of an open quota: forward this frame's burn command to the sim.
- *
  * Called only from ControlStep's new-frame path, which makes the rule
  * structural rather than polite: a barrier retransmit re-acks without
- * re-running, so one sensor frame buys at most one tick of thrust. The quota
- * closes on the first frame whose SIM time has passed the duration - a burn's
- * length is a property of the orbit, never of host scheduling.
- */
+ * re-running, so one sensor frame buys at most one tick of thrust. */
 static void FCS_EgressBurnFrame(const BskSensorFrame_Payload_t *Sensor)
 {
     BskBurnCmdTlm_t Burn;
@@ -206,14 +189,14 @@ static void FCS_EgressBurnFrame(const BskSensorFrame_Payload_t *Sensor)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * The lockstep barrier ack: every processed sensor frame gets
- * one, whatever the mode. The sim blocks its next Basilisk step until the ack
- * carrying the frame number it just published arrives on the link, so the ack
- * is where "the satellite saw frame N" stops being an assumption.
- */
+ * The lockstep barrier ack: every processed sensor frame gets one, whatever
+ * the mode. The sim blocks its next Basilisk step until the ack carrying the
+ * frame number it just published arrives on the link, so the ack is where "the
+ * satellite saw frame N" stops being an assumption. / */
 static void FCS_StepAck(const BskSensorFrame_Payload_t *Sensor)
 {
     BskStepAckTlm_t Ack;
@@ -246,25 +229,12 @@ static void FCS_StepAck(const BskSensorFrame_Payload_t *Sensor)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
  * One control step: measured rate in, commanded torque out, barrier ack last.
- *
- * SimTimeS and Frame pass through from the sensor frame, so the sim can match
- * every applied torque to the knowledge that produced it and stale commands
- * are visible in data rather than assumed away.
  */
-/* --------------------------------------------------------------------------
- * Mode entry, shared by the legacy FC path and the frame-stamped
- * FCS_SET_AUTHORITY: whichever clock delivers the order, one code owns the
- * rule - the refusal, the stall-clock reset, the event. It returns false only
- * for the SAFE refusal, a statement about the actuators rather than a mode to
- * cycle out of: while the freshest knowledge still shows a wheel at the limit,
- * ENABLE is refused, and ground raises the limit or waits for momentum
- * management. A stale snapshot never refuses - absence of knowledge is not
- * knowledge of a fault.
- * -------------------------------------------------------------------------- */
 
 static bool FCS_EnterEnabled(void)
 {
@@ -281,10 +251,9 @@ static bool FCS_EnterEnabled(void)
     FCS_AppData.HkTlm.Payload.CommandCounter++;
     FCS_AppData.Mode               = FCS_MODE_ENABLED;
     FCS_AppData.HkTlm.Payload.Mode = (uint8)FCS_MODE_ENABLED;
-    /* The stall clock starts over at ground's order, not where the
-     * silence left it: ENABLE into a feed that is STILL silent
-     * re-trips in two beats, which is the honest answer, not a race
-     * with the watchdog. */
+    /* The stall clock starts over at ground's order, not where the silence
+     * left it: ENABLE into a feed that is STILL silent re-trips in two beats,
+     * which is the honest answer, not a race with the watchdog. */
     FCS_AppData.StallLastFrame     = FCS_AppData.LastFrameNumber;
     FCS_AppData.SensorSilenceBeats = 0;
     CFE_EVS_SendEvent(FCS_ENABLE_INF_EID, CFE_EVS_EventType_INFORMATION,
@@ -401,10 +370,8 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
                           FCS_AppData.Kp[2]);
     }
 
-    /* Supervisor first: the frame that proves a wheel is at its
-     * limit must not also receive torque from a rule that pushed it there.
-     * Tripping stops the rule, not the ack below - the sim's gate and the
-     * control authority are deliberately independent. */
+    /* Supervisor first: the frame that proves a wheel is at its limit must not
+     * also receive torque from a rule that pushed it there. */
     if (FCS_AppData.Mode == FCS_MODE_ENABLED && FCS_OnboardFresh(Sensor->Frame) && FCS_WheelsAtLimit())
     {
         FCS_AppData.Mode               = FCS_MODE_SAFE;
@@ -459,7 +426,8 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
     FCS_StepAck(Sensor);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void FCS_HandleSetGain(const CFE_SB_Buffer_t *BufPtr)
 {
@@ -543,9 +511,11 @@ static void FCS_HandleSetGain(const CFE_SB_Buffer_t *BufPtr)
                       Candidate[2], (unsigned long long)ApplyFrame);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void FCS_HandleSetAuthority(const CFE_SB_Buffer_t *BufPtr)
 {
@@ -647,18 +617,13 @@ static void FCS_HandleSetWheelLimit(const CFE_SB_Buffer_t *BufPtr)
                       Candidate);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
  * FCS_BURN: the ground's quota ask - force along a body axis for a duration.
- *
  * The gates here are the firmware's honest limits: finite, positive, capped
- * against absurdity, non-degenerate axis, one quota at a time. What the
- * nozzles can really do is the world's knowledge, and the world answers an
- * over-demand honestly: it saturates against the model and its truth ledger
- * records the achieved impulse. The axis is normalized onboard because the
- * wire's contract says unit.
- */
+ * against absurdity, non-degenerate axis, one quota at a time. */
 static void FCS_HandleBurn(const CFE_SB_Buffer_t *BufPtr)
 {
     const FcsBurnCmd_t *Cmd = (const FcsBurnCmd_t *)BufPtr;
@@ -742,15 +707,14 @@ static void FCS_HandleBurn(const CFE_SB_Buffer_t *BufPtr)
                       FCS_AppData.BurnAxisB[1], FCS_AppData.BurnAxisB[2], Duration, FCS_AppData.LastSimTimeS);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
-/* CFDP downlink request: relay to CF's own TX_FILE, native layout
- * (measured rule: CF reads its command payload in machine endianness, and the
- * CF-side build of the PDU is all CF's). FCS never learns CFDP - it carries
- * one file's worth of bytes into a struct CF published, keeps its own file
- * rule (keep=1: a request may not delete craft files), and counts what it
- * handed over. Whether the file exists or transfers is CF's testimony, not
- * a second opinion here. */
+/* CF reads its command payload in machine endianness, and the CF-side build of
+ * the PDU is all CF's). FCS never learns CFDP - it carries one file's worth of
+ * bytes into a struct CF published, keeps its own file rule (keep=1: a request
+ * may not delete craft files), and counts what it handed over. Whether the
+ * file exists or transfers is CF's testimony, not a second opinion here. */
 static void FCS_HandleCfdpDown(const CFE_SB_Buffer_t *BufPtr)
 {
     const FcsCfdpDownCmd_t *Cmd = (const FcsCfdpDownCmd_t *)BufPtr;
@@ -879,7 +843,8 @@ static void FCS_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static int32 FCS_AppInit(void)
 {
@@ -949,7 +914,8 @@ static int32 FCS_AppInit(void)
     return CFE_SUCCESS;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 void FCS_AppMain(void)
 {

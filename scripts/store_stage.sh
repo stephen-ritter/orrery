@@ -72,8 +72,6 @@ sweep() {
     [ -d "$stage" ] || return 0 # no build stage: no store anywhere near this boot
 
     if [ "$want" = "0" ]; then
-        # The door's path: keep, and write the marker so the intent survives the
-        # boundary between a host shell and a craft that boots in a container.
         # It holds the SCENARIO STEM and nothing else: the craft knows its own
         # scenario as a path (/work/... in a container), and the whole point of
         # the marker is that it can be matched across that boundary.

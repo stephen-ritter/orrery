@@ -1,7 +1,6 @@
 /*
- * fcs event IDs. Numbers are stable: COSMOS decodes them through the
- * generated EVS defs, so renaming a comment is free while renumbering is not.
- */
+ * fcs event IDs. Numbers are stable: COSMOS decodes them through the generated
+ * EVS defs, so renaming a comment is free while renumbering is not. / */
 #ifndef FCS_EVENTS_H
 #define FCS_EVENTS_H
 

@@ -102,18 +102,17 @@ class Part:
     # so "which organs keep files" is a registry fact (the behavior
     # registry: a piece's consequences are written once, elsewhere).
     store: "StoreCapability | None" = None
-    # The stream rule: the world->wire table lives in the
-    # registry, not in the loop's control flow. A row that STREAMS its frame
-    # names its slot in the publish order (1..N unique, no gaps - the order
-    # is hashed into the digest ledger, so it is a wire contract, not a
-    # detail; the file order already disagrees with it: gnss is row one,
-    # the OBC's own view streams first), the FACT that says whether a plant
-    # can feed it, and the loop PROVIDER that packs the container. The
-    # firmware reads none of the three - the registry digest stays blind to
-    # them on purpose, world wiring is not firmware semantics - but the
-    # loader refuses half a wire, and the loop refuses at boot a row whose
-    # fact or provider has no home: a frame that silently never streams is
-    # the poisoning doctrine drawn at the wire layer.
+    # The stream rule: the world->wire table lives in the registry, not in the
+    # loop's control flow. A row that STREAMS its frame names its slot in the
+    # publish order (1..N unique, no gaps - the order is hashed into the digest
+    # ledger, so it is a wire contract, not a detail; the file order already
+    # disagrees with it: gnss is row one, the OBC's own view streams first),
+    # the FACT that says whether a plant can feed it, and the loop PROVIDER
+    # that packs the container. The firmware reads none of the three - the
+    # registry digest stays blind to them on purpose, world wiring is not
+    # firmware semantics - but the loader refuses half a wire, and the loop
+    # refuses at boot a row whose fact or provider has no home: a frame that
+    # silently never streams is the poisoning doctrine drawn at the wire layer.
     stream_slot: int = 0
     presence: str = ""
     provider: str = ""

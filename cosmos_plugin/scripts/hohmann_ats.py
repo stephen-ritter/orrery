@@ -57,10 +57,7 @@ BURN1_N, BURN1_S = 50.0, 36.0  # prograde at T1: raises apoapsis ~42.7 km
 BURN2_N, BURN2_S = 50.0, 34.0  # at apoapsis: circularizes (-Y is prograde there)
 BURN3_N, BURN3_S = 50.0, 240.0  # the dry door: priced ~12.2 kg against ~1.9 kg left
 T1 = 240  # the header rule: body +Y is near-prograde through the first orbit
-# (0.0615 deg/s drift). 240, not the bench's 60: measured, a Script Runner
-# ceremony (VM boot, bucket stage, CFDP ack, table ladder) lands near sim
-# ~110 - an entry tagged earlier than START_ATS fires late and off-point;
-# 11 deg off prograde costs 2 % of dv1, well inside the verdicts.
+# (0.0615 deg/s drift).
 COAST_TO_ASK_S = 280  # T2 -> T3: circularize, CONFIRM, then ask for more than the tank
 FLIP_TOLERANCE_S = 60.0
 FALL_FRAMES, FALL_DROP_M = 15, 10.0  # the measured apoapsis rule: stopped AND keeps stopped
@@ -145,8 +142,6 @@ def compose_ats(
     head += description.encode()[:32].ljust(32, b"\x00")
     assert len(head) == 64
     tbl = struct.pack(">3I", 0, 0, buff) + ATS_NAME.encode().ljust(40, b"\x00")
-    # The header names the REGISTERED table (SC.ATS_TBL1), not the file - the craft's
-    # loader validates this field (measured: a filename here draws "tbl=[unknown]:
     # Unable to read std header", 0xc8000005).
     return head + tbl + body
 
@@ -307,10 +302,9 @@ image = compose_ats(
 assert len(image) == 16116, f"image is {len(image)} B, the ATS contract says 16116"
 
 # The CFDP plugin reads a PUT source from its staging root: the config bucket's
-# DEFAULT/targets_modified/CFDP/tmp (plugin.txt root_path default) - and that is
-# exactly the prefix the Script Runner's own bucket identity may write. Measured
-# on this orrery: a get_client() write there plus a bare-name cfdp_put lands on
-# the craft FILESTORE_SUCCESS / DATA_COMPLETE. No privileged doors.
+# DEFAULT/targets_modified/CFDP/tmp (plugin.txt root_path default) - and that
+# is exactly the prefix the Script Runner's own bucket identity may write. No
+# privileged doors.
 Bucket.get_client().put_object("config", f"DEFAULT/targets_modified/CFDP/tmp/{ATS_FILE}", image)
 say(f"staged config:DEFAULT/targets_modified/CFDP/tmp/{ATS_FILE} ({len(image)} B)")
 connect_interface("CFDP_INT")  # idempotent; orrery leaves it connected, a cold stack may not
@@ -328,10 +322,8 @@ flat = {k: v for k, v in (fin.get("indication") or fin).items()} if isinstance(f
 say(f"cfdp: txn {txn}; file_status={flat.get('file_status')} delivery={flat.get('delivery_code')}")
 assert flat.get("file_status") in ("FILESTORE_SUCCESS", None), f"the craft refused the file: {flat}"
 
-# 2. the ceremony: LOAD, VALIDATE, ACTIVATE - plain dictionary commands, the
-#    generated defs carry the union payloads the codegen now promotes. None
-#    of these carries burn information; the mission's content was fixed at
-#    compose time, above.
+# 2. the ceremony:
+# generated defs carry the union payloads the codegen now promotes.
 connect_interface("GS_TCP_INT")  # idempotent; the command path for the ceremony
 tbl0 = tbl_hk()
 for attempt in range(3):
@@ -358,9 +350,10 @@ for attempt in range(3):
         f"validate refused (attempt {attempt + 1}, {verdict or 'timeout'}, load rc={r}): "
         "aborting the refused buffer, reloading"
     )
-    # Measured rule (the bench's first ATS flight): a validation the craft refused leaves
-    # the table waiting on that buffer and the next LOAD answers "load in progress" -
-    # the recovery is to abort the refused load, then load again.
+    # Measured rule (the bench's first ATS flight): a validation the craft
+    # refused leaves the table waiting on that buffer and the next LOAD answers
+    # "load in progress" - the recovery is to abort the refused load, then load
+    # again.
     cmd("SAT_CHIEF", "CFE_TBL_ABORT_LOAD", {"TABLE_NAME": ATS_NAME})
 else:
     raise RuntimeError(f"SC never validated the ATS image (tbl hk={tbl0})")
@@ -471,10 +464,7 @@ require(
     t_flip is not None and abs(t_flip - T2) <= FLIP_TOLERANCE_S,
     f"fall confirmed near the tag: t={t_flip} vs T2={T2}",
 )
-# Burn-1 tolerance 10, not burn 2's 5, measured on run 45: the craft OPENED burn 1
-# at t=241.0 (EVS, +1 frame off the tag - the stored plan itself was exact); the
-# world's fuel ledger first moved at 247 - the first burn rides the allocation
-# pipeline. Burn 2 (mid-coast, warm pipeline) held the strict 5.
+# Burn 2 (mid-coast, warm pipeline) held the strict 5.
 require(
     fuel_t1 is not None and abs(fuel_t1 - T1) <= 10,
     f"burn 1 fired on its tag: fuel moved at t={fuel_t1} (T1={T1})",

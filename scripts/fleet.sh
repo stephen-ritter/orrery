@@ -166,10 +166,11 @@ scenario_up() {
     if grep -qE '^[[:space:]]*\[\[camera\]\]' "$SCENARIO" 2>/dev/null; then
         case "$RENDERER" in
         scryer)
-            # orrery-door squat guard: the world's REP connects to tcp/5556 (the renderer
-            # owns it), so a listener here BEFORE anything starts is a renderer
-            # squatting from a dead world - it would accept the world's connect
-            # with a silent scene (measured: a silent stall mid-flight).
+            # orrery-door squat guard: the world's REP connects to tcp/5556
+            # (the renderer owns it), so a listener here BEFORE anything starts
+            # is a renderer squatting from a dead world - it would accept the
+            # world's connect with a silent scene (measured: a silent stall
+            # mid-flight).
             if ss -tln | grep -qE ':5556([[:space:]]|$)'; then
                 echo "[$STEM] tcp/5556 already has a listener: clear the squatting renderer" >&2
                 echo "        (pkill -x scryer; scripts/renderer.sh down; docker ps for a stray)" >&2
@@ -279,18 +280,13 @@ scenario_up() {
     fi
     uv run python -m codegen.emit_store --scenario "$SCENARIO" || return 1
 
-    # A fresh craft boots an empty store: /cf/img and the manifest live in
-    # the host build tree and survive every `down`, so a swapped-in scenario
-    # would adopt the previous world's frames - a boot census of files this
-    # world never made, and a craft refusing its own captures as
-    # over-capacity.
     # The rule lives in scripts/store_stage.sh; this door calls it beside the
     # craft's own boot script (orrery_defs/cpu1/container-start), because a
-    # bench that runs its own craft never passes through `up`. Clearing
-    # before compose touches anything keeps the handover clean, and it is
-    # where the operator's override is translated: FRESH_STORE cannot cross a
-    # `docker` boundary, so `up` writes cf/KEEP_STORE with the scenario stem
-    # it was seeded for, and a fresh `up` clears a stale one.
+    # bench that runs its own craft never passes through `up`. Clearing before
+    # compose touches anything keeps the handover clean, and it is where the
+    # operator's override is translated: FRESH_STORE cannot cross a `docker`
+    # boundary, so `up` writes cf/KEEP_STORE with the scenario stem it was
+    # seeded for, and a fresh `up` clears a stale one.
     CF_STAGE="cfs_mission/mission/build/exe/cpu1/cf"
     if [ "$FACTORY" = 1 ]; then
         # an empty store is a scenario fact in EVERY plane orrery flies
@@ -594,13 +590,12 @@ case "$command" in
     up)
         [ $# -ge 1 ] || { echo "usage: fleet.sh up <scenario.toml> [--port-base N]" >&2; exit 2; }
         # No image or mission builds happen here: compose.yml carries them
-        # (image `build:` and the mission init service). Orrery flies what
-        # this tree built (scripts/firmware.sh); `down` and `status` stay
-        # available for stale fleets without that check. A cold machine is
-        # the one tree with nothing to vouch for - nothing built and nothing
-        # flying - so the rule lives where it bites: the per-bird boot gate
-        # after the init, which refuses any binary that cannot account for
-        # this tree.
+        # (image `build:` and the mission init service). Orrery flies what this
+        # tree built (scripts/firmware.sh); `down` and `status` stay available
+        # for stale fleets without that check. A cold machine is the one tree
+        # with nothing to vouch for - nothing built and nothing flying - so the
+        # rule lives where it bites: the per-bird boot gate after the init,
+        # which refuses any binary that cannot account for this tree.
         if [ -x "cfs_mission/mission/build/exe/cpu1/core-cpu1" ] ||
                 "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -q orrery-; then
             bash "$REPO/scripts/firmware.sh" check

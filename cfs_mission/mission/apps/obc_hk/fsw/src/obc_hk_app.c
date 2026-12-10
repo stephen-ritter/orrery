@@ -1,10 +1,7 @@
 /*
- * obc_hk: the spacecraft's own housekeeping (see obc_hk_app.h).
- *
- * Passive by design: every field is either a count of a packet this app
- * watched on the bus or a mirror of the freshest report. The app asks
- * nothing of the apps it watches, so its liveness is independent of theirs.
- */
+ * obc_hk: the spacecraft's own housekeeping (see obc_hk_app.h). Passive by
+ * design: every field is either a count of a packet this app watched on the
+ * bus or a mirror of the freshest report. */
 
 #include <math.h>
 #include <string.h>
@@ -16,7 +13,8 @@
 
 OBC_HK_AppData_t OBC_HK_AppData;
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /** One source's age in world frames against the watermark (sentinel if
  *  the source has never been seen; clamped one short of the sentinel). */
@@ -32,19 +30,18 @@ static uint32 OBC_HK_Age(uint64 Watermark, uint64 Last)
     return (Age > 0xFFFFFFFEull) ? 0xFFFFFFFEu : (uint32)Age;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void OBC_HK_SendHk(void)
 {
-    /* Staleness ages first: the whole set is measured against one
-     * newest-known frame, so the SHAPE of the numbers is the diagnosis.
-     * One age climbing = that instrument's stream. All ages frozen while
-     * this packet keeps flowing = the world itself went silent, the
-     * frozen-mirror reading promoted to onboard state. The payload struct
-     * IS the image: every handler filled it as traffic arrived, so a report
-     * is an age, a stamp and a send - nothing else to assemble, nothing to
-     * drift. MissionClockS belongs to the frame handler: the reading must
-     * come from a frame's wake, not from this send. */
+    /* One age climbing = that instrument's stream. All ages frozen while this
+     * packet keeps flowing = the world itself went silent, the frozen-mirror
+     * reading promoted to onboard state. The payload struct IS the image:
+     * every handler filled it as traffic arrived, so a report is an age, a
+     * stamp and a send - nothing else to assemble, nothing to drift.
+     * MissionClockS belongs to the frame handler: the reading must come from a
+     * frame's wake, not from this send. */
     uint64 Watermark = OBC_HK_AppData.LastFrameSensor;
 
     if (OBC_HK_AppData.LastFrameOnboard > Watermark)
@@ -64,7 +61,8 @@ static void OBC_HK_SendHk(void)
     CFE_SB_TransmitMsg(CFE_MSG_PTR(OBC_HK_AppData.HkTlm.TelemetryHeader), true);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void OBC_HK_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
 {
@@ -105,7 +103,8 @@ static void OBC_HK_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static int32 OBC_HK_AppInit(void)
 {
@@ -177,7 +176,8 @@ static int32 OBC_HK_AppInit(void)
     return CFE_SUCCESS;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 void OBC_HK_AppMain(void)
 {

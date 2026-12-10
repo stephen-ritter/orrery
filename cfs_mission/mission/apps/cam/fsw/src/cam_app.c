@@ -1,11 +1,9 @@
 /*
  * cam: camera payload command surface (see cam_app.h for the contract).
- *
  * Validation lives here because refusal must be a flight-software decision
  * with an event line and a counter, not a sim-side shrug: the ground hears
  * "rejected, here is why" on EVS whether or not the frame would have made it
- * across the airgap.
- */
+ * across the airgap. / */
 
 #include <math.h> /* isfinite, for the SET_CONFIG rate guard */
 #include <string.h>
@@ -18,7 +16,8 @@
 
 CAM_AppData_t CAM_AppData;
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void CAM_SendHk(void)
 {
@@ -35,22 +34,11 @@ static void CAM_SendHk(void)
     CFE_SB_TransmitMsg(CFE_MSG_PTR(CAM_AppData.HkTlm.TelemetryHeader), true);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * Egress one accepted config to the sim (via bsk_link) and account for it.
- *
- * The stamp is the newest sensor frame's sim time and frame number: "this
- * config was commanded while the vehicle believed it was at t=..." The sim
- * applies at the next frame boundary, so the stamp is attribution, not a
- * deadline - the command surface owns no delivery guarantee, and honesty about that is the
- * whole reason CamState exists as a separate record.
- *
- * Pulse is the shutter-pulse edge: 1 rides ONE frame (the SNAP command's),
- * never the steady state. There is no pending flag to clear, because the
- * forward is edge-driven - SET_CONFIG forwards 0, SNAP forwards 1 - so a
- * re-sent or re-transmitted config frame cannot conjure a second snapshot.
- */
+ * Egress one accepted config to the sim (via bsk_link) and account for it. */
 static void CAM_ForwardConfig(uint8 Pulse)
 {
     BskCamConfigTlm_t Config;
@@ -87,7 +75,8 @@ static void CAM_ForwardConfig(uint8 Pulse)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void CAM_HandleSetConfig(const CFE_SB_Buffer_t *BufPtr)
 {
@@ -114,9 +103,7 @@ static void CAM_HandleSetConfig(const CFE_SB_Buffer_t *BufPtr)
      * - shutter beyond on/off is a schema disagreement, not a value;
      * - camera id 0 names no camera ([[camera]] ids start at 1);
      * - rate <= 0 or non-finite is a divide-by-zero one layer before the
-     *   hardware could take it. The sim door refuses again on the same rule:
-     *   both sides of the airgap guard the modulo, because the cost of one
-     *   side being stale is a dead vehicle. */
+     * hardware could take it. */
     if (Shutter > 1 || CameraId == 0 || !isfinite(Rate) || Rate <= 0.0 || Rate > CAM_RENDER_RATE_MAX)
     {
         CAM_AppData.HkTlm.Payload.CommandErrorCounter++;
@@ -143,21 +130,13 @@ static void CAM_HandleSetConfig(const CFE_SB_Buffer_t *BufPtr)
                       (unsigned long long)CAM_AppData.LastFrame);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 /**
- * FC 2 SNAP - the shutter pulse: "look now" with no argument.
- *
- * The camera is the one this app already commands (CameraId), at the rate it
- * already runs; only the Pulse edge is new. This side does not open anything
- * or count any delivery - it forwards one config frame carrying the edge and
- * tallies the ASK. The sim door owns the shutter, the out-of-cadence send,
- * and the CamState.Snapshots counter that measures what actually left; a
- * pulse with no delivery is CAM_HK saying one and CamState saying zero, which
- * is exactly the divergence the ground was built to screen. Refused before
- * any SET_CONFIG: CameraId 0 is a sentinel that no camera exists, and pulsing
- * camera 0 would be the app guessing at TOML it never read.
- */
+ * FC 2 SNAP - the shutter pulse: "look now" with no argument. The camera is
+ * the one this app already commands (CameraId), at the rate it already runs;
+ * only the Pulse edge is new. */
 static void CAM_HandleSnap(void)
 {
     if (CAM_AppData.CameraId == 0)
@@ -180,7 +159,8 @@ static void CAM_HandleSnap(void)
                       (unsigned long long)CAM_AppData.LastFrame);
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static void CAM_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
 {
@@ -223,7 +203,8 @@ static void CAM_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
     }
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 static int32 CAM_AppInit(void)
 {
@@ -280,7 +261,8 @@ static int32 CAM_AppInit(void)
     return CFE_SUCCESS;
 }
 
-/* -------------------------------------------------------------------------- */
+/* --------------------------------------------------------------------------
+ */
 
 void CAM_AppMain(void)
 {

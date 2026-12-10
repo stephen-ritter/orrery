@@ -1,7 +1,6 @@
 /*
- * obc_hk event IDs. Numbers are stable, like every other app's: COSMOS
- * decodes them through the generated EVS defs.
- */
+ * obc_hk event IDs. Numbers are stable, like every other app's: COSMOS decodes
+ * them through the generated EVS defs. / */
 #ifndef OBC_HK_EVENTS_H
 #define OBC_HK_EVENTS_H
 

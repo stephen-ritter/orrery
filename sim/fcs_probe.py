@@ -287,13 +287,8 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError("disabled FCS issued torque")
                     stage = "enable"
                     if args.start_frame:
-                        # The stamp anchors now: send one frame EARLY and
-                        # the craft enters authority on the wake processing
-                        # the stamped frame - arrival decides only whether
-                        # the order was early enough (the SET_GAIN lesson,
-                        # repeated for the loop's other switch). The drift
-                        # guard keeps its old meaning: sending this late
-                        # still names a client that joined too late.
+                        # The drift guard keeps its old meaning: sending this
+                        # late still names a client that joined too late.
                         drift = log.max_frame - (args.start_frame - 1)
                         if drift > 2:
                             raise AssertionError(
@@ -432,23 +427,15 @@ def main(argv: list[str] | None = None) -> int:
                         raise AssertionError(
                             f"frame {frame}: echo {applied} != bus torque {torque}"
                         )
-                # ADVANCE TO RETUNE when SET_GAIN can be anchored. Every
-                # exact-bytes rule check above ran on every arriving sample -
-                # what must NOT check the send is the arrival of an FCS_HK
-                # sample: its 7.8 s poll PHASE is a container-boot artifact,
-                # and gating on it let a mission rebuild silently move the
-                # SET_GAIN frame and re-roll a frozen digest (a measured lesson,
-                # retirement of 25fc027b). Anchored: send on exactly this
-                # beacon frame, loud failure if the window was missed.
+                # ADVANCE TO RETUNE when SET_GAIN can be anchored. Anchored:
+                # send on exactly this beacon frame, loud failure if the window
+                # was missed.
                 anchored = bool(args.gain_frame)
-                # The stamp does the anchoring now: the client sends EARLY
-                # (one frame before the rule's frame) and fcs enters the gain
-                # on the wake that processes the stamped frame. Arrival was
-                # once the physics' clock - the anchored twin measured both
-                # digests the coin could land on, differing at exactly this
-                # frame - and arrival order is the last thing the rule may
-                # depend on. The drift guard keeps its old meaning: sending
-                # this late still names a client that joined too late.
+                # The stamp does the anchoring now: the client sends EARLY (one
+                # frame before the rule's frame) and fcs enters the gain on the
+                # wake that processes the stamped frame. The drift guard keeps
+                # its old meaning: sending this late still names a client that
+                # joined too late.
                 anchor_ready = anchored and log.max_frame >= args.gain_frame - 1
                 if anchor_ready:
                     drift = log.max_frame - (args.gain_frame - 1)

@@ -54,10 +54,8 @@ run_cli setpassword >/dev/null 2>&1 || true
 # Every load here is forced: unload first (a not-loaded plugin is not an
 # error), then load. Same-version `cli load` prints "No version change
 # detected" and skips plugin.txt reprocessing, so a gem rebuilt at the same
-# version would never be re-extracted.
-#
-# GEM_VERSION names what is installed: bump it whenever plugin.txt or the
-# generated defs change.
+# version would never be re-extracted. GEM_VERSION names what is installed:
+# bump it whenever plugin.txt or the generated defs change.
 GEM_VERSION=0.1.38
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
@@ -65,8 +63,8 @@ docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-
     sh -c "cd /p && VERSION=$GEM_VERSION gem build openc3-cosmos-orrery.gemspec \
            --output=/p/openc3-cosmos-orrery-$GEM_VERSION.gem" >/dev/null
 
-# cwd ($REPO) is mounted as /openc3/local by `openc3.sh cli`
-# Unload by the versioned name the registry carries (openc3-cosmos-orrery-<ver>.gem__<n>),
+# cwd ($REPO) is mounted as /openc3/local by `openc3.sh cli` Unload by the
+# versioned name the registry carries (openc3-cosmos-orrery-<ver>.gem__<n>),
 # never the incoming version's name: an unload of a name the registry does not
 # carry is a silent no-op and the old entry survives the load beside it.
 for ENTRY in $(run_cli list DEFAULT 2>/dev/null \

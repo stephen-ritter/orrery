@@ -45,7 +45,7 @@ SCREEN_NAME = "carries.txt"
 
 
 class ScreenDoorError(ValueError):
-    """The screen cannot be written honestly for this vehicle."""
+    """ The screen cannot be written honestly for this vehicle."""
 
 
 @dataclass(frozen=True)

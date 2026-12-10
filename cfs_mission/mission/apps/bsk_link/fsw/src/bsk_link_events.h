@@ -1,6 +1,5 @@
 /*
- * bsk_link event identifiers.
- */
+ * bsk_link event identifiers. / */
 
 #ifndef BSK_LINK_EVENTS_H
 #define BSK_LINK_EVENTS_H

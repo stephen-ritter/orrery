@@ -161,11 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     # Cadence (spam), in wall seconds from connect; the paced sim keeps these
     # ~= sim seconds. The close waits for the boot stream to end (firstPass
     # streams 11 renders past every check, so closing earlier would grade the
-    # shutter against a pattern it does not own). The ghost-camera order is a
-    # deliberate divergence: the app must accept a well-formed command for a
-    # camera this craft does not have - it cannot know the fit - and only the
-    # simulator refuses, so CAM_HK says camera=7 while CamState keeps
-    # answering camera=1.
+    # shutter against a pattern it does not own).
     sends = {
         20.0: ("accept-close", (0, 1, 4.0)),
         34.0: ("accept-reopen", (1, 1, 4.0)),
@@ -174,12 +170,11 @@ def main(argv: list[str] | None = None) -> int:
         42.0: ("ghost-eye", (1, 7, 2.0)),
         45.0: ("accept-restore", (1, 1, 2.0)),
     }
-    # The two-camera script: every order is well-formed (refusals belong to
-    # the command run), each camera gets its own cadence, and the
-    # closing/reopening targets camera 2 while camera 1 holds a DIFFERENT
-    # commanded pair, so the audit can prove camera 1 never blinked. One
-    # commanded pair per vehicle: this proves the pair follows the named
-    # camera, not the other way round.
+    # The two-camera script: every order is well-formed (refusals belong to the
+    # command run), each camera gets its own cadence, and the closing/reopening
+    # targets camera 2 while camera 1 holds a DIFFERENT commanded pair, so the
+    # audit can prove camera 1 never blinked. One commanded pair per vehicle:
+    # this proves the pair follows the named camera, not the other way round.
     sends_twins = {
         18.0: ("eye2-open", (1, 2, 3.0)),
         28.0: ("eye1-fast", (1, 1, 2.5)),
@@ -188,14 +183,13 @@ def main(argv: list[str] | None = None) -> int:
     }
     if args.mode == "twins":
         sends = sends_twins
-    # The pulse script: the bench scenario declares the outlet door
-    # pulse-only (record_mode = "snap"), so the cadence
-    # never admits anything and every frame that lands is a pulse's doing.
-    # The first pulse fires while the camera streams; the second fires after
-    # the shutter closes: it opens the shutter, delivers one frame, and
-    # closes it again. The pre-pulse line records what the device had already
-    # captured, so the run can prove the pulse's frame is newer than the ask,
-    # never an old file handed over early.
+    # The pulse script: the bench scenario declares the outlet door pulse-only
+    # (record_mode = "snap"), so the cadence never admits anything and every
+    # frame that lands is a pulse's doing. The first pulse fires while the
+    # camera streams; the second fires after the shutter closes: it opens the
+    # shutter, delivers one frame, and closes it again. The pre-pulse line
+    # records what the device had already captured, so the run can prove the
+    # pulse's frame is newer than the ask, never an old file handed over early.
     sends_snap = {8.0: ("stream-open", (1, 1, 1.0)), 48.0: ("shutter-close", (0, 1, 1.0))}
     pulses = {30.0: "pulse-open-leg", 55.0: "pulse-closed-leg"}
     sent: list[str] = []

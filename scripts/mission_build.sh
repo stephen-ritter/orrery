@@ -94,14 +94,10 @@ exec "$RUNTIME" run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
     bash -c 'set -euo pipefail
         cd /work
         scripts/fetch_cfs.sh
-        # The container gets its OWN edslink cache (build-fsw). The one at
-        # edslink/build belongs to the host - it carries the CPython binding
-        # the tests import, and a CMake cache refuses to be reinterpreted from
-        # a different path, so a container that configured it poisoned every
-        # host build afterwards (and vice versa: measured, both directions).
-        # Static archives rebuilt here cost seconds and are byte-identical;
-        # edslink/build.sh now also refuses across worlds if anyone routes it
-        # back into the shared directory by hand.
+        # The container gets its OWN edslink cache (build-fsw). Static archives
+        # rebuilt here cost seconds and are byte-identical; edslink/build.sh
+        # now also refuses across worlds if anyone routes it back into the
+        # shared directory by hand.
         export EDSLINK_BUILD_DIR=/work/edslink/build-fsw
         cd cfs_mission
         exec ./build.sh "$1"' _ "$VERB"

@@ -163,8 +163,6 @@ def test_declared_mask_reads_the_manifest_not_the_wire() -> None:
     # wheel speeds, ST quaternion, CSS cosines and the magnetic field, so the
     # effector is in the list; the IMU is not, because its bytes ride the
     # barrier's SENSOR frame and a vehicle with only an IMU streams no bundle.
-    # A row that claimed otherwise would cry SILENT at every boot of a vehicle
-    # that is honestly fitted - and an alarm nobody trusts is worse than none.
     assert by_name["onboard"].bskforge_types == (
         "reactionWheels",
         "starTracker",
@@ -274,9 +272,9 @@ def test_the_handshake_round_trips_through_the_mission_schema() -> None:
     assert frame.declared_bits == 0b101
     assert frame.registry_hash == "f0b0bfb6"
     assert frame.declared_ids == (0b1, 0, 0, 0)
-    # hardware presence: a 64-bit mask that must survive the 32-bit
-    # fields around it - a truncation here would silently unbolt every
-    # instrument past the 32nd catalog type
+    # hardware presence: a 64-bit mask that must survive the 32-bit fields
+    # around it - a truncation here would silently unbolt every instrument past
+    # the 32nd catalog type
     assert frame.declared_types == 0x2A
     wide = decode_fit_manifest(bytes(encode_fit_manifest(1.0, 2, 0, "f0b0bfb6", [], 1 << 40)))
     assert wide.declared_types == 1 << 40

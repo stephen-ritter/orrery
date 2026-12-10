@@ -76,12 +76,12 @@ APOAPSIS_AXIS = (0.0, -1.0, 0.0)
 
 T1 = 60  # s - the first tag. The era's header is rule here: "+Y-body near t=0 is
 # inertial prograde" - a born-quiet body keeps inertial axes while the CRAFT
-# moves, so the impulse is off-prograde by the orbit angle n*T1. Flight 3
-# measured the price: T1=480 (29.5 deg off) spent only 10.1 of 11.6 m/s along
-# v, bought 37.4 km instead of 42.7, and the 5.7 m/s radial turn rotated the
-# apsis 223 s early (~39 s per m/s radial). T1=60 holds the angle to 3.7 deg
-# (~29 s of apsidal bias, inside FLIP_TOLERANCE_S) and the ladder demonstrably
-# completes by sim t~16 (three flights, one send): 44 s of margin.
+# moves, so the impulse is off-prograde by the orbit angle n*T1. T1=480 (29.5
+# deg off) spent only 10.1 of 11.6 m/s along v, bought 37.4 km instead of 42.7,
+# and the 5.7 m/s radial turn rotated the apsis 223 s early (~39 s per m/s
+# radial). T1=60 holds the angle to 3.7 deg (~29 s of apsidal bias, inside
+# FLIP_TOLERANCE_S) and the ladder demonstrably completes by sim t~16 (three
+# flights, one send): 44 s of margin.
 CONFIRM_COAST_S = 240.0  # s of circular orbit a confirmation r must hold inside
 COAST_TO_ASK_S = 280  # s between the circularization tag and the over-priced ask
 
@@ -323,13 +323,11 @@ def main(argv: list[str] | None = None) -> int:
             w.starts += 1
             _send(client, sc_start_ats(pkts["SC_CMD"]))
 
-    # Half an orbit will not hurry, but the HARNESS will: verify.sh kills a gate
-    # at GATE_TIMEOUT (3600 s) and a killed python loses whatever its stdout
-    # buffer had not carried, so a stall that runs past the gate is reported as
-    # a TIMEOUT with no testimony at all - which is exactly how the
-    # failure arrived. Reporting one's own failure is the bench's job: this is
-    # deliberately shorter than the gate, and the sim-time deadline above fires
-    # long before this one on any flight that has stopped making sense.
+    # Half an orbit will not hurry, but the HARNESS will: verify.sh kills a
+    # gate at GATE_TIMEOUT (3600 s) and a killed python loses whatever its
+    # stdout buffer had not carried, so a stall that runs past the gate is
+    # reported as a TIMEOUT with no testimony at all - which is exactly how the
+    # failure arrived.
     deadline = time.monotonic() + 2700.0
     try:
         while time.monotonic() < deadline and w.stage not in ("done", "stuck"):
@@ -495,12 +493,12 @@ def main(argv: list[str] | None = None) -> int:
                         f"truth stream: SILENT {now - w.stalled_since:.0f} s wall - t "
                         "frozen; the coast verdicts wait for the stream to move again"
                     )
-                # Apoapsis by measurement, stall-proof (flight 2's lesson): the orbit
-                # stopped rising AND KEEPS stopped. The sign-flip rule fired once on a
-                # resumed stream handing over a single rdot~0 frame; fifteen consecutive
-                # frames of >= FALL_MARGIN_M fall is a fall the world has to mean. The
-                # detector lands margin-sag + FALL_FRAMES after true apoapsis (~30 s),
-                # which FLIP_TOLERANCE_S absorbs; the physics stays the rule.
+                # The sign-flip rule fired once on a resumed stream handing
+                # over a single rdot~0 frame; fifteen consecutive frames of >=
+                # FALL_MARGIN_M fall is a fall the world has to mean. The
+                # detector lands margin-sag + FALL_FRAMES after true apoapsis
+                # (~30 s), which FLIP_TOLERANCE_S absorbs; the physics stays
+                # the rule.
                 if w.flip_t is None:
                     if w.r_max - rn >= FALL_MARGIN_M:
                         w.fall_frames += 1
