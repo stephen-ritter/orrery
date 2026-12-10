@@ -21,6 +21,18 @@ COMPOSE_BASE="${COMPOSE:-docker compose -f $REPO/compose.yml -p orrery}"
 COMPOSE="$COMPOSE_BASE"
 STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 DURATION="${DURATION:-600}"
+# RENDERER picks what answers the world's scene socket (tcp/5556) when a
+# scenario carries [[camera]]. Default the previous renderer: the the renderer pin-pinned patience
+# build, through the compose camera profile, exactly as always. RENDERER=scryer
+# leaves that profile DOWN - the service is the previous renderer-shaped (Unity libraries, a
+# read-only mount of a licensed unpack, and an X server a headless renderer has
+# no use for) - and expects SCRYER_BIN to be staged on tcp/5556 by the caller.
+# The squat guard still runs either way: a hand-staged renderer is only excused
+# by declaring its live pid (SCRYER_PID), so the listener on the port always has
+# an answerable owner.
+RENDERER="${RENDERER:-the previous renderer}"
+SCRYER_BIN="${SCRYER_BIN:-}"
+SCRYER_PID="${SCRYER_PID:-}"
 # Factory face: ORRERY_FACTORY=1 flies every
 # vehicle on ITS OWN build plane (mission/build-<vehicle>), built, stamped
 # and gated per bird; unset flies the shared all-parts union exactly as
@@ -165,21 +177,48 @@ scenario_up() {
     # scripts/the fetch script; asking HERE, before any container starts, is
     # what turns "the camera service mounted an empty directory" into one
     # actionable line.
+    local declared_scryer=""
     if grep -qE '^[[:space:]]*\[\[camera\]\]' "$SCENARIO" 2>/dev/null; then
-        export COMPOSE_PROFILES=camera
-        viz_bin="$(sed -n 's/^binary = "\([^"]*\)".*/\1/p' "$REPO/the renderer pin")"
-        if [ ! -x "$REPO/$viz_bin" ]; then
-            echo "[$STEM] scenario carries [[camera]] but $viz_bin is not here:" >&2
-            echo "        run scripts/the fetch script first (the renderer pin pins the renderer)" >&2
-            return 1
+        if [ "$RENDERER" = scryer ]; then
+            # The swap under test. The world's side is untouched: same socket,
+            # same Basilisk message stream, same wait-for-greeting in
+            # vizInterface - only the process behind 5556 differs, and it needs
+            # no X server because it renders offscreen. So the compose profile
+            # stays down (it would boot the previous renderer), and the renderer is the
+            # caller's to stage and to tear down. That trade is exactly why the
+            # squat guard below is not negotiable: a hand-staged renderer that
+            # outlives its world is the measured silent stall this guard exists
+            # to refuse, whoever it is.
+            if [ ! -x "$SCRYER_BIN" ]; then
+                echo "[$STEM] RENDERER=scryer but SCRYER_BIN='$SCRYER_BIN' is not an executable:" >&2
+                echo "        cargo build --release -p scryer, then point SCRYER_BIN at it" >&2
+                return 1
+            fi
+            # A staged renderer is a listener, so the guard below needs to know
+            # whom it is looking at. SCRYER_PID is an ANSWERABLE declaration:
+            # the process must be alive right now, or the listener on the port
+            # is somebody else and the guard keeps its teeth.
+            if [ -n "${SCRYER_PID:-}" ] && kill -0 "$SCRYER_PID" 2>/dev/null; then
+                declared_scryer=1
+                echo "[$STEM] renderer=scryer: tcp/5556 is OUR renderer, pid $SCRYER_PID"
+            fi
+            echo "[$STEM] renderer=scryer: camera profile stays down, world expects $SCRYER_BIN on tcp/5556"
+        else
+            export COMPOSE_PROFILES=camera
+            viz_bin="$(sed -n 's/^binary = "\([^"]*\)".*/\1/p' "$REPO/the renderer pin")"
+            if [ ! -x "$REPO/$viz_bin" ]; then
+                echo "[$STEM] scenario carries [[camera]] but $viz_bin is not here:" >&2
+                echo "        run scripts/the fetch script first (the renderer pin pins the renderer)" >&2
+                return 1
+            fi
         fi
-        # yard-door squat guard: the world's REP DIALS tcp/5556 (the previous renderer owns
-        # it), so a listener here BEFORE anything starts is a renderer
+        # yard-door squat guard: the world's REP DIALS tcp/5556 (the renderer
+        # owns it), so a listener here BEFORE anything starts is a renderer
         # squatting from a dead world - it would accept the world's dial
         # with a deaf scene (measured: a silent stall mid-flight).
-        if ss -tln | grep -qE ':5556([[:space:]]|$)'; then
+        if [ -z "${declared_scryer:-}" ] && ss -tln | grep -qE ':5556([[:space:]]|$)'; then
             echo "[$STEM] tcp/5556 already has a listener: sweep the squatting renderer" >&2
-            echo "        (docker ps for a stray the previous renderer; pkill -9 -x the previous renderer.x86_64)" >&2
+            echo "        (docker ps for a stray the previous renderer; pkill -9 -x the previous renderer.x86_64; pkill -x scryer)" >&2
             return 1
         fi
     fi
