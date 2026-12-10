@@ -1,34 +1,20 @@
 #!/usr/bin/env bash
-# The station's scriptrunner ACL, amended for the bench's own law.
+# Amend the OpenC3 scriptrunner key set in openc3-redis/users.acl so bench
+# scripts can command and read telemetry: the shipped ACL is script
+# bookkeeping only, while the Python SDK talks to redis directly. Additive key
+# patterns are inserted into the existing scriptrunner line; a duplicate user
+# line would stop redis. Idempotent; restarts the redis containers.
 #
-# OpenC3 7.5.1 ships a narrow `scriptrunner` key set (openc3-redis/users.acl):
-# script bookkeeping only. But the bench's acceptance pilots ARE scripts, and
-# the Python SDK talks to Redis directly (no HTTP fallback): cmd() reads the
-# target command hashes and writes the {SCOPE__CMD}TARGET stream, tlm() reads
-# the telemetry hashes and the TELEMETRY streams. Out of the box that is
-# NOPERM - a station where no script can command a craft. (The pre-pin
-# deployment never noticed because an old bootstrap had left the runtime ACL
-# broader than the file; the pinned init bootstrap enforces the
-# file, and the pilot path died exactly there, mid-burn.)
+#   scripts/cosmos_bench_acl.sh
 #
-# The bench's ruling: SR scripts fly the craft, so the sandbox must reach the
-# flight keyspace. This amends the FILE (both redis containers share the one
-# bind mount) - additive key patterns on the existing scriptrunner line; a
-# duplicate `user` line is a fatal ACL error, redis will not start twice until
-# it is merged. Idempotent: run it any time the checkout is refreshed.
-#
-#   usage: scripts/cosmos_bench_acl.sh
+# Environment: COSMOS_HOME (openc3 checkout, default ~/Projects/cosmos).
 set -euo pipefail
 
 COSMOS_HOME="${COSMOS_HOME:-$HOME/Projects/cosmos}"
 ACL="$COSMOS_HOME/openc3-redis/users.acl"
-# The pattern list as MEASURED on a flight that ran every API on it, zero NOPERM
-# (the same flight that sized this list): get_tlm_values reads {scope}__tlm__* and
-# {scope}__override__* (CvtModel._get_overrides); connect_interface reads
-# {scope}__openc3_interfaces - one ~*__openc3* covers that whole family
-# (interface_status, routers, plugin_status, and the openc3cmd streams too);
-# CFDP transactions ride DEFAULT__USER__CFDP*; Script Runner's own bookkeeping
-# wants script-locks/breakpoints/log_messages and the anycable channels.
+# Key patterns for the redis surfaces the SDK touches: telemetry and override
+# hashes, interface/router/plugin status, CFDP microservices, command and
+# decommutation tables, Script Runner bookkeeping, and anycable channels.
 NEEDLE='~*__tlm__* ~*__override__* ~*__openc3* ~*__openc3tlm__* ~*__targets ~*__stash* ~DEFAULT__USER__CFDP* ~*__COMMAND__* ~*__TELEMETRY__* ~*__DECOM__* ~*__DECOMCMD__* ~*__COMMANDCNTS__* ~*CMD* ~*ACKCMD* ~*script-locks ~*script-breakpoints ~*openc3_log_messages &__anycable__ &_action_cable_internal &script-api:*'
 
 if [ ! -f "$ACL" ]; then
@@ -41,8 +27,7 @@ if grep -qF -- '~*__openc3* ' "$ACL"; then
     exit 0
 fi
 
-# Anchor on the upstream line's own opening: insert after `resetchannels `.
-# Patterns go BEFORE the -@all section so the command set stays as shipped.
+# Anchor on the upstream line's opening; patterns go before -@all so the shipped command set stays.
 sed -i "s|resetkeys resetchannels ~running-script\*|resetkeys resetchannels ~running-script* $NEEDLE|" "$ACL"
 if ! grep -qF -- "$NEEDLE" "$ACL"; then
     echo "cosmos_bench_acl: anchor not found in $ACL - the upstream line changed; amend by hand" >&2

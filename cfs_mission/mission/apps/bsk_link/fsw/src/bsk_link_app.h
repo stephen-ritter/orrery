@@ -27,7 +27,7 @@
 #define BSK_LINK_ZMQ_CMD_ENDPOINT "tcp://127.0.0.1:5581"
 
 /** ZMQ topic of the sensor feed (first multipart frame; see sim/detumble_scenario.py).
- *  The sensor frame is the CONTROL path, the barrier's witness, so it stays
+ *  The sensor frame is the CONTROL path, the barrier's record, so it stays
  *  hand-wired here; every OBSERVABILITY frame (ONBOARD, NAVSTATE, ...) is a
  *  registry row in orrery_frames.h and needs no define in this file. */
 #define BSK_LINK_SENSOR_TOPIC "SENSOR"
@@ -75,7 +75,7 @@
  *  (boot census + every mutation). It lives OUTSIDE /cf/img - the store
  *  directory holds only requestable frames - and the ground requests
  *  /cf/manifest.txt through FCS_CFDP_DOWN by this exact name; one name, one
- *  law, both sides. Draft-and-swap like the catalog: a reader mid-fetch
+ *  rule, both sides. Draft-and-swap like the catalog: a reader mid-fetch
  *  holds the whole old inventory, never a half line. */
 #define BSK_LINK_STORE_MANIFEST      "/cf/manifest.txt"
 #define BSK_LINK_STORE_MANIFEST_PART "/cf/manifest.part"
@@ -137,7 +137,7 @@
  *  paced on, clamped to these bounds - which keeps the fast-tick win, gives
  *  the slow tick 100 ms instead of 500, and restores the measured 1.0 s/sim-s.
  *  Frame SEMANTICS are untouched - the drain still takes
- *  each frame exactly once, the burn law still rides frames, not wakes. */
+ *  each frame exactly once, the burn rule still rides frames, not wakes. */
 #define BSK_LINK_SB_DWELL_MIN_MS 5
 #define BSK_LINK_SB_DWELL_MAX_MS 500
 

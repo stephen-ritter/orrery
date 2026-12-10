@@ -1,43 +1,7 @@
-"""Control-law acceptance: the law lives in flight software, and it works.
+"""Control acceptance: the control loop lives in flight software, and it works.
 
-Full-loop, mission-in-the-loop, LOCKSTEP. Requires the running mission
-(gs_tcp :5050/:5051) and a ``detumble_scenario --zmq --pace``: the sim owns
-the clock, every sensor frame checks on its StepAck, and the sim re-writes
-the effector command EVERY tick - the torque fcs commanded for that frame,
-or zero when the loop had nothing to say. Inertness therefore has two
-proofs: the bus carries no torque while disabled, and the sim's echo
-channel (:5591) carries frame-matched BITWISE-ZERO torques - the effector
-genuinely feels zero, every frame. From a COSMOS-role ground client this
-drives and proves, in order:
-
-1. sensor telemetry flows sim -> bsk_link -> bus -> beacon, no bus torque
-   exists yet, and every echo so far is zero;
-2. FCS_HK_TLM shows Mode=DISABLED while SensorFramesReceived grows - the
-   loop hears the sensors but does not act;
-3. uplink FCS ENABLE -> EVS acknowledgement -> HK Mode=ENABLED, anchored: a
-   frame-stamped FCS_SET_AUTHORITY, authority in force on its own frame;
-4. every TORQUE_COMMAND on the beacon from the enable boundary on equals
-   -Kp * omega of the sensor frame with the same Frame number, exactly, and
-   no sensor frame goes unanswered; the echo on :5591 proves the commanded
-   torque is what the effector actually felt;
-5. uplink FCS SET_GAIN re-tunes the loop live on its STAMPED frame, from HK
-   Kp and from subsequent frames matching the NEW gain;
-6. the rate norm in onboard knowledge decays while the loop runs.
-
-Offsets and MsgIds are read from the EDS model - the same build that emits
-the COSMOS defs and the gs_tcp table - so this script cannot quietly
-disagree with either about the wire.
-
-Fleet runs add ``--start-frame``: the stage sequence advances on telemetry
-COUNTS, so an unanchored run's commands land on repeat frames - a fleet's
-later vehicles start whenever the previous client finished, and wall-clock
-jitter becomes a different ENABLE frame and a different trajectory. So both
-law-changing commands carry their anchor on the WIRE: ENABLE goes up as a
-stamped FCS_SET_AUTHORITY one frame early (a late or refused stamped entry
-FAILS the flight), and SET_GAIN carries its own ``ApplyFrame`` stamp. The
-trajectory stops being a function of arrival order. The drift guard keeps
-its meaning: a missing send-by frame still names a client that joined too
-late.
+Full-loop, mission-in-the-loop, LOCKSTEP: requires the running mission
+(gs_tcp :5050/:5051) and a ``detumble_scenario --zmq --pace``.
 """
 
 from __future__ import annotations
@@ -200,13 +164,13 @@ def applied_event_later(client: GroundClient, log: FrameLog, window_s: float = 3
     event", because they are different bugs in different processes:
 
       * LATE - the craft stamped its authority and the row simply reached the
-        ground behind the first torque row: an ordering law that is too tight;
+        ground behind the first torque row: an ordering rule that is too tight;
       * LOST - the row never arrives at all, which is what a CFE_SB pipe
         overflow does to GS_TCP.TlmPipe, and which reads exactly like a control
         loop that entered authority by some clock other than the stamp.
 
     A message that does not distinguish them sends the next reader hunting for a
-    control-law defect in a craft whose own console proves it sent the row.
+    control-rule defect in a craft whose own console proves it sent the row.
     """
     before = len(log.evs_events)
     fcs_ids = [eid for app, eid, _ in log.evs_events if app == FCS_APP]
@@ -403,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
                 first_live = min(live)
                 # Lockstep answer contract, both directions: frames before the
                 # enable are answered zero, frames from it on are answered with
-                # the law, and NO frame in between is unanswered.
+                # the rule, and NO frame in between is unanswered.
                 for frame, torque in log.torque_by_frame.items():
                     if frame < first_live and any(torque):
                         raise AssertionError(f"frame {frame}: torque before the enable boundary")
@@ -435,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
                 ]
                 if unanswered:
                     # Two explanations wear this one face, and the fix differs, so
-                    # say which the ledger rules out: (a) the flight law never
+                    # say which the ledger rules out: (a) the flight rule never
                     # published for that frame, (b) the row was published and the
                     # downlink or the reader lost it. The craft's own HK counters
                     # settle it - SensorFramesReceived and TorqueCommandsIssued
@@ -469,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
                             f"frame {frame}: echo {applied} != bus torque {torque}"
                         )
                 # ADVANCE TO RETUNE when SET_GAIN can be anchored. Every
-                # exact-bytes law check above ran on every arriving sample -
+                # exact-bytes rule check above ran on every arriving sample -
                 # what must NOT check the send is the arrival of an FCS_HK
                 # sample: its 7.8 s poll PHASE is a container-boot artifact,
                 # and gating on it let a mission rebuild silently move the
@@ -478,11 +442,11 @@ def main(argv: list[str] | None = None) -> int:
                 # beacon frame, loud failure if the window was missed.
                 anchored = bool(args.gain_frame)
                 # The stamp does the anchoring now: the client sends EARLY
-                # (one frame before the law's frame) and fcs enters the gain
+                # (one frame before the rule's frame) and fcs enters the gain
                 # on the wake that processes the stamped frame. Arrival was
                 # once the physics' clock - the anchored twin measured both
                 # digests the coin could land on, differing at exactly this
-                # frame - and arrival order is the last thing the law may
+                # frame - and arrival order is the last thing the rule may
                 # depend on. The drift guard keeps its old meaning: sending
                 # this late still names a client that joined too late.
                 anchor_ready = anchored and log.max_frame >= args.gain_frame - 1
@@ -524,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
                 # LATE (EID 25) means the client's frame of lead evaporated -
                 # the flight would fly the legacy physics again, so it fails
                 # loudly. APPLIED (EID 24) is the positive proof the staged
-                # law entered the loop ON its frame, which is the whole point
+                # rule entered the loop ON its frame, which is the whole point
                 # of stamping; anchored runs must see it before the decay
                 # stage starts grading frames against the new gain.
                 for app, eid, _text in log.evs_events:
@@ -547,7 +511,7 @@ def main(argv: list[str] | None = None) -> int:
                         # frames the staged/applied events have already slid
                         # under. No conservative skipping - that skipping
                         # existed for arrival uncertainty, and arrival is no
-                        # longer part of the law.
+                        # longer part of the rule.
                         gain_ack_frame = args.gain_frame - 1
                     stage = "decay"
                 continue

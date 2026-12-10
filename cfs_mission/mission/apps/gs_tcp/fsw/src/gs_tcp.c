@@ -72,11 +72,11 @@ static union
  * here touches the SB side, the mission keeps being told the verdict while
  * the ground stops being able to hear or speak.
  *
- * Absence law: a vehicle that references no station never streams a verdict
+ * Absence rule: a vehicle that references no station never streams a verdict
  * row, the gate never arms, and both sockets stay the always-on wire they
- * have always been - the frozen yard is untouched by configuration absence.
+ * have always been - the frozen orrery is untouched by configuration absence.
  *
- * Bypass law (bench debugging, NEVER onboard): a plant-side flag file,
+ * Bypass rule (bench debugging, NEVER onboard): a plant-side flag file,
  * re-read once per second, overrides the verdict - force-link keeps the
  * packets flowing while the world's rows keep honestly saying LOS, which is
  * exactly the picture debugging wants. Precedence is the most recent, most
@@ -94,18 +94,18 @@ static union
  * does not. A third exception here would want a very good reason.
  */
 
-/* Door law: the world's why-dark is the one authority.
+/* Door rule: the world's why-dark is the one authority.
  * A tie-less reference keeps the tail's zero sentinel - dark reads 0 while
- * visible - so this degenerates EXACTLY into the horizon-only law: same
- * crossings, same swallow-by-ordering, no new door any old yard walks
+ * visible - so this degenerates EXACTLY into the horizon-only rule: same
+ * crossings, same swallow-by-ordering, no new door any old orrery walks
  * into. The floor rides no wire and this door cannot even know the
  * threshold; it obeys the verdict, never the arithmetic. An unknown code
  * shuts (only LINK opens): obey the number, translate it on the console.
  *
- * Fail-open before the first row is the ABSENCE law, kept deliberately:
+ * Fail-open before the first row is the ABSENCE rule, kept deliberately:
  * a vehicle that references no station ships no rows by design, and a
  * door that shut without a verdict would cut every station-less truth
- * stream (the fleet twins and every digest anchor fly that law). A dead
+ * stream (the fleet twins and every digest anchor fly that rule). A dead
  * world is a bench question - plant liveness - not a door that guesses. */
 static bool GS_TCP_GateOpen(void)
 {
@@ -168,7 +168,7 @@ static void GS_TCP_SetBypass(bool Bypass, uint8 Source, const char *Why)
     {
         /* No edge: silence is the normal reading. The speaker is still
          * recorded - a file that AGREES with the boot env is nonetheless the
-         * live law, and the gate-state row should say so - but a file re-read
+         * live rule, and the gate-state row should say so - but a file re-read
          * every second must not re-announce a state that has not changed. */
         if (Source != 0)
         {
@@ -210,13 +210,13 @@ static void GS_TCP_ServiceGateFlag(void)
                                      : "back to the verdict");
 }
 
-/* Defined with the downlink transport below; the contact law here has to be able
+/* Defined with the downlink transport below; the contact rule here has to be able
  * to silence a beacon that already has rows queued. */
 static void GS_TCP_ClearAllTxFifos(void);
 
 /*
  * Read one SB packet's verdict BEFORE deciding whether this packet (or any
- * other) may cross to the ground. Ordering is the law: the row that announces
+ * other) may cross to the ground. Ordering is the rule: the row that announces
  * the dark - horizon OR margin - is itself swallowed - a real radio does not deliver the telegram saying
  * "we just fell out of range", the ground learns by going quiet - while the
  * row that announces AOS crosses first, because reacquisition announcing
@@ -249,7 +249,7 @@ static void GS_TCP_ServiceGateVerdict(const CFE_SB_Buffer_t *BufPtr, CFE_MSG_Siz
         /* Dark-to-dark: the door stays shut either way, but the REASON
          * moved, and the reason is the operator's whole conversation -
          * "the trees" and "the noise floor" are different crews. This is
-         * a note, not an edge: no swallow law engages, nothing crosses
+         * a note, not an edge: no swallow rule engages, nothing crosses
          * the wire differently, the counts do not move. */
         CFE_EVS_SendEvent(GS_TCP_DARK_NOTE_EID, CFE_EVS_EventType_INFORMATION,
                           "LINK GATE dark REASON %s -> %s (cnr=%.1f dB, margin=%.1f dB)",
@@ -580,7 +580,7 @@ static void GS_TCP_EmitVccTlm(void)
 
 /**
  * Dispatch the bridge's own commands. First command channel gs_tcp ever had:
- * a wire that enforces a law has to be able to be TOLD things (resync) and to
+ * a wire that enforces a rule has to be able to be TOLD things (resync) and to
  * ANSWER (SEND_VCC). The baseline itself was already applied at the peel site
  * - resync cannot wait on a pipe read, or the next frame would race the
  * healing - so what dispatch adds is the audible receipt: the row.
@@ -697,11 +697,11 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
             Client->Backlog -= GS_TCP_GCC_PREFIX_BYTES;
             if (!GS_TCP_AppData.GccStampBeat)
             {
-                /* First stamped frame of the boot: the byte law crossing the airgap.
+                /* First stamped frame of the boot: the byte rule crossing the airgap.
                  * The value is quoted so the ground can compare what it stamped with
-                 * what the vehicle read - endianness has no other witness. READ, not
+                 * what the vehicle read - endianness has no other record. READ, not
                  * accepted: whether this frame obeys is decided below, and under the
-                 * law a first frame can absolutely be refused. */
+                 * rule a first frame can absolutely be refused. */
                 GS_TCP_AppData.GccStampBeat = true;
                 CFE_EVS_SendEvent(GS_TCP_GCC_STAMP_EID, CFE_EVS_EventType_INFORMATION,
                                   "ground command count: first stamped uplink frame read "
@@ -744,9 +744,9 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
              * a real radio refuses no explanations, it just stops answering.
              * The frame is consumed (the bytes did reach the ground station);
              * the peer's own timeout is the news. The first refusal of each
-             * blackout is said LOUD on the console, where the yard reads it.
+             * blackout is said LOUD on the console, where orrery reads it.
              *
-             * The door outranks the count law ON PURPOSE, and RESYNC included:
+             * The door outranks the count rule ON PURPOSE, and RESYNC included:
              * a swallowed frame advances nothing and refuses nothing, because
              * you cannot re-baseline a link you cannot reach. The ground-side
              * sequence - wait for AOS, read VCC, resync, resend - starts here,
@@ -767,12 +767,12 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
         {
             /* No count, no obey. Until the station numbers its commands, the
              * own frames are what this catches - the refusal
-             * is not an oversight of the window law, and the bare tally is the
+             * is not an oversight of the window rule, and the bare tally is the
              * scoreboard for that gap. Counted every frame; the ERROR names each msgid once
              * per boot, because a CF burst is a storm and an event queue is not
              * a log file. */
             GS_TCP_AppData.GccBare++;
-            /* What the law COST, while the station writes bare. A bare frame
+            /* What the rule COST, while the station writes bare. A bare frame
              * carries no number, so the vehicle cannot test one - it can only
              * model the writer (one command, one count, no retransmission,
              * restarts ANNOUNCED by resync), and StationNext is that model:
@@ -784,7 +784,7 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
              * GccStation counts the frames refused for WANT of a number (the
              * station's own bill until it stamps its commands); GccLost counts
              * frames refused for being OUT OF WINDOW, which no stamper would
-             * ever have saved. Today every writer but the yard is bare, so the
+             * ever have saved. Today every writer but orrery is bare, so the
              * columns are exactly bare-refusals and tagged-refusals; once the
              * station numbers its commands, its refusals move from the first
              * column to the second, and a row that reads GccStation=0 says the
@@ -808,7 +808,7 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
         else if (LawMsgId == (GS_TCP_RESYNC_MID & GS_TCP_GCC_MSGID_MASK))
         {
             /* The exempt command, exempt BY MSGID at the peel site: it re-baselines
-             * the window FROM ITS OWN TAG (the packet is payloadless by law, so the
+             * the window FROM ITS OWN TAG (the packet is payloadless by rule, so the
              * tag cannot be contradicted), and still rides on to the bridge's own
              * pipe, whose dispatch emits the row that proves the new window. Loud
              * by design: the most guarded command on the bus is the one that
@@ -1147,8 +1147,8 @@ static int32 GS_TCP_AppInit(void)
     GS_TCP_AppData.TlmPort = GS_TCP_ResolvePort("ORRERY_TLM_PORT", GS_TCP_TLM_PORT);
     GS_TCP_AppData.CmdPort = GS_TCP_ResolvePort("ORRERY_CMD_PORT", GS_TCP_CMD_PORT);
 
-    /* Gate boot law: the env is the blunt door for a whole run; the flag
-     * file (if a path is configured) is live law from the next read on.
+    /* Gate boot rule: the env is the blunt door for a whole run; the flag
+     * file (if a path is configured) is live rule from the next read on.
      * Nothing here is scenario config: digests and baselines never see it. */
     GS_TCP_AppData.Bypass = (getenv("ORRERY_LINK_GATE") != NULL &&
                              strcmp(getenv("ORRERY_LINK_GATE"), "force-link") == 0);
@@ -1178,8 +1178,8 @@ static int32 GS_TCP_AppInit(void)
     /* The gate says its own sentence, on its own EID: EVS truncates event text
      * (CFE_EVS_MAX_EVENT_TEXT_LEN), and a flag path squeezed onto the end of a
      * long INIT line is exactly the part that gets cut. Short here means the
-     * law survives to the console. Arms only on a verdict row - the absence
-     * law - and the armed event says so when it happens. */
+     * rule survives to the console. Arms only on a verdict row - the absence
+     * rule - and the armed event says so when it happens. */
     CFE_EVS_SendEvent(GS_TCP_GATE_BOOT_EID, CFE_EVS_EventType_INFORMATION,
                       "LINK GATE boot: %s; flag %s", GS_TCP_AppData.Bypass ? "FORCE-LINK" : "enforce",
                       GS_TCP_AppData.FlagPath[0] != '\0' ? GS_TCP_AppData.FlagPath : "unset");
@@ -1200,7 +1200,7 @@ static int32 GS_TCP_AppInit(void)
 /** Forward everything the event queue holds, right now. Returns the rows sent.
  *
  * The two queues exist for room, and room is worthless if the split quietly costs an
- * ordering law. One such law exists: FCS's "staged authority in force" event must reach
+ * ordering rule. One such rule exists: FCS's "staged authority in force" event must reach
  * the ground no later than the torque row it authorises, because the bench reads that
  * order as proof that authority entered on the stamp and not on some other clock. One
  * FIFO gave that for free - the craft emits the event before it publishes the torque,
@@ -1302,7 +1302,7 @@ void GS_TCP_AppMain(void)
     uint32           BurstPeak   = 0;  /* most rows taken from one queue at once   */
     uint32           GapWarned   = 0;  /* which thresholds have already spoken     */
     uint32           BurstWarned = 0;
-    time_t           WitnessAt   = 0;  /* next witness line                        */
+    time_t           WitnessAt   = 0;  /* next record line                        */
     uint64           WitnessBase = 0;  /* rows drained when the last line went out   */
     struct timespec  Tdone;            /* when the previous pass finished            */
     bool             First       = true;
@@ -1387,7 +1387,7 @@ void GS_TCP_AppMain(void)
                 GS_TCP_EmitVccTlm();
             }
 
-            /* Witness, not verdict: this app's queue cannot go deeper than
+            /* Record, not verdict: this app's queue cannot go deeper than
              * OS_QUEUE_MAX_DEPTH, so "the ground dropped a row" has exactly two
              * causes and the fix differs. Report each threshold once per boot:
              * the loop failed to come back, or the arrivals outran the queue. */

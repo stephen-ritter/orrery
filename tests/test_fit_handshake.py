@@ -95,7 +95,7 @@ def test_digest_moves_with_wire_semantics_only(tmp_path: Path) -> None:
     assert registry_digest(_write_registry(tmp_path, display_only)) == registry_digest(base)
 
     # instance attribution counts at boot and decodes nothing: renaming the
-    # id field is a law change, not a layout change, and must not demand a
+    # id field is a rule change, not a layout change, and must not demand a
     # rebuild - the frame's own bytes are untouched (layout is pinned by the
     # container audit and the manifest codec, not by this digest)
     id_field = base_text.replace('instance_field = "CameraId"', 'instance_field = "CameraIdV2"', 1)
@@ -148,7 +148,7 @@ def test_declared_mask_reads_the_manifest_not_the_wire() -> None:
     # part, and the handshake report says so in two bits.
     assert declared_mask(["starTracker"], None, rows) == bit("onboard") | bit("attitude")
     # The sun cells fan out the same way: one device feeds the onboard
-    # bundle AND its own registry frame - the fan-out law applied to the
+    # bundle AND its own registry frame - the fan-out rule applied to the
     # first row landed by pure
     # selection, its presence voice arriving with the row, not with code.
     assert declared_mask(["coarseSunSensor"], None, rows) == bit("onboard") | bit("sunaspect")
@@ -281,7 +281,7 @@ def test_the_handshake_round_trips_through_the_mission_schema() -> None:
     wide = decode_fit_manifest(bytes(encode_fit_manifest(1.0, 2, 0, "f0b0bfb6", [], 1 << 40)))
     assert wide.declared_types == 1 << 40
 
-    # an honest one-eye claim: slot 0 (camstate) carries id 1 and nothing else
+    # an honest one-camera claim: slot 0 (camstate) carries id 1 and nothing else
     honest = decode_fit_manifest(bytes(encode_fit_manifest(1.0, 2, 0b1, "f0b0bfb6", [0b1])))
     assert honest.declared_ids == (0b1, 0, 0, 0)
     with pytest.raises(ValueError, match="4 slots"):
@@ -330,7 +330,7 @@ def test_the_fit_report_is_bus_internal_like_the_barrier_ack() -> None:
 def test_the_fit_report_crosses_only_on_change() -> None:
     """bsk_link speaks only on knowledge change; obc_hk mirrors into OBC_HK.
 
-    Where the report crosses is law, measured three ways on the anchored
+    Where the report crosses is rule, measured three ways on the anchored
     twin: publishing inside the frame wake moved the chief digest every
     flight (8f0def1f -> f393a441); a ~2 s wall-gated keepalive at the loop
     bottom still moved it one flight in four; change-only, the digests are

@@ -8,7 +8,7 @@ cumulative bit walk, never a hand-counted table; descriptions are the EDS
 
 Sheets:
     Read Me        provenance, regeneration command, schema digest, the
-                   reading laws (bit numbering, layers, chief/deputy), and
+                   reading rules (bit numbering, layers, chief/deputy), and
                    the named exclusions with their reasons.
     Commands       one row per parameter, grouped by command; dispatched
                    function-code variants (the defs' own packet names)
@@ -259,7 +259,7 @@ WIDTHS = [26, 9, 11, 9, 22, 10, 10, 9, 9, 12, 12, 12, 30, 62]  # one per HEAD_CO
 def _readme_lines(
     commands: list[PacketBlock], telemetry: list[PacketBlock], enums: list[EnumRow], digest: str
 ) -> list[tuple[bool, str]]:
-    """The front page: provenance, counts, and the reading laws (flag=True bold)."""
+    """The front page: provenance, counts, and the reading rules (flag=True bold)."""
     dispatched = sum(1 for b in commands if b.fcn != "")
     lines = [
         (True, "Interface Control Document - rittersat/orrery fleet (GENERATED: do not edit)"),

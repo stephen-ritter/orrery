@@ -12,7 +12,7 @@ bskforge's loader enforces the rule (``profile="audited"`` — a profile exists
 precisely so the library keeps the hatch for everyone else); what this module adds
 is the half only we can say, because it is about *our* layers: a smuggled device
 gets no registry row, is never declared in the fit manifest, cannot be classified
-in the coverage ledger, earns no generated identity, and has no exhibit the truth
+in the coverage ledger, earns no generated identity, and has no check the truth
 check could judge it by. The digest ledger would then pin a trajectory partly
 produced by Python no schema ever saw.
 
@@ -59,7 +59,7 @@ def load_fleet(path: str | Path) -> ScenarioConfig:
 
     This is the only place the repository asks bskforge for a scenario:
     ``tests/test_fleet_policy.py`` fails if a direct ``load_scenario`` reappears
-    under ``sim/``, which is what turns "we check the manifest law" into "a
+    under ``sim/``, which is what turns "we check the manifest rule" into "a
     manifest cannot get into a world without being checked".
 
     Args:

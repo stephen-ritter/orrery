@@ -1,4 +1,4 @@
-"""TRUTH-WIRE-HOST integration: the broadcast law and the operator reader.
+"""TRUTH-WIRE-HOST integration: the broadcast rule and the operator reader.
 
 The audit  found the gateway could hand a slow peer a mid-frame
 truncation (the "10-byte handshake" the owner saw), and the tree held no
@@ -50,7 +50,7 @@ def _truth_payload(t: float, x: float = 7.0e6) -> bytes:
 
 
 def test_live_stream_is_frame_aligned_and_decodable() -> None:
-    """A healthy reader gets whole frames in order - the fix, witnessed."""
+    """A healthy reader gets whole frames in order - the fix, recorded."""
     gw, pub = _start(9)
     try:
         sock = connect("127.0.0.1", ports(9).truth_tcp, timeout_s=5.0)
@@ -80,7 +80,7 @@ def test_live_stream_is_frame_aligned_and_decodable() -> None:
 
 
 def test_slow_peer_is_dropped_not_desynchronized() -> None:
-    """The broadcast law: a full peer buffer costs THAT peer, never framing.
+    """The broadcast rule: a full peer buffer costs THAT peer, never framing.
 
     The slow client asks for a tiny receive buffer and never reads; once
     its window fills, the gateway must drop it (counter moves, log names

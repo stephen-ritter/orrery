@@ -1,16 +1,7 @@
-/* CF topic IDs, as this mission seats them.
- *
- * CF's stock values put the two RX channel slots at TC topicids 200/201 -
- * which are this mission's FCS_CMD and FCS_SEND_HK. With the defaults,
- * every fcs command also arrived inside CF as a malformed CFDP PDU ("PDU
- * too short" in every console log) and every real inbound PDU arrived
- * inside fcs as a malformed command: two apps reading each other's
- * private conversation. The mission map (eds/cfe-topicids.xml) already
- * seats CF's channels at TX TM+180/181 and RX TC+182/183; this file makes
- * the firmware actually use that map. The XML is not consulted by CF at
- * compile time - the EDS plumbing is off - so the override header is the
- * one lever, and these numbers are the firmware side of the same contract
- * the ground defs read from the XML.
+/* CF topic IDs, matching the mission map (eds/cfe-topicids.xml), which the
+ * ground defs also read. CF's stock RX channel topicids (TC 200/201) are
+ * this mission's FCS command topics, so the channels sit at TX TM+180/181
+ * and RX TC+182/183 here.
  */
 #ifndef ORRERY_CF_TOPICID_VALUES_H
 #define ORRERY_CF_TOPICID_VALUES_H
@@ -24,8 +15,8 @@
 #define CFE_MISSION_CF_TIDVAL_HK_TLM  176
 #define CFE_MISSION_CF_TIDVAL_EOT_TLM 179
 
-/* The file pipe: PDUs out on a telemetry topic, PDUs in on a command one.
- * Chosen clear of fcs (TC 200/201) and of bsk_link (TM 200/201). */
+/* File transfer pipe: PDUs out on telemetry topics, in on command topics,
+ * clear of fcs (TC 200/201) and bsk_link (TM 200/201). */
 #define CFE_MISSION_CF_TIDVAL_CH0_TX 180
 #define CFE_MISSION_CF_TIDVAL_CH1_TX 181
 #define CFE_MISSION_CF_TIDVAL_CH0_RX 182

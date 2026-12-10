@@ -3,7 +3,7 @@
 Two directions of trust:
 
 * the registry may not outrun the CATALOG - every bskforge_type it names
-  must exist in bskforge's sensor union (the [custom]-ban law, one level up);
+  must exist in bskforge's sensor union (the [custom]-ban rule, one level up);
 * landed rows may not LIE - every surface the row claims (topicid XML,
   mirror headers, EVS header, ZMQ topic, EDS container size, coverage packets,
   bus subscribers) must agree, so while a surface is still hand-maintained
@@ -42,17 +42,17 @@ LANDED = [p for p in PARTS if p.landed]
 
 
 def test_registry_loads_the_catalog() -> None:
-    """The rows load, and the exhibit promise is present where it belongs."""
+    """The rows load, and the check promise is present where it belongs."""
     names = {p.name for p in PARTS}
     assert {"gnss", "onboard", "attitude"} <= names
-    # every row carries its soul: opinion parts promise an exhibit
+    # every row carries its soul: opinion parts promise an check
     gnss = next(p for p in PARTS if p.name == "gnss")
     assert gnss.exhibit is not None and gnss.exhibit.kind == "truth_pair"
     assert gnss.declared["pos_sigma"] == "pos_sigma_m"
 
 
 def test_rig_topics_are_exactly_the_landed_rows() -> None:
-    """The sim rig and the spacecraft consumer agree through the registry alone.
+    """The sim loop and the spacecraft consumer agree through the registry alone.
 
     lockstep imports the catalog itself: the sim refuses to wire an
     observability provider on a topic no landed row owns, and this pins that
@@ -65,7 +65,7 @@ def test_rig_topics_are_exactly_the_landed_rows() -> None:
 
 
 def test_every_landed_part_ships_its_exhibit() -> None:
-    """Every landed row that promises an exhibit runs in the coverage check.
+    """Every landed row that promises an check runs in the coverage check.
 
     The check's row list and its sigma map read the same registry and the
     same manifest the plants are built from; a landed row the check would
@@ -113,7 +113,7 @@ def test_bskforge_types_exist_in_the_catalog() -> None:
     """No phantom parts.
 
     A row naming a type bskforge does not have would be wiring dressed as
-    a part - the same law that bans [custom].
+    a part - the same rule that bans [custom].
 
     The catalog is the schema's SENSOR union *and* its EFFECTOR union: a wheel
     set is a part as much as a star tracker is (the onboard bundle's frame carries
@@ -189,7 +189,7 @@ def test_zmq_topic_lives_on_the_sensor_socket(part: Part) -> None:
     """The wire topic exists on the sim's sensor socket.
 
     This once meant a hand-written TOPIC_* constant in lockstep.py; now
-    the rig DERIVES its observer-topic set from this registry and refuses
+    the loop DERIVES its observer-topic set from this registry and refuses
     to wire anything else (RigChannel.__post_init__), so the landed row IS
     the declaration - the mirror check imports rather than greps.
     """
@@ -222,7 +222,7 @@ def test_container_exists_and_has_the_declared_size(part: Part) -> None:
 
 @pytest.mark.parametrize("part", [p for p in LANDED if p.exhibit], ids=lambda p: p.name)
 def test_exhibit_packets_are_what_the_ground_reads(part: Part) -> None:
-    """The exhibit names packets that provably exist on the ground.
+    """The check names packets that provably exist on the ground.
 
     Generality made the check read whatever the row names - so the mirror
     moved DOWN to the source of packets: the flight side must be a real
@@ -251,7 +251,7 @@ def test_bus_subscribers_actually_subscribe(part: Part) -> None:
         )
 
 
-# --- the mounts law ---------------------------------------------------------
+# --- the mounts rule ---------------------------------------------------------
 
 _MINIMAL_ROW = """\
 schema_version = 1
@@ -277,14 +277,14 @@ def _write_registry(tmp_path: Path, body: str) -> Path:
 
 
 def test_a_mounts_law_may_only_legislate_for_hardware_the_row_names(tmp_path: Path) -> None:
-    """A typo must not install a law for some other part's hardware."""
+    """A typo must not install a rule for some other part's hardware."""
     path = _write_registry(tmp_path, _MINIMAL_ROW + "[part.instances]\nmagnetometer = 1\n")
     with pytest.raises(ValueError, match="does not name"):
         load_registry(path)
 
 
 def test_two_rows_naming_one_type_must_agree_on_its_law(tmp_path: Path) -> None:
-    """Several rows naming one type are several witnesses to one fact."""
+    """Several rows naming one type are several records to one fact."""
     path = _write_registry(
         tmp_path,
         _MINIMAL_ROW.replace("radarAltimeter", "coarseSunSensor")
@@ -298,7 +298,7 @@ def test_two_rows_naming_one_type_must_agree_on_its_law(tmp_path: Path) -> None:
 
 
 def test_the_law_defaults_to_single_and_the_registry_raises_it() -> None:
-    """Every registered type is under law; the unlegislated stay absent."""
+    """Every registered type is under rule; the unlegislated stay absent."""
     limits = mount_limits()
     assert limits["coarseSunSensor"] == 4  # raised by the onboard row's table
     for t in ("starTracker", "magnetometer", "gpsReceiver", "reactionWheels", "camera"):
@@ -329,7 +329,7 @@ def test_instance_ids_are_counted_only_on_frames_that_reach_firmware(tmp_path: P
 
 
 def test_only_id_rows_are_aimable() -> None:
-    """The eye is plural at the byte level today; injection aims only where ids count."""
+    """The camera is plural at the byte level today; injection aims only where ids count."""
     rows = load_registry()
     assert [row.name for row in id_rows(rows)] == ["camstate"]
     with pytest.raises(ValueError, match="no id row"):
@@ -452,7 +452,7 @@ def test_two_rows_may_legislate_the_same_cap(tmp_path: Path) -> None:
     The onboard row and the sunaspect row both cap coarseSunSensor at four
     (the OnboardState CssCos vector and the SunAspect container describe the
     same physical bank). The old check compared name-annotated strings and
-    made this a false refusal - the disagreement law must refuse only a
+    made this a false refusal - the disagreement rule must refuse only a
     genuine disagreement, or rows learn to avoid co-legislating truth.
     """
     from sim.parts import _validate_mounts_laws

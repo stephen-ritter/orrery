@@ -5,7 +5,7 @@
 # 0.9-ish degree-wide window (acos(Re/Ro cos75) - 75 = 1.36 deg of central
 # angle) opens at t ~= 19.8 s and shuts at t ~= 67 s on the 0.0576 deg/s
 # closing rate. One flight therefore contains a complete real pass - stream
-# starts at AOS by itself, ends at LOS by itself - and the scripted legs
+# starts at AOS by itself, ends at LOS by itself - and the scripted runs
 # that follow live in the dark: a force-link engage must resume the wire
 # within a second WHILE the truth rows keep reading visible=0, and a
 # release must re-cut it. A narrow gate is scenario geometry chosen for bench
@@ -79,7 +79,7 @@ omega_BN_B = [0.05, -0.04, 0.03]
 # max_torque 2 N m on a 750 kg m^2 bus closes the loop in tens of seconds;
 # momentum capacity J*omega_max = 0.2 * 628 = 125 N m s per axis vs the ~37
 # N m s the detumble from this tumble stores - comfortable, and saturation is
-# still reachable if the law ever demands it (the effector clamps internally).
+# still reachable if the rule ever demands it (the effector clamps internally).
 
 [[spacecraft.effectors]]
 type = "reactionWheels"
@@ -163,7 +163,7 @@ name = "gnss"
 sample_time = 1.0
 
 # --- the tie: chief's end of the radio path to bench_gate --
-# The first live RF in a yard graph. It BUDGETS, it never feeds physics: the
+# The first live RF in an orrery graph. It BUDGETS, it never feeds physics: the
 # door still cuts on geometry alone until step (3) swaps the predicate, and
 # the crossing times this bench grades must not move one tick. min_cnr_db is
 # declared comfortably below the near-zenith pass the 75 deg gate permits

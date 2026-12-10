@@ -66,8 +66,8 @@ fi
 
 # The recorder sizes the flying scenario declared must be on disk before cmake
 # sees the app that includes them (codegen/emit_store). A scenario's own header
-# is left exactly as the yard door landed it; an absent one lands as the union
-# default - no vehicle claims a recorder - because a quiet yard means the union,
+# is left exactly as orrery door landed it; an absent one lands as the union
+# default - no vehicle claims a recorder - because a quiet orrery means the union,
 # and a build that failed for a missing generated file teaches nothing about
 # the flight software it never reached.
 [ -f "$REPO/cfs_mission/mission/orrery_defs/inc/orrery_store.h" ] ||

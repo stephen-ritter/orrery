@@ -1,50 +1,7 @@
-"""A bskforge TOML plant ridden by the orrery lockstep rig.
+"""A bskforge TOML simulation ridden by the orrery lockstep loop.
 
-The plant is not written in Python: ``bskforge`` assembles the Basilisk graph
-from a scenario TOML (``sim/scenarios/*.toml``), and this module wraps the
-build with everything bskforge deliberately does not do - the lockstep
-barrier, the EDS link codecs, the onboard knowledge model. The division in
-one sentence: **the forge builds the satellite, orrery flies it**.
-
-Two entries, one per plurality: ``ForgeScenario`` flies a one-vehicle world
-(the surface every frozen digest was flown on) and ``ForgeFleet`` an
-N-vehicle world - one Basilisk process, one clock, one check per vehicle:
-the world steps only when EVERY mission container has acked the frame. A
-scenario with ``[[spacecraft]]`` blocks is a fleet; a second vehicle is a
-block, never a second process fighting for the world.
-
-Two pieces of surgery make the forge plant behave exactly like the
-hand-written one (the parity check demands a bit-identical trajectory):
-
-* ``restore_effector_order`` - bskforge registers the spacecraft BEFORE its
-  effectors (all priority -1), so the spacecraft update pulls the effector's
-  buffer one scan stale: the actuation-lag trap, re-armed by a different
-  author. Basilisk exposes no reordering API, but ``TaskData.AddNewObject``
-  re-inserts into the live C++ list, so the effector is registered a second
-  time at higher priority - PER VEHICLE, because a fleet that misses it on
-  one body flies that body on stale actuation and no other digest notices.
-  The trailing duplicate update is provably a no-op: ``ExtForceTorque`` is
-  stateless; the wheel effector's UpdateState only reads messages and
-  assigns, the wheel integration itself belonging to the hub's coupled
-  integrator; the thruster effector's ``ReadInputs`` rejects an unchanged
-  command message before its firing timers can arm twice, so a re-sent
-  frame never buys a second firing. Thrusters still need the freshness half:
-  the tick's integration must see that tick's quota.
-* The FSW section is forbidden: a bskforge control law would put the "flight
-  software" in the simulator, and the link would command a body already
-  being commanded from inside.
-
-What the plant does with a tick is the TOML's decision: a
-``reactionWheels`` effector makes the scenario a wheel commander (motor
-torque = -body torque, Basilisk's allocation convention), otherwise the body
-is torqued through the external port; a fitted ``imuSensor`` makes the
-plant's own sensor message the satellite's rate knowledge (bias from the
-TOML, random walk from Basilisk's sensor default seed - every sensor is
-built with a non-zero RNGSeed, so bskforge's ModelTag-derived reseed never
-fires and renaming a vehicle cannot reseed the noise), otherwise the Python
-error model of the parity witness stands. The frozen
-``detumble_forge.toml`` has neither, so the parity digests ride the old
-paths untouched.
+``ForgeScenario`` flies one spacecraft; ``ForgeFleet`` flies N vehicles in one
+Basilisk world, checked per vehicle on every frame.
 
     uv run python -m sim.forge_scenario --duration 60 --zmq --pace
     uv run python -m sim.forge_scenario --scenario sim/scenarios/twin_ops.toml --zmq
@@ -68,7 +25,7 @@ from bskforge import ScenarioRunner
 from bskforge.build.context import DYN_PROCESS
 from bskforge.schema.comm import site_antenna_tag
 
-# The law and the sensor error model are a mission decision, not a plant
+# The rule and the sensor error model are a mission decision, not a plant
 # decision: one set of constants, shared by both build paths, pinned by tests.
 from sim.detumble_scenario import (
     CONVERGENCE_RATIO,
@@ -134,18 +91,19 @@ FIT_HASH = registry_digest(load_registry())
 
 
 # The celestial id this Basilisk's message stream assigns Earth (CAM). Not a
-# guess and not a name: the the previous renderer scene tags its limb findings with it
-# (measured: planetIds sample == 2), and horizonOpNav reads its planet RADIUS
+# guess and not a name: the scene generator tags its limb findings with it
+# (measured on the reference renderer: planetIds sample == 2), and horizonOpNav
+# reads its planet RADIUS
 # through the same index - aiming it elsewhere keeps the LOS honest but
 # silently borrows another body's radius for the range.
 OPNAV_PLANET_TARGET = 2
 
 
-# The world->wire table. The rig walks the registry's
+# The world->wire table. The loop walks the registry's
 # streamed rows in slot order: each row's FACT says whether this plant can
 # feed its frame (absence declared, not zero-filled), each row's PROVIDER
 # names the method that packs the container. What this replaces was seven
-# if-lines woven into the rig carrying the publish order the digest ledger
+# if-lines woven into the loop carrying the publish order the digest ledger
 # hashes - their own docstring admitted fitting a part "is meant to cost
 # one ``if`` line in this function", which is shared code every new frame
 # row had to open, and a missed line is a frame that silently never
@@ -175,7 +133,7 @@ STREAM_PROVIDERS: dict[str, str] = {
     "power_state": "power_state_bytes",
 }
 
-# The row names land BEFORE the rig trusts them: a registry row that
+# The row names land BEFORE the loop trusts them: a registry row that
 # streams slot N while naming a fact or provider nobody wrote would crash
 # mid-flight or, worse, stream nothing quietly. Refuse at import, name the
 # row, name the missing half, name the cure.
@@ -201,7 +159,7 @@ def plant_observers(
     decides whether the plant feeds it, its provider packs the container.
     Publish order IS slot order - the digest ledger hashes the stream, so
     the world must never shuffle its own publishes, and the walk
-    reproduces the seven-frame ceremony the yard has flown byte for byte
+    reproduces the seven-frame ceremony orrery has flown byte for byte
     (tests/test_stream_table.py pins the order and the refusal doors).
     Landing a mechanical frame row now costs a registry row and a provider
     method; this function does not open.
@@ -307,7 +265,7 @@ DYNAMICS_TASK = "dynamicsTask"
 
 
 class ForgeError(RuntimeError):
-    """The TOML asks for something a orrery lockstep plant cannot have."""
+    """The TOML asks for something an orrery lockstep plant cannot have."""
 
 
 def restore_effector_order(sim: Any, ext_ft: Any) -> None:  # noqa: ANN401 - SWIG types
@@ -348,8 +306,8 @@ def _resolve_control_period(
 
     One knob, one source of truth: the number that sets the Basilisk fswTask
     rate is the number the lockstep world checks on. A matching override is
-    accepted; a disagreeing one is refused, because a rig ticking between
-    sensor-frame boundaries is how stale acks are born - and the rig's
+    accepted; a disagreeing one is refused, because a loop ticking between
+    sensor-frame boundaries is how stale acks are born - and the loop's
     scan-grid guard alone does not catch every misalignment (0.5 s is a
     legal multiple of a 0.1 s grid).
     """
@@ -370,7 +328,7 @@ class ForgeBody:
     subscriptions, the effector writing, the truth readout and the
     OnboardState packing. A fleet builds one of these per
     ``[[spacecraft]]`` block in the SAME Basilisk world and hands each to
-    its own rig channel.
+    its own loop channel.
     """
 
     def __init__(
@@ -394,12 +352,12 @@ class ForgeBody:
         # The manifest's own claim, kept as data: WHICH hardware this
         # vehicle's TOML declares, independent of the providers that publish
         # its frames. The handshake exists to catch the two disagreeing, so it
-        # must not be computed from the thing it judges. The rendered eye
+        # must not be computed from the thing it judges. The rendered camera
         # joins as manifest hardware (CAM): a vehicle with a [[camera]] line
         # would stream the OPNAV frame, and the fit vocabulary asks exactly
         # that question of every part.
         cams = [c for c in ctx.config.camera if c.parent == sc_cfg.name]
-        # The declared tank joins manifest hardware the same way the eye does:
+        # The declared tank joins manifest hardware the same way the camera does:
         # [spacecraft.effectors.fuel_tank] is hardware the TOML declares and
         # the plant builds, so a vehicle with one must CLAIM the fuel row -
         # the fit verdict reads an unclaimed stream as DENIED, and presence
@@ -408,7 +366,7 @@ class ForgeBody:
         tanks = any(getattr(e, "fuel_tank", None) is not None for e in sc_cfg.effectors)
         # The wheels join as declared hardware too: a vehicle that commands
         # reaction wheels OWNS them, and a presence byte that read UNFITTED
-        # while the law was torquing through them would be the zero-filled
+        # while the rule was torquing through them would be the zero-filled
         # lie in the other direction. The row mask does not move - the
         # bundle row was already claimed by the instruments that share it;
         # this bit is what the operator's screen reads as hardware.
@@ -422,8 +380,8 @@ class ForgeBody:
         # Instances, kept as manifest data like the fit: WHICH ids of a
         # hardware type this vehicle's TOML mounts. The handshake counts
         # these per id-carrying frame row, so a verdict can name the
-        # instance that stalled. The eye is the first source; the shape is
-        # per hardware type, not per eye.
+        # instance that stalled. The camera is the first source; the shape is
+        # per hardware type, not per camera.
         self._instance_ids: dict[str, set[int]] = (
             {"camera": {int(c.camera_id) for c in cams}} if cams else {}
         )
@@ -432,13 +390,13 @@ class ForgeBody:
         restore_effector_order(ctx.sim, bundle.ext_ft)
         self._torque_msg = messaging.CmdTorqueBodyMsg()
         # No FSW was built, so cmdTorqueInMsg has no writer: this body is
-        # the writer, in both modes (standalone: internal law; lockstep: fcs).
+        # the writer, in both modes (standalone: internal rule; lockstep: fcs).
         bundle.ext_ft.cmdTorqueInMsg.subscribeTo(self._torque_msg)
         self._state_sub = bundle.sc.scStateOutMsg.addSubscriber()
 
         # Actuator: the TOML decides. A reactionWheels effector takes
         # the motor-torque path; without one, torque enters as body torque
-        # through the external port (the frozen parity-witness plant). The wheel
+        # through the external port (the frozen parity-record plant). The wheel
         # array needs the same freshness fix as extFT.
         self._motor_msg = None
         self._wheel_sub = None
@@ -453,7 +411,7 @@ class ForgeBody:
 
         # Actuator half two: the TOML decides thrusters too. The effector
         # speaks only THRArrayOnTimeCmdMsgPayload (seconds fired per thruster
-        # per command period), and bskforge's thrusterFiring law would be a
+        # per command period), and bskforge's thrusterFiring rule would be a
         # control law - forbidden in the plant - so cmdsInMsg has no writer
         # and the world side is this body's burn door. The geometry read
         # back off the factory's devices is the allocation's hardware truth.
@@ -475,7 +433,7 @@ class ForgeBody:
         self._fuel_per_ns_per_n: np.ndarray | None = None  # kg per N of thrust-sec, per device
         self._fuel_load0_kg = 0.0
         self._fuel_stats = {"starved": 0, "throttled": 0}
-        # The tick the quota covers: the rig's control period, told to the
+        # The tick the quota covers: the loop's control period, told to the
         # body by its scenario; the TOML's fsw rate is the fallback so a
         # hand-built ForgeBody still knows its own rhythm.
         self.control_period_s = (
@@ -483,7 +441,7 @@ class ForgeBody:
             if control_period_s is not None
             else float(ctx.config.simulation.dt.fsw)
         )
-        # The world's APPLIED ledger (two-ledger law): what the plant was
+        # The world's APPLIED ledger (two-ledger rule): what the plant was
         # actually given, tick by tick - achieved, not asked. The craft's
         # claim lives in fcs HK; only the bench reads both.
         self._burn_stats = {
@@ -511,12 +469,12 @@ class ForgeBody:
                 self._fuel_out = thruster.tank.fuelTankOutMsg
                 self._fuel_load0_kg = float(thruster.tank_model.maxFuelMass)
             # VIZ plumes: the recorder must learn the nozzles. Flight 4's
-            # tape proved the absence - NO recorded field moved during the
+            # recording proved the absence - NO recorded field moved during the
             # burns, so 134 s of real thrust were invisible to file and
             # player alike. The effector's own per-nozzle messages never
-            # get written on this yard's on-time path (the
+            # get written on this orrery's on-time path (the
             # spike proved THAT with a clean registration and a silent
-            # tape), so the yard keeps the ledger itself: duty achieved,
+            # recording), so orrery keeps the ledger itself: duty achieved,
             # tick by tick, from the allocation below (sim/viz_instruments).
             self._plumes = register_plumes(
                 ctx,
@@ -567,12 +525,12 @@ class ForgeBody:
         # IS the declaration: a scenario that never speaks of watts builds
         # no battery, fits no handle, and its bus ships no power frame
         # (absence declared, never zero-filled). The handles read module
-        # OUTPUT MESSAGES only - the budget's read-only law survives the
-        # rig: sampling watts cannot nudge the plant.
+        # OUTPUT MESSAGES only - the budget's read-only rule survives the
+        # loop: sampling watts cannot nudge the plant.
         self._power: dict[str, Any] | None = None
         battery = ctx.modules_by_tag.get(f"{self.name}_battery")
         if battery is not None:
-            # Wheel loads are dense by builder law (_rwp0, _rwp1, ...) and
+            # Wheel loads are dense by builder rule (_rwp0, _rwp1, ...) and
             # absent entirely when the schema refused them or the craft has
             # no wheels: walk until the tag runs out, never assume a count.
             wheels = []
@@ -603,7 +561,7 @@ class ForgeBody:
         # satellite's rate source - its bias and random walk belong to the
         # plant (deterministic per scenario, no Python RNG: the walk rides
         # Basilisk's sensor default seed, which no rename reseeds). Without
-        # one, the Python error model of the parity witness stands.
+        # one, the Python error model of the parity record stands.
         self._imu_sub = None
         imu = next((s for s in sc_cfg.sensors if s.type == "imuSensor"), None)
         if imu is not None:
@@ -611,10 +569,10 @@ class ForgeBody:
             self._imu_sub = out_msg.addSubscriber()
 
         # The rows say how many: every hardware type the parts registry
-        # names is capped per vehicle by that registry's mounts law (single
+        # names is capped per vehicle by that registry's mounts rule (single
         # unless the row fixes more). First-wins was the old silence - a
         # scenario quietly mounting hardware no wire reports; a duplicate
-        # past the law now stops the world build, naming the part and the
+        # past the rule now stops the world build, naming the part and the
         # count. Unlegislated types (the plant IMU, command-path effectors)
         # are physics the wire does not carry, and stay uncapped.
         law = mount_law_violations(
@@ -659,14 +617,14 @@ class ForgeBody:
             out_msg, _ = bundle.sensor_msgs[gps.name]
             self._gps_sub = out_msg.addSubscriber()
 
-        # CAM: the estimators that turn the previous renderer's pixels into a planet vector.
-        # [[camera]] is plant hardware the forge builds (module, the previous renderer
+        # CAM: the estimators that turn rendered pixels into a planet vector.
+        # [[camera]] is plant hardware the forge builds (module, vizInterface
         # registration, render-rate task); limbFinding and horizonOpNav are
         # the onboard knowledge model riding it - the harness's half of
         # so they join here, between the build and InitializeSimulation, on a
         # task created AFTER the forge's camera task: each tick reads the
         # frame the camera just received.
-        # One chain per mounted eye, ascending camera id: the order the
+        # One chain per mounted camera, ascending camera id: the order the
         # CAMSTATE stream rides the wire (append-only, deterministic).
         self._eyes: list[Any] = []
         self._cam_stats = {
@@ -676,9 +634,9 @@ class ForgeBody:
             "refused_snap": 0,
             "pulses": 0,
         }
-        # Store outlets (one per eye whose record_rate > 0, inside its eye):
+        # Store outlets (one per camera whose record_rate > 0, inside its camera):
         # rate, source dir, PNG filenames already chunked onto the wire,
-        # and the FramesRecorded tally. The emitter is attached at rig wiring
+        # and the FramesRecorded tally. The emitter is attached at loop wiring
         # - the outlets stream frames but never own the socket they ride.
         self._store_emit: Callable[[bytes], None] | None = None
         if cams:
@@ -689,7 +647,7 @@ class ForgeBody:
         ctx: Any,  # noqa: ANN401 - bskforge SimContext (SWIG types inside)
         cams: list[Any],
     ) -> list[Any]:
-        """Wire limbFinding -> horizonOpNav onto every rendered eye this body mounts.
+        """Wire limbFinding -> horizonOpNav onto every rendered camera this body mounts.
 
         The trimmed wheel's spellings are the API (``limbFinding.LimbFinding``,
         ``horizonOpNav.horizonOpNav`` - proven on the matched wheel), and
@@ -700,15 +658,15 @@ class ForgeBody:
         created after the forge's camera task so the frame they read was
         received in the same tick.
 
-        Returns one tuple per eye, ascending ``camera_id`` - the order the
+        Returns one tuple per camera, ascending ``camera_id`` - the order the
         CAMSTATE stream rides the wire: ``(camera_id, camera module, horizon
         module, attitude message, knowledge recorder, image recorder,
-        store)`` with ``store`` None for a nav-only eye.
+        store)`` with ``store`` None for a nav-only camera.
 
-        Naming law: the first eye keeps the v1 model and task tags untouched
-        (the frozen trajectory digests are named artifacts - a second eye
+        Naming rule: the first camera keeps the v1 model and task tags untouched
+        (the frozen trajectory digests are named artifacts - a second camera
         mounted beside it must not relabel the first one's models), and each
-        additional eye numbers its own. Every eye gets the full chain even
+        additional camera numbers its own. Every camera gets the full chain even
         while OPNAV reports only the first: the device view (CAMSTATE) needs
         the image recorder, and the knowledge frame goes plural when its own
         channel grows - not before.
@@ -748,7 +706,7 @@ class ForgeBody:
             recorder = horizon.opNavOutMsg.recorder()
             ctx.sim.AddModelToTask(task, recorder)
             # A recorder on the IMAGE port, same task, is the captured
-            # witness. Recorder granularity is this task's tick: images that
+            # record. Recorder granularity is this task's tick: images that
             # complete between two ticks share one record, so Captured is a
             # floor, and its docstring says so rather than pretending otherwise.
             image_recorder = cam_module.imageOutMsg.recorder()
@@ -856,7 +814,7 @@ class ForgeBody:
 
         Same device the bundle already samples: the star-tracker row
         part to a vehicle whose manifest already had the hardware - the
-        TOML line predates the registry, and its law is that presence of
+        TOML line predates the registry, and its rule is that presence of
         a REGISTERED part adds a FRAME, not a rewrite.
         """
         return self._st_sub is not None
@@ -870,14 +828,14 @@ class ForgeBody:
         """Pack one ``OpNavState``: what this body's camera pixels say (CAM).
 
         Knowledge-channel content, nothing else - the body-frame estimate,
-        its target and eye, and the estimator's own verdict flags. The image
+        its target and camera, and the estimator's own verdict flags. The image
         never travels: pixels that crossed the airgap would stop being a
         knowledge channel and start being a bandwidth problem.
 
-        The frame carries one eye's opinion: the lowest-numbered mounted eye.
+        The frame carries one camera's opinion: the lowest-numbered mounted camera.
         This is the knowledge channel's scope, not the plant's - CAMSTATE
-        already streams every eye. When OpNav goes plural (its own change,
-        by the same append-only law) this provider returns one frame per eye
+        already streams every camera. When OpNav goes plural (its own change,
+        by the same append-only rule) this provider returns one frame per camera
         like its device-view sibling.
         """
         assert self._eyes, "opnav_state_bytes without a rendered eye"
@@ -906,16 +864,16 @@ class ForgeBody:
 
     @property
     def has_plant_cam(self) -> bool:
-        """Whether this plant mounts a commandable eye.
+        """Whether this plant mounts a commandable camera.
 
         The same [[camera]] lines that feed OPNAV: one hardware, two honest
         views - the estimator's opinion (opnav row) and the device's own
-        confirmed state (camstate row, one frame per eye).
+        confirmed state (camstate row, one frame per camera).
         """
         return bool(self._eyes)
 
     def cam_state_bytes(self, sim_time_s: float, frame: int) -> list[bytes]:
-        """Pack one ``CamState`` per mounted eye: what each camera IS.
+        """Pack one ``CamState`` per mounted camera: what each camera IS.
 
         The device side of the commanded-vs-confirmed pair: read from each
         module's live fields, which Basilisk re-reads every update
@@ -924,7 +882,7 @@ class ForgeBody:
         estimator-task granularity, boot stream included; two images
         completing between consecutive recorder ticks would share one count,
         so this is a floor, and the storage ledger is where the exact
-        number lives. Order is the eye order (ascending id): the world's
+        number lives. Order is the camera order (ascending id): the world's
         multi-instance frames ride their topic append-only.
         """
         assert self._eyes, "cam_state_bytes without a rendered eye"
@@ -935,11 +893,11 @@ class ForgeBody:
 
     def _cam_state_bytes_one(
         self,
-        eye: Any,  # noqa: ANN401 - eye tuple
+        eye: Any,  # noqa: ANN401 - camera tuple
         sim_time_s: float,
         frame: int,
     ) -> bytes:
-        """Pack one eye's ``CamState`` (see cam_state_bytes for the pair law)."""
+        """Pack one camera's ``CamState`` (see cam_state_bytes for the pair rule)."""
         camera_id, module, _, _, _, image_recorder, _ = eye
         # timeTag is the camera's own stamp on each received frame - in
         # NANOSECONDS (measured live: t=2 s arrives as 2e9), while the PNG
@@ -977,13 +935,13 @@ class ForgeBody:
     def apply_cam_config(self, cfg: CamConfig) -> None:
         """The sim-side config door: validate, write, tally.
 
-        Second guard on the same law the cam app enforces - zero render
+        Second guard on the same rule the cam app enforces - zero render
         rate is a divide-by-zero inside vizInterface's request modulo (B1),
         and both sides of the airgap refuse it because a stale firmware on
         either side must not be able to kill the vehicle. Writes land on
-        the named eye's module handle; the next Basilisk update sees them
+        the named camera's module handle; the next Basilisk update sees them
         (spike-proven) and every digest stays byte-equal either way. A
-        config naming an eye the bird does not mount is refused - the bird
+        config naming a camera the bird does not mount is refused - the bird
         answers to its own fit, not to the ground's wishes. Refusals
         tally instead of acking: this door answers nobody, and the ground
         reads the divergence (CAM_HK vs CamState), not a receipt.
@@ -1032,7 +990,7 @@ class ForgeBody:
         and the restore target is the ground's own last steady command
         (stored on the same frame). The ask remembers how many captures had
         already happened - its frame is the NEXT one, never a re-send of an
-        old file. An eye without a store outlet has nowhere for a snapshot
+        old file. A camera without a store outlet has nowhere for a snapshot
         to go: refused by counter, printed, and above all NOT counted in
         CamState.Snapshots, so the divergence with CAM_HK.SnapshotCmds names
         the stall instead of a silent shrug.
@@ -1074,12 +1032,12 @@ class ForgeBody:
     IMG_CHUNK_BYTES = 16384
 
     def attach_store_emitter(self, emit: Callable[[bytes], None]) -> None:
-        """Give the store outlet a voice (rig wiring: send one IMG payload)."""
+        """Give the store outlet a voice (loop wiring: send one IMG payload)."""
         self._store_emit = emit
 
     @property
     def store_active(self) -> bool:
-        """True when any eye on this body has a store outlet (cadence or snap door)."""
+        """True when any camera on this body has a store outlet (cadence or snap door)."""
         return any(eye[6] is not None for eye in self._eyes)
 
     def _send_capture(
@@ -1109,25 +1067,25 @@ class ForgeBody:
         for index, part in enumerate(parts):
             header = struct.pack(self.IMG_HEADER, camera_id, ordinal, index, total)
             emit = self._store_emit
-            if emit is not None:  # the outlet has no voice before rig wiring
+            if emit is not None:  # the outlet has no voice before loop wiring
                 emit(header + part)
         store["sent"].append(name)
         store["count"] += 1
         # The source file name is printed beside the ordinal on purpose: it is
-        # the outlet's own claim of WHICH render it read, so a byte-law bench
+        # the outlet's own claim of WHICH render it read, so a byte-rule bench
         # binds the landed file to that exact source instead of guessing the
         # ordinal's position in a directory that holds one file per RENDER.
         tally = f"{total} part(s), {len(data)} B"
         print(f"[{self.name}] store: capture {ordinal} [{name}] -> {tally}{note}")
         return "sent"
 
-    def _pump_store(self, eye: Any, capture_times: list[float]) -> int:  # noqa: ANN401 - eye tuple
-        """Chunk one eye's every ``record_rate``-th capture's PNG onto the wire.
+    def _pump_store(self, eye: Any, capture_times: list[float]) -> int:  # noqa: ANN401 - camera tuple
+        """Chunk one camera's every ``record_rate``-th capture's PNG onto the wire.
 
-        Returns FramesRecorded for THIS eye: the count of captures whose
+        Returns FramesRecorded for THIS camera: the count of captures whose
         COMPLETE byte set has been handed to the emitter (a capture enters
         the tally only when its last part has left - a part-truncated
-        capture is not recorded). Eyes pump in their own provider's pass, so
+        capture is not recorded). Cameras pump in their own provider's pass, so
         one capture's parts leave contiguously on the socket - the store's
         reassembler names files by (camera, capture) and never interleaves.
 
@@ -1150,7 +1108,7 @@ class ForgeBody:
 
     def _pump_snap(
         self,
-        eye: Any,  # noqa: ANN401 - eye tuple
+        eye: Any,  # noqa: ANN401 - camera tuple
         capture_times: list[float],
         sim_time_s: float,
     ) -> int:
@@ -1167,7 +1125,7 @@ class ForgeBody:
         passes is dropped with a line and stays UNCOUNTED: CamState.Snapshots
         below CAM_HK.SnapshotCmds is then the true story on the wire.
 
-        Returns the eye's cumulative delivered-snapshot count (CamState field).
+        Returns the camera's cumulative delivered-snapshot count (CamState field).
         """
         camera_id, module, _, _, _, _, store = eye
         if store is None or self._store_emit is None:
@@ -1196,7 +1154,7 @@ class ForgeBody:
             if delivered:
                 queue.remove(ask)
                 store["snaps"] += 1
-        # The queue owns the shutter while full: any ask needs an open eye,
+        # The queue owns the shutter while full: any ask needs an open camera,
         # and the moment the last one is served the ground's steady command
         # comes back. (This line re-asserts it every tick, so a SET_CONFIG
         # landing mid-pulse updates the restore target without losing the
@@ -1229,12 +1187,12 @@ class ForgeBody:
             self._torque_msg.write(messaging.CmdTorqueBodyMsgPayload(torqueRequestBody=values))
         if self._eyes:
             # The knowledge channel's attitude truth rides the same door:
-            # every eye's horizonOpNav reads the LAST-written NavAttMsg on
-            # its own task, and this is the only per-tick write point the rig
+            # every camera's horizonOpNav reads the LAST-written NavAttMsg on
+            # its own task, and this is the only per-tick write point the loop
             # gives a body. The estimate was 0.73 degrees from truth with
             # exactly this feed - one tick old, which at these rates is this
-            # tick. One reading, written to every mounted eye: the body has
-            # one attitude, the eyes merely disagree about its planet.
+            # tick. One reading, written to every mounted camera: the body has
+            # one attitude, the cameras merely disagree about its planet.
             state = self._state_sub()
             payload = messaging.NavAttMsgPayload()
             payload.timeTag = self.sim_time_s
@@ -1262,13 +1220,13 @@ class ForgeBody:
     def css_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
         """Pack one ``SunAspect``: the cells' own cosines, sampled not derived.
 
-        SUNASPECT law: every cell rides its ``OutputData`` exactly
+        SUNASPECT rule: every cell rides its ``OutputData`` exactly
         as OnboardState reads it - same subscribers, same order, no second
-        arithmetic. The four-frame shape is the bank the mount law caps; an
+        arithmetic. The four-frame shape is the bank the mount rule caps; an
         absent cell is NaN, because zero is a physical answer (sun
         perpendicular) and absence may never whisper as a number (fuel's
         books-not-open sentinel, spoken at the sky). The first frame packed
-        by a row alone: no rig code predates it - the table walk found the
+        by a row alone: no loop code predates it - the table walk found the
         fact, found this method, and streamed.
         """
         assert self._css_subs, "css_state_bytes without fitted sun cells"
@@ -1290,7 +1248,7 @@ class ForgeBody:
     def power_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
         """Pack one ``PowerState``: the electrical books, sampled not derived.
 
-        POWER law, same discipline as the tank's ledger: every field is the
+        POWER rule, same discipline as the tank's ledger: every field is the
         module's own report - the battery's level and net, the panel's watts,
         each load side - so the frame cannot disagree with the sum the
         battery itself integrated, and the three load fields plus the array
@@ -1301,7 +1259,7 @@ class ForgeBody:
         and initial charge (which at t=0 is exactly the truth), never from
         a zero-over-zero guess. Watts stay 0.0 until first written: no
         measurement is honestly zero spend at the instant nothing has run.
-        Basilisk's sign law survives unchanged: loads ride negative.
+        Basilisk's sign rule survives unchanged: loads ride negative.
         """
         assert self._power is not None, "power_state_bytes without a fitted plant"
         status = self._power["battery"]()
@@ -1333,11 +1291,11 @@ class ForgeBody:
     def fuel_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
         """Pack one ``FuelState``: the tank's ledger, sampled not derived.
 
-        The fuel law: every field is exactly what ``truth()`` reports from
+        The fuel rule: every field is exactly what ``truth()`` reports from
         the same read - the stock through the unwritten-message quirk, the
         spent pair through the same clamp, and the starved/throttled counts
         from ``apply_burn``'s own consumed-side ledger. The bus and the truth
-        wire cannot disagree because neither re-derives anything; the exhibit
+        wire cannot disagree because neither re-derives anything; the check
         compares two independent samplings of one bookkeeping, and a nonzero
         difference would be a bug in the sampling, not a story about the tank.
         """
@@ -1358,7 +1316,7 @@ class ForgeBody:
     def contact_state_bytes(self, sim_time_s: float, frame: int) -> bytes:
         """Pack one ``ContactState``: the union verdict, sampled not re-derived.
 
-        Contact-rung union law: visible = OR across every station this
+        Contact-rung union rule: visible = OR across every station this
         vehicle references; the geometry (elevation, slant range) comes from
         the currently BEST station - highest elevation, which during LOS is
         still the site closest to contact. The verdict computes every tick in
@@ -1369,7 +1327,7 @@ class ForgeBody:
         The RF tail reads the BEST station's own budget -
         the row names one station's geometry, so it reports that station's
         electrical state, and an unmeasured tick keeps the zero sentinel:
-        NaN never rides this wire, because the two-wire law compares fields
+        NaN never rides this wire, because the two-wire rule compares fields
         for equality and NaN is not equal to itself. DarkCode is the world's
         why-dark verdict - 0 LINK, 1 BELOW HORIZON, 2 BELOW MARGIN - with
         the same division of labor as Visible: the world decides with the
@@ -1556,7 +1514,7 @@ class ForgeBody:
         plus gyro bias plus random walk, all the plant's - the harness adds
         nothing. Without one, the Python error model stands: truth + fixed
         bias + white noise, same seed and draw order as ``DetumbleScenario``
-        - parity between the build paths extends to the knowledge the law sees.
+        - parity between the build paths extends to the knowledge the rule sees.
         """
         if self._imu_sub is not None:
             return np.asarray(self._imu_sub().AngVelPlatform, dtype=float).reshape(-1)
@@ -1581,7 +1539,7 @@ class ForgeBody:
         feedback, ST quaternion (scalar-first, CASE wrt inertial), CSS cosines
         in TOML order, measured field. Channels the plant did not fit stay
         zero - that is the OBC's view saying "nothing here", not the harness
-        inventing something. The clock and frame number come from the rig:
+        inventing something. The clock and frame number come from the loop:
         one world, one tick numbering, every vehicle's OBC sees the same.
 
         Field names arrive as dict keys and the generic container codec
@@ -1717,7 +1675,7 @@ class ForgeBody:
 
 
 class ForgeScenario:
-    """bskforge-built rigid body, commanded externally, ridden by the rig.
+    """bskforge-built rigid body, commanded externally, ridden by the loop.
 
     The single-vehicle world: same harness surface as ``DetumbleScenario``
     (attach_link/run_to/truth/gyro/...), so the flight harness treats the
@@ -1786,13 +1744,13 @@ class ForgeScenario:
         )
         self.bundle = self.body.bundle
 
-        # Rig wired BEFORE init: the loop's first tick IS the renderer's
+        # Loop wired BEFORE init: the loop's first tick IS the renderer's
         # greeting, and nothing may jump the queue - a stolen step left
         # that tick out of every rate history and MOVED the twin digests,
         # and a pre-first-scan WriteProtobuffer divides by a renderRate no
-        # scan has copied yet (gdb: divq, greeter v2). The patience build
-        # pinned in the renderer pin waits for the world as long as the world
-        # needs, so nothing here choreographs the player's startup.
+        # scan has copied yet (gdb: divq, greeter v2). The generator's REP
+        # answers the world's first message whenever it lands, so nothing
+        # here choreographs the renderer's startup.
         rig = LockstepRig(
             ctx.sim,
             time_origin_s=self.clock_offset_s,
@@ -1825,7 +1783,7 @@ class ForgeScenario:
 
         ctx.sim.InitializeSimulation()
 
-    # ---- rig delegations: identical harness surface to DetumbleScenario ----
+    # ---- loop delegations: identical harness surface to DetumbleScenario ----
 
     def attach_link(self, sockets: dict) -> None:
         """Publish every link frame (SENSOR/CMD/TRUTH) on the given bound sockets."""
@@ -1833,7 +1791,7 @@ class ForgeScenario:
         if self.body.store_active:
             # The store outlet's voice is the sensor PUB: IMG is fire-and-
             # forget by socket nature (PUB drops, never blocks), which is the
-            # v2 law - images answer to no check.
+            # v2 rule - images answer to no check.
             self.body.attach_store_emitter(
                 lambda payload: sockets["sensor"].send_multipart([ForgeBody.IMG_TOPIC, payload])
             )
@@ -1847,7 +1805,7 @@ class ForgeScenario:
         self._rig.close()
 
     def control_tick(self) -> np.ndarray:
-        """One measure -> publish -> barrier -> torque step (see the rig)."""
+        """One measure -> publish -> barrier -> torque step (see the loop)."""
         return self._rig.control_tick()
 
     def run_to(self, sim_time_s: float) -> None:
@@ -1924,7 +1882,7 @@ class ForgeScenario:
         return self.body.wheel_speeds
 
     def _onboard_state_bytes(self) -> bytes:
-        """One OnboardState frame for THIS tick (the rig supplies clock/frame)."""
+        """One OnboardState frame for THIS tick (the loop supplies clock/frame)."""
         return self.body.onboard_state_bytes(self._rig.sim_time_s, self._rig.frame)
 
     def rate_norm(self) -> float:
@@ -1936,7 +1894,7 @@ class ForgeFleet:
     """One bskforge world, N vehicles, N checks on one clock.
 
     Every ``[[spacecraft]]`` block becomes a :class:`ForgeBody` with its own
-    rig channel and its own socket set, addressed by its block index through
+    loop channel and its own socket set, addressed by its block index through
     ``sim.fleet.ports`` - the file IS the fleet and nothing is declared
     twice. One tick: measure every body, publish every frame, check every
     container, apply every torque, then step the world once. A container
@@ -1980,7 +1938,7 @@ class ForgeFleet:
         for sc_cfg in config.spacecraft:
             _reject_fsw(sc_cfg, scenario_path)
         control_period_s = _resolve_control_period(config, control_period_s, scenario_path)
-        # record every vehicle of the fleet world, same pre-builder order law
+        # record every vehicle of the fleet world, same pre-builder order rule
         self.viz_recording: Path | None = (
             apply_recording(config, viz_record) if viz_record is not None else None
         )
@@ -2013,8 +1971,8 @@ class ForgeFleet:
         ]
 
         # GAZE (the rendezvous rung): one body's torque door grows the stare.
-        # The rig owns each tick's commanded torque - the FCS answer, or zero
-        # while the loop sleeps - and the law rides the SAME write door as
+        # The loop owns each tick's commanded torque - the FCS answer, or zero
+        # while the loop sleeps - and the rule rides the SAME write door as
         # world-side authority, gated on the absolute sim second the ground
         # plan chose (sim.rendezvous_ats.gaze_engage_s): burns fly born-quiet
         # before it, wheels fly the stare after it, never both at once.
@@ -2035,7 +1993,7 @@ class ForgeFleet:
                 return body.write_torque
             return gaze_wrap(body.write_torque, body, by_name[gaze[1]], gaze[2])
 
-        # Rig before init, same law as the single-vehicle path: the loop's
+        # Loop before init, same rule as the single-vehicle path: the loop's
         # first tick is the renderer's greeting (see ForgeScenario for both
         # falsified greeters).
         rig = LockstepRig(
@@ -2243,7 +2201,7 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         metavar="PATH",
-        help="record the world's the previous renderer stream to PATH (.bin + .manifest.json sidecar);"
+        help="record the world's scene stream to PATH (.bin + .manifest.json sidecar);"
         " a recording world NEEDS the renderer on the socket - boot it first",
     )
     ap.add_argument(
@@ -2263,19 +2221,20 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(str(exc))
     if args.viz_record is not None:
         # said BEFORE init, because init is where a rendererless recording
-        # world waits forever (sim/viz_record.py law 1): a wall of silence
+        # world waits forever (sim/viz_record.py rule 1): a wall of silence
         # with no hint is how yesterday's operator loses an afternoon
         print(
             f"recording ordered: {args.viz_record} - the renderer on the viz socket"
-            " is this mode's peer; boot it first (scripts/the fetch script, camera service)",
+            " is this mode's peer; boot it first (scripts/renderer.sh stage <scenario>,"
+            " or scripts/fleet.sh up, which stages it)",
             flush=True,
         )
 
-    # The recorder's stage is swept by the CRAFT's boot door, not here: the store's
-    # inventory is a census published at ES boot, so a sweep that runs after the
-    # craft is up deletes the proof the census is alive: a world-side sweep made
+    # The recorder's stage is torn down by the CRAFT's boot door, not here: the store's
+    # inventory is a census published at ES boot, so a teardown that runs after the
+    # craft is up deletes the proof the census is alive: a world-side teardown made
     # "the store signed no inventory" true for the wrong reason.
-    # scripts/store_stage.sh carries the law; scripts/fleet.sh up and the craft's
+    # scripts/store_stage.sh carries the rule; scripts/fleet.sh up and the craft's
     # own container-start are the two doors that speak it.
     names = scenario_spacecraft(args.scenario)
     if args.gaze is not None:
@@ -2307,10 +2266,10 @@ def _parse_gaze(spec: str) -> tuple[str, str, float]:
 
 
 def _pace_line(world: Any) -> None:  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
-    """Report the declared pace beside the run's other witness lines.
+    """Report the declared pace beside the run's other record lines.
 
     A bench's pace is bench context: two clocks share this stack (frame-paced
-    law and wall-paced services), so the rate is the number that makes a
+    rule and wall-paced services), so the rate is the number that makes a
     wall-clock cost readable in mission terms. Printed as a fact, never an
     argument - a rate the host failed to hold is a fact about the host.
     """
@@ -2321,7 +2280,7 @@ def _pace_line(world: Any) -> None:  # noqa: ANN401 - ForgeScenario or ForgeFlee
 
 
 def _stamp_recording(world: Any, args: argparse.Namespace, completed: bool) -> None:  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
-    """Write the recording's birth certificate once the file is closed.
+    """Write the recording's birth record once the file is closed.
 
     A stalled world is stamped too, with ``completed=false``: a recording
     of a half flight is an artifact worth grading, not debris to hide.
@@ -2506,7 +2465,7 @@ def _main_single(args: argparse.Namespace) -> int:
     # at the repo root makes the world print the raw (sim time, |omega|) series
     # this digest hashes. A single craft has one trajectory and no vehicle to
     # name, so the line carries the craft's own name. It exists because the
-    # digest covers the WHOLE run: two legs that stop at different ticks print
+    # digest covers the WHOLE run: two runs that stop at different ticks print
     # different digests for that reason alone, and a hash that moves names
     # nothing. The series is what two runs can be DIFFED on.
     if (Path(__file__).resolve().parent.parent / ".rate-dump").exists():

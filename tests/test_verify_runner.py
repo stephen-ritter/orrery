@@ -23,7 +23,7 @@ RUNNER = REPO / "scripts" / "verify.sh"
 TEXT = RUNNER.read_text(encoding="utf-8")
 
 # Commands must be resolvable without this file's environment; a token list is
-# also the honest description of what a sweep needs installed.
+# also the honest description of what a teardown needs installed.
 ALLOWED_ENTRY = re.compile(r'^\s*"(?P<entry>(?:offline|build|live|census)\|[^"]*)"\s*$')
 
 
@@ -32,7 +32,7 @@ def gate_entries() -> list[dict[str, str]]:
 
     Parsed from the shell source because that table IS the acceptance ladder: if
     a test kept its own copy of the list, the two could disagree and the runner
-    would quietly sweep fewer checks than the suite claims exist.
+    would quietly teardown fewer checks than the suite claims exist.
     """
     rows: list[dict[str, str]] = []
     for line in TEXT.splitlines():
@@ -47,7 +47,7 @@ def gate_entries() -> list[dict[str, str]]:
 
 
 def test_the_table_is_not_empty_or_hollow() -> None:
-    """A runner that silently selected nothing would report a green sweep."""
+    """A runner that silently selected nothing would report a green teardown."""
     checks = gate_entries()
     assert len(checks) >= 8, f"the ladder lost entries: {len(checks)} checks"
     for check in checks:
@@ -88,7 +88,7 @@ def test_no_gate_is_a_shell_function() -> None:
 
 
 def test_every_gate_target_exists() -> None:
-    """Renaming a check driver must fail here, not three minutes into a sweep."""
+    """Renaming a check driver must fail here, not three minutes into a teardown."""
     for check in gate_entries():
         for target in re.findall(r"(?:scripts|edslink|cfs_mission)/[\w./-]+", check["cmd"]):
             path = REPO / target
@@ -105,8 +105,8 @@ def test_every_gate_target_exists() -> None:
 def test_the_blocked_rule_runs_before_the_yard_is_touched() -> None:
     """A broken build must not even take the operator's fleet down.
 
-    Ordering is the whole rule: report BLOCKED before the sweep, or the runner
-    destroys the standing yard on its way to refusing to use it.
+    Ordering is the whole rule: report BLOCKED before the teardown, or the runner
+    destroys the standing orrery on its way to refusing to use it.
     """
     blocked = TEXT.index('"BLOCKED"')
     sweep = TEXT.index("sweeping the yard")
@@ -139,7 +139,7 @@ def test_tiers_are_cumulative_and_cheap_to_inspect() -> None:
 
 
 def _listed(*args: str) -> str:
-    """The plan, printed free: --list never touches the yard."""
+    """The plan, printed free: --list never touches orrery."""
     result = subprocess.run(
         ["bash", str(RUNNER), "--list", *args],
         cwd=REPO,
@@ -152,7 +152,7 @@ def _listed(*args: str) -> str:
 
 
 def test_only_accepts_a_list_so_a_targeted_reflight_costs_one_sweep() -> None:
-    """Two gates asked for, one plant sweep paid.
+    """Two gates asked for, one plant teardown paid.
 
     A single fragment forced a choice between flying unrelated gates one plant at
     a time and flying the whole census "to be safe" - the exact reflex this rework

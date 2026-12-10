@@ -4,7 +4,7 @@
 #   scripts/verify.sh                      offline + build + the mission
 #   scripts/verify.sh --tier offline       the mirrors, ~10 s
 #   scripts/verify.sh --tier build         EDS database + mission image
-#   scripts/verify.sh --tier live          the mission (needs the yard)
+#   scripts/verify.sh --tier live          the mission (needs orrery)
 #   scripts/verify.sh --list               the plan and what each check proves
 #   scripts/verify.sh --only mission       the one live check, by name
 #
@@ -20,8 +20,8 @@
 #
 # Five rules, each one structure now rather than memory:
 #
-#   1. the yard is swept before any digest check: anchored checks refuse to
-#      anchor against a world that is already running, and the sweep costs
+#   1. orrery is torn down before any digest check: anchored checks refuse to
+#      anchor against a world that is already running, and the teardown costs
 #      seconds;
 #   2. a dirty tree does not fly digest checks - several checks record
 #      `git status` as the receipt that the flight matched the commit, so
@@ -35,13 +35,13 @@
 #      reports green is how a check becomes folklore - and a check blocked
 #      by a failed dependency is BLOCKED even under --keep-going: collecting
 #      verdicts among peers never outranks physics;
-#   4b. the yard refuses stale firmware on its own: every launcher of
+#   4b. orrery refuses stale firmware on its own: every launcher of
 #      container-start calls scripts/firmware.sh, which stamps the mission
 #      build with a content hash and refuses to boot a binary this tree did
 #      not produce (ORRERY_ALLOW_STALE=1 to fly knowingly);
 #   4c. a check is a command a child shell can resolve - a script or an
 #       argv, never a shell function living only here;
-#   5. the yard is restored on the way out, so the standing fleet is found
+#   5. orrery is restored on the way out, so the standing fleet is found
 #      as its operator left it (--no-restore to keep it down).
 #
 # Every check's own output is kept in $LOG_DIR (default
@@ -241,7 +241,7 @@ fi
 TIMEOUT_BIN=""
 command -v timeout >/dev/null 2>&1 && TIMEOUT_BIN="timeout ${GATE_TIMEOUT}s"
 
-# Two lines per check: a sweep runs for the better part of an hour, and a
+# Two lines per check: a teardown runs for the better part of an hour, and a
 # single line written only when a check finishes looks like a hang from the
 # third check onward.
 run_gate() {
@@ -280,8 +280,8 @@ while IFS='|' read -r tier name proves cmd tag; do
     # fact that live checks fly the firmware the build tier produces. This was
     # the worse half of the rc=127 discovery: the ladder walked into the fleet
     # after its own build check had failed. Note the order - blocked live checks
-    # are reported BEFORE the sweep, so a broken build does not even take the
-    # operator's yard down.
+    # are reported BEFORE the teardown, so a broken build does not even take the
+    # operator's orrery down.
     if [ "$tier" = live ] && [ -n "$BUILD_BROKEN" ]; then
         printf '%-7s %-13s %-14s  the build tier did not pass (%s)\n' \
             "$tier" "$name" "BLOCKED" "$BUILD_BROKEN"

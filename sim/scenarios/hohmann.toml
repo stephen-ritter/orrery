@@ -4,7 +4,7 @@
 # while fuel still visibly BUDGETS the mission), born-quiet attitude (B is
 # an inertial frame: a +Y-body ask near t=0 is inertial prograde, and a
 # -Y-body ask half an orbit later is prograde again, no attitude authority
-# needed on the bench), and an along-track PAIR rated for 50 N legs. The
+# needed on the bench), and an along-track PAIR rated for 50 N burns. The
 # transfer this plant flies (all numbers MEASURED, not predicted): burn 1
 # raises apoapsis 42.7 km, coast ~half an orbit (the physics WILL NOT hurry
 # - the bench flies unpaced), burn 2 at the measured apoapsis circularizes, and one over-priced ask meets the
@@ -21,7 +21,7 @@
 # The thruster lines differ from a flight cross-X in one deliberate way:
 # every device sits in the body's center-of-mass plane (position_B all
 # zeros), so a burn is PURE FORCE. Attitude interacts with thrust only when
-# the Rung-2 accelerometer law starts caring about the difference; until
+# the Rung-2 accelerometer rule starts caring about the difference; until
 # then, a torque-coupled bench would grade the reaction wheels, not the
 # burn. Ratings: four 5 N class devices on +/-X and +/-Y, so any in-plane
 # axis up to 5 N per component is inside the plant's feasible cone.
@@ -122,13 +122,13 @@ direction_B = [0.0, 1.0, 0.0]
 position_B = [0.0, 0.0, 0.0]
 max_thrust = 30.0
 
-# The along-track PAIRS are the point: 60 N of +Y capability lets a 50 N leg
+# The along-track PAIRS are the point: 60 N of +Y capability lets a 50 N burn
 # fly at 83% duty, and the allocator's co-located rule (same-direction
 # devices spend the axis's demand pro-rata, room summed) flies for the first
 # time here - the fuel bench's single-device plant never touched it. The
-# first measurement flight proved the yard counts an over-capability ask as a
+# first measurement flight proved orrery counts an over-capability ask as a
 # saturated shortfall (30 N applied against a 50 N ask, truth-visible);
-# with the pair, a leg is honest authority, not a counted clip.
+# with the pair, a run is honest authority, not a counted clip.
 [[spacecraft.effectors.thrusters]]
 direction_B = [0.0, 1.0, 0.0]
 position_B = [0.0, 0.0, 0.0]
@@ -148,7 +148,7 @@ max_thrust = 30.0
 # MEASURED prices (offline measurement flight, this plant, Isp 100 s factory):
 # burn 1 (50 N, 36 s) costs 1.8355 kg and raises apoapsis 42.7 km; burn 2
 # (50 N, 34 s at the detected apoapsis) costs 1.7335 kg and circularizes;
-# 1.93 kg survive - and the over-ask leg (50 N, 240 s, priced 12.24 kg) is
+# 1.93 kg survive - and the over-ask run (50 N, 240 s, priced 12.24 kg) is
 # exactly the ask that CANNOT be bought. Fuel is the mission budget here.
 [spacecraft.effectors.fuel_tank]
 fuel_mass = 5.5

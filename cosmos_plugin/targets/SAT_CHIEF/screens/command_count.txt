@@ -23,7 +23,7 @@
 #
 #   THE DOOR THAT ANSWERS FROM HERE - send the craft its re-baseline command:
 #       cmd("SAT_CHIEF", "GS_TCP_RESYNC")
-#   The frame is exempt from the window law BY MSGID: the tag it carries BECOMES the
+#   The frame is exempt from the window rule BY MSGID: the tag it carries BECOMES the
 #   window, and the tag is the number this ground has already spent, so one command
 #   brings the vehicle to the station. The row answers RESYNCS +1, VCC = that number,
 #   STATION_NEXT = VCC + 1, and the NEXT command is obeyed (the craft fires EID 20
@@ -91,7 +91,7 @@ SCREEN AUTO AUTO 1.0
   LABELLINE "IN STEP means VCC + 1 = STATION_NEXT; a refusal names its own frame on the right - the count it carried and the message it carried"
   LABELLINE "\"Am I in step?\" is answered HERE, not by the station's memory: only the vehicle knows the frames it refused"
   LABELLINE "GCC_LOST is the one that needs an operator: this ground is out of its window, and retrying walks further away - re-baseline instead"
-  LABELLINE "GCC_STATION is not an error in the sky: frames written with no count at all, refused by law - that bill belongs to the ground"
+  LABELLINE "GCC_STATION is not an error in the sky: frames written with no count at all, refused by rule - that bill belongs to the ground"
   LABELLINE "RESYNCS climbing with nobody at the wheel means a SECOND ground is on this vehicle - two writers, one number line"
   LABELLINE "the row NEVER RECEIVED is the downlink being dark - not a count of zero, and not a dead gs_tcp"
   LABELLINE "the door stops a replayed byte stream, never a decision: a fresh command under a fresh count is obeyed, by design"

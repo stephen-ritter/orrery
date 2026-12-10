@@ -30,19 +30,19 @@ beacon `5054`, uplink `5055`, sensor `5620`, command `5621`, truth `5170`.
 
 `ORRERY_FACTORY=1 scripts/fleet.sh up` looks at the scenario's names, and
 for every bird `compose.yml` does not already carry it lands a generated
-overlay under the yard's state dir — one service pair per stranger,
+overlay under orrery's state dir — one service pair per stranger,
 `orrery-<name>` and `orrery-truth-<name>` — and prints what it added. The
 generated pair is chief's exact shape with five things per bird swapped:
 `name`, `container_name`, `ORRERY_VEHICLE`, the four `<NAME>_*` port env
 reads (the launcher exports them from the scenario's slot — never typed),
-and the truth gateway's `--instance <slot>` beside `--name <name>`. It
+and the truth relay's `--instance <slot>` beside `--name <name>`. It
 also stacks the bird's own build plane over the shared path, so a
 generated bird flies the firmware built for it — which is why the factory
 face is not optional for strangers: the all-parts union is the stock
-yard's face, and a bird with no hand-written service has no union to
+orrery's face, and a bird with no hand-written service has no union to
 fall back to.
 
-A name is refused before anything launches when it collides with yard
+A name is refused before anything launches when it collides with orrery
 machinery (`world`, `sync`, `mission`, `camera`, any `truth*`) or with a
 stock bird's port block (`deputy-x` would read deputy's `DEPUTY_X_BEACON`
 — two truths about one port). The generated overlay is a factory face:
@@ -58,9 +58,9 @@ scripts/fleet.sh down
 ```
 
 `up` refuses a stranger without the factory word and refuses a name that
-collides with yard machinery or a stock bird's ports — both sentences
+collides with orrery machinery or a stock bird's ports — both sentences
 name the cure. `tests/test_compose_fleet.py` pins the generation contract
 (a stranger gets chief's exact shape; the canonical fleet gains nothing),
 and `tests/test_compose_contract.py` pins `compose.yml`'s own invariants:
-if a scenario or the template breaks a yard rule, `uv run pytest` says
+if a scenario or the template breaks an orrery rule, `uv run pytest` says
 which one before anything launches.

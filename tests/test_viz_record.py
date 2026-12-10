@@ -1,10 +1,10 @@
-"""The VIZ FLIGHT RECORDER laws, offline: parse, grade, apply, and certify.
+"""The VIZ FLIGHT RECORDER rules, offline: parse, grade, apply, and certify.
 
-The parser reads the layout measured from real yard recordings (module
+The parser reads the layout measured from real orrery recordings (module
 docstring of ``sim.viz_record``), so these tests build frames in that exact
-shape and demand the verdicts the bytes deserve. The full record leg - a
+shape and demand the verdicts the bytes deserve. The full record run - a
 real world, a real renderer - was a live seat's and is retired; nothing here needs
-Basilisk's simulation, a socket, or the licensed player.
+Basilisk's simulation, a socket, or a scene generator installed.
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ def test_grading_refuses_a_frozen_world(tmp_path: Path) -> None:
 
 
 def test_grading_refuses_time_that_runs_backwards(tmp_path: Path) -> None:
-    """Order is law: a rewound stream is not a recording."""
+    """Order is rule: a rewound stream is not a recording."""
     frames = _good_frames()
     frames[3], frames[7] = frames[7], frames[3]  # a swap is a rewind either way
     path = tmp_path / "rewind.bin"
@@ -130,7 +130,7 @@ def test_apply_recording_orders_the_world_to_write(tmp_path: Path) -> None:
 
 
 def test_apply_recording_refuses_a_name_the_player_would_not_open() -> None:
-    """Only .bin joins the pairing law between file and decoder."""
+    """Only .bin joins the pairing rule between file and decoder."""
     from bskforge.loader import load_scenario
 
     config = load_scenario(SCENARIO)
@@ -138,25 +138,61 @@ def test_apply_recording_refuses_a_name_the_player_would_not_open() -> None:
         apply_recording(config, "logs/viz/run.dat")
 
 
-def test_manifest_certifies_the_decoder_generations(tmp_path: Path) -> None:
-    """The sidecar names scenario, world, yard, and the renderer it ages with."""
+def test_manifest_certifies_the_decoder_generations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sidecar names scenario, world, orrery, and the generator it ages with.
+
+    The world cannot see the renderer - it connects a socket - so orrery leaves a
+    record where the world can read it, and the manifest copies what the record
+    says. With no record the sidecar says `unknown` rather than naming a renderer
+    nobody staged: a birth record with a guessed name on it is worse than
+    one with a blank.
+    """
     bin_path = tmp_path / "flight.bin"
     bin_path.write_bytes(_recording(_good_frames()))
+
+    # no record in the environment: admitted blank, never a guess
+    monkeypatch.delenv("ORRERY_RENDERER_RECORD", raising=False)
     side = write_manifest(bin_path, SCENARIO, 20.0, completed=True)
     assert side == manifest_path(bin_path) == tmp_path / "flight.manifest.json"
     m = read_manifest(bin_path)
     assert m["world"]["scenario"] == "chief.toml"
     assert len(m["world"]["scenario_sha256"]) == 64
     assert m["world"]["duration_s"] == 20.0
-    assert m["renderer"]["the previous renderer"].startswith("2.4.0")  # the renderer pin's line
+    assert m["renderer"]["name"] == "unknown"
+    assert m["renderer"]["version"] == "unknown"
     assert m["recording"]["completed"] is True
     assert m["recording"]["bytes"] == bin_path.stat().st_size
+
+    # orrery's record, read back verbatim
+    record = tmp_path / "fleet_chief_renderer.json"
+    record.write_text(
+        '{"name":"scryer","version":"0.1.0","sha256":"f493094a3cb61e4c",'
+        '"commit":"1a2b3c4d5e6f7890","port":5556,"pid":4242}'
+    )
+    monkeypatch.setenv("ORRERY_RENDERER_RECORD", str(record))
+    write_manifest(bin_path, SCENARIO, 20.0, completed=True)
+    m = read_manifest(bin_path)
+    assert m["renderer"] == {
+        "name": "scryer",
+        "version": "0.1.0",
+        "commit": "1a2b3c4d5e6f",
+        "sha256": "f493094a3cb61e4c",
+        "note": "the .bin ages with this generator",
+    }
+
+    # a record that cannot be read is the same admitted blank: the recorder does
+    # not fall back to a version it happens to remember
+    monkeypatch.setenv("ORRERY_RENDERER_RECORD", str(tmp_path / "gone.json"))
+    write_manifest(bin_path, SCENARIO, 20.0, completed=True)
+    assert read_manifest(bin_path)["renderer"]["name"] == "unknown"
 
 
 def test_grade_voice_demands_the_manifest(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The CLI refuses an unverified file until its birth certificate arrives."""
+    """The CLI refuses an unverified file until its birth record arrives."""
     bin_path = tmp_path / "flight.bin"
     bin_path.write_bytes(_recording(_good_frames()))
     assert main(["grade", str(bin_path)]) == 1  # no sidecar: an artifact is not complete
@@ -181,7 +217,7 @@ def test_grade_voice_refuses_a_manifest_saying_incomplete(
 
 
 def _writer_holes(frames: list[bytes], every: int) -> tuple[bytes, list[bytes]]:
-    """Punch the writer's hole into a tape: announce a message, never write it.
+    """Punch the writer's hole into a recording: announce a message, never write it.
 
     This is the fault measured on the rendezvous recording, where
     Basilisk's headless-camera path returns between the length prefix
@@ -204,7 +240,7 @@ def _writer_holes(frames: list[bytes], every: int) -> tuple[bytes, list[bytes]]:
 def test_the_writer_hole_breaks_the_classic_walk(tmp_path: Path) -> None:
     """A body dropped behind its own length prefix desynchronises the stream.
 
-    The witness for the repair: the holed tape must NOT sweep clean, or the
+    The record for the repair: the holed recording must NOT teardown clean, or the
     repair below would be curing a symptom nobody has.
     """
     path = tmp_path / "holed.bin"
@@ -248,7 +284,7 @@ def test_repair_of_a_conforming_tape_changes_nothing(tmp_path: Path) -> None:
 def test_repair_voice_reports_the_holes_it_closed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The CLI names the count: a silent rewrite is not a witness."""
+    """The CLI names the count: a silent rewrite is not a record."""
     holed, _ = _writer_holes(_good_frames(10), every=5)
     src = tmp_path / "holed.bin"
     src.write_bytes(holed)

@@ -18,7 +18,7 @@
 # The thruster lines differ from a flight cross-X in one deliberate way:
 # every device sits in the body's center-of-mass plane (position_B all
 # zeros), so a burn is PURE FORCE. Attitude interacts with thrust only when
-# the Rung-2 accelerometer law starts caring about the difference; until
+# the Rung-2 accelerometer rule starts caring about the difference; until
 # then, a torque-coupled bench would grade the reaction wheels, not the
 # burn. Ratings: four 5 N class devices on +/-X and +/-Y, so any in-plane
 # axis up to 5 N per component is inside the plant's feasible cone.

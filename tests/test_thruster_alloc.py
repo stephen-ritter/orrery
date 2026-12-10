@@ -87,7 +87,7 @@ def test_on_times_never_exceed_the_tick() -> None:
 
 
 def test_allocation_is_deterministic() -> None:
-    """Same plant, same quota: bit-identical on-times (digest law)."""
+    """Same plant, same quota: bit-identical on-times (digest rule)."""
     demand = np.array([1.25, -0.75, 0.0])
     first = allocate_on_times(CROSS_X_DIRS, CROSS_X_UMAX, demand, TICK)
     second = allocate_on_times(CROSS_X_DIRS, CROSS_X_UMAX, demand, TICK)

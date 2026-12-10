@@ -1,7 +1,7 @@
 """Derived screens: "this bird carries", assembled from rows, never typed.
 
-The registry law says a part's behavior is
-written once, in its row; the operator's face should obey the same law.
+The registry rule says a part's behavior is
+written once, in its row; the operator's face should obey the same rule.
 This module writes ONE screen per vehicle - `screens/carries.txt` inside
 the COSMOS target - from three sources, none of them hand-copied:
 
@@ -11,7 +11,7 @@ the COSMOS target - from three sources, none of them hand-copied:
   declared store outlet),
 * the target's GENERATED defs (the item names the screen references).
 
-That third source is the law: a LABELVALUE is only written when the item
+That third source is the rule: a LABELVALUE is only written when the item
 exists in the defs COSMOS actually loads. The screen cannot advertise a
 widget that would error on open - the execute-or-refuse doctrine again,
 and the reason the generator reads the defs back instead of re-deriving

@@ -1,36 +1,18 @@
 # Parts coverage ledger: every asset bskforge exposes, classified.
-#
-# registry/parts.toml says what a part MEANS on the wire. This file answers the
-# adjacent question, which is the one operators keep asking and which no other
-# file could answer honestly: which parts does this project actually support,
-# which does it refuse, and what is the first missing hop for the rest.
-#
-# AUTHORITATIVE and machine-checked (tests/test_coverage.py):
-#
-#   * every first-class bskforge SENSOR and EFFECTOR type must appear here
-#     exactly once, so a part added upstream fails OUR build until we classify
-#     it - catalog before factory, pointed at ourselves;
-#   * every scenario section in bskforge's root schema must appear in [[area]];
-#   * status = "landed" agrees both ways with registry/parts.toml (a row that
-#     landed without a classification, or a classification that outlived its
-#     row, both fail);
-#   * every unlanded part names its FIRST missing hop from a fixed vocabulary
-#     and carries a reason - "we haven't gotten to it" is not a classification;
-#   * docs/coverage.md is this file rendered, byte-checked, so the summary
-#     number can never be better than the ledger.
-#
-# Upstream is NOT the constraint: bskforge builds all twelve of these types
-# today (schema + builder, verified against build/sensors.py, build/effectors.py
-# and build/disturbances.py). Every gap below is ours.
+# registry/parts.toml says what a part means on the wire; this file answers
+# which parts the project supports, which it refuses, and the first missing
+# hop for the rest. Machine-checked (tests/test_coverage.py); docs/coverage.md
+# is this file rendered, byte-checked. Every bskforge sensor and effector
+# type must appear here exactly once, so a part added upstream fails the
+# build until it is classified.
 
 # --- status vocabulary ------------------------------------------------------
 #
 #   landed            a landed registry row exists and the circuit flies
-#   barrier           crosses as the barrier tick itself; never a row
+#   barrier           crosses as the lockstep tick itself; never a row
 #   catalog-unlanded  schema + builder exist, no row, no wire yet
-#   command-path      not knowledge: it actuates, so it lands through fcs
-#                     (scheduled aboard by sc's ATS) and never earns a MsgId
-#                     of its own
+#   command-path      actuates, so it lands through fcs (scheduled aboard by
+#                     sc's ATS) and never earns a MsgId of its own
 #   refused           a decision with a reason, not a gap
 
 # --- sensors ----------------------------------------------------------------
@@ -107,16 +89,18 @@ wire = "BSK_LINK/OpNavState -> 0x08D1"
 first_hop = ""
 scenarios = ["camera_ops.toml", "twin_cam.toml", "formation_eye.toml"]
 owner = ""
-why = """the previous renderer paints the frame, the Basilisk camera module receives it, and the
+why = """scryer paints the frame, the Basilisk camera module receives it, and the
 limb/horizon estimators turn pixels into a planet vector - the OPNAV frame
-carries that KNOWLEDGE (LOS + verdict flags), never the image. The exhibit
+carries that KNOWLEDGE (LOS + verdict flags), never the image. The check
 grades the LOS against truth rotated into body, bounded by the declared FOV;
-the renderer itself is pinned by the renderer pin and mounts as a compose profile.
+the renderer is a host process orrery stages beside the world and clears with
+it (scripts/renderer.sh), not a service with an image and a licensed mount.
 When the world carries a second vehicle the same capture PAINTS it:
-to the orbit law. Measured scale law - the default model renders TRUE-size
+to the orbit rule. Measured scale rule - the default model renders TRUE-size
 (~2 m, legible 50-500 m, sub-pixel by ~1 km); named model_key meshes are
-authored for the planet view and render kilometers across up close, so they
-are forbidden in formation plants."""
+authored for the planet view and rendered kilometers across up close (measured
+on the reference renderer this circuit was built against), so they are
+forbidden in formation plants."""
 
 # --- effectors --------------------------------------------------------------
 # An effector's telemetry is knowledge (and rides a row); its actuation is a
@@ -146,9 +130,9 @@ first_hop = "fsw-command"
 scenarios = []
 owner = "authority"
 why = """The magnetometer already streams the field, so sensing is done; what is
-missing is the torque rod and the law that commands it. Momentum management is
+missing is the torque rod and the rule that commands it. Momentum management is
 attitude *supervision*, which is the safe-mode study - declaring the effector
-before the law exists would give the fleet a coil nobody drives."""
+before the rule exists would give the fleet a coil nobody drives."""
 
 [[type]]
 name = "thrusters"
@@ -162,19 +146,19 @@ command_path = """COSMOS/ground -> FCS_BURN quota -> fcs doors (nonsense and ove
 first_hop = "provider"
 scenarios = ["burn.toml", "fuel.toml", "hohmann.toml"]
 owner = "authority"
-why = """The quota law flies: the ground commands
+why = """The quota rule flies: the ground commands
 {force, duration, axis}, the craft doors it and egresses one BurnCommand per tick
 (a silent craft stops thrusting by construction), the world allocates on-times
 group-wise against device caps and counts saturated ticks - claim 54.0 N s against
-applied 42.0 is the bench's published exhibit, not a discrepancy. Since the fuel
+applied 42.0 is the bench's published check, not a discrepancy. Since the fuel
 rung  the plant can declare a tank (bskforge fuel_tank): the world
 prices every tick's ask against the tank's native books, throttles what it cannot
 cover, and starves whole ticks at EXACT zero - while the craft, fuel-blind by
 design (no sensor, no fuel claim), keeps claiming what it was given. The fuel
-bench's published exhibit: claim 327 N s against applied 49.1, tank EXACTLY 0.0 kg,
+bench's published check: claim 327 N s against applied 49.1, tank EXACTLY 0.0 kg,
 55 starved ticks. The Hohmann rung  made fuel the MISSION budget: the transfer
-is composed ground-side from plain FCS_BURN legs (no HOHMANN command exists, on purpose -
-primitives fly, procedures compose), leg 2 fires at the apoapsis MEASURED on the truth
+is composed ground-side from plain FCS_BURN runs (no HOHMANN command exists, on purpose -
+primitives fly, procedures compose), run 2 fires at the apoapsis MEASURED on the truth
 stream (radial-velocity flip; nothing predicted), and the verdict is the orbit itself -
 e 3.0e-3 to 1.44e-4, r held to 64 m over a 240 s confirmation coast. The over-priced third
 ask (12.24 kg against 1.93 surviving) bought ~38 ticks, throttled 2, starved 201: claim
@@ -200,11 +184,11 @@ outmsg onto the bus every tick - the same read truth() reports, no
 re-derivation - so the
 operator watches the tank from downlink bytes alone. The craft stays
 fuel-blind by design: subscribers = [], no app reads the ledger, and the
-firmware's knowledge boundary is exactly where the fuel law left it.
+firmware's knowledge boundary is exactly where the fuel rule left it.
 Books-not-open rides the wire: an unwritten outmsg means NaN, never a zero
 pretending to be stock. The thrusters row above stays command-path for what
 the craft CLAIMS; this row is what the world KNOWS - a different part, and
-the pair is the exhibit."""
+the pair is the check."""
 
 [[type]]
 name = "drag"
@@ -255,26 +239,26 @@ kind = "power"
 status = "landed"                                # the craft-level block, on the bus
 bskforge = "schema+builder"                      # [spacecraft.power]: battery, one array, loads
 wire = "BSK_LINK/PowerState -> BSK_LINK_POWER_STATE_TLM"
-command_path = "none by law: the budget watches; enforcement (load shedding, brownout) would be its own schema decision, never a side effect"
+command_path = "none by rule: the budget watches; enforcement (load shedding, brownout) would be its own schema decision, never a side effect"
 first_hop = ""
 scenarios = ["twin_ops.toml"]
 owner = ""
-why = """POWER rung : the yard's first CRAFT-LEVEL hardware block.
+why = """POWER rung : orrery's first CRAFT-LEVEL hardware block.
 The plant samples its own electrical books onto the bus every tick - battery
 level and net, panel watts, each load side - every field the module's own
 report, so the frame's loads plus the array close on the battery net with no
-second arithmetic anywhere. The read-only law is pinned at both ends: the
+second arithmetic anywhere. The read-only rule is pinned at both ends: the
 bskforge test flies frame-for-frame identical state with and without the
-power section, and the yard's bench prints the anchored digest unchanged.
+power section, and orrery's bench prints the anchored digest unchanged.
 The craft stays watt-blind (subscribers = []): a dead battery is a loud
-fact, not a rudder. Shadow law: a declared array always gets an eclipse -
+fact, not a rudder. Shadow rule: a declared array always gets an eclipse -
 the world builds the shared penumbra module even for scenarios that never
 declared one, because a panel that never darkens is a generator in disguise."""
 
 # --- scenario areas ---------------------------------------------------------
 # The other half of "all assets": whole sections of bskforge's root schema.
-# These are classified too, because a section added upstream is a capability we
-# have not decided about.
+# These are classified too, because a section added upstream is a capability
+# not yet decided about.
 
 [[area]]
 name = "simulation"
@@ -305,11 +289,11 @@ ride here too - the site owns its place and its end, the craft owns the tie."""
 [[area]]
 name = "ground_station"
 status = "used"
-why = """The door is real geometry plus a yard bypass. Declared: a scenario
+why = """The door is real geometry plus an orrery bypass. Declared: a scenario
 references a site and the access verdict reads on both wires. Enforced: a
 pass inside one run is dark before AOS and silent after LOS, uplink is
 refused in the dark, and the probe re-adds the whole link budget from the
-declared hardware beside it. The yard can open the door by hand (fleet.sh
+declared hardware beside it. The orrery can open the door by hand (fleet.sh
 link-gate writes a flag file the bridges re-read at ~1 Hz). NOT covered
 live: the full horizon cycle - AOS/LOS edges, a dB fade that closes the
 link inside an open horizon, multi-site selection. Those rest on the code
@@ -334,7 +318,7 @@ re-found the pair deliberately when it does."""
 name = "logging"
 status = "unused-with-reason"
 why = """The harness records its own ledgers (trajectory digests, wire audits,
-truth gateways); bskforge's recorders would be a second, less audited copy of
+truth relays); bskforge's recorders would be a second, less audited copy of
 the same story."""
 
 [[area]]
@@ -346,9 +330,10 @@ check reads is decoration, and decoration in this repo tends to become a claim."
 [[area]]
 name = "camera"
 status = "unused-with-reason"
-why = """the circuit landed (row, wire, firmware table, the renderer pin-pinned renderer),
-but this area measures YARD usage: it flips to `used` when camera_ops.toml has
-flown the pair check - the LOS exhibit on the live fleet and the anchored digest
+why = """the circuit landed (row, wire, firmware table, a scene generator orrery
+stages itself),
+but this area measures fleet usage: it flips to `used` when camera_ops.toml has
+flown the pair check - the LOS check on the live fleet and the anchored digest
 printing unchanged with and without the trailing camera sections. Declared
 before flown: the ledger is a map, not a wish."""
 
@@ -357,13 +342,13 @@ name = "store"
 status = "used"
 why = """The recorder a store outlet writes into, sized before flight:
 `capacity_bytes` bounds the volume and `capacity_files` bounds the index's
-reach, because frame size follows the scene and a byte-only law cannot say
+reach, because frame size follows the scene and a byte-only rule cannot say
 when its own listing outgrows an honest count. The flying scenario's rows
 are compiled into the plane (codegen/emit_store), and bsk_link obeys them
-under the queue law: a capture is admitted when the recorder has headroom;
+under the queue rule: a capture is admitted when the recorder has headroom;
 a frame whose receipt landed is recycled the moment the receipt lands,
 pressure or not; a full recorder with nothing proven refuses new captures
-and says so on the event bus. The receipt is the vehicle's own witness,
+and says so on the event bus. The receipt is the vehicle's own record,
 never the ground's word: CF was handed an acknowledged (class 2) transfer,
 and CF's end-of-transaction report closed that exact path clean. The store
 remembers itself: /cf/img/.catalog carries path, size, creation, and the
@@ -378,12 +363,12 @@ own story. No command opens or refreshes the ledger anymore - CAM_CMD FC 1
 is retired (a stray one is counted and refused), and the ground simply
 fetches the file, always current. The store also answers to the present
 tense: CAM_CMD FC 2 SNAP pulses the shutter - the sim door opens a closed
-eye, delivers the NEXT capture (never an old file) to the store outside the
+camera, delivers the NEXT capture (never an old file) to the store outside the
 record cadence, and restores the ground's steady shutter; the ask and the
-delivery are separate witnesses (CAM_HK.SnapshotCmds vs CamState.Snapshots),
+delivery are separate records (CAM_HK.SnapshotCmds vs CamState.Snapshots),
 and an unanswered pulse is dropped uncounted rather than counted falsely.
 The outlet's door is itself a scenario fact: `record_rate` files every Nth
-capture, `record_mode = "snap"` files ONLY pulse deliveries - an eye streams
+capture, `record_mode = "snap"` files ONLY pulse deliveries - an camera streams
 for the estimator forever while the store stays silent until the ground
 asks - and the schema refuses both doors on one outlet.
 What remains: the working index is still door-lawed to the manifest's sort
@@ -398,7 +383,7 @@ read through bskforge's audited profile, which sim/fleet_policy.py asks for, so
 this is refused at load rather than by omission. The reason is mechanical:
 hardware no schema type names cannot have a registry row, so the fit manifest
 never declares it, this ledger has no union to classify it under, no defs carry
-it, and no exhibit could judge its numbers - its readings would be a wire nothing
+it, and no check could judge its numbers - its readings would be a wire nothing
 grades. The route for hardware upstream cannot model yet is the one gpsReceiver
 took: grow the type upstream, with its own tests, and land a row here afterwards.
 This ledger is what makes that route survivable: it names every gap a hand-wired

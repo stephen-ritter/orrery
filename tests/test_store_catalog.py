@@ -2,15 +2,15 @@
 
 The catalog (/cf/img/.catalog) is the recorder's memory across restarts:
 path, size, creation, and whether a receipt proved the ground holds that
-path. Three laws hold it honest, pinned here without a toolchain because
-they are laws of text and order that a compiler would never catch:
+path. Three rules hold it honest, pinned here without a toolchain because
+they are rules of text and order that a compiler would never catch:
 
 * the catalog is a DOT NAME under the store directory: the boot walk and
   the ground's inventory both skip dot entries, so the index can never
   list itself;
 * boot treats every catalog line as a claim to verify, never a fact -
   the walk confirms the file stands before a receipt carries over;
-* the queue law's order of operations: a receipt is persisted BEFORE the
+* the queue rule's order of operations: a receipt is persisted BEFORE the
   recycle runs, so a restart between the two moments cannot un-know the
   receipt and strand a proven frame.
 
@@ -57,7 +57,7 @@ def test_both_walks_skip_store_internals() -> None:
 
 
 def test_the_receipt_is_written_before_the_delete() -> None:
-    """Queue law ordering: persist the receipt, then spend it."""
+    """Queue rule ordering: persist the receipt, then spend it."""
     text = LINK_C.read_text()
     start = text.index("static void BSK_Link_WitnessEot")
     body = text[start : text.index("\nstatic ", start + 10)]
@@ -86,23 +86,23 @@ def test_cam_holds_no_clerk_left_to_wake() -> None:
 
 
 def test_the_fleet_door_boots_every_world_on_an_empty_store() -> None:
-    """Yard-door fence : a fresh world inherits no frames.
+    """Orrery-door fence : a fresh world inherits no frames.
 
     The recorder's stage lives in the host build tree and survives every
     `fleet down`; without this fence a swapped-in scenario adopts the dead
     world's /cf/img - a census of files this world can never have made and
-    an inventory of ghosts. What the door must do is sweep img/, manifest.txt
+    an inventory of ghosts. What the door must do is teardown img/, manifest.txt
     and manifest.part inside `up`, beside the startup tables and build list it
-    already re-lands. (Live acceptance: the yard handover after the purge
+    already re-lands. (Live acceptance: orrery handover after the purge
     battery - pre-seed an orphan file, boot, demand files=0 and an empty
     published inventory.)
 
     The WORDING and the DELETION moved to `scripts/store_stage.sh`,
-    so the craft's own boot door can speak the same law as this one - a bench that
+    so the craft's own boot door can speak the same rule as this one - a bench that
     `docker run`s its craft never passed through `up`, and the first full ladder
     paid for that in 132 inherited frames. What remains this test's business is
-    that the door still sweeps, and delegates rather than duplicating; the law's
-    own shape is pinned in test_store_stage_law.py.
+    that the door still clears, and delegates rather than duplicating; the rule's
+    own shape is pinned in test_store_stage.py.
     """
     door = (REPO / "scripts" / "fleet.sh").read_text(encoding="utf-8")
     assert 'CF_STAGE="cfs_mission/mission/build/exe/cpu1/cf"' in door
@@ -110,5 +110,5 @@ def test_the_fleet_door_boots_every_world_on_an_empty_store() -> None:
         "fleet.sh no longer sweeps the store stage inside up"
     )
     # The seat that tested INHERITANCE (a deliberate FRESH_STORE=0) is gone with the
-    # fleet it belonged to. What remains is the door's own law, and it is unchanged: a
+    # fleet it belonged to. What remains is the door's own rule, and it is unchanged: a
     # world that adopts its predecessor's /cf/img publishes an inventory of ghosts.

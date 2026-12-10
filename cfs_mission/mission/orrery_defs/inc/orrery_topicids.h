@@ -39,7 +39,7 @@
  * can never be mistaken for live traffic. */
 
 /* Camera payload (cam app). SET_CONFIG rides its own topic on the
- * SetGainPkt law (payload-bearing commands lose arguments in the FC-subtype
+ * SetGainPkt rule (payload-bearing commands lose arguments in the FC-subtype
  * pattern); the CAMSTATE telemetry topic is the registry row, not a line
  * here - apps are hand-written, parts are generated. */
 #define CFE_MISSION_CAM_HK_TLM_TOPICID 210
@@ -49,13 +49,13 @@
 #define CFE_MISSION_CAM_SEND_HK_TOPICID 211
 #define CFE_MISSION_CAM_SET_CONFIG_TOPICID 212
 
-/* File downlink request: own topic per the SetGainPkt law - the
+/* File downlink request: own topic per the SetGainPkt rule - the
  * argument is the file. FCS relays it to CF's own TX_FILE command; the CFDP
  * transport is CF's, never the mission's. */
 #define CFE_MISSION_FCS_CFDP_DOWN_TOPICID 214
 
 /* Rung 1 burns: the ground's BURN ask rides its own topic per the same
- * SetGainPkt law (BURNSTOP is argumentless and rides FCS_CMD FC 3), and the
+ * SetGainPkt rule (BURNSTOP is argumentless and rides FCS_CMD FC 3), and the
  * per-tick burn frame fcs egresses gets the mirror topic on the telemetry
  * base. BURNSTOP is NOT here: an FC is not a topic. */
 #define CFE_MISSION_FCS_BURN_TOPICID 215
@@ -70,7 +70,7 @@
 #define CFE_MISSION_BSK_LINK_FIT_STATE_TLM_TOPICID 217
 
 /* The bridge's first command ports and its first
- * telemetry row. RESYNC is payloadless by law: the new baseline rides the
+ * telemetry row. RESYNC is payloadless by rule: the new baseline rides the
  * frame's own GCC tag (gs_tcp.xml says why). Fresh tops: CMD space was 218,
  * TLM space 217 - retired IDs stay retired, these are new ground. */
 #define CFE_MISSION_GS_TCP_CMD_TOPICID 219

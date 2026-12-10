@@ -1,14 +1,7 @@
 """COSMOS round-trip acceptance: drive the live mission via COSMOS CE JSON-RPC.
 
-Proves the generated defs are good enough for the real ground system with
-zero hand-written packet definitions:
-  1. interface GS_TCP_INT connected and streaming telemetry,
-  2. SAT_CHIEF OBC_CMD NOOP sent through the COSMOS command API,
-  3. the NOOP shows up in COSMOS-decoded OBC_HK_TLM.CommandCounter
-     (which also proves the generated item endianness is right).
-
-Auth: password from $OPENC3_API_PASSWORD (set via ``openc3.sh cli
-setpassword``), exchanged for a session token at /openc3-api/auth/verify.
+Needs a running mission and COSMOS. The password comes from
+$OPENC3_API_PASSWORD, exchanged for a session token at /openc3-api/auth/verify.
 """
 
 from __future__ import annotations
@@ -57,14 +50,12 @@ def rpc(token: str, method: str, *params: object, **keyword_params: object) -> o
         "params": list(params),
         "keyword_params": {"scope": SCOPE, **keyword_params},
     }
-    # CE v6 expects the bare session token in Authorization (no Bearer prefix)
+    # the API expects the bare session token in Authorization (no Bearer prefix)
     try:
         reply = json.loads(_post("/openc3-api/api", body, {"Authorization": token}))
     except urllib.error.HTTPError as exc:
-        # A REFUSED method is not a mystery: CE answers with HTTP 500 AND a JSON-RPC
-        # error body ("Cannot call unauthorized methods" is how the API declines
-        # protocol_cmd). Letting the body go turns a gradeable refusal into "Internal
-        # Server Error", and a check that asks WHY a call failed would grade nothing.
+        # A refused method arrives as HTTP 500 with a JSON-RPC error body;
+        # keep the body so the caller sees why the call was declined.
         detail = exc.read().decode("utf-8", "replace")[:400]
         try:
             detail = str(json.loads(detail).get("error") or detail)
@@ -117,11 +108,10 @@ def main() -> int:
             raise ValueError("no OBC_HK_TLM packet received yet")
         return int(str(raw)), int(str(seq))
 
-    # The TLM server CACHES item values across mission restarts: the first
-    # read after this script restarts the mission can still be the PREVIOUS
-    # mission's value (that false-failed one round trip: 1 -> 1). Proof of
-    # freshness: the CCSDS sequence restarts at boot and strictly increases,
-    # so any CHANGE of the pair means a packet of THIS mission landed.
+    # The TLM server caches item values across mission restarts, so the first
+    # read after a restart can still hold a stale packet. The CCSDS sequence
+    # restarts at boot and strictly increases, so any CHANGE of the pair means
+    # a packet of THIS mission landed.
     before: int | None = None
     prev: tuple[int, int] | None = None
     end = time.monotonic() + 30.0
@@ -139,9 +129,7 @@ def main() -> int:
     if before is None:
         print("never received a fresh OBC_HK_TLM packet via COSMOS")
         return 1
-    # The mission's own OBC housekeeping answers this round trip, not the
-    # bundle's generic HK app - a better witness anyway, because the NOOP
-    # crosses the command path the operator flies.
+    # the NOOP crosses the command path the operator flies
     rpc(token, "cmd", "SAT_CHIEF", "OBC_CMD", {})  # FC default 0 == NoopCmd
     print("sent SAT_CHIEF OBC_CMD NOOP via COSMOS cmd API")
 

@@ -1,14 +1,14 @@
-"""The RENDEZVOUS rung, offline: the plan's arithmetic, the stare's law, the drift doors.
+"""The RENDEZVOUS rung, offline: the plan's arithmetic, the stare's rule, the drift doors.
 
-Three kinds of witness, none of which needs a craft, a socket, or the player:
+Three kinds of record, none of which needs a craft, a socket, or the player:
 
 * the GROUND PLAN is two-body arithmetic - the test re-derives the transfer
   and refuses a scenario TOML that drifted from it by even a metre;
-* the GAZE LAW is integrated closed-loop in pure numpy - a chaser born with
+* the GAZE RULE is integrated closed-loop in pure numpy - a chaser born with
   its boresight 90 degrees off the target must settle inside the pointing
   band and HOLD it against a line of sight that rotates at orbital rate.
   This test is also the quaternion-convention anchor for the whole rung:
-  if ``q_BN``'s direction were inverted anywhere, the law would diverge
+  if ``q_BN``'s direction were inverted anywhere, the rule would diverge
   from the truth it reads, and this is where the shout lands;
 * the WORLD DOOR: ``--gaze`` parses, refuses single-vehicle worlds, and a
   built fleet world (no renderer needed: nothing visualizes) actually turns
@@ -58,7 +58,7 @@ def _mrp_shadow(sigma: np.ndarray) -> np.ndarray:
     return -sigma / s2 if s2 > 1.0 else sigma
 
 
-# ----------------------------------------------------------------- quaternion law
+# ----------------------------------------------------------------- quaternion rule
 
 
 def test_quaternion_round_trip_and_identity_map() -> None:
@@ -122,9 +122,9 @@ def test_gaze_law_converges_and_holds_a_rotating_line_of_sight() -> None:
     the line of sight rotates at orbital rate; holding it is tracking, not
     aiming. The plant integrates the MRP with the kinematics MEASURED off
     Basilisk's truth (``sdot = 1/4 B(sigma) omega``, ``B`` as ``sim.gaze``
-    defines it) - the same law the world's truth obeys, so this test and
+    defines it) - the same rule the world's truth obeys, so this test and
     the bench turn the same way. The band is the bench's own (0.020 rad):
-    a law that only passes in a looser yard is a law the bench will fail
+    a rule that only passes in a looser orrery is a rule the bench will fail
     for real.
     """
     n = math.sqrt(MU / R_HIGH**3)
@@ -143,7 +143,7 @@ def test_gaze_law_converges_and_holds_a_rotating_line_of_sight() -> None:
         v_dep = np.array([-n * R_HIGH * math.sin(ahead), n * R_HIGH * math.cos(ahead), 0.0])
         u = gaze_torque(sigma, omega, r, v, r_dep, v_dep)
         assert np.linalg.norm(u) <= TORQUE_MAX + 1e-9
-        sigma = sigma + 0.25 * bmat_mrp(sigma) @ omega * dt  # Basilisk's own law
+        sigma = sigma + 0.25 * bmat_mrp(sigma) @ omega * dt  # Basilisk's own rule
         sigma = _mrp_shadow(sigma)
         omega = omega + np.linalg.solve(i_body, u - np.cross(omega, i_body @ omega)) * dt
         # the chaser coasts the circular orbit (the stare phase is circular)
@@ -171,9 +171,9 @@ def test_pointing_angle_reads_the_wrong_way_up() -> None:
 
 
 def test_plan_prices_the_mission_and_phases_the_arrival() -> None:
-    """Legs buy their delta-v honestly, the tank covers them, the arc lands near 10 km."""
+    """Burns buy their delta-v honestly, the tank covers them, the arc lands near 10 km."""
     pl = plan()
-    assert abs(pl.dv1_bought - pl.dv1) < 0.5  # whole-second legs, sub-half-m/s lies
+    assert abs(pl.dv1_bought - pl.dv1) < 0.5  # whole-second runs, sub-half-m/s lies
     assert abs(pl.dv2_bought - pl.dv2) < 0.5
     assert pl.kg < 8.0, "the plan must fit the declared tank with margin"
     assert 5.0e3 < arrival_arc_m(pl) < 13.0e3  # whole-second slip eats the exact 10 km
@@ -229,12 +229,12 @@ def test_fleet_world_with_gaze_engaged_actually_turns_toward_the_station() -> No
     """The convention anchor on the REAL world: attitude moves onto the LOS.
 
     Not a physics verdict - the bench owns that. This proves the door: the
-    rig's torque seam accepts the law, the truth frame carries a usable
+    loop's torque seam accepts the rule, the truth frame carries a usable
     quaternion, and the sign of the whole chain is right on Basilisk's own
     state, not only on the numpy sim. Gaze is engaged from t=0 here (the
     bench engages it after the burns); the fleet runs STANDALONE, so no
     craft and no renderer are in the room - a viz-free world initializes
-    without a greeter (sim/viz_record.py law 1's other face).
+    without a greeter (sim/viz_record.py rule 1's other face).
     """
     from sim.forge_scenario import ForgeFleet
 
@@ -259,15 +259,15 @@ def test_fleet_world_with_gaze_engaged_actually_turns_toward_the_station() -> No
 
 
 def test_the_ladder_loads_the_file_this_client_landed() -> None:
-    """Bench law from the flight: a borrowed ladder is a wrong name.
+    """Bench rule from the flight: a borrowed ladder is a wrong name.
 
-    That bench composed a TWO-leg rendezvous table, landed it over CFDP as
+    That bench composed a TWO-run rendezvous table, landed it over CFDP as
     ``sc_ats_rendz.tbl``, and a ladder imported from the Hohmann client then
     commanded the craft to load ``/cf/sc_ats_hohmann.tbl`` - stale on the
     shared /cf shelf since November 30, and VALIDATE-able, because the rung
     grepped a shape ("Verify ATS Table: command count") instead of reading
-    the numbers. The craft flew three Hohmann legs for 40 wall-minutes; the
-    separation and fuel witnesses finally confessed (103.9 km, 3.569 kg, a
+    the numbers. The craft flew three Hohmann runs for 40 wall-minutes; the
+    separation and fuel records finally confessed (103.9 km, 3.569 kg, a
     Hohmann burn lit mid-stare). This test pins both halves of the cure:
     the load packet's BYTES name this mission's file, and the validate word
     accepts only the counts this image implies - a wrong table can still
@@ -333,8 +333,8 @@ def test_the_plan_prices_fuel_per_nozzle_not_per_newton() -> None:
     axis consumes ``|ax|+|ay|+|az|`` kg-equivalent, never 1.0. Measured price a
     straight-line plan refuses to carry: a 3.8-degree axis
     spent 7.379 kg against a straight-line promise of 6.832. Priced per
-    nozzle the plan reads 7.267 and the books close inside the witness
-    band; pin the plan to BOTH numbers - the geometry law and the meter's
+    nozzle the plan reads 7.267 and the books close inside the record
+    band; pin the plan to BOTH numbers - the geometry rule and the meter's
     receipt - so neither the allocation nor the arithmetic drifts quietly.
     """
     from sim.rendezvous_ats import FORCE_N, G0, ISP_S, plan
@@ -349,19 +349,19 @@ def test_the_plan_prices_fuel_per_nozzle_not_per_newton() -> None:
     assert abs(7.379 - pl.kg) < 0.2  # the meter's own receipt, inside the bench band
 
 
-# ---------------------------------------------------------------- the witness
+# ---------------------------------------------------------------- the record
 
 
 def test_the_stare_witness_scores_same_second_pairs_or_says_nothing() -> None:
-    """Bench law from flight 3 : a late deputy is a 15 km LIE.
+    """Bench rule from flight 3 : a late deputy is a 15 km LIE.
 
     The stare FAIL that night graded a worst aim of 137.18 deg while the
     integrated wheel rates (192.6 deg - a COMPLETE slew) proved the
-    boresight had arrived and held. The witness was staring at its own
-    stream latency: the old law accepted a deputy frame up to 2 s old, the
+    boresight had arrived and held. The record was staring at its own
+    stream latency: the old rule accepted a deputy frame up to 2 s old, the
     deputy travels ~7.5 km each second, and at the flight's 4.6 km range
     one stale second swings the apparent line of sight past 100 deg. The
-    pairing IS the law now: stare_sample scores same-second pairs and
+    pairing IS the rule now: stare_sample scores same-second pairs and
     returns None for everything else - an unpaired second is a gap.
     """
     from sim.gaze import _dcm_to_mrp, desired_q, pointing_angle_rad, q_to_matrix
@@ -385,26 +385,26 @@ def test_the_stare_witness_scores_same_second_pairs_or_says_nothing() -> None:
     assert stare_sample(chief, deputy(3215.0 - 2.0, 4600.0 - 2.0 * v)) is None
     assert stare_sample(chief, None) is None
 
-    # and the danger, pinned: the SAME witness numbers without pairing do not
+    # and the danger, pinned: the SAME record numbers without pairing do not
     # blur - they lie by whole degrees of geometry (flight 3's 137 deg, here
     # an honest 180: the late deputy sits behind where the paired one is ahead)
     lying = pointing_angle_rad(sigma.tolist(), chief[1:4], deputy(3213.0, 4600.0 - 2.0 * v)[1:4])
     assert math.degrees(lying) > 90.0
 
 
-# --------------------------------------------------- hardware: an eye, nozzles
+# --------------------------------------------------- hardware: a camera, nozzles
 
 
 def test_the_declared_camera_is_the_graded_eye() -> None:
-    """The staring eye became hardware, and fiction ends where drift begins.
+    """The staring camera became hardware, and fiction ends where drift begins.
 
-    A rung whose "camera" is two law constants (the -Z_B convention and a
+    A rung whose "camera" is two rule constants (the -Z_B convention and a
     0.05-rad FOV) with no device anywhere proves nothing about a camera: the
     question "where is the camera?" is answered only by a declaration. The
     scenario now DECLARES a [[camera]] on the chief,
     and this test welds the story to the machine: the verdict band must
     be exactly 80% of the declared lens's half-FOV, the mount must be the
-    very axis the law steers, and the outlet must be the mission's ruling -
+    very axis the rule steers, and the outlet must be the mission's ruling -
     snap mode, commanded frames only, the vehicle stores nothing.
     """
     from sim.rendezvous_ats import POINTING_MAX_RAD
@@ -422,7 +422,7 @@ def test_the_declared_camera_is_the_graded_eye() -> None:
     assert tuple(float(v) for v in cam["camera_pos_B"]) == (0.0, 0.0, 0.0)
     # the ruling in bytes: optics, not paperwork
     assert cam["record_mode"] == "snap"
-    # and the eye needs a visualization to register with - enabled plain
+    # and the camera needs a visualization to register with - enabled plain
     # (no live_stream, no save_file) never opens a socket: the unrecorded
     # world still boots with no renderer anywhere
     assert cfg["visualization"]["enabled"] is True
@@ -430,18 +430,18 @@ def test_the_declared_camera_is_the_graded_eye() -> None:
 
 
 def test_the_recorder_learns_the_nozzles() -> None:
-    """The plume ledger: a yard-owned force state per nozzle, ONE write/tick.
+    """The plume ledger: an orrery-owned force state per nozzle, ONE write/tick.
 
-    Flight 4's tape: NO recorded value moved during 134 s of burning.
+    Flight 4's recording: NO recorded value moved during 134 s of burning.
     The naive cure - subscribe the effector's own thrusterOutMsgs the
     way Basilisk's _handleSubComponents would - was PROVEN INSUFFICIENT
-    by the spike (clean registration, silent tape: the
+    by the spike (clean registration, silent recording: the
     effector never writes those messages on the on-time path). The
     first ledger then FAILED a second way the same night, and the C++
     says why (vizInterface.cpp:345-353): the reader consumes messages
     by STAMP - a second write carrying the tick's same stamp is, to it,
     the same write - so quiet-then-burn on one stamp freezes the plume
-    at zero. The law is now the torque path's own: hold the gate's
+    at zero. The rule is now the torque path's own: hold the gate's
     achieved force, write it EXACTLY ONCE next measure beat under a
     fresh stamp, and a burn that stops being commanded dies one tick
     later, apply-once intact.
@@ -490,12 +490,12 @@ def test_the_recorder_learns_the_nozzles() -> None:
 
 
 def test_the_grader_reads_both_recordings_framings(tmp_path: Path) -> None:
-    """Two measured framings, one verdict arithmetic (law 2, both faces).
+    """Two measured framings, one verdict arithmetic (rule 2, both faces).
 
     Instrumented recordings abandoned the classic varint walk at their 1519th
     byte - state frames now lead with their envelope
     header and carry instrument ballast around them. The grader must
-    read the old tapes AND the new ones; a synthetic pair pins both
+    read the old recordings AND the new ones; a synthetic pair pins both
     readings, and the fallback order, without needing a world.
     """
     import struct

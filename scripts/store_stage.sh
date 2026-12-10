@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The recorder's stage belongs to the flight: a craft boots with nothing to sell.
 #
-# A frame in /cf/img is a claim that THIS craft's eye saw something, and the
+# A frame in /cf/img is a claim that THIS craft's camera saw something, and the
 # store's inventory (/cf/manifest.txt) is the census that says so. Both live
 # in the HOST build tree, which survives every `down`, so a craft that boots
 # into a stage someone else filled adopts their frames: the census publishes
@@ -9,27 +9,27 @@
 # earned here, and a check that asserts "an empty store lists no files" is
 # grading somebody else's flight.
 #
-# So the law lives in this file and is spoken by BOTH doors:
+# So the rule lives in this file and is spoken by BOTH doors:
 #
 #   * `cfs_mission/mission/orrery_defs/cpu1/container-start`, immediately
 #     before the core starts - the only moment early enough. The inventory is
-#     a census published at ES boot: sweeping AFTER the craft is up deletes
+#     a census published at ES boot: clearing AFTER the craft is up deletes
 #     the proof the census is alive.
 #   * `scripts/fleet.sh up`, before any craft boots at all, which is also
 #     where the operator's named override is translated into something a
 #     container can see (below).
 #
 # THE OVERRIDE. Inheritance is a real thing to test - a bench seeds receipts
-# on purpose - so a fresh sweep must be escapable BY NAME, loudly, the
+# on purpose - so a fresh teardown must be escapable BY NAME, loudly, the
 # ORRERY_ALLOW_STALE way: an override nobody sees is a fence nobody trusts.
 # FRESH_STORE=0 cannot cross a `docker` boundary, so the door writes
 # cf/KEEP_STORE holding the SCENARIO STEM it was seeded for, and a craft
 # honors that marker only when it names the scenario it is booting for. A
-# marker naming something else is stale, and is swept with the store it was
+# marker naming something else is stale, and is torn down with the store it was
 # shielding. `fleet.sh down` clears whatever a crashed bench left behind.
 #
 # Hand-run:
-#   scripts/store_stage.sh sweep [--who NAME] [--scenario <path|stem>] [--stage <dir>]
+#   scripts/store_stage.sh teardown [--who NAME] [--scenario <path|stem>] [--stage <dir>]
 #   scripts/store_stage.sh status [--stage <dir>]
 set -uo pipefail
 
@@ -40,8 +40,8 @@ MARKER=KEEP_STORE                        # the travelling form of FRESH_STORE=0
 FRESH_ENV=FRESH_STORE
 
 # Everything else in /cf belongs to the BUILD - startup tables, linked apps,
-# tables - and is nobody to delete. A fence that sweeps those is worse than no
-# fence, which is why the sweep is a list of names rather than a directory wipe.
+# tables - and is nobody to delete. A fence that clears those is worse than no
+# fence, which is why the teardown is a list of names rather than a directory wipe.
 
 die() {
     echo "store_stage: $*" >&2

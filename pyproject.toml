@@ -11,12 +11,8 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-# Published, pinned, provenance-visible: the forge is a library dependency of
-# the yard, resolved from its GitHub tag - not a sibling checkout a stranger
-# must happen to have lying around. uv.lock records the exact commit behind
-# the tag, so "v0.3.0" means one immutable thing forever; bumping it is a
-# deliberate, journaled act, exactly like the cFS and COSMOS pins. (The wheel
-# line still matches: bskforge requires >=2.12.0, we pin ~=2.12.)
+# Resolved from the GitHub tag, not a sibling checkout; uv.lock records the
+# exact commit behind the tag, so bumping it is a deliberate change.
 bskforge = { git = "https://github.com/stephen-ritter/bskforge.git", tag = "v0.12.0" }
 
 [dependency-groups]

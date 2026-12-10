@@ -1,6 +1,6 @@
 """Rung-1 burn allocation: a body-frame force quota into per-thruster on-times.
 
-The law this module implements is option A (quota): the ground commands a
+The rule this module implements is option A (quota): the ground commands a
 force along an axis, the craft forwards that quota once per control tick, and
 Basilisk's ``ThrusterDynamicEffector`` owns the pulse pattern WITHIN the tick.
 The only language the effector understands is

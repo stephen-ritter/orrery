@@ -1,15 +1,8 @@
 """Parts registry loader: the sensor circuit as data.
 
-Pure ``tomllib`` like ``sim/fleet.py`` - codegen, checks, and CI read the
-registry without importing Basilisk. The registry is authoritative for the
-WIRE MEANING of a part (topic, MsgId, container, consumer, exhibit); the
-bskforge schema stays authoritative for the PHYSICS type, and
-``registered_bskforge_types`` is the seam: a row may only name a type the
-catalog actually has.
-
-The registry drives generators in stages of adoption; until a surface
-is generated, ``tests/test_parts.py`` pins that the row AGREES with the
-hand-maintained source - a registry that lies fails CI like a wrong struct.
+Pure ``tomllib``, so codegen, checks, and CI read it without Basilisk. The
+registry is authoritative for a part's wire meaning; the bskforge schema for
+its physics type, and a row may only name a type the catalog has.
 """
 
 from __future__ import annotations
@@ -32,7 +25,7 @@ FIT_BIT_CAPACITY = 32
 # The manifest carries this many declared-id slots (BSK_LINK/FitManifest):
 # each id-capable frame row takes one, in frame order, and an id mask is a
 # uint32 over ids 1..32. Rows outgrowing the slots fail the loader, never
-# the boot - the same law as the fit bits, one tier down.
+# the boot - the same rule as the fit bits, one tier down.
 FIT_ID_SLOT_CAPACITY = 4
 
 # Hardware presence rides a uint64 over ``fit_type_list`` order:
@@ -91,10 +84,10 @@ class Part:
     # pure-row parts, whose frames ride the generic consumer. The startup
     # generator (codegen/emit_startup.py) turns these into wake-up lists.
     fsw_apps: tuple[str, ...] = ()
-    # the mounts law: how many mount blocks of a named hardware type ONE
+    # the mounts rule: how many mount blocks of a named hardware type ONE
     # vehicle may carry (absent = single). A row may legislate only for the
     # types it names; rows naming one type must agree. The forge enforces
-    # the law at world build - silently ignoring a duplicate mount was the
+    # the rule at world build - silently ignoring a duplicate mount was the
     # old silence, and silence is the one verdict this bench does not print.
     instances: dict[str, int] = field(default_factory=dict)
     # the instance id: the FIELD NAME in this row's container that says
@@ -109,16 +102,16 @@ class Part:
     # so "which organs keep files" is a registry fact (the behavior
     # registry: a piece's consequences are written once, elsewhere).
     store: "StoreCapability | None" = None
-    # The stream law: the world->wire table lives in the
-    # registry, not in the rig's control flow. A row that STREAMS its frame
+    # The stream rule: the world->wire table lives in the
+    # registry, not in the loop's control flow. A row that STREAMS its frame
     # names its slot in the publish order (1..N unique, no gaps - the order
     # is hashed into the digest ledger, so it is a wire contract, not a
     # detail; the file order already disagrees with it: gnss is row one,
     # the OBC's own view streams first), the FACT that says whether a plant
-    # can feed it, and the rig PROVIDER that packs the container. The
+    # can feed it, and the loop PROVIDER that packs the container. The
     # firmware reads none of the three - the registry digest stays blind to
     # them on purpose, world wiring is not firmware semantics - but the
-    # loader refuses half a wire, and the rig refuses at boot a row whose
+    # loader refuses half a wire, and the loop refuses at boot a row whose
     # fact or provider has no home: a frame that silently never streams is
     # the poisoning doctrine drawn at the wire layer.
     stream_slot: int = 0
@@ -216,8 +209,8 @@ def _validate_stream_law(parts: list[Part], path: str | Path) -> None:
     """A stream is a wire, so its slot is a contract: unique, dense, complete.
 
     The publish order is hashed into the digest ledger - the walk over these
-    rows must reproduce the order the yard has flown, and a gap or a
-    duplicate is a silent reshuffle of a published stream (the law for
+    rows must reproduce the order orrery has flown, and a gap or a
+    duplicate is a silent reshuffle of a published stream (the rule for
     a new door: the order the ledger hashes is a wire contract, not file
     trivia). A streamed row without fact or provider, and a fact or
     provider on a row that streams nothing, are half a wire each - the
@@ -272,12 +265,12 @@ def _validate_instance_fields(parts: list[Part], path: str | Path) -> None:
 
 
 def _validate_mounts_laws(parts: list[Part], path: str | Path) -> None:
-    """The mounts law grammar: legislate only for hardware you name, and never twice.
+    """The mounts rule grammar: legislate only for hardware you name, and never twice.
 
     A row fixes how many of a type one vehicle may carry only if the row
-    carries that type's readings - a typo must not install a law for some
+    carries that type's readings - a typo must not install a rule for some
     other part's hardware. And where several rows name one type, they are
-    several witnesses to one fact: a disagreement is refused like a row that
+    several records to one fact: a disagreement is refused like a row that
     lies about a topic, because the forge enforces whatever they agree on.
     """
     for p in parts:
@@ -344,7 +337,7 @@ def registered_bskforge_types() -> set[str]:
 def mount_limits(parts: list[Part] | None = None) -> dict[str, int]:
     """How many mounts of each registered type ONE vehicle may carry.
 
-    Every type a row names is under law: single unless a naming row raises
+    Every type a row names is under rule: single unless a naming row raises
     the number. Types NO row names are absent - unlegislated physics the
     wire does not carry (the plant IMU, the command-path effectors) is not
     the registry's to count.
@@ -358,11 +351,11 @@ def mount_limits(parts: list[Part] | None = None) -> dict[str, int]:
 
 
 def mount_law_violations(mounts: Iterable[str], parts: list[Part] | None = None) -> list[str]:
-    """Sentences for every type mounted past its law, in first-breach order.
+    """Sentences for every type mounted past its rule, in first-breach order.
 
     ``mounts`` names every sensor/effector block the vehicle mounts, one
     entry per block. The forge speaks these with the vehicle's name in
-    front; the arithmetic lives here, bare of Basilisk, so the law is
+    front; the arithmetic lives here, bare of Basilisk, so the rule is
     unit-testable on a list like every other verdict.
     """
     limits = mount_limits(parts)
@@ -417,7 +410,7 @@ def fit_type_list(parts: list[Part] | None = None) -> list[str]:
     accident of file order. A type no row names (the plant IMU whose
     reading rides the barrier frame, command-path thrusters) has no bit:
     the wire does not carry it, so presence is not the registry's to
-    count - the same scoping law the mounts table keeps. Sorted order means
+    count - the same scoping rule the mounts table keeps. Sorted order means
     inserting a name shifts the bits of every type that sorts after it, and
     that shift is why the digest covers the list: a stale binary decodes
     the mask wrong, and the digest says so at boot instead of mislabelling

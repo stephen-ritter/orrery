@@ -1,12 +1,13 @@
-"""VIZ FLIGHT RECORDER: the world saves what it was, for a the previous renderer replay.
+"""VIZ FLIGHT RECORDER: the world saves what it was, for a replay.
 
 The recorder is the Basilisk ``vizInterface`` module in FILE mode - the world
-writes the very protobuf stream the the previous renderer player replays. bskforge already
-plumbs it (``[visualization].save_file``); this module adds the yard's law:
+writes the very protobuf stream a scene generator replays (scryer reads it with
+``--replay``). bskforge already
+plumbs it (``[visualization].save_file``); this module adds orrery's rule:
 the manifest sidecar and a parser that grades a recording by its BYTES.
 
 1. **A recording world needs a renderer.** ``vizInterface`` blocks
-   ``InitializeSimulation`` until the the previous renderer greeting lands, even when nobody
+   ``InitializeSimulation`` until the scene generator's greeting lands, even when nobody
    will watch - refused or half-answered, the world hangs forever. So the
    bench boots the renderer first, as recording equipment. (An unrecorded
    ``[visualization]`` world never opens the socket and needs none.)
@@ -15,19 +16,20 @@ the manifest sidecar and a parser that grades a recording by its BYTES.
    in nanoseconds} and per-vehicle states {name, three little-endian position
    doubles}. The verdict: frames > 0, times strictly rising, the span covers
    the window, at least one craft MOVED. "The player opened it" is a demo,
-   not a witness. Files instrumented with cameras and plumes need a second
+   not a record. Files instrumented with cameras and plumes need a second
    reading - envelope-led blocks, where the classic varint walk dies partway
-   - and the verdict arithmetic is the same whichever reading sees the tape;
+   - and the verdict arithmetic is the same whichever reading sees the recording;
    a file that argues with both is called broken, which is the point.
    A third fault is a HOLE, not a framing: Basilisk's file writer drops
    message BODIES while leaving their length prefixes behind on camera render
    ticks, which makes the file unopenable by ANY length-following reader,
-   the previous renderer included. The payloads themselves are intact, so
+   this recorder included. The payloads themselves are intact, so
    ``repair_recording`` stitches the stream back together.
-3. **A ``.bin`` ages with its decoder.** A recording speaks only to the
-   the previous renderer generation matching the Basilisk stream that wrote it, so every
-   file lands with a manifest sidecar - scenario hash, versions, yard stamp,
-   sim window. A file without its birth certificate is a decryption
+3. **A ``.bin`` ages with its decoder.** A recording speaks only to the scene
+   generator of the generation that matches the Basilisk stream which wrote it,
+   so every
+   file lands with a manifest sidecar - scenario hash, versions, orrery stamp,
+   sim window. A file without its birth record is a decryption
    candidate, not an artifact.
 
 usage (the verdict voice):
@@ -41,6 +43,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -53,7 +56,6 @@ if TYPE_CHECKING:  # the recorder's stage is bskforge's; the grade voice needs n
     from bskforge.schema.root import ScenarioConfig
 
 REPO = Path(__file__).resolve().parents[1]
-SCENE_LOCK = REPO / "the renderer pin"
 
 # the span the recording must cover of the requested window: the first
 # frame lands one tick AFTER init and the last may precede the stop, so a
@@ -71,7 +73,7 @@ MOVED_MIN_M = 1.0
 
 
 def apply_recording(config: ScenarioConfig, path: str | Path) -> Path:
-    """Order any scenario config to record its the previous renderer stream to ``path``.
+    """Order any scenario config to record its scene stream to ``path``.
 
     Recording forces the module on and headless: the point is the file,
     not a window. Callers apply this to the loaded config BEFORE the
@@ -81,7 +83,7 @@ def apply_recording(config: ScenarioConfig, path: str | Path) -> Path:
     """
     out = Path(path)
     if out.suffix != ".bin":
-        raise ValueError(f"the recorder speaks the previous renderer's file format: {out} must end in .bin")
+        raise ValueError(f"the recorder writes Basilisk's vizInterface stream: {out} must end in .bin")
     out.parent.mkdir(parents=True, exist_ok=True)
     viz = config.visualization
     viz.enabled = True
@@ -171,7 +173,7 @@ def read_frames(path: str | Path) -> list[Frame]:
     """Every frame of a recording, by the measured layout (module docstring).
 
     Tries the classic varint framing, falls back to envelope-led blocks
-    (law 2's second measured face) ONLY when the classic walk saw almost
+    (rule 2's second measured face) ONLY when the classic walk saw almost
     nothing - a truncated classic file is broken, not re-framed, and the
     fallback must not launder it. Raises ValueError when the stream is
     neither: a half-written trailer stays a broken recording, which is
@@ -194,7 +196,7 @@ def read_frames(path: str | Path) -> list[Frame]:
 def _read_classic_frames(buf: bytes) -> tuple[list[Frame], str | None]:
     """The classic walk, but the partial read survives a mid-file fault.
 
-    Returns (frames, error): error is None on a clean sweep, else the
+    Returns (frames, error): error is None on a clean teardown, else the
     fault message - the caller decides whether that fault means a broken
     classic file or merely a file in the OTHER measured framing.
     """
@@ -245,7 +247,7 @@ def _classic_walk(buf: bytes, frames: list[Frame]) -> None:
 
 
 def _envelope_anchors(buf: bytes) -> list[int]:
-    """Offsets where a state envelope header begins (law 2's second face).
+    """Offsets where a state envelope header begins (rule 2's second face).
 
     The header: ``0a <ln> 08 <seq varint> 11 <8-byte ns double>`` with
     ln = 10 + the sequence's width. Candidates are found by byte pattern,
@@ -366,20 +368,20 @@ def _record_at(buf: bytes, i: int) -> tuple[int, int, int, float] | None:
 def repair_recording(source: str | Path, destination: str | Path | None = None) -> dict:
     """Rewrite a recording as strictly conforming ``[length][message]`` records.
 
-    A tape whose bodies were dropped by the writer's headless-camera path
-    (law 2's third fault) still holds every message it ever wrote - only
+    A recording whose bodies were dropped by the writer's headless-camera path
+    (rule 2's third fault) still holds every message it ever wrote - only
     the index to them lies. So the repair reads forward from each length
     prefix and keeps a record when its payload LEADS with a state envelope
     whose sequence and time both advance; a prefix whose payload is absent
     fails that test and is dropped along with the lie it told. Nothing is
     rewritten, re-encoded, or invented: kept records are copied byte for
     byte, so the repaired file carries the same states, the same plume
-    bytes, the same camera config as the tape it came from.
+    bytes, the same camera config as the recording it came from.
 
-    A healthy tape is a no-op - the walk keeps every record and drops no
+    A healthy recording is a no-op - the walk keeps every record and drops no
     prefix, so the repair is safe to run on anything. The verdict is only
     paid out after the repaired bytes are re-read by the classic walk: a
-    repair that still does not sweep clean is a failure, not a file.
+    repair that still does not teardown clean is a failure, not a file.
 
     ``destination`` defaults to the source (repaired in place, atomically).
     """
@@ -482,15 +484,35 @@ def _git_stamp() -> str:
         return "unknown"
 
 
-def _the previous renderer_version() -> str:
-    """The version line of the renderer pin - the decoder this file ages with."""
-    try:
-        for line in SCENE_LOCK.read_text().splitlines():
-            if line.startswith("version"):
-                return line.split("=", 1)[1].strip().strip('"')
-    except OSError:
-        pass
-    return "unknown"
+def _renderer_stamp() -> dict[str, str]:
+    """Which generator drew this stream, as far as the world can know.
+
+    A recording ages with its decoder, so the sidecar names it. The world cannot
+    see the renderer process - it connects a socket and gets frames - so orrery
+    leaves the answer where the world can read it: `ORRERY_RENDERER_RECORD` is
+    the in-container path of the record `scripts/renderer.sh` wrote when it
+    staged the generator. Absent or unreadable is said as `unknown`, never
+    guessed: a wrong version on a birth record is worse than a blank one.
+    """
+    where = os.environ.get("ORRERY_RENDERER_RECORD", "")
+    if where:
+        try:
+            facts = json.loads(Path(where).read_text())
+        except (OSError, ValueError):
+            facts = {}
+        if isinstance(facts, dict) and facts.get("name"):
+            return {
+                "name": str(facts["name"]),
+                "version": str(facts.get("version", "unknown")),
+                "commit": str(facts.get("commit", "unknown"))[:12],
+                "sha256": str(facts.get("sha256", "unknown"))[:16],
+                "note": "the .bin ages with this generator",
+            }
+    return {
+        "name": "unknown",
+        "version": "unknown",
+        "note": "no renderer record in the environment: the yard staged no generator for this world",
+    }
 
 
 def manifest_path(recording: Path) -> Path:
@@ -501,7 +523,7 @@ def manifest_path(recording: Path) -> Path:
 def write_manifest(
     recording: Path, scenario_path: str | Path, duration_s: float | None, completed: bool
 ) -> Path:
-    """Stamp the recording's birth certificate; the file without one is a riddle."""
+    """Stamp the recording's birth record; the file without one is a riddle."""
     from Basilisk import __version__ as bsk_version
 
     scenario = Path(scenario_path)
@@ -519,7 +541,7 @@ def write_manifest(
             "basilisk": bsk_version,
             "yard": _git_stamp(),
         },
-        "renderer": {"the previous renderer": _the previous renderer_version(), "note": "the .bin ages with this decoder"},
+        "renderer": _renderer_stamp(),
     }
     out = manifest_path(recording)
     out.write_text(json.dumps(payload, indent=2) + "\n")
@@ -527,7 +549,7 @@ def write_manifest(
 
 
 def read_manifest(recording: Path) -> dict:
-    """The sidecar as data; raises OSError when the certificate is absent."""
+    """The sidecar as data; raises OSError when the record is absent."""
     return json.loads(manifest_path(recording).read_text())
 
 
@@ -536,7 +558,7 @@ def read_manifest(recording: Path) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     """The verdict voice: 0 with the honest sentence, 1 naming the fault on stderr."""
-    ap = argparse.ArgumentParser(description="grade a the previous renderer flight recording by its bytes")
+    ap = argparse.ArgumentParser(description="grade a scene flight recording by its bytes")
     sub = ap.add_subparsers(dest="cmd", required=True)
     g = sub.add_parser("grade", help="verify frames, times, span, and motion")
     g.add_argument("recording", type=Path)
@@ -581,7 +603,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             side = (
                 f"; manifest basilisk {m['world']['basilisk']}, "
-                f"the previous renderer {m['renderer']['the previous renderer']}, yard {m['world']['yard']}"
+                f"{m['renderer']['name']} {m['renderer']['version']}, yard {m['world']['yard']}"
             )
             if args.duration is not None and not m["recording"]["completed"]:
                 print("VIZ RECORD FAIL: the world says its run did not complete", file=sys.stderr)

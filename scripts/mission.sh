@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# THE MISSION: raise the one plant, fly it, report. No law lives in this file.
+# THE MISSION: raise the one plant, fly it, report. No rule lives in this file.
 #
 # One satellite, one plant (sim/scenarios/camera_downlink.toml - the widest
 # plane the bench has), flown by sim/mission.py, which owns every assertion.
 # This script does only what a human would type: make sure the ground station
-# is up, raise the yard, check the world really came up, run the mission, and
-# put the yard back.
+# is up, raise orrery, check the world really came up, run the mission, and
+# put orrery back.
 #
-#    bash scripts/mission.sh                     fly it, then stand the yard down
+#    bash scripts/mission.sh                     fly it, then stand orrery down
 #    bash scripts/mission.sh --only "command door"   a subset (debugging)
 #    bash scripts/mission.sh --keep-going        leave the plant up afterwards
 #
-# The yard is raised through scripts/fleet.sh, not by hand: the scenario's world
+# The orrery is raised through scripts/fleet.sh, not by hand: the scenario's world
 # needs its renderer peer, the store stage, and the per-vehicle link gate
 # files. A hand-rolled `docker run` + `python -m sim.forge_scenario` produces
 # a craft that connects to nothing and reports zero frames - a bench failure
@@ -19,7 +19,7 @@
 #
 # The world runs UNPACED here (ORRERY_PACE_ARG=""): the mission grades counts,
 # digests and files - claims in sim seconds - so it takes no wall-clock
-# budget. `--pace` stays a BRAKE for laws that measure the wall clock, and
+# budget. `--pace` stays a BRAKE for rules that measure the wall clock, and
 # compose.yml's default is unchanged, so every other seat flies as it did.
 set -euo pipefail
 
@@ -48,8 +48,8 @@ done
 mkdir -p "$OUT"
 
 # The physics socket must be free. `pgrep -f forge_scenario` cannot answer this: the
-# yard's own world is a host-visible process too. So the test is the port plus the
-# world container's own state - held, while the yard's world is NOT the thing alive.
+# orrery's own world is a host-visible process too. So the test is the port plus the
+# world container's own state - held, while orrery's world is NOT the thing alive.
 world_state="$("$RUNTIME" inspect -f '{{.State.Status}}' orrery-world 2>/dev/null || echo none)"
 if ss -ltn 2>/dev/null | grep -q ":$SENSOR_PORT " && [ "$world_state" != "running" ]; then
     holder="$(ss -ltnp 2>/dev/null | awk -v p=":$SENSOR_PORT" '$4 ~ p"$" {print $NF}' | head -1)"
@@ -73,7 +73,7 @@ fi
 # vendor default fits 256 transfers, and past that the craft echoes an id that fits while
 # the engine looks up the real one - so every file transfer starts looking like a lost
 # file. Read-only check, before any feature asks for a file. (The seat that used to guard
-# this is gone; the law now travels with the thing that flies files.)
+# this is gone; the rule now travels with the thing that flies files.)
 bash "$REPO/scripts/cfdp_seq_width.sh" --check || {
     echo "the station's transaction-id field is too narrow for a run: bash scripts/cfdp_seq_width.sh"
     exit 1
@@ -133,6 +133,6 @@ rc=0
 uv run python -m sim.mission "${ARGS[@]}" || rc=$?
 
 # The landing folder is shared with every other seat's transfers: this run's files
-# are named with its prefix, so this sweep cannot delete anyone else's evidence.
+# are named with its prefix, so this teardown cannot delete anyone else's evidence.
 "$RUNTIME" exec "$BUCKET" sh -c "rm -f $BUCKET_DIR/mission_*" >/dev/null 2>&1 || true
 exit "$rc"

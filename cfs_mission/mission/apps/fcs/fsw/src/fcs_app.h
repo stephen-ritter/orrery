@@ -20,17 +20,17 @@
  * Mode supervisor (knowledge-driven): fcs ingests its own actuator and
  * instrument state (BSK_LINK_ONBOARD_STATE_TLM) and trips
  * ENABLED -> SAFE when a |wheel speed| reaches the threshold. SAFE stops the
- * law - not the acks: the lockstep gate never leans on the control path - and
+ * rule - not the acks: the lockstep gate never leans on the control path - and
  * latches: ENABLE while SAFE is refused while the knowledge still shows the
  * wheels at the limit, so recovery is a deliberate ground decision (raise the
  * limit, or manage momentum first), not a mode-machine coincidence. A plant
- * with no onboard-state feed (the hand-written witness rig) leaves the
+ * with no onboard-state feed (the hand-written record loop) leaves the
  * supervisor unarmed: no knowledge, no trip, no behavior change.
  *
- * Burn (Rung 1, quota law): the ground asks for force along a body axis for
+ * Burn (Rung 1, quota rule): the ground asks for force along a body axis for
  * a duration (FCS_BURN); while a quota is open, EVERY newly processed sensor
  * frame carries one BurnCommand frame out on its own topic - the craft owns
- * the pulse pattern, the world owns the physics. Apply-ONCE is the law:
+ * the pulse pattern, the world owns the physics. Apply-ONCE is the rule:
  * each forwarded frame buys exactly one tick, so a craft that stops talking
  * stops thrusting, and BURNSTOP (or the clock) closes the quota the same
  * tick it lands. One burn at a time: a second FCS_BURN while a quota is
@@ -73,9 +73,9 @@
 #define FCS_WHEEL_LIMIT_DEFAULT 596.6
 #define FCS_WHEEL_LIMIT_MAX     10000.0
 
-/** Knowledge staleness bound, in sensor frames. The rig publishes ONBOARD
+/** Knowledge staleness bound, in sensor frames. The simulator publishes ONBOARD
  * right after SENSOR, so a live link is at most 1 frame behind; anything
- * older is not evidence about THIS actuator state and must not trip the law. */
+ * older is not evidence about THIS actuator state and must not trip the rule. */
 #define FCS_ONBOARD_MAX_AGE 5
 
 /** Rate-feed stall bound, in housekeeping wakes. A silent sensor
@@ -86,7 +86,7 @@
  * clock: FCS_SEND_HK every 7.8 s without a new sensor frame is the sentence.
  * Two beats (~16 wall seconds) so a single late wake is jitter, not an
  * event; on a lockstep world a genuinely stalled feed also stalls the gate,
- * and what this trip exists for is the resume: the law does not silently
+ * and what this trip exists for is the resume: the rule does not silently
  * restart on knowledge that skipped an unknown interval. */
 #define FCS_SENSOR_STALL_BEATS 2
 
@@ -108,8 +108,8 @@
  * a 4.6 s quota closed AT its 4.6 s frame -
  * 45 frames flown of 46, 5 N s short of the receipted window). Half a tick
  * is the smallest tolerance that makes the comparison mean the decimal
- * law: a frame AT the duration is not past it; the first frame past it
- * closes the quota. The window law is unchanged - [tag+0.1, tag+0.1+D] -
+ * rule: a frame AT the duration is not past it; the first frame past it
+ * closes the quota. The window rule is unchanged - [tag+0.1, tag+0.1+D] -
  * the guard only stops a float rounding from shaving its last frame.
  */
 #define FCS_BURN_CLOSE_GUARD_S 0.05
@@ -124,7 +124,7 @@ typedef enum
 {
     FCS_MODE_DISABLED = 0,
     FCS_MODE_ENABLED  = 1,
-    FCS_MODE_SAFE     = 2 /* supervisor latch: law stopped, ground recovery */
+    FCS_MODE_SAFE     = 2 /* supervisor latch: rule stopped, ground recovery */
 } FCS_Mode_t;
 
 typedef struct
@@ -134,32 +134,32 @@ typedef struct
     FCS_Mode_t Mode;
     double     Kp[FCS_AXES];
 
-    /* Staged gain law (frame-stamped SET_GAIN). Arrival order decided
+    /* Staged gain rule (frame-stamped SET_GAIN). Arrival order decided
      * whether a retune landed in frame G or G+1 - a race the anchored twin
      * measured (digests differing at exactly the retune frame). A stamped
-     * command makes the law a function of the FRAME: it waits here until
+     * command makes the rule a function of the FRAME: it waits here until
      * the sensor watermark reaches ApplyFrame, and any arrival earlier than
      * that is merely early. It belongs to the armed authority: DISABLE or
-     * any SAFE trip clears it, and ground recovery re-arms a fresh law. */
+     * any SAFE trip clears it, and ground recovery re-arms a fresh rule. */
     double PendingKp[FCS_AXES];
     uint64 PendingApplyFrame;
     uint8  PendingValid;
 
-    /* Staged authority law (frame-stamped ENABLE/DISABLE), same doctrine as
+    /* Staged authority rule (frame-stamped ENABLE/DISABLE), same doctrine as
      * the staged gain: the frame stamp, not the arrival, decides which
      * frame's torque is the first to carry authority. Interlocks, stated
      * once because four code paths touch these fields:
-     *   - a SAFE trip clears a staged law (both directions): the trip has
+     *   - a SAFE trip clears a staged rule (both directions): the trip has
      *     already stopped the loop, and recovery becomes a fresh ground
      *     decision, never a scheduled one;
-     *   - a legacy immediate ENABLE/DISABLE overrides a staged law: last
+     *   - a legacy immediate ENABLE/DISABLE overrides a staged rule: last
      *     ground order wins over the earlier future one, in either direction;
      *   - a staged ENABLE is REFUSED at its apply frame if the legacy
      *     refusal condition holds then (SAFE + fresh + wheel at limit):
      *     staging cannot schedule past an actuator statement;
      *   - ApplyFrame 0 means on arrival, the legacy semantics, for stored
      *     ceremonies written before the stamp. */
-    uint8  PendingMode;      /* FCS_Mode_t the law will enter           */
+    uint8  PendingMode;      /* FCS_Mode_t the rule will enter           */
     uint64 PendingAuthFrame; /* the frame it enters on                  */
     uint8  PendingAuthValid;
 
@@ -193,8 +193,8 @@ typedef struct
 
     /* Rate-feed watchdog: the frame watermark as of the last HK
      * wake, and how many wakes have passed without it moving. Counted on
-     * the scheduler heartbeat because the judged feed cannot witness its
-     * own silence; tripped only from ENABLED (a disabled law is already
+     * the scheduler heartbeat because the judged feed cannot record its
+     * own silence; tripped only from ENABLED (a disabled rule is already
      * inert - nothing armed to betray), and latched like every other trip:
      * ground decides the resume, once frames are fresh again. */
     uint64 StallLastFrame;

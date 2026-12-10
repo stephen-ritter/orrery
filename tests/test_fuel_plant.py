@@ -8,7 +8,7 @@ truth ledger reports the tank's own books. The craft's claim ledger is a
 later reader's business; here the divergence to prove is only that the
 WORLD goes silent when the fuel does.
 
-Flying tests build the plant without a rig (the burn door's pattern) on the
+Flying tests build the plant without a loop (the burn door's pattern) on the
 QUIET bench plant plus a declared tank: born-still, attitude-locked, so a
 +Y-body quota is pure along-track and the fuel arithmetic is exact to the
 printed digit. Prices use steadyIsp (Basilisk's own conversion); the native
@@ -65,7 +65,7 @@ def _tank_scenario(tmp_path: Path, fuel_kg: float | None) -> Path:
 
 
 def _fly_body(path: Path) -> tuple[fz.ForgeBody, Any]:
-    """Build the plant with no rig, initialize it, hand back the body + sim."""
+    """Build the plant with no loop, initialize it, hand back the body + sim."""
     config = load_scenario(path)
     (sc_cfg,) = config.spacecraft
     built = fz.ScenarioRunner(config).build()
@@ -253,5 +253,5 @@ def test_truth_wire_carries_the_fuel_rows() -> None:
     assert float(obj["FuelTicksStarved"]()) == 4.0
     assert float(obj["FuelTicksThrottled"]()) == 2.0
     assert np.isnan(float(obj["FuelSpentKg"]())), "NaN must survive the wire as a declaration"
-    # Everything the burn law already promised still rides unchanged.
+    # Everything the burn rule already promised still rides unchanged.
     assert float(obj["BurnImpulseAppliedNs"]()) == pytest.approx(42.5, rel=1e-12)

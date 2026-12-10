@@ -1,7 +1,7 @@
 /*
  * cam: orrery camera payload command surface.
  *
- * The smallest honest flight software for a commanded eye: the ground points
+ * The smallest honest flight software for a commanded camera: the ground points
  * the camera (shutter, render rate), this app validates, remembers, and
  * forwards each accepted command to the sim through bsk_link. It is a
  * forwarder, not a supervisor - the app that commands does not grade its own
@@ -9,7 +9,7 @@
  * captured) rides the BSK_LINK/CamState registry row, and the ground screens
  * the pair: CAM_HK.RenderRateCmd against CamState.RenderRateS. Divergence is
  * the defect class, not an ack this lockstep would have to wait on - image
- * traffic never gates the physics (v1 law, unchanged).
+ * traffic never gates the physics (v1 rule, unchanged).
  *
  * Commands:
  *   CAM_CMD         FC 0 NOOP
@@ -26,14 +26,14 @@
  *                   data plane. A stray FC 1 takes the invalid-function-code
  *                   path: counted, named, refused.
  *   CAM_SET_CONFIG  upload shutter + camera id + render rate (own packet,
- *                   payload command per the SetGain law: arguments need a
+ *                   payload command per the SetGain rule: arguments need a
  *                   real payload or codegen loses them)
  *   CAM_CMD         FC 2 SNAP - the shutter pulse: forward one config frame
  *                   with the Pulse edge set, so the sim opens the shutter
  *                   (if closed), sends the NEXT capture to the store outside
- *                   the record cadence, and restores. No arguments: the eye
+ *                   the record cadence, and restores. No arguments: the camera
  *                   is the one already commanded, at the rate already set.
- *                   Accepted only once an eye exists (CameraId >= 1); it
+ *                   Accepted only once a camera exists (CameraId >= 1); it
  *                   counts SnapshotCmds, the ask half of the divergence pair
  *                   beside CamState.Snapshots, the delivery half.
  *   CAM_SEND_HK     housekeeping on the scheduler tick
@@ -66,7 +66,7 @@
 
 /**
  * Render-rate bounds for SET_CONFIG uploads, seconds. The lower bound is
- * the law (zero is a divide-by-zero in the render modulo, not a
+ * the rule (zero is a divide-by-zero in the render modulo, not a
  * config); the upper bound only rejects nonsense - one image per hour is a
  * dead payload, not a payload with opinions.
  */
@@ -92,7 +92,7 @@ typedef struct
     uint32 SnapshotsCmds;          /* SNAP pulses accepted: the ask half of the
                                     * divergence pair with CamState.Snapshots */
 
-    /* Pass-through witnesses (read-only): RECORDED is what the sim's
+    /* Pass-through records (read-only): RECORDED is what the sim's
      * store outlet sent (CamState), STORED is what bsk_link reassembled into
      * /cf/img (CamStorage). Neither is this app's own doing - the four-number
      * report exists so their divergence, not its prose, names the defect. */
@@ -100,7 +100,7 @@ typedef struct
     uint64 FilesStored;
     uint64 FilesTransferred; /* CF EOT count: files CF closed clean, TX */
 
-    /* Read-only stamping from the sensor feed (never a law input). */
+    /* Read-only stamping from the sensor feed (never a rule input). */
     double LastSimTimeS;
     uint64 LastFrame;
 

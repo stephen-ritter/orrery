@@ -1,6 +1,6 @@
-"""The store stage's law, pinned where it lives: scripts/store_stage.sh.
+"""The store stage's rule, pinned where it lives: scripts/store_stage.sh.
 
-A frame in `/cf/img` is a claim that THIS craft's eye saw something, and the
+A frame in `/cf/img` is a claim that THIS craft's camera saw something, and the
 store's inventory is the census that says so. Both live in the host build tree,
 which survives every `down`, so a craft that boots into a stage someone else
 filled adopts their frames: an inventory of files this flight can never have
@@ -8,18 +8,18 @@ made, a queue spending receipts never earned here, and an "empty store lists no
 files" assertion reading someone else's afternoon.
 
 The fence is old; its COVERAGE was the defect. It stood only in `scripts/fleet.sh
-up`, and the yard has a second road into a flight - a launcher that `docker run`s
+up`, and orrery has a second road into a flight - a launcher that `docker run`s
 its own craft and flies the world on the host venv never passes through `up`. That
-leg woke a "no eye declared" check on frames a previous camera flight had
+run woke a "no camera declared" check on frames a previous camera flight had
 recorded, and failed its empty-store precondition on inherited bytes while the
-claim it exists to grade (the camera stayed asleep) passed. So the law moved into
+claim it exists to grade (the camera stayed asleep) passed. So the rule moved into
 one script that BOTH doors speak, and
 these tests are what stop "both doors" decaying back into "whichever door I
 remembered".
 
 One behavior here is a scar rather than a choice, and it is pinned separately:
-the sweep runs at the CRAFT'S BOOT, before the core starts, never at world boot.
-A sweep after ES boot deletes the inventory the census just published, which is a
+the teardown runs at the CRAFT'S BOOT, before the core starts, never at world boot.
+A teardown after ES boot deletes the inventory the census just published, which is a
 worse lie than the one it fixes.
 """
 
@@ -41,9 +41,9 @@ def run(
     *args: str,
     fresh: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """The fence, as a craft's boot door or the yard door would call it."""
+    """The fence, as a craft's boot door or orrery door would call it."""
     env = dict(os.environ)
-    env.pop("FRESH_STORE", None)  # hermetic: the law is the default, never inherited
+    env.pop("FRESH_STORE", None)  # hermetic: the rule is the default, never inherited
     if fresh is not None:
         env["FRESH_STORE"] = fresh
     return subprocess.run(
@@ -59,7 +59,7 @@ def seed(stage: Path) -> dict[str, Path]:
     """A stage as a previous flight leaves it, plus the build files beside it.
 
     The build files are part of the test: `/cf` also holds the startup tables and
-    the linked apps, and a fence that sweeps those is worse than no fence.
+    the linked apps, and a fence that clears those is worse than no fence.
     """
     made = {
         "img": stage / "img",
@@ -185,10 +185,10 @@ def test_the_inherited_bytes_that_broke_the_ladder_cannot_survive_a_boot(
 ) -> None:
     """The inherited-bytes regression, replayed in a tmp dir.
 
-    `startup-table`'s `[never]` leg asserts that an empty store lists no files.
+    `startup-table`'s `[never]` run asserts that an empty store lists no files.
     It woke on frames and a manifest that listed them - the shape below,
     reproduced on the unfixed tree at rc=1 - because the camera benches before it
-    recorded into the same host stage and no door swept it.
+    recorded into the same host stage and no door torn down it.
     """
     seed(tmp_path)
     run(tmp_path, "sweep", "--who", "test", "--scenario", "sim/scenarios/chief.toml")
@@ -197,7 +197,7 @@ def test_the_inherited_bytes_that_broke_the_ladder_cannot_survive_a_boot(
 
 
 def test_both_doors_speak_the_law_and_neither_invents_its_own() -> None:
-    """Two callers, one statement of the law, and a deletion nobody duplicated."""
+    """Two callers, one statement of the rule, and a deletion nobody duplicated."""
     boot = BOOT_DOOR.read_text(encoding="utf-8")
     assert "store_stage.sh" in boot, "the craft's boot door no longer sweeps the store"
     assert boot.index("store_stage.sh") < boot.index("./core-cpu1"), (
@@ -221,12 +221,12 @@ def test_both_doors_speak_the_law_and_neither_invents_its_own() -> None:
 
 
 def test_the_world_does_not_sweep_and_that_is_not_an_oversight() -> None:
-    """The scar pin: a world-side sweep is a WORSE bug than the one it fixes.
+    """The scar pin: a world-side teardown is a WORSE bug than the one it fixes.
 
-    A first attempt at this fix swept at `sim.forge_scenario` boot, which every
+    A first attempt at this fix torn down at `sim.forge_scenario` boot, which every
     bench path reaches. It broke `startup-table` on "the store signed no
     inventory" at rc=1: by then the craft was up and had published its census, so
-    the sweep deleted the evidence the census exists. The law therefore stands at
+    the teardown deleted the evidence the census exists. The rule therefore stands at
     the craft's boot door and nowhere else.
     """
     world = WORLD.read_text(encoding="utf-8")

@@ -1,10 +1,10 @@
 """Rung B: a ground-computed Hohmann transfer flies as ONE stored ATS.
 
-The closed-loop era caught apoapsis live and fired the second leg by
+The closed-loop era caught apoapsis live and fired the second run by
 decision; the mission posture retires that: the burns are computed on the
 ground and all uploaded at once, to fire from an ATS aboard. So this client
 computes the whole mission BEFORE the first command - the three measured
-legs, the apoapsis the first leg buys, the coast half an orbit long, and the
+runs, the apoapsis the first run buys, the coast half an orbit long, and the
 whole-second tags each fire belongs to - and ships the plan as one table
 image: composed by ``sim.ats_compose`` against the mission's dictionary, PUT
 into /cf over CFDP (``sim.cf_put``), loaded over the bus, started once. The
@@ -67,14 +67,14 @@ R_PARK = 7.0e6  # m - born at [7.0e6, 0, 0] ...
 V1 = 7546.1  # m/s ... with [0, 7546.1, 0]: circular to 0.05 m/s, asserted below
 V_CIRC = math.sqrt(MU / R_PARK)  # m/s
 
-# the three legs, unchanged from the closed-loop era's MEASURED prices:
+# the three runs, unchanged from the closed-loop era's MEASURED prices:
 BURN1_N, BURN1_S = 50.0, 36.0  # N, s - prograde: raises apoapsis ~42.7 km
 BURN2_N, BURN2_S = 50.0, 34.0  # N, s at apoapsis: circularizes (born-quiet => body -Y is prograde)
 BURN3_N, BURN3_S = 50.0, 240.0  # N, s: priced ~12.2 kg against ~1.9 kg of survivors - the dry door
 PROGRADE = (0.0, 1.0, 0.0)
 APOAPSIS_AXIS = (0.0, -1.0, 0.0)
 
-T1 = 60  # s - the first tag. The era's header is law here: "+Y-body near t=0 is
+T1 = 60  # s - the first tag. The era's header is rule here: "+Y-body near t=0 is
 # inertial prograde" - a born-quiet body keeps inertial axes while the CRAFT
 # moves, so the impulse is off-prograde by the orbit angle n*T1. Flight 3
 # measured the price: T1=480 (29.5 deg off) spent only 10.1 of 11.6 m/s along
@@ -87,17 +87,17 @@ COAST_TO_ASK_S = 280  # s between the circularization tag and the over-priced as
 
 # acceptance bands, all MEASURED in the closed-loop era (they grade the plan;
 # the plan does not tune them to whatever it flew):
-APOAPSIS_EXPECT_M = 7_042_659.0  # m - the measured price of leg 1, now a cross-check
+APOAPSIS_EXPECT_M = 7_042_659.0  # m - the measured price of run 1, now a cross-check
 E_CIRCULAR_MAX = 5.0e-4  # measured 1.43e-4; the transfer ellipse sat at 3.0e-3
 DR_CONFIRM_MAX_M = 500.0  # measured 58.5 m over 240 s; half-buys wander ~km
 FLIP_TOLERANCE_S = 60.0  # s: how near the plan's apoapsis second the flip may land
 FALL_MARGIN_M = 10.0  # m: r must sink this far below r_max before a frame counts as falling
 FALL_FRAMES = 15  # frames: CONSECUTIVE falling frames that declare apoapsis (one lie-proof vote)
 SETTLE_S = 2.0  # s the era gave HK and truth to catch up with a door-close word
-FLIGHT_GRACE_S = 600.0  # s past the plan's LAST event before a missing leg is named
+FLIGHT_GRACE_S = 600.0  # s past the plan's LAST event before a missing run is named
 
 ATS_NAME = "SC.ATS_TBL1"
-ATS_FILE = "sc_ats_hohmann.tbl"  # 18 chars: the craft keeps 19; the name law says the rest
+ATS_FILE = "sc_ats_hohmann.tbl"  # 18 chars: the craft keeps 19; the name rule says the rest
 GAP = 1.0  # s between rungs: one frame's worth of pipe drain, never a burst
 RUNG_WAIT = 25.0  # s for a rung's word (the table service breathes every 4.8 s)
 
@@ -137,8 +137,8 @@ def radial_rate(r: list[float], v: list[float]) -> float:
 def plan() -> dict[str, float]:
     """Compute the whole transfer from the plant's declared constants.
 
-    Rocket equation for each leg's delta-v (mass before the leg, Isp fixed),
-    vis-viva for the transfer ellipse the first leg buys, and half the
+    Rocket equation for each run's delta-v (mass before the run, Isp fixed),
+    vis-viva for the transfer ellipse the first run buys, and half the
     transfer period for the coast. No truth data enters here: this IS the
     ground's own plan, and the orbit later either agrees or the
     bench says so.
@@ -148,7 +148,7 @@ def plan() -> dict[str, float]:
     burn2_kg = BURN2_N * BURN2_S / (ISP_S * G0)
     dv1 = ISP_S * G0 * math.log(m0 / (m0 - burn1_kg))  # m/s
     m1 = m0 - burn1_kg
-    v_p = V_CIRC + dv1  # m/s at the periapsis the prograde leg leaves the craft at
+    v_p = V_CIRC + dv1  # m/s at the periapsis the prograde run leaves the craft at
     a_t = 1.0 / (2.0 / R_PARK - v_p * v_p / MU)  # m - transfer semi-major axis, vis-viva
     e_t = 1.0 - R_PARK / a_t  # the burn point is the new periapsis: r_p = a(1 - e)
     r_a = a_t * (1.0 + e_t)  # m - the apoapsis the plan predicts
@@ -191,7 +191,7 @@ class Watch:
     leg1_done: bool = False
     imp_before3: float = 0.0
     # SIM seconds, not wall: the world's own clock is the only honest ruler for
-    # "this leg is never coming". Set once the plan exists (see main).
+    # "this run is never coming". Set once the plan exists (see main).
     flight_deadline_s: float = float("inf")
 
 
@@ -221,7 +221,7 @@ class Rung:
 
 
 def _send(client: GroundClient, packet: bytes) -> None:
-    """Uplink one packet (HK is pulled by the main loop's own law)."""
+    """Uplink one packet (HK is pulled by the main loop's own rule)."""
     client.send_packet(packet)
 
 
@@ -283,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
     client = GroundClient(tlm_port=block.beacon, cmd_port=block.uplink)
     log = BurnLog(pkts)
     truth = TruthWatcher(f"tcp://127.0.0.1:{block.truth}")
-    # the world's applied books, cut per leg (see burn_probe.LegLedger); on
+    # the world's applied books, cut per run (see burn_probe.LegLedger); on
     # this plant the THIRD ask is priced above the survivors, so its fuel
     # column is the dry-tank story itself
     ledger = LegLedger(with_fuel=True)
@@ -296,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
 
     fails: list[str] = []
     w = Watch()
-    # The third leg opens at T3 and runs BURN3_S; anything the stage machine can
+    # The third run opens at T3 and runs BURN3_S; anything the stage machine can
     # still be waiting for lives inside that plus a grace of orbit. Past it, a
     # wait is not patience: the flight sat in ask-done for an hour on
     # a burn that had been refused at its tag, and the ladder recorded a TIMEOUT
@@ -500,7 +500,7 @@ def main(argv: list[str] | None = None) -> int:
                 # resumed stream handing over a single rdot~0 frame; fifteen consecutive
                 # frames of >= FALL_MARGIN_M fall is a fall the world has to mean. The
                 # detector lands margin-sag + FALL_FRAMES after true apoapsis (~30 s),
-                # which FLIP_TOLERANCE_S absorbs; the physics stays the law.
+                # which FLIP_TOLERANCE_S absorbs; the physics stays the rule.
                 if w.flip_t is None:
                     if w.r_max - rn >= FALL_MARGIN_M:
                         w.fall_frames += 1
@@ -528,7 +528,7 @@ def main(argv: list[str] | None = None) -> int:
                         )
                 if done >= 2 and hk_field(log, "last_id") == 2:
                     w.settle_at = now + SETTLE_S
-                    ledger.close(1, latest)  # BurnId stepped: leg 1's era is history now
+                    ledger.close(1, latest)  # BurnId stepped: run 1's era is history now
                     w.stage = "burn-2-read"
                 continue
 

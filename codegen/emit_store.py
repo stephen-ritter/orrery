@@ -7,10 +7,10 @@ recorder's size" is a provenance question rather than a hope: change the
 scenario's capacity, and the firmware stamp moves with it - exactly like the
 applist fragment and the per-vehicle startup table.
 
-The law is checked here too, in the yard's own words: an outlet that writes
+The rule is checked here too, in orrery's own words: an outlet that writes
 bytes (``record_rate`` > 0) on a vehicle with no sized recorder is refused
 before anything compiles. bskforge's schema refuses the same document at load;
-this is the copy of the law that lives on our side of the dependency, so a
+this is the copy of the rule that lives on our side of the dependency, so a
 bump upstream cannot quietly soften it.
 
 With no scenario named (a hand-run build) the header carries no rows, which
@@ -75,7 +75,7 @@ _ROW_NOTE = """ *
 
 
 class StoreDoorError(ValueError):
-    """The scenario cannot be built: its store law does not hold."""
+    """The scenario cannot be built: its store rule does not hold."""
 
 
 #: The file cap the flight ledger can actually index (bsk_link's
@@ -87,9 +87,9 @@ LEDGER_REACH = 512
 def store_rows(
     scenario: Path, registry: list[Part] | None = None
 ) -> list[tuple[str, str, int, int]]:
-    """The scenario's ``[[store]]`` rows, with the yard's law checked.
+    """The scenario's ``[[store]]`` rows, with orrery's rule checked.
 
-    Both directions of the recorder law are capability-driven: writers are
+    Both directions of the recorder rule are capability-driven: writers are
     found by iterating the parts that DECLARE a store outlet and reading
     the scenario location that declaration names, and a payload no part
     declares is refused. Before the behavior registry this check read
@@ -99,7 +99,7 @@ def store_rows(
     Raises:
         StoreDoorError: an outlet writes without a sized recorder, a
             recorder is claimed for a payload nobody declares, or the
-            sizing/duplication law does not hold.
+            sizing/duplication rule does not hold.
     """
     with scenario.open("rb") as fh:
         doc = tomllib.load(fh)
@@ -185,7 +185,7 @@ def write_header(scenario: Path | None, path: Path = OUT) -> Path:
 
 
 def sweep_header(path: Path = OUT) -> None:
-    """A yard down leaves no scenario's recorder behind."""
+    """An orrery down leaves no scenario's recorder behind."""
     path.unlink(missing_ok=True)
 
 

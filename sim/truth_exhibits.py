@@ -1,32 +1,8 @@
-"""Truth-boundary acceptance: truth on its own ports, the boundary MEASURED.
+"""Truth-boundary acceptance: truth on its own ports, the boundary checked.
 
-Two vehicles (``ORRERY_SCENARIO=sim/scenarios/twin_ops.toml``); per vehicle,
-a flight target on the classic pair and a TRUTH target on the gateway port.
-Proven through JSON-RPC:
-
-1. all four interfaces CONNECTED and streaming - truth included;
-2. TRUTH_STATE_TLM arrives FRESH (SIM_TIME_S advancing) - the truth frame
-   has no SEQUENCE by design: it is not CCSDS, it never met a satellite;
-3. the boundary, both directions at once: truth ω and onboard-knowledge ω
-   (0x08C8) DIFFER (not the same wire - vector gap >1e-6 at strictly paired
-   epochs) yet AGREE (same world - <3e-3 while coasting); the provenance
-   rule as a measurement;
-3b. the same rule on every LANDED part whose registry row promises a
-   ``truth_pair`` exhibit: flight opinion and navigator truth must DIFFER at
-   device scale and AGREE as one world - and the scale is DECLARED, the
-   sigmas read from the vehicle's own device block (0.2 sigma floor, the
-   Gauss-Markov 3-sigma clamp as ceiling), so acceptance judges every
-   vehicle by the manifest that built it. A vehicle that declares no device
-   is expected to stream no frame at all. A landed row whose exhibit this
-   check cannot honestly execute stops the run loudly - a part never
-   registers quietly ahead of its proof;
-4. truth watches physics answer the FLIGHT side: FCS_CMD EnableCmd uplinks
-   on the flight target only, and the TRUTH stream shows |ω| fall below
-   half - the commanded detumble seen by the side with no idea anyone asked;
-5. the truth target cannot be commanded at all: the cmd API fails because
-   truth has no command defs - absence as tripwire.
-
-Freshness is change-verified throughout (the TLM caching lesson).
+Two vehicles (``ORRERY_SCENARIO=sim/scenarios/twin_ops.toml``), per vehicle a
+flight target on the classic pair and a TRUTH target on the gateway port,
+proven through JSON-RPC.
 """
 
 from __future__ import annotations
@@ -55,18 +31,18 @@ SCENARIO = Path(
 )
 
 # A rendered world takes longer to speak: InitializeSimulation blocks until
-# the previous renderer dials in, so the first packet can arrive minutes after the fleet is
-# "up". Only a scenario that actually mounts the eye pays for the longer
+# The renderer connects in, so the first packet can arrive minutes after the fleet is
+# "up". Only a scenario that actually mounts the camera pays for the longer
 # first-packet budget - the twin world keeps its old, tight deadline.
 FIRST_PACKET_S = 300.0 if load_fleet(SCENARIO).camera else 120.0
 
 
 def opnav_eye_sky(name: str) -> str:
-    """The skybox the first eye mounted on this vehicle renders ('' if none).
+    """The skybox the first camera mounted on this vehicle renders ('' if none).
 
-    Read from the manifest, because the question the limb exhibit asks is a
+    Read from the manifest, because the question the limb check asks is a
     plant question: an estimator that fixes on a planet's limb needs the planet
-    to be in the declared sky. '' means the vehicle mounts no eye at all, which
+    to be in the declared sky. '' means the vehicle mounts no camera at all, which
     the sigma pass already handles as declared absence.
     """
     config = load_fleet(SCENARIO)
@@ -104,14 +80,14 @@ def fleet_rows(path: Path = SCENARIO) -> list[tuple[str, str, str, str, str]]:
     ]
 
 
-# Landed registry rows whose truth_pair exhibit this check executes.
+# Landed registry rows whose truth_pair check this check executes.
 # What it can execute HONESTLY today: a one-device opinion part declaring
 # pos/vel sigma field names, a 3-sigma-clamped ceiling (Basilisk's
 # Gauss-Markov bound per component), and strict epochs. A landed row
 # promising anything else STOPS the run - a part may register ahead of its
 # circuit, never quietly ahead of its proof.
 def truth_pair_rows() -> list[Part]:
-    """The exhibit rows, straight from registry/parts.toml."""
+    """The check rows, straight from registry/parts.toml."""
     rows: list[Part] = []
     for part in load_registry():
         if not part.landed or part.exhibit is None:
@@ -154,7 +130,7 @@ def _sigma(block: object, field: str, vehicle: str, part: str) -> float:
     """One bound, exactly as the manifest declared it - or the run stops.
 
     ``None`` (the schema's optional noise fields) and ``0.0`` are both legal
-    TOML and both destroy the exhibit: its two verdicts are multiples of this
+    TOML and both destroy the check: its two verdicts are multiples of this
     sigma, so with no declared noise the DIFFER verdict passes vacuously - an
     ideal device IS an oracle - and the AGREE verdict has no bound at all.
     A check cannot grade an unjudgable manifest by pretending otherwise, so it
@@ -196,7 +172,7 @@ def declared_sigmas(
         for row in TRUTH_PAIR_ROWS:
             block = next((s for s in sc.sensors if s.type == row.bskforge_types[0]), None)
             if block is None and row.bskforge_types[0] == "camera":
-                # the rendered eye is a module SECTION mounted on the craft
+                # the rendered camera is a module SECTION mounted on the craft
                 # (CAM), not a sensor line: its declared angular scale lives
                 # in the [[camera]] block that also built the instrument
                 block = next((c for c in config.camera if c.parent == sc.name), None)
@@ -342,7 +318,7 @@ def _run_los_pair(
 ) -> None:
     """los_angle compare: planet vector from PIXELS vs truth rotated to body.
 
-    The rendered eye's knowledge is a direction, so the comparison is one
+    The rendered camera's knowledge is a direction, so the comparison is one
     representation-free angle gap per tick. The device is NOISELESS by
     construction (a deterministic renderer, no error model), which retires
     the Gaussian floor: the oracle guard here is EXACTNESS - a gap of zero
@@ -395,13 +371,13 @@ def run_truth_pair(
     row: Part,
     sigmas: tuple[float, ...] | None,
 ) -> None:
-    """Execute one registry row's truth_pair exhibit.
+    """Execute one registry row's truth_pair check.
 
     Structurally the hand-written block it replaces, with every name and
     bound read from the row: flight and truth packet, the position/velocity
     field pairs, the sigmas already resolved against the vehicle's manifest,
     the oracle floor, and the Gauss-Markov clamp. Fitting a registered part
-    on a vehicle therefore arrives with its exhibit: no edit here.
+    on a vehicle therefore arrives with its check: no edit here.
     """
     ex = row.exhibit
     assert ex is not None  # truth_pair_rows() guarantees it
@@ -417,14 +393,14 @@ def run_truth_pair(
         _run_rotation_pair(token, name, flight, truth, row, float(sigmas[0]))
         return
     if ex.compare == "los_angle":
-        # An eye that renders a black sky has no planet for a limb finder to
+        # A camera that renders a black sky has no planet for a limb finder to
         # find, and the craft says exactly that: its OPNAV frame rides with
         # VALID=0 for the whole flight (measured on twin_ops: VALID=0 on every
-        # sample while sim time advanced, epochs aligned to 0.000 s, the previous renderer
-        # connected). This plant's optics are a witness pair - chief films
-        # deputy against black - so the limb exhibit is NOT APPLICABLE here, and
-        # it is said out loud rather than skipped: a real OpNav exhibit needs an
-        # eye whose sky holds the target the estimator names.
+        # sample while sim time advanced, epochs aligned to 0.000 s, the renderer
+        # connected). This plant's optics are a record pair - chief films
+        # deputy against black - so the limb check is NOT APPLICABLE here, and
+        # it is said out loud rather than skipped: a real OpNav check needs an
+        # camera whose sky holds the target the estimator names.
         sky = opnav_eye_sky(name)
         if sky == "black":
             print(
@@ -615,7 +591,7 @@ def check_vehicle(
         f"differ by {gap:.2e} rad/s - biased+noisy, same world"
     )
 
-    # Every landed part that promised a truth_pair exhibit gets it
+    # Every landed part that promised a truth_pair check gets it
     # right here, bounded by the sigmas this vehicle's own manifest declared.
     # The rule, generalized: DIFFER at device scale (the flight wire is
     # no oracle), AGREE as one world (not two universes), on strictly shared
@@ -626,10 +602,10 @@ def check_vehicle(
 
     # THE DOOR FIRST, and receipts from the ledger. A control command that was
     # never obeyed is not physics refusing - it is a command that never arrived,
-    # and this leg used to report the second as the first (measured on a yard
+    # and this run used to report the second as the first (measured on an orrery
     # rebuilt under a live interface: GS_TCP_VCC_TLM vcc=0 accepted=0 while
     # REJECTED_TAGGED climbed 2 -> 3 per write, FCS_MODE staying DISABLED, and
-    # the leg printing "commanded damp did not happen"). The station's count is
+    # the run printing "commanded damp did not happen"). The station's count is
     # MODELLED, so announce and then prove obeyance before asking the world.
     rpc(token, "cmd", flight, "GS_TCP_RESYNC", {})
     ledger_deadline = time.monotonic() + 90.0
@@ -663,8 +639,8 @@ def check_vehicle(
     if declared_omega_norm(name) <= 1e-9:
         # Said, not skipped. A plant that declares zero rate has nothing for a
         # damp command to remove, and `now <= 0.5 * start` passes on 0 <= 0 -
-        # a leg that graded nothing while printing "physics obeyed". A real
-        # damp exhibit belongs on a plant that declares a rate, not on this one.
+        # a run that graded nothing while printing "physics obeyed". A real
+        # damp check belongs on a plant that declares a rate, not on this one.
         print(
             f"[{name}] plant declares zero rate: damp exhibit NOT APPLICABLE "
             f"(the command still flew through {flight}; |ω| stays {start:.5f})"

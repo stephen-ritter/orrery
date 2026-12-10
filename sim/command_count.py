@@ -1,37 +1,7 @@
-"""ENFORCEMENT: the ground command count is law, and every branch is flown.
+"""Ground command count enforcement bench: every refusal branch is flown.
 
-The count's first slice only watched and counted; this bench grades the law
-in force at `gs_tcp`: **accept iff gcc == vcc + 1; no count, no obey; resync
-heals**. Five legs and a ledger row, each one a sentence the design owes the
-operator:
-
-  LAND     a stamped NOOP is obeyed and the craft quotes the exact count it
-           read (the event quotes gcc: endianness settled by the vehicle).
-  REPLAY   the same bytes re-sent under their old count (send_replay exists
-           only for this leg) are REFUSED: the event names gcc, vcc and
-           msgid, and the FCS counter does not move - a retransmission dies
-           at the door.
-  GAP      a frame two counts ahead is REFUSED too: the gap is not a
-           nuisance, it is the vehicle noticing a command nobody sent it.
-  RESYNC   ONE resync heals the window: the event quotes old and new, and
-           the frame the gap killed then lands (FCS +1).
-  BARE     an unnumbered frame is REFUSED - no count, no obey.
-  THE ROW  a fresh GS_TCP_VCC_TLM answers SEND_VCC and its ledger agrees
-           with the ground's own books, frame for frame: vcc equals the
-           session's counter, rejected exactly 2, bare exactly 1, resyncs
-           exactly 1, the last offender is the gapped count, and the boot
-           marker is on the row - a stale ground reads as a boot, not a
-           mystery. The row carries what enforcement COSTS, column by
-           column: refusals for WANT of a number never share a column with
-           refusals OUT OF WINDOW (a fault no stamper would save). The
-           vehicle's modelled station shadow is graded against its own
-           anchor recurrence in sim/gcc_link.py.
-
-What this bench does NOT prove: the operator's station is a second ground and
-still writes bare, so until it stamps its frames the station's traffic is
-refused - GccBare is the tally of that gap. Nor does anything here touch
-physics: the counter law rides a link-layer prefix, and the digest set proves
-the digests hold.
+The craft accepts a command iff gcc == vcc + 1; an unnumbered frame is
+refused, and one resync heals the window.
 """
 
 from __future__ import annotations
@@ -48,16 +18,15 @@ from sim.fleet import ports
 from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 from sim.scheduled_flight import FcsCounters, event_digest, said
 
-# Read from gs_tcp_events.h and pinned offline against the CFE_EVS_SendEvent call
-# that carries each one (tests/test_gcc_link.py). Never typed from memory.
+# Event ids from gs_tcp_events.h
 EID_STAMP = 17  # first stamped frame read: quotes the gcc the craft actually parsed
 EID_BARE = 18  # no count: REFUSED, once per msgid
 EID_REJECT = 19  # stamped frame refused: gcc was not vcc + 1
 EID_RESYNC = 20  # window re-baselined: old and new quoted
-EID_NOOP = 21  # the bridge's identity line (unused as evidence; it exists)
+EID_NOOP = 21  # the bridge's identity line (not checked here)
 
 FCS_NOOP_FC = 0  # fcs_app.h: FC 0 NOOP
-FCS_ENABLE_FC = 1  # fcs_app.h: FC 1 ENABLE - the plant gets flown, not assumed
+FCS_ENABLE_FC = 1  # fcs_app.h: FC 1 ENABLE
 SETTLE = 4.0  # wall seconds for the craft to speak after a command
 
 
@@ -70,15 +39,14 @@ def _count(line: str, label: str) -> int | None:
 def _hex(line: str, label: str) -> int | None:
     """The hex a craft event quotes after ``label=`` (``msgid=%04X``, no prefix).
 
-    Read as decimal this is a silent lie: "msgid=18A9" parses to 18, and 18 is a
-    number that means something else entirely here.
+    The digits are base 16: read as decimal, "msgid=18A9" parses to 18.
     """
     found = re.search(rf"{label}=(0x)?([0-9A-Fa-f]{{2,8}})", line)
     return int(found.group(2), 16) if found else None
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Fly the enforcement witness; returns the process exit code."""
+    """Fly the command-count enforcement run; returns the process exit code."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--instance", type=int, default=0, help="fleet port block to address")
     ap.add_argument("--duration", type=float, default=150.0, help="wall seconds to observe")
@@ -119,17 +87,15 @@ def main(argv: list[str] | None = None) -> int:
     def ask_hk() -> None:
         """Ask for FCS housekeeping; no grade runs on a row older than the ask.
 
-        `FCS_HK_TLM` is a RESPONSE, so the counters in the packet currently in
-        flight predate the command just sent - a mistake this yard has now made
-        three times, most expensively on the append refusals. An ask records the
-        row count it must beat.
+        `FCS_HK_TLM` is a RESPONSE, so a row already in flight predates the
+        command just sent; the ask records the row count it must beat.
         """
         nonlocal hk_want
         send(build_cmd(fcs_hk_pull.msgid, 0))
         hk_want = hk_rows + 1
 
     def ask_vcc() -> None:
-        """Ask the bridge for one fresh ledger row (the same response law)."""
+        """Ask the bridge for one fresh ledger row (also a RESPONSE)."""
         nonlocal row_want
         send(build_cmd(gs_cmd.msgid, SEND_VCC_FC))
         row_want = row_rows + 1
@@ -212,8 +178,8 @@ def main(argv: list[str] | None = None) -> int:
                     reason = f"the landed NOOP did not reach FCS (counter {base} -> {got})"
                     break
                 after_land = ctr.command
-                # THE REPLAY: same bytes, same counter. The counter is NOT advanced
-                # on purpose - this is what a retransmission IS.
+                # The replay: the same bytes under the same counter, which is
+                # how a retransmission arrives.
                 dup_at = client.gcc
                 frame = build_cmd(fcs_cmd.msgid, FCS_NOOP_FC)
                 client.send_replay(frame, dup_at)
@@ -234,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
                     reason = f"the reject named msgid={named:#06x}, expected {fcs_cmd.msgid:#06x}"
                     break
                 print(f"duplicate refused, loudly, by name: {line!r}")
-                # THE GAP: skip a count. The frame is honest, the window is not.
+                # The gap: skip a count; the frame is honest, the window is not.
                 gap_at = client.gcc + 2
                 client.send_replay(build_cmd(fcs_cmd.msgid, FCS_NOOP_FC), gap_at)
                 sent.append(f"gap@{gap_at}")
@@ -254,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     break
                 print(f"gap refused too: {gap_line!r}")
-                # THE HEAL: one resync re-baselines; nothing else may be sent first.
+                # One resync re-baselines; nothing else may be sent first.
                 resync_to = client.resync(gs_resync.msgid)
                 sent.append(f"resync@{resync_to}")
                 print(f"resync announced: gcc={resync_to} becomes the new vcc")
@@ -268,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
                     reason = f"EID {EID_RESYNC} does not quote the old vcc: {line!r}"
                     break
                 print(f"heal is loud, as promised: {line!r}")
-                # the frame the gap killed, now legal: send it for real
+                # the frame the gap refused, now legal: send it for real
                 send(build_cmd(fcs_cmd.msgid, FCS_NOOP_FC))
                 stage, moved_at = "check-heal", now
             elif stage == "check-heal" and now >= moved_at + SETTLE:
@@ -282,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     break
                 after_heal = ctr.command
-                # THE BARE FRAME: unnumbered, and the law is no count no obey.
+                # The bare frame: unnumbered, refused.
                 bare_mark = len(log.evs_events)
                 client.send_unstamped(build_cmd(fcs_cmd.msgid, FCS_NOOP_FC))
                 sent.append("bare")
@@ -308,9 +274,9 @@ def main(argv: list[str] | None = None) -> int:
                 ask_hk()
                 ask_vcc()
                 verdict = {"base": base, "land": after_land, "heal": after_heal}
-                # the shadow's receipt: five frames have reached the door since
-                # the resync anchored it (@7, @8, bare, @9, @10) - counted here,
-                # where the stage list is in scope, not remembered later
+                # Five frames reach the craft after the resync anchors the
+                # station shadow (@7, @8, bare, @9, @10); counted here, where
+                # the stage list is in scope.
                 reads_since_resync = 5
                 stage, moved_at = "grade", now
             elif stage == "grade" and now >= moved_at + 1.0 and fresh():
@@ -354,7 +320,7 @@ def _grade(
     msgid: int,
     reads_since_resync: int,
 ) -> str | None:
-    """The ledger closes, or the story has a hole in it."""
+    """Grade the VCC ledger row against this session; None when the books close."""
     if ctr is None or not row:
         return "no fresh housekeeping or no row answered SEND_VCC: nothing to close the books with"
     if ctr.command != int(verdict["heal"] or -99):
@@ -370,11 +336,8 @@ def _grade(
         "bad_gcc": gap_at,  # the newest offender is the gap
         "bad_mid": msgid,  # ... and it knows which command lied
         "law": 1,  # strict, and the row says so
-        # the COST of the law, column by column. The frame refused for WANT of
-        # a number is the yard's one bare frame (a sender that does not stamp); the
-        # frames refused OUT OF WINDOW are the replay and the gap - a fault no
-        # stamper would ever have saved. The gate deliberately stages both: the
-        # columns must not just exist, they must separate.
+        # The refusal columns must stay separate: want-of-a-number counts the
+        # one unstamped frame, out-of-window counts the replay and the gap.
         "gcc_station": 1,
         "gcc_lost": 2,
     }

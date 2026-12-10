@@ -8,8 +8,8 @@ with SC_ATS_SKIPPED_ROWS_INF_EID at INFORMATION, naming the ATS, the count and
 the first and last tags lost (cfs_mission/.../sc/fsw/inc/sc_events.h).
 
 These offline pins hold the shape of that promise - the id agrees across header,
-client and probe; both skip paths speak; the text names tags through the yard's
-own tag law, not a private re-derivation of it. That the event actually arrives
+client and probe; both skip paths speak; the text names tags through orrery's
+own tag rule, not a private re-derivation of it. That the event actually arrives
 is flown live by the scheduled-ladder chapter of the mission, whose past-tagged
 NOOP is the deliberate skipped row the voice is graded against.
 """
@@ -62,11 +62,11 @@ def test_both_skip_paths_speak_at_a_delivered_level() -> None:
 
 
 def test_the_voice_names_tags_through_the_yards_own_tag_law() -> None:
-    """The tag decode goes through SC_UnpackAbsTime, the law's single source.
+    """The tag decode goes through SC_UnpackAbsTime, the rule's single source.
 
     sc_utils.c owns what a tag MEANS (secs u16, frac u16 @ 1/65536 s). A voice
-    that hand-rolls its own shifts is a second law that can drift from the first
-    - the boot line would say one law and the skip text another.
+    that hand-rolls its own shifts is a second rule that can drift from the first
+    - the boot line would say one rule and the skip text another.
     """
     src = ATSRQ_C.read_text(encoding="utf-8")
     voice_spans = re.findall(

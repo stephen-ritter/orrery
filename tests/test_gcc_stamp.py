@@ -1,19 +1,19 @@
-"""The station's stamper applies the yard's byte law inside the plugin.
+"""The station's stamper applies orrery's byte rule inside the plugin.
 
 The vehicle enforces `gcc == vcc + 1` and refuses the unnumbered, so the
-operator's station must number its frames - with THE SAME law the yard's probe
+operator's station must number its frames - with THE SAME rule orrery's probe
 uses, or the two grounds disagree on endianness and the whole bench grades a
 fiction. These pins are the four things that must never drift:
 
   the vectors   - one golden vector, two implementations (sim/gcc_link.py and
                   cosmos_plugin/lib/gcc_stamp_protocol.py);
   the width     - the 28-bit window and the tag nibble are one constant in
-                  three languages (C, yard python, plugin python);
+                  three languages (C, orrery python, plugin python);
   the order     - PROTOCOL WRITE lines in plugin.txt put the stamp AFTER the
                   length filler on both vehicle interfaces, nowhere else, and
-                  the craft's peel law (strip the tag, then trust the length)
+                  the craft's peel rule (strip the tag, then trust the length)
                   is what makes that the ONLY order that can work;
-  the counter   - one increment per write, wrap by law, and only GCC_SYNC
+  the counter   - one increment per write, wrap by rule, and only GCC_SYNC
                   moves it otherwise - the operator's cure, never an accident.
 
 What these offline pins deliberately do NOT prove: that the file loads inside
@@ -39,7 +39,7 @@ APP_H = REPO / "cfs_mission" / "mission" / "apps" / "gs_tcp" / "fsw" / "src" / "
 
 
 class StampModule(Protocol):
-    """What the tests read off the plugin module: the law's constants and its class."""
+    """What the tests read off the plugin module: the rule's constants and its class."""
 
     TAG_NIBBLE: int
     PREFIX_BYTES: int
@@ -84,7 +84,7 @@ def test_the_stamp_is_the_yards_byte_law() -> None:
 
 
 def test_the_constants_are_one_law_in_three_languages() -> None:
-    """C, yard python and plugin python share the window and the nibble."""
+    """C, orrery python and plugin python share the window and the nibble."""
 
     def _define(text: str, name: str) -> int:
         found = re.search(rf"#define {name}\s+(0x[0-9A-Fa-f]+|\d+)", text)
@@ -99,12 +99,12 @@ def test_the_constants_are_one_law_in_three_languages() -> None:
 
 
 def test_the_stamper_is_last_on_both_vehicles_and_absent_elsewhere() -> None:
-    """Order is law: the tag rides OUTSIDE the length-counted frame.
+    """Order is rule: the tag rides OUTSIDE the length-counted frame.
 
     The plugin's WRITE chain fills the CCSDS length field inside the packet;
     the craft strips four tag bytes and only THEN reads that length. So the
     stamp must be the LAST WRITE protocol - declared after the length filler -
-    or every stamped frame fails the vehicle's boundary law. The pin reads the
+    or every stamped frame fails the vehicle's boundary rule. The pin reads the
     manifest, because a swapped line is invisible to every other check here.
     """
     text = PLUGIN_TXT.read_text(encoding="utf-8")
@@ -138,7 +138,7 @@ def test_the_gem_ships_the_file_the_manifest_names() -> None:
 
 
 def test_the_counter_moves_as_the_vehicle_models_it() -> None:
-    """One count per write, wrap by law, and only an announced sync moves it otherwise.
+    """One count per write, wrap by rule, and only an announced sync moves it otherwise.
 
     This is the recurrence the vehicle mirrors in StationNext: a refused frame
     still cost its writer a count, so the station's protocol advances on every

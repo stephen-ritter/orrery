@@ -1,31 +1,10 @@
 """Detumble scenario: a tumbling rigid body that damps its own rate.
 
-Runs Basilisk's rigid-body dynamics with an initial tumble and closes the attitude
-rate loop through the mission's own link schema: every control tick the scenario
-takes a ``BSK_LINK/SensorFrame`` of what the *onboard gyro* knows (biased and noisy,
-never truth), and applies a torque - standalone, a proportional rate-damping law
-runs here; with ``--zmq`` the law lives in ``fcs``, and this file only measures,
-publishes, checks and actuates what flight software commanded. Exit criterion: the
-rate norm collapses from its initial tumble and settles on the gyro noise floor.
-
-The barrier, the sockets and the stepping discipline live in
-``sim/lockstep.py`` - one check implementation that every orrery plant rides,
-hand-written here or bskforge-built in ``sim/forge_scenario.py``::
-
-    --zmq   SENSOR  PUB  :5580   BSK_LINK/SensorFrame    (onboard knowledge, the tick)
-            CMD     PULL :5581   BSK_LINK/TorqueCommand  (fcs torque, per frame)
-            ACK     PULL :5581   BSK_LINK/StepAck        (lockstep barrier)
-            CMD_ECHO PUB :5591   BSK_LINK/TorqueCommand  (the torque actually applied)
-            TRUTH   PUB  :5590   BSK_LINK/TruthState     (ground only, never cFS)
-
-Truth goes out on its own channel and never on the sensor feed: what the satellite
-knows and what the simulator knows stay separate, which is what the two COSMOS targets
-exist to show.
+Standalone runs a rate-damping rule here; with ``--zmq`` the rule lives in
+``fcs`` and this file measures, publishes and actuates what flight software
+commanded. Truth rides its own channel, never the sensor feed.
 
     uv run python -m sim.detumble_scenario --duration 120 --zmq
-
-Without ``--zmq`` nothing binds a port and the internal law keeps the loop: the
-physics model stays testable with zero infrastructure.
 """
 
 from __future__ import annotations
@@ -39,8 +18,7 @@ from Basilisk.utilities import SimulationBaseClass, macros, simHelpers
 
 from sim.fleet import add_link_args, resolve_endpoints
 
-# Link-side names re-exported: tools and tests import them from the scenario
-# module, but the contract itself lives in sim.lockstep.
+# Link-side names re-exported; the contract itself lives in sim.lockstep.
 from sim.lockstep import (
     ACK_TIMEOUT_S,
     CMD_ENDPOINT,  # noqa: F401 - re-export
@@ -59,7 +37,7 @@ MODEL_TAG = "chiefBus"
 SIM_PROCESS = "dynProcess"
 CONTROL_TASK = "ctrlTask"
 
-# Hub: asymmetric inertia so a tumble actually couples axes.
+# Hub: asymmetric inertia so a tumble couples axes.
 INERTIA_DIAG = (750.0, 620.0, 540.0)
 MASS_KG = 300.0
 INITIAL_RATE_RADS = (0.05, -0.04, 0.03)
@@ -69,11 +47,10 @@ INITIAL_MRP = (0.05, -0.08, 0.11)
 GYRO_BIAS_RADS = np.array([2.0e-5, -1.5e-5, 1.0e-5])
 GYRO_NOISE_SIGMA_RADS = 1.0e-4
 
-# Standalone rate damping: torque = -Kp * omega_measured. The per-axis closed-loop
-# time constant is about I/Kp, so these gains put tau near 12 s on this inertia:
-# comfortably inside the acceptance window, and still far below the Kp = I limit at
-# which a 1 Hz command update goes unstable. These are also fcs_app's FCS_DEFAULT_KP
-# and the chief TOML scenario's law - three names, one intent, pinned by tests.
+# Standalone rate damping: torque = -Kp * omega_measured. The closed-loop time
+# constant is about I/Kp, so these gains put tau near 12 s: inside the
+# acceptance window and below the Kp = I limit where a 1 Hz command update
+# goes unstable. These match fcs_app's FCS_DEFAULT_KP, pinned by tests.
 KP_RADS = np.array([60.0, 50.0, 45.0])
 
 # Detumble acceptance: rate norm below this fraction of the initial tumble.
@@ -81,7 +58,7 @@ CONVERGENCE_RATIO = 0.1
 
 
 class DetumbleScenario:
-    """Basilisk rigid body + gyro error model, ridden by the shared lockstep rig."""
+    """Basilisk rigid body + gyro error model on the shared lockstep loop."""
 
     def __init__(
         self,
@@ -98,9 +75,8 @@ class DetumbleScenario:
         """Build the rigid body, the torque effector and the gyro error model.
 
         ``lockstep`` moves the control law to flight software: each tick
-        publishes its sensor frame, then holds the next Basilisk scan until
-        ``fcs`` answers that frame (the rig's barrier). Standalone runs and the
-        unit tests keep the internal law; there is no third mode.
+        publishes its sensor frame and holds the next Basilisk scan until
+        ``fcs`` answers that frame.
         """
         self.kp = np.asarray(kp_rads, dtype=float)
         self._bias = np.asarray(gyro_bias_rads, dtype=float)
@@ -125,13 +101,12 @@ class DetumbleScenario:
         self.effector.ModelTag = "torqueEffector"
         self.sc.addDynamicEffector(self.effector)
 
-        # Task order is a physics decision: models update in registration order,
-        # and ExtForceTorque converts its input message into effector force at
-        # its own update. Registered BEFORE the spacecraft, a scan reads the
-        # torque commanded for interval [k, k+1) and the spacecraft's update in
-        # that same scan integrates with it. Registered after, every actuation
-        # would lag one extra period. (The old chunk-stepped loop fired at both
-        # ends of each interval, which accidentally papered this over.)
+        # Task order is a physics decision: models update in registration
+        # order, and ExtForceTorque converts its input message into effector
+        # force at its own update. Registered BEFORE the spacecraft, a scan
+        # reads the torque commanded for interval [k, k+1) and the
+        # spacecraft's update in that same scan integrates with it. Registered
+        # after, every actuation would lag one extra period.
         self.sim.AddModelToTask(CONTROL_TASK, self.effector)
         self.sim.AddModelToTask(CONTROL_TASK, self.sc)
 
@@ -139,8 +114,8 @@ class DetumbleScenario:
         self._torque_msg = messaging.CmdTorqueBodyMsg()
         self.effector.cmdTorqueInMsg.subscribeTo(self._torque_msg)
 
-        # Onboard sensor: the scenario reads the state message and adds its error
-        # model, the same role bsk_link will play with real sensor messages later.
+        # Onboard sensor: the scenario reads the state message and adds its
+        # error model.
         self._state_sub = self.sc.scStateOutMsg.addSubscriber()
 
         self.sim.InitializeSimulation()
@@ -158,7 +133,7 @@ class DetumbleScenario:
             pace=pace,
         )
 
-    # ---- rig delegations: the harness surface stays on the scenario ----------
+    # ---- loop delegations ----------------------------------------------------
 
     def attach_link(self, sockets: dict) -> None:
         """Publish every link frame (SENSOR/CMD/TRUTH) on the given bound sockets."""
@@ -173,7 +148,7 @@ class DetumbleScenario:
         self._rig.close()
 
     def control_tick(self) -> np.ndarray:
-        """One measure -> publish -> barrier -> torque step (see the rig)."""
+        """One measure -> publish -> barrier -> torque step (see the loop)."""
         return self._rig.control_tick()
 
     def run_to(self, sim_time_s: float) -> None:
@@ -182,7 +157,7 @@ class DetumbleScenario:
 
     @property
     def rig(self) -> LockstepRig:
-        """The harness itself: perpetual stop wiring, counters, channels."""
+        """The loop itself: stop wiring, counters, channels."""
         return self._rig
 
     @property
@@ -217,7 +192,7 @@ class DetumbleScenario:
 
     @property
     def sensor_retransmits(self) -> int:
-        """Handshake shouts the check had to repeat while waiting."""
+        """Sensor frames re-published while the check waited for an answer."""
         return self._rig.sensor_retransmits
 
     @property
@@ -230,7 +205,7 @@ class DetumbleScenario:
         """Tripwire: undecodable or malformed multipart frames."""
         return self._rig.bad_frames
 
-    # ---- plant side: what the satellite measures, what the effector feels ----
+    # ---- spacecraft side: what the satellite measures, what the effector feels
 
     def _write_torque(self, torque: np.ndarray) -> None:
         """Write this tick's effector command (zero included: no latching)."""
@@ -341,8 +316,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"bad={scenario.bad_frames} retransmits={scenario.sensor_retransmits} "
                 "(stale/foreign/bad must be 0 in a healthy lockstep run)"
             )
-    # Machine-readable acceptance line: printed even with --quiet, because
-    # "two seeded runs, identical digest" IS the P3e determinism check.
+    # Machine-readable acceptance line: printed even with --quiet.
     print(f"trajectory sha256 {trajectory_sha256(scenario.rate_history)}")
     print("DETUMBLE OK" if ratio < CONVERGENCE_RATIO else "DETUMBLE FAILED", flush=True)
     return 0 if ratio < CONVERGENCE_RATIO else 1

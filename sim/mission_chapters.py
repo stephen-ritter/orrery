@@ -39,7 +39,7 @@ def implied_kp(m: Mission, frames: list[int]) -> list[tuple[int, tuple[float, ..
     The claim is exact, not approximate: fcs applies -Kp * omega of the sensor frame
     with the SAME frame number, so a frame carries its own verdict on which gain was
     in force. Frames whose rate is too small to divide by are skipped, never guessed -
-    and a closed loop drives the rate toward zero, so late in a flight this witness
+    and a closed loop drives the rate toward zero, so late in a flight this record
     thins out. That is why the ladder's verdict does not rest on it.
     """
     out = []
@@ -75,10 +75,10 @@ def f_attitude(m: Mission) -> None:
       authority - before that the sim's own rate model is what moves;
     * the rows that then arrive obey torque = -Kp * omega with the SHIPPED gain;
     * a gain carrying a frame stamp in its future enters force on that frame, not on
-      its arrival, which is the ordering law that keeps a rate change from landing
+      its arrival, which is the ordering rule that keeps a rate change from landing
       mid-frame and kicking the vehicle.
 
-    The first leg is why this chapter runs BEFORE anything else that commands the
+    The first run is why this chapter runs BEFORE anything else that commands the
     controller. Measured on a craft an earlier chapter had already enabled, 13 torque
     rows arrive "before we sent anything"; measured first, it is 0 at boot and 16 after
     the enabling command. The same words mean opposite things depending on what ran
@@ -156,7 +156,7 @@ def f_scheduled_actions(m: Mission) -> None:
     This is the project's central mechanism, so the verdict is physical rather than
     procedural: the image must land and pass the craft's own validator, the four rungs
     must each be spoken for by the craft, and then - with the ground silent except for
-    one housekeeping poll - two independent witnesses must appear:
+    one housekeeping poll - two independent records must appear:
 
     * the command counter moves by MORE than that single poll explains, so stored
       entries executed on the craft's own initiative;
@@ -213,7 +213,7 @@ def f_scheduled_actions(m: Mission) -> None:
         return
     landed = m.hash_in_craft(ATS_IMAGE)
     # the craft's own receipt for the upload: condition, file status and delivery code
-    # together, because the engine's Law 4 is the combination and not any one field
+    # together, because the engine's Rule 4 is the combination and not any one field
     uploaded = is_good(verdict)
     receipt = "/".join(
         str(verdict.get(k)) for k in ("condition_code", "file_status", "delivery_code")

@@ -219,7 +219,7 @@ void OBC_HK_AppMain(void)
                          * frame that wakes anyone, so this reading minus the
                          * SimTimeS above is the wake-time skew every frame
                          * consumer - a stored-command evaluator included -
-                         * inherits. Zero-ish is the ordering law; the clock
+                         * inherits. Zero-ish is the ordering rule; the clock
                          * bench measures it, one wake per HK sample. */
                         {
                             CFE_TIME_SysTime_t Now = CFE_TIME_GetTime();

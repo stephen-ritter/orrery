@@ -1,37 +1,8 @@
 """GAZE: steer a body's -Z boresight at another body, from the world's own truth.
 
-The yard's cameras are body-fixed, and every "gaze" before this was a
-born-attitude that survives a co-moving pair. A transferring vehicle cannot
-be born pointed: the line-of-sight to the target swings tens of degrees
-while the orbit changes shape. So the pointing is a law, not an angle - this
-module is that law, pure numpy, testable without a world.
-
-One law, three facts:
-
-* **Boresight is -Z_B** - the yard's camera convention. Pointing the camera
-  at a target means holding body ``-Z`` along the line of sight.
-* **The truth rides MRPs.** Basilisk's state message and the yard's truth
-  wire both carry ``sigma_BN`` as the three-element modified Rodrigues
-  parameter; the wire's EDS type says ``Quaternion`` (four doubles wide),
-  but only three are ever written, and that padding slot is precisely why
-  the burn ledger starts at double 14. The law accepts the MRP wherever the
-  world speaks MRP and converts to a quaternion or matrix only where a
-  matrix is natural - at that one border, never composing quaternions to
-  form an error.
-* **The wheels own the authority.** The commanded torque is a body-frame PD
-  on the MRP tracking error ``sigma_CR`` - proportional on the error,
-  derivative on the true body rate - clamped to the wheel envelope (2 N m
-  on the yard's plants). Schaub's tracking structure, on the representation
-  the truth wire actually rides; quaternion composition deliberately does
-  not (under the ``[BN]`` convention the measured product rule maps
-  backwards, and a law built on the other reading stares anti-solar
-  forever). The law never touches thrust: burns fly born-quiet, the stare
-  flies on wheels.
-
-Engagement is an absolute sim second, decided before the flight by the
-ground plan (``sim.rendezvous_ats.gaze_engage_s``): a stored schedule and a
-world law must agree on the second the stare begins, and the bench refuses
-the pair if they disagree.
+Boresight is -Z_B; attitude and error ride MRPs (the truth wire's
+``sigma_BN``); the PD torque clamps to the wheel envelope and engages at a
+planned absolute sim second (``sim.rendezvous_ats.gaze_engage_s``).
 """
 
 from __future__ import annotations
@@ -45,34 +16,27 @@ import numpy as np
 if TYPE_CHECKING:
     from sim.forge_scenario import ForgeBody
 
-#: gravitational parameter [m^3 s^-2] - Basilisk's Earth constant, shared by
-#: the law's virtual-time step and the ground plan (sim.rendezvous_ats).
+#: gravitational parameter [m^3 s^-2], Basilisk's Earth constant, shared by
+#: the rule's virtual-time step and the ground plan (sim.rendezvous_ats).
 MU = 398600.4415e9
 
-#: the wheel envelope the command is clamped to (N m) - the yard's plants
-#: all carry 2 N m wheels; commanding past it lies about what the plant feels.
+#: the wheel envelope the command is clamped to (N m); every spacecraft here
+#: carries 2 N m wheels, so commanding past it lies about what the actuators feel.
 TORQUE_MAX = 2.0
 
-#: PD gains, tuned by the offline closed-loop sim (tests/test_rendezvous.py)
-#: on the plant's numbers: the error kinetics ``sddot = u/(4I)`` give
-#: omega_n = sqrt(KP/4I) and zeta = KD/(2 I omega_n); KP 16 / KD 80 lands
-#: at zeta ~ 1.03 with a settling time ~90 s from the 90-degree birth
-#: offset. Momentum stays honest on the way: the slew rides the 2 N m clamp
-#: to a peak rate ~0.09 rad/s, I*omega ~ 35 N m s against the 125 N m s
-#: wheel envelope, and the residual drag of the rate feedforward
-#: (none, at constant rotation) leaves the wheels free. An underdamped
-#: choice rings past the FOV band; a heavier-KD one creeps (KP/KD sets the
-#: slow pole - KP 4 / KD 100 needed 450 s and the bench would time out
-#: honestly failing).
+#: PD gains, tuned by the offline closed-loop sim (tests/test_rendezvous.py):
+#: the error kinetics ``sddot = u/(4I)`` give omega_n = sqrt(KP/4I) and
+#: zeta = KD/(2 I omega_n); KP 16 / KD 80 lands at zeta ~ 1.03 with a
+#: settling time ~90 s from the 90-degree birth offset, peaking at
+#: I*omega ~ 35 N m s against the 125 N m s wheel envelope.
 KP = 16.0
 KD = 80.0
 
 #: the boresight, body frame: the camera looks down -Z_B.
 BORESIGHT_B = np.array([0.0, 0.0, -1.0])
 
-#: a 3-vector wherever it arrives: a tuple off the truth wire, an ndarray
-#: inside the numpy sim - every entry here immediately does np.asarray,
-#: and the type rides the union so neither door lies to the checker.
+#: a 3-vector wherever it arrives (a tuple off the truth wire, an ndarray in
+#: the sim); every entry converts with np.asarray.
 Vec = Sequence[float] | np.ndarray
 
 
@@ -89,11 +53,9 @@ def mrp_to_q(sigma: Vec) -> np.ndarray:
 def as_q(attitude: Vec) -> np.ndarray:
     """Normalize an attitude to the ``[BN]`` quaternion ``[e1, e2, e3, eta]``.
 
-    Accepts the world's 3-element MRP ``sigma_BN`` and a 4-element
-    quaternion alike: the truth() call and the truth WIRE both carry the
-    MRP (the wire's field is 4-wide, but its slot 3 is padding - the
-    witness slices three), and a quaternion is accepted for the one place
-    the module carries one: the desired attitude ``desired_q`` builds.
+    Accepts the 3-element MRP ``sigma_BN`` (what truth() and the truth wire
+    carry) and a 4-element quaternion; the wire's field is 4-wide with
+    padding at slot 3.
     """
     a = np.asarray(attitude, dtype=float)
     return mrp_to_q(a) if a.size == 3 else a
@@ -103,9 +65,8 @@ def q_to_matrix(q: Vec) -> np.ndarray:
     """Basilisk's ``[BN]`` direction-cosine matrix of ``q = [e1, e2, e3, eta]``.
 
     Convention of the state message and ``RigidBodyKinematics.EP2C``:
-    ``v_B = C(q) v_N``. So the body axis ``a_B`` expressed INERTIALLY is
-    ``C^T a_B``, and a body frame built as COLUMNS in the inertial frame
-    is ``C^T`` (the active matrix).
+    ``v_B = C(q) v_N``; the body axes expressed inertially are the columns
+    of ``C^T``.
     """
     e1, e2, e3, eta = (float(c) for c in q)
     return np.array(
@@ -120,16 +81,12 @@ def q_to_matrix(q: Vec) -> np.ndarray:
 def matrix_to_q(c_bn: np.ndarray) -> np.ndarray:
     """A unit quaternion ``[e1, e2, e3, eta]`` from the ``[BN]`` matrix.
 
-    The exact inverse of :func:`q_to_matrix` (both ride Basilisk's
-    convention: ``v_B = C(q) v_N``; the columns of ``C^T`` are the body
-    axes expressed inertially). Scalar-first Schaub-Haubold 2.33: the
-    antisymmetric half of ``C`` is ``-2 eta E`` in this convention - so
-    ``e_i`` rides the NEGATIVE Levi-Civita differences (``e1 = (C12 - C21)
-    / 4 eta``; an eyeballed sign here cost this yard two fake-diverging
-    stares). Near the 180-degree singularity (trace ~ -1) the
-    largest-diagonal branch takes over, and the last step is the honest
-    one: rebuild ``C`` and compare - ``q`` and ``-q`` are one rotation,
-    nothing else can be wrong, and no sign of eta is asserted by hand.
+    The exact inverse of :func:`q_to_matrix` (``v_B = C(q) v_N``).
+    Scalar-first Schaub-Haubold 2.33: in this convention ``e_i`` rides the
+    NEGATIVE Levi-Civita differences (``e1 = (C12 - C21) / 4 eta``). Near the
+    180-degree singularity (trace ~ -1) the largest-diagonal branch takes
+    over; the last step rebuilds ``C`` and flips ``q`` if needed, since
+    ``q`` and ``-q`` are one rotation.
     """
     c = np.asarray(c_bn, dtype=float)
     trace = float(np.trace(c))
@@ -163,31 +120,22 @@ def boresight_in_n(attitude: Vec) -> np.ndarray:
 
 
 def pointing_angle_rad(attitude: Vec, r_chaser: Vec, r_target: Vec) -> float:
-    """The angle between the boresight and the true line of sight [rad].
-
-    This is the rendezvous witness itself: not a claim about the camera's
-    pixels at kilometre range (one pixel is not a witness), but the exact
-    geometry the pixels would live in.
-    """
+    """The angle between the boresight and the true line of sight [rad]."""
     los = np.asarray(r_target, dtype=float) - np.asarray(r_chaser, dtype=float)
     los /= np.linalg.norm(los)
     axis = boresight_in_n(attitude)
     return float(np.arccos(np.clip(np.dot(axis, los), -1.0, 1.0)))
 
 
-# ------------------------------------------------------------------ the law
+# ------------------------------------------------------------------ the rule
 
 
 def mrp_error(sigma_cur: Vec, q_des: Vec) -> np.ndarray:
     """The tracking error MRP ``sigma_CR``: current relative to desired.
 
-    Built with Basilisk's own convention chain, never an eyeballed
-    quaternion composition: convert both attitudes to ``[BN]`` matrices,
-    ``C_CR = C_DN^T`` applied left (the current-to-desired map is the
-    desired's transpose pre-multiplying the current), then to the MRP the
-    kinematics actually integrate. Shortest-path flip: ``|sigma| <= 1``,
-    because past the 180-degree shadow switch the MRP law pushes the long
-    way around.
+    Both attitudes pass through ``[BN]`` matrices (``C_CR = C_cur C_des^T``),
+    never an eyeballed quaternion composition. Shortest-path flip keeps
+    ``|sigma| <= 1``, past which the MRP rule pushes the long way around.
     """
     c_cur = q_to_matrix(as_q(sigma_cur))
     c_des = q_to_matrix(q_des)
@@ -212,12 +160,9 @@ def _dcm_to_mrp(c: np.ndarray) -> np.ndarray:
 def bmat_mrp(sigma: np.ndarray) -> np.ndarray:
     """The kinematic matrix ``B(sigma)^T`` Basilisk's state integration obeys.
 
-    MEASURED against the yard's own truth (chief.toml, born
-    tumbling): ``sigma_dot = 1/4 B(sigma)^T omega_bn_B`` - the TRANSPOSE
-    of Schaub's printed ``[B]`` (his ``[tilde]`` convention transposes the
-    skew half) and the QUARTER, not the half the Gibbs vector earns.
-    Guessing either factor costs an orbit of staring at a six-degree
-    offset, so the yard measured it once and wrote it down.
+    Basilisk uses ``sigma_dot = 1/4 B(sigma)^T omega_bn_B``: the TRANSPOSE of
+    Schaub's printed ``[B]`` and the QUARTER factor, not the half the Gibbs
+    vector earns.
     """
     s = np.asarray(sigma, dtype=float)
     x, y, z = float(s[0]), float(s[1]), float(s[2])
@@ -236,23 +181,22 @@ def desired_q(r_chaser: Vec, v_chaser: Vec, los_n: Vec) -> np.ndarray:
 
     The frame is built body axes-in-inertial as columns: ``z_B = -los`` (so
     the boresight rides the LOS), camera ``y_B`` (its "up") the orbit normal
-    projected normal to it, ``x_B = y_B x z_B``. The orbit normal is the
-    roll key on purpose: the LOS at arrival rides nearly along the velocity,
-    which would degenerate a velocity-keyed roll at the one moment that
-    matters, while it stays perpendicular to an in-plane LOS by construction.
+    projected normal to it, ``x_B = y_B x z_B``. The orbit normal keys the
+    roll because the LOS at arrival rides nearly along the velocity, which
+    would degenerate a velocity-keyed roll.
     """
     z_b = -np.asarray(los_n, dtype=float)
     z_b /= np.linalg.norm(z_b)
     h = np.cross(np.asarray(r_chaser, dtype=float), np.asarray(v_chaser, dtype=float))
     y_b = h - float(np.dot(h, z_b)) * z_b
     n = np.linalg.norm(y_b)
-    if n < 1e-9:  # degenerate: LOS out of the plane (equatorial-LOS assumption broke)
+    if n < 1e-9:  # degenerate: LOS out of the plane
         helper = np.array([0.0, 0.0, 1.0]) if abs(z_b[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
         y_b = helper - float(np.dot(helper, z_b)) * z_b
         n = np.linalg.norm(y_b)
     y_b /= n
     x_b = np.cross(y_b, z_b)  # cyclic y x z: z x y is LEFT-handed (det -1),
-    # measured here, and the det() wall below is what says so.
+    # which the det() check below enforces.
     r_nb = np.column_stack([x_b, y_b, z_b])  # active: body axes as columns
     assert np.linalg.det(r_nb) > 0.999, "the desired frame must be right-handed"
     return matrix_to_q(r_nb.T)  # matrix_to_q rides [BN]: pass the transpose
@@ -269,10 +213,9 @@ def desired_rate(
     """The inertial-frame rate ``[rad/s]`` at which ``q_des`` itself turns.
 
     Stateless and exact to O(eps): every body is propagated ``eps`` seconds
-    on a gravity-only step (both bodies and the law share Basilisk's mu),
-    the desired frame is rebuilt there, and the frame's rotation between
-    the two instants becomes a rate. No hidden memory, no truth history -
-    the same information the law already had, asked one second later.
+    on a gravity-only step (both bodies and the rule share Basilisk's mu),
+    the desired frame is rebuilt there, and the frame's rotation between the
+    two instants becomes a rate.
     """
     r = np.asarray(r_chaser, dtype=float)
     v = np.asarray(v_chaser, dtype=float)
@@ -287,15 +230,15 @@ def desired_rate(
     los1 /= np.linalg.norm(los1)
     q1 = desired_q(r1, v1, los1)
     # omega_des from the two frames, no quaternion composition (the [BN]
-    # product rule maps backwards - measured): the active matrices d0, d1
-    # give the inertial skew (d1 - d0) d0^T / eps, whose vector is the rate.
+    # product rule maps backwards): the active matrices d0, d1 give the
+    # inertial skew (d1 - d0) d0^T / eps, whose vector is the rate.
     d1 = q_to_matrix(q1).T  # active: body axes (desired-at-t+eps) in inertial
     d0 = q_to_matrix(q_des).T
     skew = (d1 - d0) @ d0.T / eps
     omega_n = 0.5 * np.array(
         [skew[2, 1] - skew[1, 2], skew[0, 2] - skew[2, 0], skew[1, 0] - skew[0, 1]]
     )
-    return q_to_matrix(q_des) @ omega_n  # into the desired body frame: law's frame
+    return q_to_matrix(q_des) @ omega_n  # into the desired body frame: rule's frame
 
 
 def gaze_torque(
@@ -308,29 +251,22 @@ def gaze_torque(
 ) -> np.ndarray:
     """The body-frame torque that steers -Z_B toward the target, N m.
 
-    The error is the MRP ``sigma_CR`` (current relative to desired), the
-    same representation the truth wire carries and Basilisk integrates;
-    the damping rides the RATE ERROR ``omega - omega_des`` (the desired
-    frame's own rotation, finite-differenced through gravity), because a
-    stare is a TURN: damping the absolute rate would demand a torque the
-    steady rotation never asks for, and the price is a permanent aim
-    offset KD*n/KP - measured at ~0.05 rad for the orbital rate here.
-    Schaub's tracking structure otherwise: no quaternion composition (the
-    ``[BN]`` product rule maps BACKWARDS, measured, and a law built on the
-    optimistic reading stares anti-solar forever), and a clamp to
-    ``TORQUE_MAX`` - the wheels are the envelope and a command that lies
-    about it grades a plant the world does not have.
+    The error is the MRP ``sigma_CR``, the same representation the truth wire
+    carries and Basilisk integrates; the damping rides the RATE ERROR
+    ``omega - omega_des``, because a stare is a turn: damping the absolute
+    rate would demand a torque the steady rotation never asks for and leave
+    a permanent aim offset KD*n/KP. Schaub's tracking structure, no
+    quaternion composition, clamped to ``TORQUE_MAX``.
     """
     los = np.asarray(r_target, dtype=float) - np.asarray(r_chaser, dtype=float)
     los /= np.linalg.norm(los)
     q_des = desired_q(r_chaser, v_chaser, los)
     s = mrp_error(attitude, q_des)  # as_q inside takes MRP or quaternion
     omega_des = desired_rate(r_chaser, v_chaser, r_target, v_target, q_des)
-    # omega_des was born in the DESIRED frame; the rate is kept in the
-    # CURRENT one, and s (small at hold, but the whole point of a hold)
-    # rotates between them. Skipping the transport leaves an error
-    # proportional to |s| x n - measured as a slow ~1e-5 rad/s aim drift,
-    # the one slope that walks a stare out of its band given an hour.
+    # omega_des was born in the DESIRED frame and the rate is kept in the
+    # CURRENT one; s rotates between them. Skipping the transport leaves an
+    # error proportional to |s| x n, a slow aim drift that walks a stare out
+    # of its band given an hour.
     omega_des = omega_des + np.cross(s, omega_des)
     u = -KP * s - KD * (np.asarray(omega_bn_b, dtype=float) - omega_des)
     norm = float(np.linalg.norm(u))
@@ -347,10 +283,10 @@ def gaze_wrap(
 ) -> Callable[[np.ndarray], None]:
     """Wrap an apply_torque door so the world adds the stare after ``engage_s``.
 
-    The rig owns the tick's commanded torque (the FCS answer, or zero while
-    the loop sleeps); the gaze law is world-side authority riding the SAME
-    write door, gated on the absolute sim second the ground plan chose.
-    Reads the plant's own truth, so law and witness see one reality.
+    The loop owns the tick's commanded torque (the FCS answer, or zero while
+    the loop sleeps); the gaze law rides the same write door, engaged at the
+    absolute sim second the ground plan chose, and reads the spacecraft's
+    own truth.
     """
 
     def apply(torque: np.ndarray) -> None:

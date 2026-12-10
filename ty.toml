@@ -1,8 +1,8 @@
 [environment]
 python = ".venv"
 # Script Runner's runtime carries the CFDP client (the plugin's own lib); the
-# yard venv has no copy of it. stubs/cfdp.pyi declares the contract the yard
-# actually flies, so ty checks those calls against the plugin's real surface.
+# local venv has no copy of it. stubs/cfdp.pyi declares the contract ty checks
+# those calls against, matching the plugin's real surface.
 extra-paths = ["stubs"]
 
 [src]

@@ -9,7 +9,7 @@
 # (forge_scenario refuses a --control-period that disagrees with it), and the
 # world check, sensor frames, beacon and every anchored digest ride that rate.
 # Retuning chief.toml's fsw would re-anchor every baseline that plant carries -
-# the parity witness included. This file changes exactly one number that
+# the parity record included. This file changes exactly one number that
 # matters for the capability bench (fsw 1.0 -> 0.1) and leaves the physics step
 # (dynamics = 0.1 s, the proven step) and the whole plant identical, so the only
 # thing different from chief.toml is the tick the sequencer fires on.
@@ -17,7 +17,7 @@
 # fsw = 0.1 is an integer multiple of dynamics = 0.1 (k = 1): one physics step
 # per control frame. The 0.1 s frame grid is what makes a non-integer ATS tag
 # decidable - a tag of T+0.3 belongs to the frame whose timecode reads T+0.3,
-# and 0.3 s is exactly three frames here, so the sub-second fire is witnessed as
+# and 0.3 s is exactly three frames here, so the sub-second fire is recorded as
 # a three-frame effect spacing rather than a sub-frame claim the grid cannot
 # resolve.
 
@@ -29,7 +29,7 @@ duration = 90.0
 dynamics = 0.1
 # fsw is the FSW tick: the world check, sensor frames, beacon and every
 # anchored digest ride this rate. At 0.1 s the beacon resolves a tenth of a
-# second, which is the resolution the sub-second tag law needs. It must stay an
+# second, which is the resolution the sub-second tag rule needs. It must stay an
 # integer multiple of dynamics; retuning it re-anchors every baseline.
 fsw = 0.1
 
@@ -68,7 +68,7 @@ sigma_BN = [0.05, -0.08, 0.11]
 omega_BN_B = [0.05, -0.04, 0.03]
 
 # --- actuators: three orthogonal reaction wheels -----------------------------
-# Identical to chief.toml: the capability bench witnesses WHEN a command fires,
+# Identical to chief.toml: the capability bench records WHEN a command fires,
 # not a different actuator, so the actuator is the proven one.
 
 [[spacecraft.effectors]]
@@ -94,7 +94,7 @@ max_torque = 2.0
 jitter_model = "none"
 
 # --- sensing: the suite the FSW gets to know the universe through -----------
-# Identical to chief.toml. The torque law is -Kp . omega off the IMU gyro, so
+# Identical to chief.toml. The torque rule is -Kp . omega off the IMU gyro, so
 # the rate is load-bearing; the rest is the attitude knowledge the loop expects.
 
 [[spacecraft.sensors]]

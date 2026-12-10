@@ -57,7 +57,7 @@ target_include_directories(bsk_link PRIVATE
     "${ORRERY_EDSLINK_BUILD}/inc"
     "${ORRERY_EDSLIB_ROOT}/fsw/inc"
 )
-# The recorder's witnesses subscribe CF's command and EOT MIDs
+# The recorder's records subscribe CF's command and EOT MIDs
 # (cf_msgids.h); like cam and cf_tcp, that header's expansion reaches into
 # CF's fsw/inc (same pattern, same reason). Message layout stays on the
 # mission mirrors in orrery_bus_msg.h.

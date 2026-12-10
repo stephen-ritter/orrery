@@ -1,24 +1,13 @@
 #!/usr/bin/env bash
-# The station's CFDP engine numbers its own transactions, and the wire carries that number in a
-# field whose width is a MIB value. The vendor default is 1 byte (sequence_number_length = 0,
-# meaning "1 byte"), so the engine can only number 256 transfers before its ids stop fitting.
+# Assert the CFDP MIB sequence_number_length (2-byte transaction ids) in the
+# station's bucket config, and warn when the engine's redis transaction counter
+# nears that field's capacity.
 #
-# Once the counter crossed 256 mid-run, every transfer seat went red at the same moment.
-# The file always landed - CF said "CF 84: ... successfully retained file as
-# /cf/u712237ats.tbl" - but the craft echoed the id that FIT: the bench's 23__268 came back as
-# transaction 23:12, temp file /cf/tmp/23_12.tmp. The engine looked up 268, found nothing, and
-# raised "RuntimeError : Unknown transaction" instead of a Transaction-Finished. Every seat
-# waiting on completion timed out at 120 s and blamed the transfer. Restarting the operator and
-# re-running cosmos_stack.sh changed nothing, because the counter lives in redis and only goes up.
+#   scripts/cfdp_seq_width.sh          apply and restart the engine on drift
+#   scripts/cfdp_seq_width.sh --check  read-only; exit 1 on drift or overflow
 #
-# The law: the field must be wider than the counter can grow inside one station lifetime. The
-# engine's ids are already past a byte and a station is not going to be rebuilt every 255 puts,
-# so 2 bytes it is (sequence_number_length = 1) - the same shape as the segment-size law, applied
-# through the same bucket config overlay the yard already uses for cfdp_mib.rb.
-#
-#   scripts/cfdp_seq_width.sh          assert it (applies and restarts if the station drifted)
-#   scripts/cfdp_seq_width.sh --check  never write; exit 1 if the field drifted OR the counter has
-#                                      reached the capacity of the field it rides
+# Environment: ORRERY_BUCKET_CONTAINER, CFDP_MICROSERVICES,
+# ORRERY_API_CONTAINER, ORRERY_REDIS_CONTAINER.
 set -euo pipefail
 
 BUCKET="${ORRERY_BUCKET_CONTAINER:-cosmos-openc3-buckets-1}"
@@ -50,19 +39,11 @@ if [ "$drift" -eq 0 ]; then
     echo "CFDP SEQUENCE WIDTH OK ($WANT => 2-byte ids on both engines)"
 fi
 
-# THE OTHER HALF OF THE LAW: a wider field is only safe while the counter fits
-# it. The engine keeps its next id in redis and it only goes up, so a 2-byte
-# field is a deadline, not a cure - and the deadline speaks in the same voice as
-# today's fault (the craft echoes the id that FITS, the engine calls it Unknown
-# transaction, and every seat times out blaming its own airgap). Read the
-# engine's own counter and refuse a station that has reached the field, instead
-# of letting the fourteenth timeout of the next sweep discover it.
+# A wider field is only safe while the redis transaction counter fits it: the
+# counter only goes up, so check it against the field's capacity.
 API="${ORRERY_API_CONTAINER:-cosmos-openc3-cosmos-cmd-tlm-api-1}"
 BUCKET_REDIS="${ORRERY_REDIS_CONTAINER:-cosmos-openc3-redis-1}"
-# The password lives in the service that talks to redis, not in this script: read
-# it from the API container's own environment so no secret is written into the
-# repo. (The redis CLI is in the redis container - it is NOT in the API image,
-# and a wrong pairing there fails with 127 under `set -e`.)
+# redis-cli ships in the redis container, not the API image; the password comes from the API's env.
 REDIS_PW="$(docker exec "$API" printenv OPENC3_REDIS_PASSWORD 2>/dev/null | tr -d '\r')"
 capacity=$((1 << (8 * (WANT + 1))))
 over=0

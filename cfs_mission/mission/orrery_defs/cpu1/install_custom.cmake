@@ -16,7 +16,7 @@ target_include_directories(sch_lab.table INTERFACE ${APP_INCLUDE_TABLE_LIST})
 target_compile_definitions(sch_lab.table INTERFACE)
 
 # The factory ships no sequences (sc's sample ATS/RTS images never fly):
-# the law and its reason live with the image prune, cfs_mission/build.sh
+# the rule and its reason live with the image prune, cfs_mission/build.sh
 # install() - cmake install scopes here run before the table rule-files.
 
 # This executes the startup script generator

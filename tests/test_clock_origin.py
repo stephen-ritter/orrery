@@ -1,11 +1,7 @@
-"""The clock-origin knob labels the world's timecodes; physics stays raw.
+"""The clock-origin knob shifts wire timecodes only; physics stays raw.
 
-The fire witness seeds the world ~30 days in,
-so a 30-day ATS tag is ~100 ticks away instead of a month of wall clock. The
-knob is honest only if it NEVER touches the plant: Basilisk integrates from
-zero, the burn stamps and cam deadlines read raw nanos, and pace divides
-ELAPSED by wall seconds. These pins hold that line - the flight proves the
-fire, these prove the label never leaked into the world it is measuring.
+Seeding the world ~30 days in makes a 30-day ATS tag ~100 ticks away; the knob
+must never touch the simulation, which integrates from zero.
 """
 
 from __future__ import annotations
@@ -20,13 +16,11 @@ LOCKSTEP_SRC = (REPO / "sim/lockstep.py").read_text(encoding="utf-8")
 
 
 def test_the_clock_origin_labels_the_wire_never_the_plant() -> None:
-    """The fire witness rides a knob: it must shift timecodes, not physics.
+    """The origin belongs in LockstepRig.sim_time_s, never in ForgeBody.
 
-    ``LockstepRig.sim_time_s`` is what the link feeds the craft (MET included),
-    so the origin belongs there - and NOWHERE in ``ForgeBody``, whose raw
-    ``CurrentNanos`` read stamps Basilisk burn messages and cam deadlines: a
-    label leaking into the plant would change the very physics the bench is
-    measuring. Pinning the arithmetic and the separation, not just the prose.
+    LockstepRig.sim_time_s is what the link feeds the craft (MET included);
+    ForgeBody reads raw CurrentNanos to stamp burn messages and cam deadlines,
+    so a label leaking there would change the physics the timecodes describe.
     """
     rig = object.__new__(LockstepRig)  # the property's math, no Basilisk needed
     rig.sim = SimpleNamespace(TotalSim=SimpleNamespace(CurrentNanos=5_000_000_000))
@@ -49,8 +43,8 @@ def test_the_clock_origin_labels_the_wire_never_the_plant() -> None:
         "pace divides LABEL by wall-clock: an offset world would report millions "
         "of sim-seconds achieved on the first tick"
     )
-    # and inside run_to: the FIRST months flight measured both of these as a
-    # world that ticked once and then slept for a month, ending never
+    # inside run_to: every comparison below mixes a label with raw nanos if
+    # the offset is dropped: the run never stops, and pace sleeps for months.
     assert "macros.sec2nano(sim_time_s - self.time_origin_s)" in LOCKSTEP_SRC, (
         "the run_to horizon compares a LABEL against raw CurrentNanos: an "
         "offset world never reaches its stop line"

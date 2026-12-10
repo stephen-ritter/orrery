@@ -1,6 +1,6 @@
-"""The manifest law has teeth: hardware is declared by naming a type.
+"""The manifest rule has teeth: hardware is declared by naming a type.
 
-The law used to be written in three documents and enforced by none of them. It is
+The rule used to be written in three documents and enforced by none of them. It is
 enforced by the loader now — bskforge's ``profile="audited"`` — which is where it
 belongs: the escape surface stays available to every other user of the library,
 and this project asks for it closed. What is left to test here is ours:
@@ -34,7 +34,7 @@ PRODUCTION = (REPO / "sim", REPO / "codegen", REPO / "scripts")
 LOADER_CALL = re.compile(r"\b(load|validate)_scenario\(")
 
 # Deliberately an incomplete scenario (no world, no hub): the audit runs before
-# validation, so these probes prove the refusal is about the law, not about
+# validation, so these probes prove the refusal is about the rule, not about
 # whatever pydantic happens to notice first.
 BODY = """
 [simulation]
@@ -74,7 +74,7 @@ def _write(tmp_path: Path, extra: str = "", body: str = BODY) -> Path:
 
 
 def test_the_fleets_we_fly_load_through_the_audited_door() -> None:
-    """The law describes the fleet, or the law is decoration.
+    """The rule describes the fleet, or the rule is decoration.
 
     Loading the real manifests is also the receipt that the audit objects to
     nothing we fly: `docs/coverage.md`'s `banned` row is only honest while this
@@ -92,7 +92,7 @@ def test_wiring_is_refused_at_every_depth(tmp_path: Path, why: str) -> None:
 
     Depth matters because `params` lives inside the device blocks, which is
     exactly where a knob gets stretched: a refusal that only looked at the root
-    would pass the case the law exists to catch.
+    would pass the case the rule exists to catch.
     """
     with pytest.raises(FleetPolicyError):
         load_fleet(_write(tmp_path, OFFENDERS[why]))
@@ -158,7 +158,7 @@ def test_no_manifest_enters_a_world_without_the_audit() -> None:
 def test_the_plant_refuses_before_it_builds_anything(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Nothing is constructed when the law is broken: no graph, no Basilisk object.
+    """Nothing is constructed when the rule is broken: no graph, no Basilisk object.
 
     `ScenarioRunner` becomes a bomb, so this reports an ordering mistake rather
     than trusting one — the refusal has to stay cheap enough to sit on every load
@@ -182,7 +182,7 @@ def test_acceptance_refuses_to_grade_a_smuggled_world(tmp_path: Path) -> None:
     `ORRERY_SCENARIO` lets one unmodified truth check judge two fleets, which
     also means a scratch manifest can be pointed at acceptance without touching
     the plant. Grading such a world would put an unaudited wire inside an
-    exhibit, so the check reads manifests through the same door the plant does.
+    check, so the check reads manifests through the same door the plant does.
     """
     from sim.truth_exhibits import declared_sigmas
 

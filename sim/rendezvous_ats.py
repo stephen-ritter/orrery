@@ -1,17 +1,17 @@
 """RENDEZVOUS: a ground-computed transfer to a 10 km stand-off, then a stare.
 
 The Hohmann rung proved a ground-computed plan flies as ONE stored ATS; the
-formation-eye rung proved a camera knows its sister by pixels. This client
-marries them with the yard's one new law (``sim.gaze``): the CHIEF is born
-80 km below its deputy, transfers up on two precisely aimed legs, and from
+formation-camera rung proved a camera knows its sister by pixels. This client
+marries them with orrery's one new rule (``sim.gaze``): the CHIEF is born
+80 km below its deputy, transfers up on two precisely aimed runs, and from
 the second the plan says so, steers its camera boresight (-Z_B) onto the
 deputy and holds it.
 
 Everything the ground decides, it decides BEFORE the first command, from
 two-body arithmetic alone:
 
-* the leg axes are the exact prograde directions at their fire instants, not
-  the plant's folklore ``+Y/-Y`` - a leg along the true velocity keeps the
+* the run axes are the exact prograde directions at their fire instants, not
+  the plant's folklore ``+Y/-Y`` - a run along the true velocity keeps the
   apsis line unrotated, which retires the Hohmann era's measured apsidal
   bias (that bias was the price of firing at a fixed body axis);
 * the deputy's BORN PHASE is chosen so that at the transfer's arrival second
@@ -28,9 +28,9 @@ The verdicts, all measured from the two truth streams: the orbit lands
 circular, the fuel books close, the separation arrives inside the stand-off
 band and never collapses to a collision, and the pointing angle -
 boresight against the TRUE line of sight - holds inside 80% of the camera's
-half-FOV for the whole stare. At 10 km the deputy is one pixel; the yard
+half-FOV for the whole stare. At 10 km the deputy is one pixel; orrery
 does not grade one pixel. It grades the exact geometry those pixels would
-live in, and the previous renderer - played by hand - shows the rest.
+live in, and the rendered scene - played by hand - shows the rest.
 """
 
 from __future__ import annotations
@@ -114,14 +114,14 @@ def build_ladder(n_cmds: int, n_bytes: int) -> tuple[dict[str, TableRung], dict[
     """This mission's ladder, sized by the image the client just composed.
 
     The ladder must name THIS mission's image, and one flight is the whole
-    argument: a client composed a two-leg rendezvous table, landed it as
+    argument: a client composed a two-run rendezvous table, landed it as
     ``sc_ats_rendz.tbl``, and a ladder borrowed from another client commanded the
     craft to load a stale ``/cf/sc_ats_hohmann.tbl`` the shared /cf shelf had
     kept. It LOADED (the file existed), it VALIDATED (the rung greps a shape,
     "Verify ATS Table: command count", never the numbers), and the craft flew
-    the wrong mission for forty minutes before the separation and fuel witnesses
+    the wrong mission for forty minutes before the separation and fuel records
     confessed: 103.9 km apart, 3.569 kg
-    spent, a third Hohmann burn lighting up mid-stare. Two laws, both here:
+    spent, a third Hohmann burn lighting up mid-stare. Two rules, both here:
 
     * THE LADDER LOADS THE FILE ITS OWN CLIENT LANDED - names, not habits;
     * validate accepts only the counts THIS image implies. A wrong table can
@@ -161,27 +161,27 @@ def build_ladder(n_cmds: int, n_bytes: int) -> tuple[dict[str, TableRung], dict[
     return rungs, ladder_next
 
 
-# the stare's geometry: the yard's camera FOV is 0.05 rad (half: 0.025);
+# the stare's geometry: orrery's camera FOV is 0.05 rad (half: 0.025);
 # the verdict demands the boresight inside 80% of the half-FOV - tighter
 # than "somewhere in frame", looser than a claim about one-pixel jitter.
 POINTING_MAX_RAD = 0.020
 SEP_MAX_M = 13_000.0  # m - 3 km of band over the phased 10 km: the plan
-#     fires its legs at whole seconds while the phase was solved on exact
+#     fires its runs at whole seconds while the phase was solved on exact
 #     time, and a sub-second tag slip is km-scale at orbital speed
 COLLISION_FLOOR_M = 500.0  # m - closer than this and the world flew a crash
 SETTLE_S = 2.0  # s the era gave HK and truth to catch a door-close word
 STARE_SETTLE_S = 180.0  # s the 90-degree slew gets (90 % settling ~90 s +
-#     margin) before the verdict watches; the law holds its aim to ~1e-5
+#     margin) before the verdict watches; the rule holds its aim to ~1e-5
 #     rad/s of slow kinematic circulation, so the window rides the young,
 #     well-married minutes of the stare
 STARE_WINDOW_S = 240.0  # s of held stare the verdict samples; engage at
 #     t_gaze = T2 + dt2 + 20 so settle + window close inside the flight
 SAME_SECOND_S = 0.15  # s: the two truth frames a pointing sample may be apart
-#     AT CLOSE RANGE THE WITNESS MUST PAIR ITS NUMBERS OR IT MEASLES ITS OWN
+#     AT CLOSE RANGE THE RECORD MUST PAIR ITS NUMBERS OR IT MEASLES ITS OWN
 #     LATENCY: the deputy travels ~7.5 km per second, so a 2 s old frame is a
 #     15 km LIE about where it is - at the 4.6 km of the flight that
 #     swung the apparent line of sight past 100 deg and the stare verdict
-#     graded 137.18 deg of a witness artifact while the wheels (integrated
+#     graded 137.18 deg of a record artifact while the wheels (integrated
 #     from the world log: 192.6 deg, complete) said the boresight had ARRIVED.
 #     Flight 1's 104 km geometry hid the same defect at ~8 deg. Pairs or none:
 #     an unpaired second is a gap, never a verdict.
@@ -195,7 +195,7 @@ def _n(r: float) -> float:
 
 @dataclass(frozen=True)
 class Plan:
-    """The whole mission as arithmetic: two legs, one phase, one engage second."""
+    """The whole mission as arithmetic: two runs, one phase, one engage second."""
 
     dv1: float
     dv2: float
@@ -216,10 +216,10 @@ class Plan:
 def plan() -> Plan:
     """The mission from the declared constants; no truth enters here.
 
-    The rocket equation prices each leg at the mass it will actually find;
+    The rocket equation prices each run at the mass it will actually find;
     vis-viva opens the transfer ellipse; half a period is the coast; and
     the deputy's birth angle is solved so the arrival finds it
-    ``STANDOFF_M`` ahead. Whole-second legs re-price themselves honestly
+    ``STANDOFF_M`` ahead. Whole-second runs re-price themselves honestly
     (``dv*_bought``), because a plan that tunes its own prices is a guess.
     """
     v_low, v_high = math.sqrt(MU / R_LOW), math.sqrt(MU / R_HIGH)
@@ -228,7 +228,7 @@ def plan() -> Plan:
     dv2 = v_high - math.sqrt(MU * (2.0 / R_HIGH - 1.0 / a_t))
     t_coast = math.pi * math.sqrt(a_t**3 / MU)
 
-    phi1 = _n(R_LOW) * T1  # the chaser has moved this far when leg 1 fires
+    phi1 = _n(R_LOW) * T1  # the chaser has moved this far when burn 1 fires
     axis1 = (-math.sin(phi1), math.cos(phi1), 0.0)  # inertial = body: born-quiet
     axis2 = (math.sin(phi1), -math.cos(phi1), 0.0)  # prograde at the apsis line phi1+pi
 
@@ -238,10 +238,10 @@ def plan() -> Plan:
         THE FUEL METER CHARGES PER NOZZLE, NOT PER NEWTON: the cross-X
         allocation spends every requested component separately, so a burn
         along a unit axis costs ``|ax|+|ay|+|az|`` kg-equivalent, never 1.0.
-        Measured law: a 3.8-degree axis paid +6.4%
+        Measured rule: a 3.8-degree axis paid +6.4%
         the straight-line price refused to carry (7.379 kg spent against a
         promised 6.832; priced per nozzle the plan itself says 7.268 and the
-        books close inside the witness band). Only the requested direction
+        books close inside the record band). Only the requested direction
         pushes, so the bought dv divides by the same factor.
         """
         kg = mass * (1.0 - math.exp(-dv / (ISP_S * G0)))
@@ -301,7 +301,7 @@ def target_birth() -> tuple[tuple[float, float, float], tuple[float, float, floa
 def arrival_arc_m(pl: Plan) -> float:
     """Closed-form along-track arc between the two at the leg-2 second [m].
 
-    Both legs fire at whole seconds while the phase was solved on exact
+    Both runs fire at whole seconds while the phase was solved on exact
     time, so this prints kilometres, not promises - the verdict measures
     the truth either way.
     """
@@ -650,10 +650,10 @@ def stare_sample(
 ) -> float | None:
     """The pointing angle for one PAIR of truth frames, or None if unpaired.
 
-    SAME_SECOND_S is the whole law (its comment carries the 137-deg story):
+    SAME_SECOND_S is the whole rule (its comment carries the 137-deg story):
     the deputy moves ~7.5 km per second, so a late frame is not a blurry
     measurement, it is a measurement of a DIFFERENT geometry. An unpaired
-    second is a gap - the witness scores pairs or it scores nothing.
+    second is a gap - the record scores pairs or it scores nothing.
     """
     if deputy_frame is None or abs(deputy_frame[0] - chief_frame[0]) > SAME_SECOND_S:
         return None
@@ -664,7 +664,7 @@ def stare_sample(
 
 
 def _rv(frame: Sequence[float]) -> tuple[list[float], list[float]]:
-    """Position and velocity out of the 22-double truth frame (hohmann's law)."""
+    """Position and velocity out of the 22-double truth frame (hohmann's rule)."""
     return list(frame[1:4]), list(frame[4:7])
 
 

@@ -28,8 +28,8 @@
 #include "edslib_displaydb.h"
 #include "orrery_bus_msg.h"
 #include "orrery_msgids.h"
-/* The store witness rides CF's MIDs (CF_CMD_MID, CF_EOT_TLM_MID): like cam
- * app's EOT witness, the header of MID constants reaches into CF's fsw/inc
+/* The store record rides CF's MIDs (CF_CMD_MID, CF_EOT_TLM_MID): like cam
+ * app's EOT record, the header of MID constants reaches into CF's fsw/inc
  * (same pattern, same reason, see cam/CMakeLists.txt). Message layout stays
  * on the mission mirrors in orrery_bus_msg.h, never on CF's private structs. */
 #include "cf_msgids.h"
@@ -332,7 +332,7 @@ static void BSK_Link_PublishSensorFrame(void)
  * frame so the report itself can age. Like StepAck it is bus-internal and
  * beacon-excluded twice over (no RS row, no ground def): the operator's one
  * honest surface is OBC_HK's mirror, not a second copy beside it. Knowledge
- * rides beside the trajectory - never gates, never acks, touches no law.
+ * rides beside the trajectory - never gates, never acks, touches no rule.
  */
 static void BSK_Link_AnnounceFitState(void)
 {
@@ -354,7 +354,7 @@ static void BSK_Link_AnnounceFitState(void)
     Now.WorldHash     = App->FitFrameCount ? App->FitDeclaredHash : 0u;
     Now.DeclaredTypes = App->FitDeclaredTypes;
 
-    /* Measured law on the anchored twin - told once wrongly, then told
+    /* Measured rule on the anchored twin - told once wrongly, then told
      * true. A version of this announce rode every sensor-frame wake and
      * moved the chief digest every flight (8f0def1f -> f393a441); a slow
      * wall-clock keepalive at the loop bottom still moved it on some.
@@ -667,7 +667,7 @@ static void BSK_Link_SyncMissionTime(void)
 
 /**
  * TIME SET (ground): move MET, only while FREEZE, only forward, always
- * witnessed.
+ * recorded.
  *
  * WHY FREEZE-GATED. While FOLLOW, the next frame re-slaves MET anyway, so a
  * ground set in FOLLOW is either overwritten within a tick or - worse - wins
@@ -678,9 +678,9 @@ static void BSK_Link_SyncMissionTime(void)
  * here: the SET this function forwards reaches the TIME task's pipe before
  * any consumer the same event wakes.
  *
- * WHY FORWARD-ONLY AND WITNESSED. MET is the time ATS and SC compare on; a
+ * WHY FORWARD-ONLY AND RECORDED. MET is the time ATS and SC compare on; a
  * step backwards is the accident class, not a nuisance. And the craft holds a
- * second witness - the last frame's physics time - so every accepted set is
+ * second record - the last frame's physics time - so every accepted set is
  * graded against it: within tolerance is quiet truth (the ground and physics
  * agree), beyond it the craft says out loud, in the event line, that it just
  * believed the ground over physics. The set still lands: the FREEZE was
@@ -757,7 +757,7 @@ static void BSK_Link_HandleTimeSet(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize
     Delta = Commanded - BSK_LinkAppData.LastSimTimeS;
     if (BSK_LinkAppData.LastFrame == 0 || Delta > BSK_LINK_TIME_SET_TOL_S || Delta < -BSK_LINK_TIME_SET_TOL_S)
     {
-        /* No physics witness yet (no frame decoded), or the ground moved the
+        /* No physics record yet (no frame decoded), or the ground moved the
          * clock off the frame time by more than tolerance. Obey, and say so. */
         CFE_EVS_SendEvent(BSK_LINK_TIME_SET_OFF_INF_EID, CFE_EVS_EventType_INFORMATION,
                           "TIME SET %.3f -> %.3f s: %.3f s off the frame time (%.3f s) - GROUND believed",
@@ -842,7 +842,7 @@ static void BSK_Link_HandleTimeSync(const CFE_SB_Buffer_t *BufPtr, size_t MsgSiz
  * error counter EVERY SECOND while the ATS sits frozen. A wake the app
  * refuses is not a wake. So the frame keeps its own MsgId and the wake is the
  * envelope sc asked for, on the seat the mission EDS already mints for it
- * (orrery_topicids.h carries the mirror law; an app does not read another
+ * (orrery_topicids.h carries the mirror rule; an app does not read another
  * app's headers).
  *
  * Silence on failure: one event on the first refused wake, then counting. A
@@ -863,7 +863,7 @@ static void BSK_Link_WakeSequencer(void)
     }
 
     /* The frame's physics time, split exactly as SyncMissionTime splits it -
-     * at 2^-32 s instead of microseconds: the resolution sc's tag law packs
+     * at 2^-32 s instead of microseconds: the resolution sc's tag rule packs
      * from (SC_PackAbsTime floors the subseconds into the tag fraction, the
      * same floor the ground composer encodes with). */
     Wake.Payload.Seconds = (uint32)BSK_LinkAppData.LastSimTimeS;
@@ -1468,15 +1468,15 @@ static bool BSK_Link_DecodeFitFrame(const void *Payload, size_t Size)
  * a catalog line whose file is gone is dropped with an event. The catalog
  * can be wrong, but never dangerous.
  *
- * The law has three lanes and one witness that opens the second:
+ * The rule has three lanes and one record that opens the second:
  * a capture is admitted when the recorder has headroom; a PROVEN frame is
- * recycled the moment its receipt lands - the queue law, a frame's life
+ * recycled the moment its receipt lands - the queue rule, a frame's life
  * ends at delivery, with or without pressure; and a recorder that is full
  * with nothing proven refuses new captures and says so on the event bus.
  * (Admission still recycles on the spot when it can: a receipt whose
  * delete failed - disk busy, file stuck - waits for the next admission
  * to finish the job.) Receipt is proven only when CF was handed an
- * acknowledged (class 2) transfer - witnessed on CF's own command MID,
+ * acknowledged (class 2) transfer - recorded on CF's own command MID,
  * not on a relayer's intention - and CF's end-of-transaction report for
  * that exact path closes clean, TX and NO_ERROR. A class 1 completion
  * says "we sent it"; ground never answered; it proves nothing and
@@ -1493,7 +1493,7 @@ typedef struct
     char   Path[BSK_LINK_STORE_PATH_MAX];
     uint64 Size;
     int64  When;   /* mtime seconds: the file's own creation stamp */
-    uint8  Proven; /* 1: an acknowledged transfer for this path was witnessed */
+    uint8  Proven; /* 1: an acknowledged transfer for this path was recorded */
     uint8  Seen;   /* boot scratch: the standing file behind a catalog line is
                     * really there; a line the walk does not see is dropped */
 } BskStoreEntry_t;
@@ -1539,7 +1539,7 @@ static void BSK_Link_FormatUtc(int64 Seconds, char *Buf, size_t Len)
 
 /* The ground's inventory: /cf/manifest.txt, published by the store itself.
  *
- * The inventory law: whoever admits, lands, and recycles files is the only
+ * The inventory rule: whoever admits, lands, and recycles files is the only
  * author who can never be behind its own story. The catalog rewrites at the
  * boot census and at every mutation; the ground's CSV rides those same
  * moments. But its lines come from a FRESH WALK of the store directory,
@@ -1563,11 +1563,11 @@ typedef struct
 } BskManifestEntry_t;
 
 static BskManifestEntry_t BskManifestWalk[BSK_LINK_STORE_LEDGER_MAX];
-static uint8              BskManifestPublished; /* one INFO per boot; after that the file is its own exhibit */
+static uint8              BskManifestPublished; /* one INFO per boot; after that the file is its own check */
 
 /* Keep the walk ordered by creation time, ties by name: a table a reader
  * can diff is worth more than a table that merely looks sorted, and a
- * multi-eye bird captures several files inside one second. */
+ * multi-camera bird captures several files inside one second. */
 static void BSK_Link_ManifestInsert(uint32 *Count, const char *Path, uint64 Size, int64 When)
 {
     uint32 At = *Count;
@@ -1946,8 +1946,8 @@ static void BSK_Link_StoreUpdateState(void)
         return; /* an unclaimed recorder has no denominator: no percentages,
                  * no transitions - and no divide by zero. This guard lives
                  * BEFORE the arithmetic, forever: the record bench is the
-                 * witness of what the other order ends in (integer divide
-                 * by zero at boot, app dead before it dials the world). */
+                 * record of what the other order ends in (integer divide
+                 * by zero at boot, app dead before it connects the world). */
     }
     Pct = (BSK_LinkAppData.StoreUsedBytes * 100u) / BSK_LinkAppData.StoreCapacityBytes;
     if (((uint64)BSK_LinkAppData.StoreFilesNow * 100u) / BSK_LinkAppData.StoreCapacityFiles > Pct)
@@ -1987,7 +1987,7 @@ static void BSK_Link_StoreUpdateState(void)
 }
 
 /* One file, the oldest the ground has proven, recycled. Under the queue
- * law this runs the moment a receipt lands; the admission loop keeps
+ * rule this runs the moment a receipt lands; the admission loop keeps
  * calling it for whatever else stands proven (a receipt carried across a
  * restart, or a second proven frame whose turn was not yet first). A
  * failed delete SPENDS the receipt - the entry stops offering itself, and
@@ -2305,7 +2305,7 @@ static void BSK_Link_WitnessEot(const CFE_SB_Buffer_t *BufPtr, size_t Size)
                 BSK_LinkAppData.TransfersAcked++;
                 BSK_Link_CatalogWrite(); /* the receipt lives next to the file:
                                           * a restart may not un-know this */
-                /* The queue law: a frame's life ends at delivery. Recycle
+                /* The queue rule: a frame's life ends at delivery. Recycle
                  * now - oldest proven first, which this frame joins - with
                  * or without pressure. Whatever does not get deleted this
                  * instant (a failed delete spends the receipt, said on the
@@ -2328,7 +2328,7 @@ static void BSK_Link_WitnessEot(const CFE_SB_Buffer_t *BufPtr, size_t Size)
  * orders, ZMQ frames, and NOTHING here acks: an incomplete capture stays a
  * `.part` file, a visible corpse on the record rather than a retransmit
  * request. Paths ride OSAL so the PSP's /cf mapping keeps its meaning even
- * when the yard moves the binary's cwd. */
+ * when orrery moves the binary's cwd. */
 static void BSK_Link_EmitCamStorage(void)
 {
     BSK_LinkAppData.CamStorageTlm.Payload.SimTimeS    = BSK_LinkAppData.LastSimTimeS;
@@ -2453,7 +2453,7 @@ static void BSK_Link_IngestImageChunk(const void* Data, size_t Size)
              Header.Part != BSK_LinkAppData.StoreNextPart || Header.Total != BSK_LinkAppData.StoreTotal)
     {
         /* out of order, foreign, or mid-stream metadata drift: count it,
-         * do not chase it - the sender never hears back, by law */
+         * do not chase it - the sender never hears back, by rule */
         BSK_LinkAppData.ImgDropCount++;
         return;
     }
@@ -2667,7 +2667,7 @@ static void BSK_Link_DrainOneFrame(void)
          * chief digest's move (8f0def1f -> f393a441, every flight), and
          * the bench cleared it: a build that published nothing moved the
          * digest too. The mover was the arrival-timed gain command -
-         * stamped to its frame now - not the report's seat. The seat law
+         * stamped to its frame now - not the report's seat. The seat rule
          * stands for the report's own reason: it speaks on a CHANGE of
          * fit knowledge (BSK_Link_AnnounceFitState at the bottom of the
          * run loop), never on the tick's metronome, so a healthy session
@@ -2780,7 +2780,7 @@ static int32 BSK_Link_AppInit(void)
     CFE_MSG_Init(CFE_MSG_PTR(BSK_LinkAppData.CamStorageTlm.TelemetryHeader),
                  CFE_SB_ValueToMsgId(BSK_LINK_CAM_STORAGE_TLM_MID), sizeof(BSK_LinkAppData.CamStorageTlm));
     /* The store's home, and the idle seat of a fd that is only
-     * ever real mid-capture. mkdir is best-effort by law (EEXIST is fine);
+     * ever real mid-capture. mkdir is best-effort by rule (EEXIST is fine);
      * if the directory genuinely cannot exist, the first chunk's EVS line
      * says so loudly instead of the first frame dying quietly. */
     BSK_LinkAppData.StoreFd = OS_OBJECT_ID_UNDEFINED;
@@ -2809,7 +2809,7 @@ static int32 BSK_Link_AppInit(void)
                           "step ack subscribe failed, status=%08x; lockstep gate DEAD", (unsigned int)Status);
     }
     /* Camera config egress. A failed subscribe costs a bird its
-     * eye's command surface, never its control loop: loud, not fatal. */
+     * camera's command surface, never its control loop: loud, not fatal. */
     Status = CFE_SB_Subscribe(CFE_SB_ValueToMsgId(BSK_LINK_CAM_CONFIG_TLM_MID), BSK_LinkAppData.CmdPipe);
     if (Status != CFE_SUCCESS)
     {
@@ -2844,7 +2844,7 @@ static int32 BSK_Link_AppInit(void)
                           "TIME SYNC subscribe failed, status=%08x; the clock stays with the frame",
                           (unsigned int)Status);
     }
-    /* The recorder's witnesses, both on CF's own MIDs: what CF was asked to
+    /* The recorder's records, both on CF's own MIDs: what CF was asked to
      * transfer (with the class the ground chose) and how CF closed each
      * transaction. A failed subscribe costs the store its ability to forget
      * - frames still land, nothing recycles - so: loud, not fatal. */

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Bring up COSMOS CE (the sanctioned ~/Projects/cosmos/openc3.sh flow) and
-# install the orrery plugin gem. Idempotent: safe to re-run; re-run after
-# regenerating cmd/tlm defs to pick up new packet layouts.
+# Bring up COSMOS CE (the ~/Projects/cosmos/openc3.sh flow) and install the
+# orrery plugin gem. Idempotent; re-run after regenerating cmd/tlm defs to
+# pick up new packet layouts.
 #
 #   COSMOS_HOME=~/Projects/cosmos  openc3 checkout (has openc3.sh + .env)
 #   OPENC3_API_PASSWORD            api password, default: orrery-dev
@@ -11,12 +11,9 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COSMOS_HOME="${COSMOS_HOME:-$HOME/Projects/cosmos}"
 export OPENC3_API_PASSWORD="${OPENC3_API_PASSWORD:-orrery-dev}"
 
-# The station must BE the pinned station (cosmos.lock). This deployment ran a
-# v6.4-era checkout against 7.5-era images for months - openc3.sh sources the
-# checkout's .env, so an old checkout and `:latest` images drift apart silently,
-# and every API the checks use answered correctly the whole time. The flight side
-# has never been allowed that silence; the ground side is not now.
-# Absent checkout -> this clones it (a fresh machine needs one command here too).
+# get_cosmos.sh enforces the checkout pinned in cosmos.lock and clones it if
+# absent: openc3.sh sources the checkout's .env, so a stale checkout drifts
+# silently from the images it runs against.
 bash "$REPO/scripts/get_cosmos.sh" || exit 1
 
 run_cli() {
@@ -28,14 +25,13 @@ echo "--- starting COSMOS CE stack ---"
 ( cd "$COSMOS_HOME" && ./openc3.sh run )
 
 echo "--- waiting for bootstrap (init container) ---"
-# NOTE: `openc3.sh run` RECREATES the init container, so bootstrap (~2 min of
-# gem seeding) restarts on every script run; waiting is real work, not a no-op.
+# openc3.sh run recreates the init container, so the ~2 min gem-seed bootstrap
+# runs again on every call.
 booted=0
 for i in $(seq 1 90); do
-    # capture-then-grep: `docker logs | grep -q` under pipefail can NEVER
-    # succeed once the log grows past grep's read buffer - grep -q exits at
-    # the match, docker logs takes SIGPIPE (141), pipefail poisons the pipe.
-    # The hang this caused was indistinguishable from a slow bootstrap.
+    # capture-then-grep: `docker logs | grep -q` under pipefail fails once the log
+    # exceeds grep's read buffer - grep -q exits at the match, docker logs takes
+    # SIGPIPE (141), and pipefail fails the pipeline.
     ILOGS="$(docker logs cosmos-openc3-cosmos-init-1 2>&1 || true)"
     if grep -q "all done" <<<"$ILOGS"; then
         booted=1
@@ -51,29 +47,17 @@ if [ "$booted" -ne 1 ]; then
 fi
 
 echo "--- API password + plugin gem ---"
-# setpassword only SEEDS the initial password ("Password has already been set"
-# thereafter - changing it is a web-interface act). A station bootstrapped under
-# an earlier default keeps that key until it is re-keyed in the web UI or
-# re-bootstrapped, so export OPENC3_API_PASSWORD to match.
+# setpassword only seeds the initial password; a station already bootstrapped
+# keeps its key until re-bootstrapped, so export OPENC3_API_PASSWORD to match.
 run_cli setpassword >/dev/null 2>&1 || true
 
-# Every load here is a FORCED fresh load: unload first (a not-loaded plugin is
-# not an error), then load. Same-version `cli load` otherwise prints "No version
-# change detected" and skips plugin.txt reprocessing - and the switch to the
-# pinned v7.5.1 proved that verdict can lie: v7 moved plugin storage (new
-# bucket + gems volumes) while the old Redis model survived saying "0.1.3 is
-# loaded". The station looked healthy - targets, interface, API answers - and
-# telemetry froze when a microservice tried to read target files that were never
-# extracted. A script that rebuilds the gem every run must not accept a cached
-# load of a gem it just made; version bumps stay free to skip nothing now.
+# Every load here is forced: unload first (a not-loaded plugin is not an
+# error), then load. Same-version `cli load` prints "No version change
+# detected" and skips plugin.txt reprocessing, so a gem rebuilt at the same
+# version would never be re-extracted.
 #
-# GEM_VERSION names what is flying: bump it whenever plugin.txt or the generated
-# defs change, because a same-version load is a silent no-op.
-#
-# Screens are indicators, never controls: a cure is a written command, not a
-# button, because some cures (a counter re-baseline, holding the link door open)
-# spend state for every writer on the vehicle. The generated defs are the only
-# way to edit a surface - change the registry row or the app, then regenerate.
+# GEM_VERSION names what is installed: bump it whenever plugin.txt or the
+# generated defs change.
 GEM_VERSION=0.1.38
 rm -f "$REPO/cosmos_plugin"/openc3-cosmos-orrery-*.gem \
       # a stale gem in here gets bundled as DATA and re-extracts as a nested plugin on load
@@ -82,13 +66,9 @@ docker run --rm -v "$REPO/cosmos_plugin:/p" --user "$(id -u):$(id -g)" ruby:3.4-
            --output=/p/openc3-cosmos-orrery-$GEM_VERSION.gem" >/dev/null
 
 # cwd ($REPO) is mounted as /openc3/local by `openc3.sh cli`
-# Unload by the NAME THE REGISTRY ACTUALLY CARRIES, never by the version about
-# to be installed: entries are versioned (openc3-cosmos-orrery-<ver>.gem__<n>),
-# so unloading the NEW version's name before a bump is a silent no-op - the old
-# entry survives, the load half-installs beside it, and the replace sweep then
-# kills the freshly started microservices (bit the v0.1.13 bring-up: a Ruby
-# backtrace, a listed entry, and no scope behind it). Anything else loaded
-# (tools, demo) stays; first boot on a fresh station has nothing to unload.
+# Unload by the versioned name the registry carries (openc3-cosmos-orrery-<ver>.gem__<n>),
+# never the incoming version's name: an unload of a name the registry does not
+# carry is a silent no-op and the old entry survives the load beside it.
 for ENTRY in $(run_cli list DEFAULT 2>/dev/null \
         | grep -oE 'openc3-cosmos-orrery-[^ ]+\.gem__[0-9]+' || true); do
     echo "--- unloading $ENTRY ---"
@@ -97,18 +77,14 @@ done
 LOAD_OUT="$(run_cli load "/openc3/local/cosmos_plugin/openc3-cosmos-orrery-$GEM_VERSION.gem" DEFAULT 2>&1)"
 LOAD_OUT="${LOAD_OUT//$'\r'/}"
 printf '%s\n' "$LOAD_OUT" | grep -vE '^ ?\{|Container' | tail -2
-# After a forced unload there is nothing for the station to call "no change".
-# If it says so anyway, its registry is lying (the v7.5.1 switch proved a lying
-# registry freezes telemetry behind green screens) - refuse to call that up.
+# After a forced unload, "No version change detected" means the plugin registry
+# disagrees with storage; that station must not be reported up.
 if grep -q "No version change detected" <<<"$LOAD_OUT"; then
     echo "cosmos_stack: load right after a forced unload said 'No version change detected' - the plugin registry does not match storage; refusing to call that healthy" >&2
     exit 1
 fi
-# And a load may die outright instead of lying: one bring-up
-# crashed mid-load (Ruby backtrace ending at openc3cli:1133), the registry kept
-# serving the OLD gem, and this script still printed "loaded" - because
-# `script -qc` masks the child's exit code, set -e never saw anything. A
-# top-level backtrace IS the crash signature; trust it, not the echo.
+# `script -qc` masks the child's exit code, so check the output: a top-level
+# Ruby backtrace means the load crashed and the station still serves the old gem.
 if grep -qE "in '<main>'" <<<"$LOAD_OUT"; then
     echo "cosmos_stack: plugin load CRASHED (backtrace in output) - the station is still serving the previous gem; re-run this script, and if it repeats, read the trace" >&2
     exit 1

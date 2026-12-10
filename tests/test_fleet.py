@@ -35,7 +35,7 @@ def test_instance_zero_is_the_legacy_port_set() -> None:
     """Ports the frozen digests (25fc027b..., 4688fc5d...) were flown on.
 
     The twin fleet adds its own frozen pair, measured twice over an anchored
-    180 s choreography on the yard: chief
+    180 s choreography on orrery: chief
     01c03187..., deputy 85241e3a... At a 120 s twin flight chief's digest
     was 25fc027b... - the solo one: vehicles share an environment, never
     physics.
@@ -138,7 +138,7 @@ def test_interface_names_follow_the_plugin_convention() -> None:
 def test_plugin_map_agrees_with_the_derived_fleet() -> None:
     """The scenario file and the ground plugin must say the same thing.
 
-    plugin.txt is hand-authored ground config (interfaces dial fixed
+    plugin.txt is hand-authored ground config (interfaces connect fixed
     ports); this pin is what turns a renumbered, renamed, or reordered
     scenario without a plugin edit into a test failure - instead of
     telemetry silently arriving under the wrong target. The plugin is

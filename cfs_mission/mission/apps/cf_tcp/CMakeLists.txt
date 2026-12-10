@@ -1,7 +1,7 @@
 project(CFE_CF_TCP C)
 
 # The CFDP transport bridge: CF's channel PDUs (SB messages) to the one
-# TCP conversation the ground CFDP engine dials into. The CF message ids
+# TCP conversation the ground CFDP engine connects into. The CF message ids
 # come from cf_msgids.h, the same generated header CF's own default config
 # table names - one source of truth for the two ends of the bridge.
 add_cfe_app(cf_tcp

@@ -96,7 +96,7 @@ typedef struct
  * trajectory is assembled in) - so obc_hk, which may only mirror the bus,
  * can carry the fit to the beacon on its own 1 Hz wake. A restatement,
  * never a re-judgement: the bytes are the state the last manifest
- * produced, and the frame never gates, never acks, touches no law. */
+ * produced, and the frame never gates, never acks, touches no rule. */
 typedef struct
 {
     double   SimTimeS;      /* sim time of the tick that carried it [s]   */
@@ -194,7 +194,7 @@ typedef struct
  * stamped sibling of the payloadless FC-dispatch ENABLE/DISABLE, and it
  * exists for the same measured reason as SetGain: arrival order decided
  * which frame's torque first carried authority - a coin binary layout
- * biases (the frame, not the arrival, names when a law starts). Mode speaks
+ * biases (the frame, not the arrival, names when a rule starts). Mode speaks
  * the FCS_CMD vocabulary so ground has
  * ONE name for the state; the legacy pair stays legal, on-arrival, for
  * stored ceremonies written before the stamp. Packed with an explicit pad -
@@ -236,7 +236,7 @@ typedef struct
 /* ---- CFDP wire mirrors --------------------------------------
  * CF keeps its message structs in its private tree, and the mission does
  * not reach into another app's headers; what crosses between apps is the
- * published format, mirrored here the same law as orrery_topicids.h
+ * published format, mirrored here the same rule as orrery_topicids.h
  * mirrors topic numbers. The mirrors are measured, not copied: the bench
  * flights decode every byte below off live frames. */
 
@@ -342,7 +342,7 @@ typedef struct
 } FcsHkTlm_t;
 
 /* CAM ground commands (cam_app). SET_CONFIG is its own packet on
- * the SetGain law; RenderRateS arrives in the GROUND's seconds and must be
+ * the SetGain rule; RenderRateS arrives in the GROUND's seconds and must be
  * > 0 - the app refuses otherwise, because vizInterface's image-request
  * modulo divides by it (zero is a hardware fault, not a config). */
 typedef struct
@@ -420,7 +420,7 @@ typedef struct
 /* BSK_LINK/BurnCommand: one tick of an accepted burn, egressed by bsk_link
  * to the sim on the cmd channel under its own topic - never a barrier
  * frame, and apply-ONCE: each frame buys exactly one tick of thrust, so a
- * silent craft never thrusts. See the container's EDS comment for the law. */
+ * silent craft never thrusts. See the container's EDS comment for the rule. */
 typedef struct
 {
     double   SimTimeS;   /* sim time at the command [s]        */
@@ -436,11 +436,11 @@ typedef struct
     BskBurnCmd_Payload_t      Payload;
 } BskBurnCmdTlm_t;
 
-/* TIME AUTHORITY ground commands (bsk_link). The law is written once, in
+/* TIME AUTHORITY ground commands (bsk_link). The rule is written once, in
  * bsk_link.c: while FOLLOW the sensor frame re-slaves MET every tick, and
  * a TIME SET is REFUSED - one authority at a time, so a ground set never
  * quietly races the next frame. In FREEZE the frame stops touching the
- * clock and TIME SET is obeyed, forward-only and EVS-witnessed against
+ * clock and TIME SET is obeyed, forward-only and EVS-recorded against
  * the last frame time: the craft compares the ground's claim to physics
  * and says in the event line which one it just believed. */
 typedef struct
@@ -471,7 +471,7 @@ typedef struct
 _Static_assert(sizeof(BskTimeSync_Payload_t) == 1, "TimeSync payload drift vs bsk_link.xml");
 
 /* SC sequencer wake (bsk_link -> sc, internal; the ground never sends it -
- * the wake law test pins the seat and the sender). The wake IS the frame
+ * the wake rule test pins the seat and the sender). The wake IS the frame
  * edge, and since the frame-exact cure it carries the waking frame's
  * physics time: the same LastSimTimeS the sensor frame reports and the MET
  * was slaved to. sc's ATS decides on THAT, not on the free-running CFE
@@ -480,7 +480,7 @@ _Static_assert(sizeof(BskTimeSync_Payload_t) == 1, "TimeSync payload drift vs bs
  * measured a 3-frame tag spacing stretched to 5 by exactly that). The wire
  * shape is sc's published SC_WakeupCmd_t: the 8-byte command header, then
  * the timecode as CFE_TIME_SysTime_t's pair - u32 seconds, u32 subseconds
- * at 2^-32 s - spelled out here so the mirror states its own wire law.
+ * at 2^-32 s - spelled out here so the mirror states its own wire rule.
  * sc's msgstruct pins sizeof(SC_WakeupCmd_t) == 16; this pin keeps the
  * mirror honest the same way the CF mirrors above are. */
 typedef struct
@@ -538,7 +538,7 @@ typedef struct
     uint64  UsedBytes;       /* bytes occupying the store right now       */
     uint64  Generation;      /* store mutations: landed or recycled       */
     uint64  FilesEvicted;    /* proven-received files recycled - at receipt
-                              * under the queue law, at admission as fallback */
+                              * under the queue rule, at admission as fallback */
     uint64  CapturesLost;    /* captures refused at a full recorder       */
     uint64  TransfersAcked;  /* files an acknowledged transfer proved     */
     uint8   State;           /* BSK_LINK_STORE_{NOMINAL,NEAR,FULL,UNCL}   */
@@ -686,7 +686,7 @@ typedef struct
 
 /* BSK_LINK/PowerState: the electrical budget, sampled onto the bus by the
  * world from the plant's own module books (battery level and net, panel
- * watts, each load side). Basilisk sign law rides unchanged: a LOAD is
+ * watts, each load side). Basilisk sign rule rides unchanged: a LOAD is
  * negative, so array + housekeeping + wheels sums to the net. Read-only
  * aboard: no app reads it (subscribers = []); the craft flies on watts it
  * cannot see and the OPERATOR keeps the books. */
@@ -730,7 +730,7 @@ _Static_assert(sizeof(BskCamState_Payload_t) == 64, "CamState payload drift vs b
 _Static_assert(sizeof(BskImageChunkHeader_t) == 24, "IMG chunk header drift vs sim framing");
 
 /* gs_tcp ground command count. The three command structs are
- * payloadless BY LAW (gs_tcp.xml): the resync baseline rides the frame's own
+ * payloadless BY RULE (gs_tcp.xml): the resync baseline rides the frame's own
  * GCC tag, so the packet that re-baselines the window cannot contradict it.
  * The row is the bridge's first telemetry and the operator's only window into
  * the count: read Vcc here before resyncing, never from memory. */

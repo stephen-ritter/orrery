@@ -13,7 +13,7 @@ graduation made:
    schema default, so two identically-declared vehicles draw identical
    noise and renaming one re-draws nothing.
 
-A vehicle without the line must stream no NavState at all: the rig
+A vehicle without the line must stream no NavState at all: the loop
 channel carries no NAVSTATE observer (absence declared, not zero-filled).
 """
 
@@ -76,7 +76,7 @@ def test_fleet_manifests_fit_receivers() -> None:
     chief = declared_sigmas(CHIEF_TOML)
     assert chief == {"chief": {"gnss": (15.0, 0.01), "attitude": (1.0e-4,), "opnav": None}}
     twin = declared_sigmas(TWIN_TOML)
-    # TWIN-MISSION: the GEO plant grew eyes, so opnav joined the map with
+    # TWIN-MISSION: the GEO plant grew cameras, so opnav joined the map with
     # the schema's own default sigma - restated nowhere, same as gnss.
     assert twin == {
         "chief": {"gnss": (15.0, 0.01), "attitude": (1.0e-4,), "opnav": (0.05,)},

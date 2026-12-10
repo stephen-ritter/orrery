@@ -66,7 +66,7 @@ def mission_define_files(mission_eds_dir: Path = MISSION_DEFS_EDS) -> list[Path]
 def mission_app_xml_files() -> list[Path]:
     """Graft EDS packages under mission/apps/<APP>/eds: shadows of core apps.
 
-    A mission that rewrites an app's wire law must rewrite its DICTIONARY too -
+    A mission that rewrites an app's wire rule must rewrite its DICTIONARY too -
     otherwise firmware and ground describe two wires and nothing fails loudly
     (a wake-path divergence sat exactly there). So when this
     directory holds ``<name>.xml``, it replaces the core's ``<name>.xml`` in

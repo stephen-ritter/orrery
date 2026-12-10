@@ -1,7 +1,7 @@
 """The shutter pulse: a snapshot is the frame AFTER the ask, or nothing.
 
-CAM_CMD FC 2 says "look now". The laws that make those two words honest,
-pinned without a flight because they are laws of text, order, and arithmetic
+CAM_CMD FC 2 says "look now". The rules that make those two words honest,
+pinned without a flight because they are rules of text, order, and arithmetic
 that a bench can only sample once:
 
 * the edge is single: the FSW forwards Pulse=1 on exactly one call site
@@ -67,7 +67,7 @@ def test_the_pulse_is_an_edge_with_exactly_one_source() -> None:
     not carry a stale pulse, so the edge is a parameter, not state - the
     call-site census is the proof. FC 2 is header-only (the same CAM_CMD
     contract as NOOP and MANIFEST), and SNAP before the first SET_CONFIG is
-    refused: pulsing eye 0 would be the app guessing at TOML it never read.
+    refused: pulsing camera 0 would be the app guessing at TOML it never read.
     """
     c = CAM_C.read_text()
     calls = re.findall(r"CAM_ForwardConfig\((\w+)\)", c)
@@ -91,7 +91,7 @@ def test_the_pulse_is_an_edge_with_exactly_one_source() -> None:
 def _body(tmp: Path, rate: int = 100, mode: str = "cadence") -> Any:  # noqa: ANN401 - a bundle of test doubles
     """A ForgeBody skeleton wired only to a store outlet, plus its captures.
 
-    Returns (body, store, emitted, eye, captures). Captures 1..4 exist on
+    Returns (body, store, emitted, camera, captures). Captures 1..4 exist on
     disk (t = 1.0 .. 4.0 s); the cadence door is pinned shut (rate=100) so
     anything sent in these tests is a pulse's doing, and nothing else can
     move the counters. ``mode`` sets the outlet door: "snap" closes the
@@ -128,7 +128,7 @@ def _sent_ordinals(emitted: list[bytes]) -> list[int]:
 
 
 def test_a_pulse_pays_with_the_next_capture_then_restores(tmp_path: Path) -> None:
-    """The whole law in one tick.
+    """The whole rule in one tick.
 
     Ask at baseline 2 -> capture 3 leaves, the tally moves, the queue drains,
     and the closed shutter closes again.
@@ -205,8 +205,8 @@ def test_snap_mode_closes_the_cadence_door_by_declaration(tmp_path: Path) -> Non
     """Snap mode is the door DECLARED, not a cadence faked by distance.
 
     The old bench got this from record_rate 1000 - arithmetic pretending to
-    be a law. Here the cadence door does not exist: pumping a streaming
-    eye's captures ships nothing, rate 0 never reaches the modulo (the
+    be a rule. Here the cadence door does not exist: pumping a streaming
+    camera's captures ships nothing, rate 0 never reaches the modulo (the
     rung-4 divide-by-zero landmine), and one ask ships exactly one capture.
     A delivered pulse IS a recorded frame: the outlet owns the tally.
     """
@@ -224,7 +224,7 @@ def test_the_snap_scenario_declares_its_own_door() -> None:
     """camera_snap.toml: the record bird with the declaration, no arithmetic.
 
     The schema refuses record_rate beside record_mode upstream; this pins
-    the yard's own scenario to keep the cadence door out of the file
+    orrery's own scenario to keep the cadence door out of the file
     entirely and the recorder sized for the bytes pulses will write.
     """
     import tomllib

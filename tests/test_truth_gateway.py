@@ -64,7 +64,7 @@ def test_truth_topics_map_exactly_to_the_def_packet_ids() -> None:
 
 
 class TestGateLaw:
-    """The door law the beacon gate runs in C, pinned here in Python."""
+    """The door rule the beacon gate runs in C, pinned here in Python."""
 
     def test_unarmed_link_or_bypassed_opens_and_nothing_else(self) -> None:
         """Three doors open it - and only the verdict-plus-default closes it.
@@ -72,7 +72,7 @@ class TestGateLaw:
         The verdict is now the world's why-dark: LINK
         opens, BOTH darknesses shut, and an unknown code obeys as dark -
         only zero opens a door. The fail-open before the first row is the
-        ABSENCE law, kept deliberately (a design decision, not
+        ABSENCE rule, kept deliberately (a design decision, not
         an accident): a vehicle without
         a referenced station ships no rows by design, and a door that shut
         without a verdict would cut every station-less truth stream the

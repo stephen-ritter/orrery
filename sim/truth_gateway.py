@@ -1,34 +1,8 @@
-"""Truth gateway: one per vehicle, the ground-side door for Basilisk truth.
+"""Truth relay: one per vehicle, the ground-side door for Basilisk truth.
 
 Subscribes the sim's ZMQ TRUTH channel (``:5590+20N``, instance-aware) and
-serves it as a length-framed TCP stream on the vehicle's truth port
-(``5150+2N``) for COSMOS's truth interface to dial. The payload is
-**opaque**: the gateway stamps the ground-owned 4-byte header - packet id
-from the ZMQ topic the frame arrived on (state=1, contact=2) - and forwards
-the EDS-encoded container without decoding it; the generated defs stay the
-single source of layout truth, exactly like the beacon path. The one field
-it reads is ``Visible`` in the contact row - the verdict this door enforces
-- and the one payload it writes itself is ``GATE_STATE_TLM`` (id 3), its own
-state for the operator's glance; both layouts are pinned against the
-generated defs by test.
-
-The boundary mirrors the link idiom: truth is TELEMETRY-ONLY by
-construction. Inbound bytes on the truth port are counted, refused, and
-loudly logged - the way ``gs_tcp`` treats commands on the beacon. There is
-no truth uplink because truth has no actuators.
-
-The gateway also ENFORCES the verdict it carries. Out of contact it forwards
-nothing: a station that cannot see the bird receives no truth about it
-either. The bypass law is the beacon gate's, identical by design (flag file
-> boot env > enforce; a present-but-unparsable file says enforce).
-force-link keeps frames flowing while the rows keep honestly saying LOS, and
-the gate's own packet says force-linked=1 while it lasts. A vehicle that
-references no station emits no contact rows, so the gate never arms and the
-truth stream stays byte-for-byte what it always was.
-
-The gateway is a pure ZMQ observer: it never acks and never blocks the sim
-(a PUB drops frames with no subscriber), so it is physics-neutral by
-construction - the sim runs identically with the gateway up or down.
+serves a length-framed TCP stream on the vehicle's truth port (``5150+2N``).
+Telemetry-only; out of contact nothing is forwarded, and the relay never acks.
 """
 
 from __future__ import annotations
@@ -72,19 +46,19 @@ DARK_WORDS = {0: "LINK", 1: "BELOW HORIZON", 2: "BELOW MARGIN"}
 
 
 def gate_open(contact_seen: bool, dark_code: int, bypass: bool) -> bool:
-    """The door law: unarmed (no station referenced) or LINK or bypassed.
+    """The door rule: unarmed (no station referenced) or LINK or bypassed.
 
     The verdict the door obeys is the world's why-dark:
     both darknesses shut, LINK opens, and only LINK opens - an unknown
     code obeys as dark, because the defs' dictionary is the contract and
     a code beyond it is a drift the door must not launder into "open".
     A tie-less reference keeps the tail's zero sentinel (dark 0 while
-    visible), so this is EXACTLY the horizon-only law for every station-less-
+    visible), so this is EXACTLY the horizon-only rule for every station-less-
     by-configuration flight. Fail-open before the first row is the
-    ABSENCE law kept deliberately - see the C door's law comment; the
-    two sentences are one law in two languages.
+    ABSENCE rule kept deliberately - see the C door's rule comment; the
+    two sentences are one rule in two languages.
 
-    Kept free of sockets and self so the same law the beacon gate runs in
+    Kept free of sockets and self so the same rule the beacon gate runs in
     C is unit-testable here; the two must not drift.
     """
     return (not contact_seen) or dark_code == 0 or bypass
@@ -145,7 +119,7 @@ class TruthGateway:
     """One ZMQ subscriber in, N TCP clients out, per vehicle."""
 
     def __init__(self, instance: int, name: str = "") -> None:
-        """Bind the truth TCP port and dial this instance's ZMQ truth PUB."""
+        """Bind the truth TCP port and connect this instance's ZMQ truth PUB."""
         block = ports(instance)
         self.label = name or f"instance{instance}"
         self.frames = 0
@@ -155,7 +129,7 @@ class TruthGateway:
         self._stopping = False
         self.unknown_topics: set[bytes] = set()
 
-        # --- contact gate, same law as the beacon gate -----
+        # --- contact gate, same rule as the beacon gate -----
         self.flag_path = os.environ.get("ORRERY_LINK_GATE_FILE", "")
         self.bypass = os.environ.get("ORRERY_LINK_GATE", "") == "force-link"
         self.bypass_source = 1 if self.bypass else 0  # 0 default, 1 env, 2 file
@@ -314,7 +288,7 @@ class TruthGateway:
             self._emit_gate_state()
 
     def _note_contact_row(self, payload: bytes) -> None:
-        """Read the verdict BEFORE deciding this row's own fate (ordering law).
+        """Read the verdict BEFORE deciding this row's own fate (ordering rule).
 
         The row announcing the dark - horizon OR margin - is itself
         swallowed: a radio does not deliver the telegram saying 'we just
@@ -348,7 +322,7 @@ class TruthGateway:
             and int(dark_code) != 0
             and int(dark_code) != self.dark_code
         ):
-            # The note law, identical to the C door: dark-to-dark keeps the
+            # The note rule, identical to the C door: dark-to-dark keeps the
             # door shut but changes the story; say the story, change nothing.
             old_word = DARK_WORDS.get(self.dark_code, "UNKNOWN DARK")
             new_word = DARK_WORDS.get(int(dark_code), "UNKNOWN DARK")
@@ -376,8 +350,8 @@ class TruthGateway:
     def request_stop(self) -> None:
         """Ask the pump to finish: same exit path SIGTERM takes, in-process.
 
-        The yard never calls this (containers die on signals); the tests
-        that exercise the broadcast law do, and a gateway that cannot stop
+        The orrery never calls this (containers die on signals); the tests
+        that exercise the broadcast rule do, and a gateway that cannot stop
         is a gateway whose ports die with the pytest process.
         """
         self._stopping = True

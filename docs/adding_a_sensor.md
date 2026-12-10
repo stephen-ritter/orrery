@@ -29,7 +29,7 @@ right and this file is a bug.**
 | an actuator — wheels, a torque rod, thrusters | no: that is a *command* path | the control law in flight software and its command definitions; the device itself is declared in the vehicle's `[[effector]]` block |
 | a new flight-software application | no | it is compiled in: the app list in `targets.cmake` plus the ES startup table |
 | the simulation's own timing — rate knowledge, the lockstep handshake, the torque frame | no, deliberately | those frames are hardcoded on purpose: a control law is only worth writing if the tick it is frame-exact against is not a configuration option |
-| data that exists only on the ground, such as the navigator's truth | no, and it must never | the truth gateway. Its container carries no topic, so it has no MsgId, so no flight-software packet for it can exist |
+| data that exists only on the ground, such as the navigator's truth | no, and it must never | the truth relay. Its container carries no topic, so it has no MsgId, so no flight-software packet for it can exist |
 
 Two rules hold that table together, and a third governs how many:
 
@@ -42,10 +42,10 @@ Two rules hold that table together, and a third governs how many:
   registered part costs the fleet file and a world restart; the boot handshake
   then reports the vehicle's new fit. Only a wire that does not exist yet costs
   the procedure below.
-- **Mounting counts are law.** A part's row says how many mounts of its
+- **Mounting counts are rule.** A part's row says how many mounts of its
   hardware one vehicle may carry — one, unless the row fixes more (the
   housekeeping bundle fixes four sun sensors because its container fixes four
-  cosines). A fleet file that mounts past the law is refused at world build,
+  cosines). A fleet file that mounts past the rule is refused at world build,
   naming the part and the count: silently wiring the first mount and ignoring
   the rest was the old silence. A row may legislate only for hardware it
   names, and rows naming one type must agree — the loader refuses the
@@ -94,7 +94,7 @@ print(sorted(v.model_fields['type'].default for v in get_args(get_args(SensorCon
 ```
 
 **The question: how would you know the part is lying?** That answer becomes the
-row's exhibit — the comparison the acceptance check runs against the truth wire. If
+row's check — the comparison the acceptance check runs against the truth wire. If
 you cannot answer it, register the part as *unlanded* and stop there; landing a
 part nobody can judge buys you a wire and no evidence.
 
@@ -132,7 +132,7 @@ subscribers = []                   # only if another app reads it: audited again
 [part.declared]
 range_sigma = "range_noise"        # a FIELD NAME in the vehicle's device block, not a number
 
-[part.exhibit]
+[part.check]
 kind = "truth_pair"
 compare = "scalar"                 # must be a comparison the acceptance check can execute
 flight_packet = "BSK_LINK_ALTITUDE_STATE_TLM"
@@ -222,8 +222,8 @@ of as a decode error inside the spacecraft. Publish order is insertion order —
 the world never shuffles its own publishes, because the trajectory digest hashes
 the stream.
 
-A row with several instances on one vehicle (an eye per `[[camera]]` block, say)
-needs no new seam either: the provider returns a LIST of payloads and the rig
+A row with several instances on one vehicle (an camera per `[[camera]]` block, say)
+needs no new seam either: the provider returns a LIST of payloads and the loop
 rides them on the same topic in the provider's order — one frame per instance
 per tick, append-only. Each frame names its own instance (the row's
 `instance_field`), so the spacecraft tallies the streamed ids per row from the
@@ -241,7 +241,7 @@ goes stale on the day it matters.
 
 `compare` names a comparison the check knows how to execute. A landed row whose
 `compare` the check cannot honestly run **stops the run and names the row** — the
-exhibit is a capability, so a new one is implemented in `sim/truth_exhibits.py`
+check is a capability, so a new one is implemented in `sim/truth_exhibits.py`
 alongside the guard that decides what is executable, in the same round the part
 lands. Landing before the comparison exists turns the offline check red on purpose.
 
@@ -293,7 +293,7 @@ A new wire is allowed to change **nothing in the attitude cadence** (the
 "trajectory" digest is a hash of `(tick, |omega|)`, not of position — see
 `sim/lockstep.py`): the paired
 benches compare worlds within one session bit-exactly rather than within a
-tolerance - plain vs contact legs must match, camera traffic must leave the
+tolerance - plain vs contact runs must match, camera traffic must leave the
 digest untouched, the scheduled world must repeat itself and differ from the
 plain one. If a baseline moves anyway across a rebuild or a pin bump, that is
 a decision - re-baseline deliberately, name what moved and why in the
@@ -310,7 +310,7 @@ the digest moving on purpose is the evidence that it closed.
 | `landed` | the phase line: `false` registers a part, `true` enrolls it in every audit at once | the registry audit |
 | `bskforge_type` / `bskforge_types` | which devices' readings are in these bytes | bskforge's live schema union |
 | `plant_output` | which output of the plant device this row speaks | the provider |
-| `zmq_topic` | the airgap channel name | the rig's topic set |
+| `zmq_topic` | the airgap channel name | the loop's topic set |
 | `eds_container` / `container_bytes` | the byte contract, and its true length | `edslink` computes; the audit refuses a guess |
 | `topic_offset` / `topic_name` / `mid_name` | bus identity, rendered onto the generated surfaces | mirror tests, collision-checked at load |
 | `evs_info` / `evs_info_id` | the consumer's own voice on the event bus | the event-id audit |
@@ -318,7 +318,7 @@ the digest moving on purpose is the evidence that it closed.
 | `instances` | how many mounts of the type one vehicle may carry (single unless the row raises it, and only for hardware it names) | the loader (agreement) and the world-build door (count) |
 | `instance_field` | the container entry naming WHICH device a frame carries; the handshake counts ids so a verdict names the instance that stalled | the loader (landed frame rows, four slots) and the boot handshake (per-id masks) |
 | `[part.declared]` | field *names* whose values are the acceptance bounds | read out of the fleet file at run time |
-| `[part.exhibit]` | the promise the part arrives with: what is compared, against what, within what | the acceptance check refuses what it cannot execute |
+| `[part.check]` | the promise the part arrives with: what is compared, against what, within what | the acceptance check refuses what it cannot execute |
 
 ## What the part arrives with, for free
 
@@ -328,7 +328,7 @@ place on each vehicle's `carries` screen — the operator's catalog line your
 row earns just by existing (`cosmos_plugin/.../screens/carries.txt` is
 generated from mounts x rows at `regen_defs.sh`; hand-written screens judge,
 this one lists). A slot in the beacon audit that fails if the wire and the
-definition disagree byte-for-byte, the acceptance exhibit bounded by the
+definition disagree byte-for-byte, the acceptance check bounded by the
 vehicle's own sigma, and a presence verdict at boot. None of that is authored
 per part.
 

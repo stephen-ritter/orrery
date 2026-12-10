@@ -2,12 +2,12 @@
 
 Rung two of the source-of-truth ladder (docs/what_the_scenario_rules.md). The
 wake list already decides what the core boots (codegen/emit_startup); it now
-also decides what the mission COMPILES. The yard door lands this fragment
+also decides what the mission COMPILES. The orrery door lands this fragment
 naming the apps the flying scenario can wake, and targets.cmake builds exactly
-those - so a scenario that never grew the eye carries no cam object file to
+those - so a scenario that never grew the camera carries no cam object file to
 boot, to link, or to lose. Remove the fragment and the mission builds the
-all-parts union: the same fallback law as the build-time startup table, so a
-hand-run compose yard still finds a complete spacecraft waiting.
+all-parts union: the same fallback rule as the build-time startup table, so a
+hand-run compose orrery still finds a complete spacecraft waiting.
 
 The entailments are the build door for free: select_apps refuses, before cmake
 ever runs, a vehicle that asks for a service its wake list cannot serve. What
@@ -49,7 +49,7 @@ def fragment_path(vehicle: str | None = None) -> Path:
     Two names live side by side in the same defs dir and cannot poison each
     other: a plane's cmake globs only the name IT was configured with, so a
     stale `mission_applist_chief.cmake` is invisible to the union plane -
-    the poisoning-incident class, deleted structurally rather than swept
+    the poisoning-incident class, deleted structurally rather than torn down
     into safety.
     """
     if vehicle is None:
@@ -93,9 +93,9 @@ def render(names: list[str], vehicle: str | None = None) -> str:
 
     No scenario name inside - the stamp is a content fact, and two scenarios
     that compile the same organs deserve the same provenance. The vehicle
-    changes only the header's LAW sentence: the union face falls back when
+    changes only the header's RULE sentence: the union face falls back when
     absent, a factory plane refuses (targets.cmake enforces; the header is
-    where a human reader learns which law governs the file in hand).
+    where a human reader learns which rule governs the file in hand).
     """
     law = (
         "# The factory plane for ONE vehicle; a build configured for this\n"
@@ -121,7 +121,7 @@ def write_fragment(
     path: Path | None = None,
     vehicle: str | None = None,
 ) -> Path:
-    """Land one build list beside the defs, sweeping whatever came before.
+    """Land one build list beside the defs, clearing whatever came before.
 
     ``vehicle=None`` is the fleet-union face (one list for the shared plane);
     a named vehicle writes that bird's factory fragment and nothing else.
@@ -139,16 +139,16 @@ def write_fragment(
 
 
 def sweep_fragment(path: Path | None = None, vehicle: str | None = None) -> None:
-    """A yard down leaves the tree at the union default, like a page refreshed."""
+    """An orrery down leaves the tree at the union default, like a page refreshed."""
     (path if path is not None else fragment_path(vehicle)).unlink(missing_ok=True)
 
 
 def sweep_all_fragments() -> list[str]:
     """Every fragment, union face and factory face alike; returns the names.
 
-    Step (1b)'s yard-down hook: factory fragments are harmless to any plane
+    Step (1b)'s orrery-down hook: factory fragments are harmless to any plane
     they do not name, but a quiet tree means NO fragments at all, and a
-    sweep that leaves names behind breeds folklore about which are live.
+    teardown that leaves names behind breeds folklore about which are live.
     """
     swept = sorted(p.name for p in DEFS.glob("mission_applist*.cmake"))
     for p in DEFS.glob("mission_applist*.cmake"):
@@ -157,7 +157,7 @@ def sweep_all_fragments() -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry: land or sweep a build fragment - the union's or one bird's."""
+    """CLI entry: land or teardown a build fragment - the union's or one bird's."""
     ap = argparse.ArgumentParser(
         prog="emit_applist",
         description="cut the mission's app list to one scenario (rung two), "

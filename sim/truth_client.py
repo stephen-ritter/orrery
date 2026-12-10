@@ -9,7 +9,7 @@ is now total: a peer whose buffer fills is dropped, not desynchronized),
 and no framing-correct reader existed IN THE TREE - a one-off script that
 read one segment and parsed it as a frame was never going to end well.
 
-The laws this module keeps:
+The rules this module keeps:
 
 * Framing is total. ``[id][reserved][u16 BE length][payload]`` arrives
   whole or the reader keeps waiting; a partial frame is never returned,
@@ -181,7 +181,7 @@ def decode_gate(payload: bytes) -> dict[str, object]:
 def separation(a: TruthRow, b: TruthRow) -> dict[str, float]:
     """Range and range-rate between two rows at the SAME sim instant.
 
-    Frame-matching is the whole law: two truth rows from different ticks
+    Frame-matching is the whole rule: two truth rows from different ticks
     are not a separation, they are a story about two moments (one frame
     of skew at GEO rates is tens of kilometers of fiction).
     """

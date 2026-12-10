@@ -3,12 +3,12 @@
    CF 4.0 keeps its sockets at home: every CFDP PDU is one SB message on
    the channel TX MID, and every PDU CF must hear arrives on the channel RX
    MID. This app is the wire those messages imagine: it listens, the ground
-   CFDP engine dials in, and each direction moves whole PDUs - never
+   CFDP engine connects in, and each direction moves whole PDUs - never
    halves. A frame that would go out broken takes the link down instead
    (half a PDU would desynchronise the peer's framing forever); a frame
    that arrives broken is refused and counted, and the peer reconnects. A
    peer's leaving is visible - a FIN frees the seat on the next tick, and
-   keepalive catches the silent deaths - so the one-peer law never strands
+   keepalive catches the silent deaths - so the one-peer rule never strands
    the bridge on a corpse: refusal means a live conversation is not
    displaced, which is the only thing it was ever for. The
    bridge has no opinions about CFDP: no acks, no retransmit, no file
@@ -22,7 +22,7 @@
    interop flights pin it: real CFDP engines byte-matched through it. On
    the bus side the PDU starts where CF's own struct says it starts -
    after the full telemetry message header, time secondary included
-   (measured law: the bridge once stripped the CCSDS primary alone, and
+   (measured rule: the bridge once stripped the CCSDS primary alone, and
    the engine drowned in 7-byte timestamps). */
 
 #include "cf_tcp_app.h"
@@ -56,7 +56,7 @@ static union
 static uint8 CF_TCP_TxFrame[CF_TCP_LEN_BYTES + CF_TCP_ID_BYTES + CF_TCP_PDU_MAX];
 
 /* CF reads and writes PDUs at different offsets depending on the message
- * type, and the bridge must honor each law exactly (both measured, the hard
+ * type, and the bridge must honor each rule exactly (both measured, the hard
  * way): CF's TX messages are telemetry - CCSDS primary PLUS the 7-byte CFE
  * time secondary, which is where offsetof(CF_PduTlmMsg_t, ph) points; PDUs
  * arriving on the command RX MID are parsed at offsetof(CF_PduCmdMsg_t, ph)
@@ -227,7 +227,7 @@ static void CF_TCP_InjectPdu(const uint8 *Pdu, size_t PduLen)
  * Rebuild whole segments from what the buffer holds, refuse what cannot be framed.
  *
  * The stream id is checked but not yet load-bearing; the length limits are
- * the law: a declared length outside [id+1, id+PDU_MAX] cannot be trusted
+ * the rule: a declared length outside [id+1, id+PDU_MAX] cannot be trusted
  * to ever deliver a clean byte boundary, so the link resets on it.
  *
  * Eof says the peer sent its FIN and no more bytes are coming, which is what
@@ -329,7 +329,7 @@ static void CF_TCP_DrainFrames(CF_TCP_Client_t *Client, bool Eof)
             }
             else
             {
-                Client->RxPartial = 0; /* nothing held: the framing witness is clean */
+                Client->RxPartial = 0; /* nothing held: the framing record is clean */
             }
         }
     }
@@ -496,7 +496,7 @@ static int32 CF_TCP_AppInit(void)
     CF_TCP_AppData.ListenFd   = CF_TCP_BindListener(Port);
     if (CF_TCP_AppData.ListenFd < 0)
     {
-        /* The bridge is deaf without the listener, but deaf is not dead:
+        /* The bridge is silent without the listener, but silent is not dead:
          * CF still runs and its EVS still testifies. Dying here would
          * hide the one app whose silence IS the link's story. */
         return CFE_STATUS_EXTERNAL_RESOURCE_FAIL;

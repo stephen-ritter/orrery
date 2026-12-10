@@ -7,29 +7,30 @@
 # downlink stays at its honest default (false): frames recorded are NOT yet
 # eligible for CF - that promise is the downlink flag's, and a dead outlet
 # (downlink without record_rate) is refused by the schema, by design.
-# chief with a rendered eye (CAM): the knowledge mission.
+# chief with a rendered camera (CAM): the knowledge mission.
 #
 #   uv run python -m sim.forge_scenario --scenario sim/scenarios/camera_ops.toml
-#   scripts/fleet.sh up sim/scenarios/camera_ops.toml   (attaches --profile camera)
+#   scripts/fleet.sh up sim/scenarios/camera_ops.toml   (stages the scene generator)
 #
-# Vehicle, suite and law are chief.toml's; three facts change because a
+# Vehicle, suite and rule are chief.toml's; three facts change because a
 # camera is now a payload with appetites:
 #
 # * ORBIT 25 000 km. At LEO the planet overfills a 50-degree field and there
 #   is no limb to find - limbFinding needs the disc INSIDE the frame. A
-#   craft must also orbit at all: at the central body's (0,0,0), the previous renderer's
-#   scene build degenerates and no frame ever renders (any version).
+#   craft must also orbit at all: parked on the central body's (0,0,0) the
+#   scene build degenerates and no frame ever rendered (measured on the
+#   reference renderer, any version), so the orbit is camera equipment.
 # * ATTITUDE nadir-pointed: body +Z is the camera axis, so sigma_BN places
 #   Earth there (MRP scale: tan(theta/4), not tan(theta/2) - the classic
 #   90-degree-off black-frame trap).
-# * RENDERER the world's companion: the compose `camera` service (profile
-#   camera) dials this scenario's the previous renderer socket; scripts/the fetch script
-#   pins what runs there via the renderer pin.
+# * RENDERER the world's companion: scryer, staged by scripts/renderer.sh on
+#   tcp/5556 because this file carries [[camera]]. The orrery starts it with the
+#   world and takes it down with the world; nothing is fetched first.
 #
 # The camera is a knowledge channel: it feeds no torque, and its presence
 # must not move the trajectory digest - the digest-invariance check flies
 # this file with and without the trailing sections and demands the same
-# known-good digest. the previous renderer down is a LOUD stall, not a silent zero: the
+# known-good digest. A renderer down is a LOUD stall, not a silent zero: the
 # camera task blocks its tick waiting for a frame, and the lockstep gate
 # prints the stall at its boundary.
 
@@ -71,7 +72,7 @@ type = "rv"
 
 [spacecraft.orbit.rv]
 position = [2.5e7, 0.0, 0.0]
-# SI - metres per second. The altitude is the camera's, not the law's:
+# SI - metres per second. The altitude is the camera's, not the rule's:
 # the limb must fit the frame (see the header). The velocity-unit trap
 # that free-fell the fleet once lives in chief.toml's comment.
 velocity = [0.0, 3993.0, 0.0]   # circular at r = 25 000 km: sqrt(mu/r)
@@ -87,7 +88,7 @@ omega_BN_B = [0.0, 0.0, 0.0]
 # max_torque 2 N m on a 750 kg m^2 bus closes the loop in tens of seconds;
 # momentum capacity J*omega_max = 0.2 * 628 = 125 N m s per axis vs the ~37
 # N m s the detumble from this tumble stores - comfortable, and saturation is
-# still reachable if the law ever demands it (the effector clamps internally).
+# still reachable if the rule ever demands it (the effector clamps internally).
 
 [[spacecraft.effectors]]
 type = "reactionWheels"
@@ -170,11 +171,11 @@ name = "gnss"
 [spacecraft.logging.state]
 sample_time = 1.0
 
-# --- the rendered eye (CAM) ----------------------------------------------------
-# bskforge builds the camera module and the the previous renderer interface; the yard adds
+# --- the rendered camera (CAM) ----------------------------------------------------
+# bskforge builds the camera module and the vizInterface; orrery adds
 # the limb/horizon estimators on top (the onboard knowledge model is the
 # harness's job) and streams only the ESTIMATE onto the link as an
-# OPNAV frame. Here the eye is also a payload: the store outlet (record_rate)
+# OPNAV frame. Here the camera is also a payload: the store outlet (record_rate)
 # makes Basilisk's own PNG writer the byte source - the module writes each
 # capture into a run-scoped temp dir, and the outlet ships every Nth file's
 # bytes. Neither knob is physics: the digest pair against the control flight
@@ -182,12 +183,12 @@ sample_time = 1.0
 
 [visualization]
 enabled = true
-no_display = true          # headless: the renderer dials in, nobody watches a window
+no_display = true          # headless: the renderer connects in, nobody watches a window
 
 [[camera]]
 parent = "chief"
 camera_id = 1
-render_rate = 2.0          # s between frames; each render tick costs one the previous renderer latency
+render_rate = 2.0          # s between frames; each render tick costs one renderer latency
 resolution = [512, 512]
 field_of_view = 0.8726646  # 50 deg: the Earth disc spans ~29 deg at 25 000 km
 sky_box = "black"
@@ -195,7 +196,7 @@ record_rate = 2              # store outlet: every 2nd capture crosses the airga
 
 # The recorder the store outlet writes into, sized before flight. A store
 # with no declared capacity cannot say when it is full, and "full" is the
-# moment the craft needs a law instead of an improvisation. Both bounds are
+# moment the craft needs a rule instead of an improvisation. Both bounds are
 # declared because one is not enough: bytes bound the volume, files bound the
 # catalog's reach, and frame size follows the scene - 1.6 KB of empty sky,
 # 230 KB with a sister vehicle on the disc.

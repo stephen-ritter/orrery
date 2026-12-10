@@ -9,7 +9,7 @@
 # Launch:  scripts/fleet.sh up
 #
 # GEO formation plant: both birds ride one geostationary circle, 100 m
-# along-track, quiet-pointed at each other; the yard site below holds the link.
+# along-track, quiet-pointed at each other; orrery site below holds the link.
 # Changing the geometry re-anchors the digests in the same commit, because the
 # digests describe THIS plant and nothing else.
 #
@@ -25,21 +25,21 @@
 #     fly the night side, where she is a uniform plateau near 72/255, and a
 #     brightness threshold of 100 calls her absent while she is plainly there.
 #   * Gaze is attitude, not declaration: the renderer knows no targets, so the
-#     pointing must be flown. The view law is empirical - the renderer centres
+#     pointing must be flown. The view rule is empirical - the renderer centres
 #     the frame near [BN] * z_hat, body -Z, not +Z - confirmed by a
 #     nadir-pointing attitude painting the Earth (whose centre is [BN] * z).
 #     Boresights stay tangential, so the 0.30 rad Earth disc is outside the
 #     frame and the background behind the sister is black sky. Zero initial
 #     rate: the FCS only holds, and GEO supplies no disturbance.
 #   * Dayside +X start keeps css1 sun-full, so the SUNASPECT rows read a stable
-#     pattern instead of a tumbler's sweep.
+#     pattern instead of a tumbler's teardown.
 # Both IMUs inherit Basilisk's constant default sensor seed (RNGSeed is fixed
 # at 464374481 by this Basilisk), so the two vehicles' gyro noise is correlated.
 # It is visible only if the rate residuals are differenced, and harmless while
-# each vehicle flies its own law.
+# each vehicle flies its own rule.
 
 [simulation]
-name = "orrery twin fleet (GEO formation: mutual gaze, one yard link)"
+name = "orrery twin fleet (GEO formation: mutual gaze, one fleet link)"
 duration = 240.0
 
 [simulation.dt]
@@ -59,22 +59,22 @@ position = [1.496e11, 0.0, 0.0]
 [environment.magnetic_field]
 type = "centered_dipole"
 
-# --- the yard's own site (places on the planet, not parts) ---
+# --- orrery's own site (places on the planet, not parts) ---
 # One station, held continuously by construction: the birds are sidereal-
 # synced and the site's meridian sits under inertial +X at t=0 (contact_-
 # door's phase convention), so "in view" never flips for 24 hours. The
 # budget is honest X-band (contact_door's site hardware), and the FIRST
 # FLIGHT corrected the paper: measured CNR 16.2 dB at el 90.00 deg
-# (yard directly under the birds, phase convention confirmed), not the
+# (orrery directly under the birds, phase convention confirmed), not the
 # ~36 dB my slant-range arithmetic guessed - I subtracted a radius from a
 # radius and missed that LEO's overhead slant is ~700 km, not 7000. The
 # module measured, the door OBEYED THE MEASUREMENT (BELOW MARGIN, cut,
-# honest), and the closed-loop leg proved the cut is real by being
+# honest), and the closed-loop run proved the cut is real by being
 # refused. The floors therefore sit at 12.0 dB: ~4 dB of lit margin
 # under the instrument's word, re-verified every tick. The paper does not
 # legislate the sky - the sky grades the paper.
 [[ground_station]]
-name = "yard"
+name = "hq"
 lat = 0.0
 long = 0.0
 elevation = 0.0
@@ -89,7 +89,7 @@ tx_power = 20.0
 
 [[spacecraft]]
 name = "chief"
-ground_stations = ["yard"]    # the verdict rides this bus (infrastructure,
+ground_stations = ["hq"]    # the verdict rides this bus (infrastructure,
 #                              not hardware: no fit TYPE bit, subscribers [])
 
 [spacecraft.hub]
@@ -106,14 +106,14 @@ type = "rv"
 [spacecraft.orbit.rv]
 # GEO, sidereal-synced: r = (mu*(T_sid/2pi)^2)^(1/3) = 42 164 169.6 m,
 # circular speed sqrt(mu/r) = 3074.660 m/s (SI again - the falling-fleet
-# law from the LEO era guards these numbers as physics, and GEO is no
+# rule from the LEO era guards these numbers as physics, and GEO is no
 # exemption: a km/s decimal here would make the station drift).
 position = [4.21641696e7, 0.0, 0.0]
 velocity = [0.0, 3074.660, 0.0]
 
 [spacecraft.attitude.initial]
 # Gaze held from tick zero: body -Z_B along inertial +Y, straight down the
-# track at the deputy, tangential, Earth out of frame (the view law in the
+# track at the deputy, tangential, Earth out of frame (the view rule in the
 # header: the frame centre is [BN] * z_hat, body -Z). The MRP for -90 deg about
 # X is sigma_x = -tan(22.5 deg) = -0.41421356; the positive sign carries the
 # view to -Y, 180 deg from the sister, so the sign is the difference between
@@ -129,9 +129,9 @@ omega_BN_B = [0.0, 0.0, 0.0]
 # with GEO sunward of Earth so the penumbra module never darkens this pair.
 # The array is therefore an always-earner and the battery a slow climber;
 # eclipse drama lives in the bskforge offline tests (analytic shadow, craft
-# behind the planet), not here. READ-ONLY LAW: these modules watch the
+# behind the planet), not here. READ-ONLY RULE: these modules watch the
 # flight - the anchored twin digests must print unchanged with the section
-# on or off. That is the law.
+# on or off. That is the rule.
 [spacecraft.power]
 [spacecraft.power.battery]
 capacity_ws = 1800000.0                 # 500 W-h of books (joules; the W-h
@@ -220,12 +220,12 @@ noise_sigma = 1.0e-8
 type = "gpsReceiver"
 name = "gnss"
 
-# The downlink TIE: the craft's antenna at the yard
+# The downlink TIE: the craft's antenna at orrery
 # site, with the floor the craft declares and the world measures. The
 # threshold never rides the wire - the door reads the world's verdict, and
 # the row carries only measurements and the why-dark word.
 [[spacecraft.link]]
-station = "yard"
+station = "hq"
 min_cnr_db = 12.0
 
 [spacecraft.link.antenna]
@@ -243,7 +243,7 @@ sample_time = 1.0
 
 [[spacecraft]]
 name = "deputy"
-ground_stations = ["yard"]
+ground_stations = ["hq"]
 
 [spacecraft.hub]
 mass = 300.0
@@ -265,8 +265,8 @@ velocity = [-0.007292, 3074.660000, 0.000000]
 
 [spacecraft.attitude.initial]
 # The mirror gaze: +90 deg about X, body -Z_B along -Y - straight BACK
-# down the track at the chief. Mutual witness, two honest instruments.
-# (Same empirical law as chief: the view centre is [BN]*z_hat; the mirror
+# down the track at the chief. Mutual record, two honest instruments.
+# (Same empirical rule as chief: the view centre is [BN]*z_hat; the mirror
 # of -90-about-X is +90-about-X, and the PICTURE, not the prose, decides.)
 sigma_BN = [0.41421356, 0.0, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
@@ -362,7 +362,7 @@ type = "gpsReceiver"
 name = "gnss"
 
 [[spacecraft.link]]
-station = "yard"
+station = "hq"
 min_cnr_db = 12.0
 
 [spacecraft.link.antenna]
@@ -373,17 +373,17 @@ directivity_db = 30.0
 [spacecraft.logging.state]
 sample_time = 1.0
 
-# --- the rendered eyes (the plant's whole reason to be pointed) -----------
-# The rendered eye needs the interface; cameras render through it.
+# --- the rendered cameras (the plant's whole reason to be pointed) -----------
+# The rendered camera needs the interface; cameras render through it.
 [visualization]
 enabled = true
 live_stream = false
 broadcast_stream = false
 no_display = true
 
-# Both birds get an eye: chief films the deputy, deputy films the chief -
-# two witnesses, not one witness and a promise. Optics per the measured
-# legibility law (0.05 rad, 512 px: ~205 px at 100 m against black sky,
+# Both birds get a camera: chief films the deputy, deputy films the chief -
+# two records, not one record and a promise. Optics per the measured
+# legibility rule (0.05 rad, 512 px: ~205 px at 100 m against black sky,
 # night-side dim - plateau near 72/255, graded against the sky floor).
 [[camera]]
 parent = "chief"
@@ -392,7 +392,7 @@ render_rate = 2.0
 resolution = [512, 512]
 field_of_view = 0.05
 sky_box = "black"
-record_mode = "snap"           # commanded shutter only: the eye renders for
+record_mode = "snap"           # commanded shutter only: the camera renders for
 #                                the estimator, the store hears NOTHING until
 #                                CAM_CMD SnapCmd pays by the next capture
 #                                (camera_snap's door; schema refuses a
@@ -407,12 +407,12 @@ render_rate = 2.0
 resolution = [512, 512]
 field_of_view = 0.05
 sky_box = "black"
-record_mode = "snap"           # the same commanded door as chief's eye:
+record_mode = "snap"           # the same commanded door as chief's camera:
 #                                every file this recorder holds is a frame
 #                                the ground asked for
 
-# The recorder each eye writes into, sized before flight (formation_eye's
-# law: a store with no declared capacity cannot say when it is full). The
+# The recorder each camera writes into, sized before flight (formation_eye's
+# rule: a store with no declared capacity cannot say when it is full). The
 # cloth here is dark sky and one 205 px sister: night-side frames run
 # 50-180 KB each, a few MB for the whole 240 s, against a declared 32 MiB
 # - the full moment stays a fact the craft can prove, not a hypothetical.

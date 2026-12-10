@@ -81,7 +81,7 @@ def _emit_item(item: Item, seen: set[str], is_cmd: bool) -> list[str]:
         name = f"{base}_{suffix}"
         suffix += 1
     seen.add(name)
-    # description law: the EDS prose the model resolved (entry > type >
+    # description rule: the EDS prose the model resolved (entry > type >
     # nothing), else the field's own name spoken as words - never a string
     # about how the file was built. Defs quote descriptions in double
     # quotes, so any quote inside becomes a typographic one.
@@ -381,7 +381,7 @@ def emit_c_table(packets: list[Packet], cfs_sha: str) -> str:
 def command_dictionary(packets: list[Packet]) -> dict[tuple[int, int], tuple[str, int]]:
     """(MsgId, Fc) -> (name, payload bytes): what the spacecraft can judge.
 
-    The one source of the schedulable-command law. Since sps retired
+    The one source of the schedulable-command rule. Since sps retired
      the only consumer is the ground: sim/ats_compose refuses an
     ATS entry against these rows before any byte ships. Rows come from the
     same EDS model that emits the COSMOS cmd defs, so a command the operator

@@ -1,18 +1,7 @@
-"""The rendered eye wired into the world (CAM): estimators, provider, phase line.
+"""The camera world: estimators, OPNAV and CAMSTATE providers, the CAM phase line.
 
-No flight here: these tests BUILD the camera world - the forge's camera
-phase plus the harness's estimators - and stop before ``InitializeSimulation``,
-because a viz scenario blocks that call waiting for the previous renderer's handshake and
-no renderer is owed one in a unit test. What must hold before any renderer
-is dialed:
-
-* the estimators ride the built camera module (image -> limb -> horizon),
-  on the Earth index the message stream itself carries;
-* the manifest's camera line claims the part in the fit vocabulary;
-* the OPNAV provider joins the observer set only for camera plants, and
-  before any the previous renderer frame has arrived it reports SILENCE (valid=0 with a
-  zero vector) - a knowledge channel that ships a plausible default would
-  be inventing a planet.
+Built without a renderer: construction stops before InitializeSimulation, which a
+viz scenario would block waiting for the renderer's handshake.
 """
 
 from __future__ import annotations
@@ -33,11 +22,10 @@ FORMATION_EYE_SCENARIO = REPO / "sim" / "scenarios" / "formation_eye.toml"
 
 
 def build_bodies(path: Path) -> list[fz.ForgeBody]:
-    """Build every body of a scenario WITHOUT initializing the sim.
-
-    Same construction path ForgeScenario/ForgeFleet take - ScenarioRunner's
-    build, then ForgeBody - truncated before InitializeSimulation, which is
-    exactly the window the estimators join the graph in.
+    """Build every body of a scenario without initializing the sim.
+    
+    The same construction path ForgeScenario and ForgeFleet take, truncated before
+    InitializeSimulation: the window where the estimators join the graph.
     """
     config = load_scenario(path)
     built = fz.ScenarioRunner(config).build()
@@ -55,7 +43,7 @@ def build_bodies(path: Path) -> list[fz.ForgeBody]:
 
 
 def test_the_camera_world_builds_its_estimators() -> None:
-    """[[camera]] rides the full knowledge chain: camera -> limb -> horizon."""
+    """A [[camera]] block builds the full estimator chain: camera -> limb -> horizon."""
     (body,) = build_bodies(CAMERA_SCENARIO)
     assert body.has_plant_opnav, "[[camera]] on this craft built no estimators"
     assert body._eyes, "the plant mounted no eye chain"
@@ -73,25 +61,23 @@ def test_the_camera_world_builds_its_estimators() -> None:
 
 
 def test_the_camera_line_claims_the_part_in_the_fit() -> None:
-    """The manifest's [[camera]] joins the fit vocabulary as hardware."""
+    """A [[camera]] block adds the part to fitted_types, and only where the block exists."""
     (camera_body,) = build_bodies(CAMERA_SCENARIO)
     assert "camera" in camera_body.fitted_types
-    # TWIN-MISSION : the GEO twins mounted their eyes, becoming
-    # the law's second instance - the vocabulary claim holds on EVERY plant
-    # that declares the block and only on those.
+    # The claim holds on every craft that declares the block and only on
+    # those, so it is checked on the twin scenario too.
     for body in build_bodies(TWIN_SCENARIO):
         assert "camera" in body.fitted_types, "twin_ops mounted a rendered eye"
 
 
 def test_the_opnav_provider_joins_only_the_camera_world() -> None:
-    """OPNAV rides the observer set exactly when the plant mounts the eye."""
+    """OPNAV and CAMSTATE join the observer set only where a camera is fitted."""
     clock = lambda: (0.0, 0)  # noqa: E731 - the observers only need a clock shape
     (camera_body,) = build_bodies(CAMERA_SCENARIO)
     observers = fz.plant_observers(camera_body, clock)
     assert "OPNAV" in observers, "the camera plant publishes no knowledge frame"
     assert "CAMSTATE" in observers, "the camera plant publishes no device-state frame"
-    # the law is "exactly when mounted", and the GEO twins mounted - both
-    # birds now stream the knowledge and device-state frames (TWIN-MISSION).
+    # Both GEO twins mount cameras, so both must stream these frames.
     for body in build_bodies(TWIN_SCENARIO):
         twin = fz.plant_observers(body, clock)
         assert "OPNAV" in twin, "twin_ops mounted the eye but publishes no knowledge frame"
@@ -99,11 +85,9 @@ def test_the_opnav_provider_joins_only_the_camera_world() -> None:
 
 
 def test_the_frame_packs_and_reports_silence_before_the_first_render() -> None:
-    """Row landed, door open: before any the previous renderer frame the provider says so.
-
-    Valid=0 with a zero vector is the channel declaring its own silence -
-    the alternative, a plausible-looking default estimate, would be the
-    knowledge channel inventing a planet.
+    """Before any rendered frame the provider says so: valid=0 with a zero vector.
+    
+    A knowledge channel shipping a plausible default estimate would be inventing a fix.
     """
     from sim.eds_link import decode_opnav_state
 
@@ -119,11 +103,10 @@ def test_the_frame_packs_and_reports_silence_before_the_first_render() -> None:
 
 
 def test_the_camstate_frame_reports_the_device_as_built() -> None:
-    """The device frame packs the module's OWN fields, pre-run.
-
-    The provider returns the eye stream: one payload per mounted eye, so a
-    single-eyed plant says exactly one frame per tick - the multi-instance
-    row rides its topic append-only, never zero-filled or doubled.
+    """The device frame packs the module's own fields, pre-run.
+    
+    One payload per mounted camera: a single-camera craft streams exactly one frame
+    per tick, append-only, never zero-filled or doubled.
     """
     from sim.eds_link import decode_cam_state
 
@@ -145,14 +128,11 @@ def test_the_camstate_frame_reports_the_device_as_built() -> None:
 
 
 def test_the_store_outlet_streams_every_nth_capture_and_only_once(tmp_path: Path) -> None:
-    """The store outlet chunks every Nth capture's PNG, exactly once.
-
-    A scripted eye (fake recorder + real files on disk) flies the outlet's
-    whole law without a renderer: every Nth capture by ordinal is sent, the
-    filename is the capture time at 6 decimals (camera.cpp's spelling), a
-    > chunk file arrives as ordered parts, the tally counts COMPLETE sends
-    only, a second tick re-sends nothing, and a capture whose file has not
-    landed yet is retried, never skipped.
+    """The store outlet sends every Nth capture's PNG, each exactly once.
+    
+    The filename is the capture time at 6 decimals (camera.cpp's format); a file over
+    the chunk size arrives as ordered parts; the tally counts complete sends; a
+    capture whose file has not landed yet is retried, never skipped.
     """
     import struct
 
@@ -166,7 +146,7 @@ def test_the_store_outlet_streams_every_nth_capture_and_only_once(tmp_path: Path
     assert camera_body._eyes
     fake = FakeRecorder()
     eye = list(camera_body._eyes[0])
-    eye[5] = fake  # the captured witness: scripted, no renderer
+    eye[5] = fake  # scripted capture recorder: no renderer
     store_dir = tmp_path / "store"
     store_dir.mkdir()
     eye[6] = {
@@ -175,21 +155,21 @@ def test_the_store_outlet_streams_every_nth_capture_and_only_once(tmp_path: Path
         "dir": store_dir,
         "sent": [],
         "count": 0,
-        # the shutter-pulse trio: this outlet is flown cadence-only, but a
-        # store without the pulse state is no longer a well-formed store
+        # Shutter-pulse state: this outlet runs cadence-only, but a store
+        # dict without the pulse keys is not well-formed
         "snap": [],
         "snaps": 0,
         "steady_shutter": 1,
-    }  # the outlet
+    }  # the store outlet's state
     camera_body._eyes = [tuple(eye)]
     sent: list[bytes] = []
     camera_body.attach_store_emitter(sent.append)
 
-    big = bytes(range(256)) * 80  # 20480 B: two IMG parts, provably
+    big = bytes(range(256)) * 80  # 20480 B: exactly two IMG parts
     small = b"\x89PNG tiny"
-    # timeTags arrive in NANOSECONDS (the live-flight lesson: a 2 s capture
-    # stamps 2e9); the file name is the SECONDS value at 6 decimals, exactly
-    # what camera.cpp's std::to_string writes.
+    # timeTags arrive in NANOSECONDS (a 2 s capture stamps 2e9); the file
+    # name is the seconds value at 6 decimals, what camera.cpp's
+    # std::to_string writes.
     for t, data in ((1.0, small), (2.0, big), (3.0, small), (4.0, small)):
         fake.timeTag.append(t * 1e9)
         (store_dir / f"{t:.6f}.png").write_bytes(data)
@@ -207,12 +187,12 @@ def test_the_store_outlet_streams_every_nth_capture_and_only_once(tmp_path: Path
     assert rebuilt == big, "the parts must rebuild the file byte for byte"
     assert len(sent) == 3, "1 part + 2 parts + 1 part"
 
-    # same tick's state again: the outlet never re-sends a capture
+    # same tick again: no capture is sent twice
     before = len(sent)
     frame2 = decode_cam_state(camera_body.cam_state_bytes(6.0, 6)[0])
     assert len(sent) == before and frame2.frames_recorded == 2, "exactly-once per capture"
 
-    # patience law: a due capture with no file yet is retried, not lost
+    # a due capture with no file yet is retried, not lost
     fake.timeTag.append(5.0 * 1e9)
     fake.timeTag.append(6.0 * 1e9)
     frame3 = decode_cam_state(camera_body.cam_state_bytes(7.0, 7)[0])
@@ -223,7 +203,7 @@ def test_the_store_outlet_streams_every_nth_capture_and_only_once(tmp_path: Path
 
 
 def test_the_store_outlet_is_silent_when_the_scenario_said_no() -> None:
-    """record_rate = 0: the outlet does not exist - zero frames, zero tally."""
+    """With record_rate = 0 the outlet does not exist: zero frames, zero tally."""
     (camera_body,) = build_bodies(CAMERA_SCENARIO)
     sent: list[bytes] = []
     camera_body.attach_store_emitter(sent.append)
@@ -233,13 +213,10 @@ def test_the_store_outlet_is_silent_when_the_scenario_said_no() -> None:
 
 
 def test_the_config_door_applies_refuses_and_stays_reversible() -> None:
-    """The sim's door: write truthfully, refuse the zero, undo.
-
-    Every law here was flown before it was tested:
-    writes take effect at the next update, a refused value must NEVER reach
-    the module, and a config is fully reversible mid-flight. The door
-    answers nobody - refusals tally, they do not ack - so this test is the
-    receipt the airgap does not carry.
+    """The sim's config door applies a write, refuses a zero rate, and reverses.
+    
+    Writes take effect at the next update and a refused value never reaches the
+    module. The door sends no receipt: refusals are tallied, not acknowledged.
     """
     from sim.eds_link import CamConfig
 
@@ -251,30 +228,28 @@ def test_the_config_door_applies_refuses_and_stays_reversible() -> None:
     assert module.cameraIsOn == 0 and module.renderRate == 4_000_000_000
     assert camera_body._cam_stats["applied"] == 1
 
-    camera_body.apply_cam_config(CamConfig(2.0, 20, 1, 1, 0.0))  # B1: the zero
+    camera_body.apply_cam_config(CamConfig(2.0, 20, 1, 1, 0.0))  # the zero rate: refused
     assert module.cameraIsOn == 0, "a refused shutter command changed the device"
     assert module.renderRate == 4_000_000_000, "a refused rate reached the modulo"
     assert camera_body._cam_stats["refused_rate"] == 1
 
-    camera_body.apply_cam_config(CamConfig(3.0, 30, 7, 1, 1.0))  # eye not fitted
+    camera_body.apply_cam_config(CamConfig(3.0, 30, 7, 1, 1.0))  # camera 7 not fitted
     assert camera_body._cam_stats["refused_id"] == 1
     assert module.cameraIsOn == 0, "a command for another eye edited this one"
 
-    camera_body.apply_cam_config(CamConfig(4.0, 40, 1, 1, 2.0))  # reversible
+    camera_body.apply_cam_config(CamConfig(4.0, 40, 1, 1, 2.0))  # a second write reverses it
     assert module.cameraIsOn == 1 and module.renderRate == 2_000_000_000
 
 
 def test_a_two_eyed_plant_streams_every_eye_in_order() -> None:
-    """The multi-instance device stream: two eyes, one tick, two frames.
-
-    The whole law in one build: the plant mounts both ``[[camera]]``
-    blocks, the CAMSTATE provider answers once PER EYE in ascending id
-    (append-only, deterministic), each eye reports its own cadence, the
-    config door writes only the named eye, and the knowledge frame keeps
-    its v1 scope - the lowest id - until its own channel goes plural.
-    The first eye also keeps the v1 model tags: a second eye mounted
-    beside a flown bird must not relabel the first one's models, because
-    the frozen digests are named artifacts.
+    """The multi-instance device stream: two cameras, one tick, two frames.
+    
+    The provider answers once per camera in ascending id; each camera keeps its own
+    cadence; the config door writes only the named camera; the knowledge frame keeps
+    its scope to the lowest id until its own channel goes plural.
+    
+    Camera 1's model tags stay as fitted: adding a camera must not relabel the first
+    one's models, because the frozen digests are named artifacts.
     """
     from sim.eds_link import CamConfig, decode_cam_state, decode_opnav_state
 
@@ -292,7 +267,7 @@ def test_a_two_eyed_plant_streams_every_eye_in_order() -> None:
     assert decode_opnav_state(body.opnav_state_bytes(1.0, 1)).camera_id == 1
 
     assert body.store_active, "both eyes record_rate > 0: the outlets exist"
-    body.apply_cam_config(CamConfig(2.0, 20, 9, 1, 5.0))  # eye 9 not mounted
+    body.apply_cam_config(CamConfig(2.0, 20, 9, 1, 5.0))  # camera 9 not mounted
     assert body._cam_stats["refused_id"] == 1, "the bird answered for an eye it does not own"
     body.apply_cam_config(CamConfig(3.0, 30, 2, 1, 5.0))
     assert eye2[1].renderRate == 5_000_000_000
@@ -312,13 +287,9 @@ def test_the_cam_config_frame_round_trips_through_the_schema() -> None:
 
 
 def test_cam_frames_apply_between_ticks_and_never_open_the_barrier() -> None:
-    """The law at the barrier itself: configs apply, the ack is still awaited.
-
-    The v1 law survives the command surface: camera traffic never becomes a
-    receipt the physics waits on. The check is driven through its own private
-    door (``_await_barrier``) with a scripted fake FSW - the same pre-pushed
-    ZeroMQ trick ``test_fake_fsw_closes_the_gate_frame_exact`` uses, minus a
-    plant the law does not need.
+    """Camera configs apply between ticks and never become a barrier receipt.
+    
+    Camera traffic must not open the step check or hold the physics waiting.
     """
     import zmq
 
@@ -330,8 +301,8 @@ def test_cam_frames_apply_between_ticks_and_never_open_the_barrier() -> None:
     cmd_port = pull.bind_to_random_port("tcp://127.0.0.1")
     push = ctx.socket(zmq.PUSH)
     push.connect(f"tcp://127.0.0.1:{cmd_port}")
-    # PUB like the rig's real sensor feed: a check waiting without a listener
-    # must never block on its own retransmits (a PUSH with no peer would).
+    # PUB like the real sensor feed: a PUSH with no peer would block the
+    # check on its own retransmits.
     sensor = ctx.socket(zmq.PUB)
     sensor.bind_to_random_port("tcp://127.0.0.1")
 
@@ -355,14 +326,14 @@ def test_cam_frames_apply_between_ticks_and_never_open_the_barrier() -> None:
     )
     sensor_bytes = bytes(encode_sensor_frame(1.0, (0.0, 0.0, 0.0), 1))
 
-    # A config alone must NOT open the check - but it is applied on arrival.
+    # A config alone does not open the step check, but it is applied on arrival.
     push.send_multipart([b"CAM", bytes(encode_cam_config(1.0, 1, 1, 0, 4.0))])
     with pytest.raises(LockStalled):
         rig._await_barrier(ch, 1, sensor_bytes)
     assert len(seen) == 1 and ch.cam_configs == 1, "config door opened while the check stayed shut"
     assert ch.bad_frames == 0, "a well-formed CAM frame is not a malformed one"
 
-    # Config + the ack fcs owes: the check answers, and BOTH frames landed.
+    # Config plus the expected ack: the check answers and both frames land.
     push.send_multipart([b"CAM", bytes(encode_cam_config(2.0, 2, 1, 1, 2.0))])
     push.send_multipart([b"ACK", bytes(encode_step_ack(2.0, 2, 1, 0))])
     assert rig._await_barrier(ch, 2, sensor_bytes) is None
@@ -374,21 +345,12 @@ def test_cam_frames_apply_between_ticks_and_never_open_the_barrier() -> None:
 
 
 def test_the_rig_keeps_no_startup_window_for_the_renderer() -> None:
-    """Startup patience lives in the pinned assembly, so the rig keeps none.
-
-    Stock the previous renderer closed its socket half a second after the bind - a window
-    no service-started world can beat, because the first scene message
-    physically needs a full scan. The yard compensated three ways: a timed
-    SIM_UPDATE retry window in the rig, a port-probe check before
-    InitializeSimulation, and a sentinel handoff so the renderer started
-    only when the world waited. The patience build pinned in the renderer pin
-    (tools/the previous renderer-patience/) waits for the first message as long as the
-    world needs, so all three are deleted here and their absence is the
-    rule. A SIM_UPDATE failure mid-flight now means the renderer died -
-    a real fault, raised on the spot. Measured, the alternative is dead
-    anyway: a patient player rebooted mid-stream cannot rejoin the
-    conversation (it returns to its greeting screen while Basilisk waits
-    an image response), so no retry window could ever have saved it.
+    """The lockstep loop keeps no renderer startup window, port probe, or sentinel.
+    
+    The renderer's REP socket answers the world's first message whenever it lands; a
+    timed retry window or a start-marker handoff can only delay or deadlock the
+    first frame. A SIM_UPDATE failure mid-flight means the renderer died and is
+    raised on the spot.
     """
     import inspect
 
@@ -405,21 +367,12 @@ def test_the_rig_keeps_no_startup_window_for_the_renderer() -> None:
 
 
 def test_the_rig_is_wired_before_the_player_clock_starts() -> None:
-    """The loop's first tick is the greeting, and nothing may jump the queue.
-
-    The banned greeters stay banned with corrected receipts: a stolen
-    step (scan before the rig existed) left that tick out of every rate
-    history and MOVED the twin digests - camera-on/off byte equality
-    being the one claim those anchors guard - and greeter v2's bare
-    WriteProtobuffer died of an arithmetic exception, not a race: its
-    render-cadence check is a modulo by a renderRate that only the first
-    scan's ReadBSKMessages copies in, and divide-by-zero is a hardware
-    fault (gdb: divq by zero inside WriteProtobuffer). No message before
-    the loop can be legal; the loop's first tick is the greeting. That
-    law belongs to Basilisk's cadence check, not to the previous renderer's startup
-    window, so it outlives the patience patch - and both world paths keep
-    wiring the rig before InitializeSimulation, so tick zero of run_to is
-    the message the renderer waits for.
+    """The loop is wired before InitializeSimulation, so its first tick is the first
+message to the renderer.
+    
+    No message or step may fire before the loop: Basilisk's render-cadence check is
+    a modulo by a renderRate that only the first scan copies in, so an early send
+    divides by zero.
     """
     import inspect
 
@@ -442,23 +395,15 @@ def test_the_rig_is_wired_before_the_player_clock_starts() -> None:
 
 
 def test_the_formation_eye_holds_its_sister_on_the_boresight() -> None:
-    """The formation plant's pointing promise, as a law, not a flight.
-
-    The formation plant's live bench measured that the blob rides the frame center
-    and crawls per ephemeris (retired with the seat fleet ); this test
-    is what must be TRUE of the scenario for that measurement to mean anything:
-
-    * the deputy sits straight BELOW the chief (radial, 100 m), each on the
-      circular orbit of its own radius - the only relative motion is the
-      |v_d| - |v_c| along-track lead the pixel witness fits;
-    * the chief starts nadir-pointed (the camera_record MRP recipe): the eye
-      looks at the deputy from tick zero;
-    * the eye is narrow and records: a 0.2 rad FOV puts the 100 m frame 20 m
-      wide, so the true-size model (~2 m) is pixels, not dust, and every
-      capture is evidence;
-    * the deputy ships UNNAMED: the previous renderer's dictionary meshes are authored for
-      the planet view and render kilometers across at this range - a named
-      sister is a wall, not a witness.
+    """The formation scenario's pointing promise: deputy below chief, camera nadir,
+FOV narrow.
+    
+    The deputy sits straight below the chief (radial, 100 m), each on the circular
+    orbit of its own radius, so the only relative motion is the along-track lead
+    |v_d| - |v_c|. The chief starts nadir-pointed (the camera_record MRP recipe) so
+    the camera looks at the deputy from tick zero; a 0.2 rad FOV puts the 100 m
+    frame 20 m wide, keeping a ~2 m model resolvable. The deputy ships unnamed: a
+    dictionary mesh renders kilometers across at this range.
     """
     import math
     import tomllib
@@ -488,11 +433,10 @@ def test_the_formation_eye_holds_its_sister_on_the_boresight() -> None:
     assert "viz" not in deputy, "a named model mesh renders km-wide at this range"
 
     px_per_m = cam["resolution"][0] / (2 * math.tan(cam["field_of_view"] / 2) * (rc - rd))
-    # Each craft carries its own circular speed; the lower sister is the
-    # faster one, and the line of sight leads at their difference -
-    # |v_d| - |v_c| ~ (1/2)*n*dr = 0.008 m/s, which reads as ~0.2 px/s
-    # across the 20 m frame. The flight software measures the same crawl
-    # (0.23 px/s) on the frame's along-track axis on the bench.
+    # Each craft carries its own circular speed; the lower one is faster,
+    # and the line of sight leads at their difference:
+    # |v_d| - |v_c| ~ (1/2)*n*dr = 0.008 m/s, reading as ~0.2 px/s
+    # across the 20 m frame.
     vc = math.dist(chief["orbit"]["rv"]["velocity"], [0.0, 0.0, 0.0])
     vd = math.dist(deputy["orbit"]["rv"]["velocity"], [0.0, 0.0, 0.0])
     crawl = (vd - vc) * px_per_m
@@ -500,13 +444,11 @@ def test_the_formation_eye_holds_its_sister_on_the_boresight() -> None:
 
 
 def test_every_recording_vehicle_declares_its_recorder() -> None:
-    """Bytes that run out stay a scenario decision, pinned on our side too.
-
-    The forge's door refuses an outlet that writes bytes with no sized
-    recorder, and that law lives upstream where a dependency bump could quietly
-    soften it. This reads the yard's own scenario files, so a recorder can only
-    vanish by an edit this test then refuses. One row per vehicle: two eyes
-    share the store, so they share its size.
+    """Every vehicle with a recording outlet declares a sized recorder.
+    
+    The forge's door refuses an outlet that writes bytes without one; reading the
+    scenario files here pins the requirement on this side of the dependency too.
+    One row per vehicle: cameras sharing a store share its size.
     """
     import tomllib
 

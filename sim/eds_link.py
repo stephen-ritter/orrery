@@ -1,17 +1,8 @@
 """EdsLib codecs for the Basilisk side of the link.
 
-The mission's EDS XML is the only description of what crosses the Basilisk <-> cFS
-boundary. ``edslink/build.sh`` compiles it into a runtime database; this module loads
-that database once and hands out encode/decode helpers, so no message layout is ever
-written down twice in Python.
-
-    from sim.eds_link import encode_sensor_frame, decode_torque_command
-    sock.send(bytes(encode_sensor_frame(sim_time_s, omega, frame)))
-    torque = decode_torque_command(body).torque_sum_b
-
-The database and the CPython binding are built by ``edslink/build.sh`` into
-``edslink/dist`` and travel together: the binding resolves the database through its
-own RUNPATH, so importing this module only needs ``edslink/dist`` on ``sys.path``.
+The mission's EDS XML is the only description of what crosses the Basilisk
+<-> cFS boundary; ``edslink/build.sh`` compiles it into a runtime database
+that this module loads, so no message layout is written down twice.
 """
 
 from __future__ import annotations
@@ -25,13 +16,9 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[1]
-# EDSLINK_DIST is already how edslink/build.sh is told where artifacts go; the
-# importer honors the same knob, because the binding must match the importing
-# interpreter and one checkout now serves two: a cp314 world on the host and a
-# cp312 world in orrery-bsk:dev. The container sets this to its own build -
-# host dist in a container python is not an old artifact, it's a broken one
-# an ImportError over a C symbol is the first thing a mismatched container
-# world prints, and it reads like a physics failure until it is diagnosed).
+# EDSLINK_DIST is how edslink/build.sh is told where artifacts go; the
+# importer honors the same knob so the binding always matches the importing
+# interpreter.
 DIST = Path(os.environ.get("EDSLINK_DIST") or REPO / "edslink" / "dist")
 DB_NAME = "orrery"
 
@@ -109,9 +96,7 @@ class StepAck:
     """A decoded ``BSK_LINK/StepAck`` frame (the lockstep barrier).
 
     ``mode`` is the fcs mode that answered the frame (0 disabled, 1 enabled,
-    2 safe - the supervisor latch); ``torques_issued`` is the issuing
-    counter at ack time, so a torque packet can still be matched by ``frame``
-    alone while this keeps the audit honest.
+    2 safe); ``torques_issued`` is the issuing counter at ack time.
     """
 
     sim_time_s: float
@@ -124,9 +109,9 @@ class StepAck:
 class OnboardState:
     """A decoded ``BSK_LINK/OnboardState`` frame (observability companion).
 
-    Everything here is what the OBC's own instruments and actuators report:
-    wheel feedback, ST quaternion (scalar-first), CSS cosines in TOML order,
-    measured magnetic field. Navigator truth never rides this frame.
+    Reports what the OBC's own instruments and actuators see: wheel feedback,
+    ST quaternion (scalar-first), CSS cosines in TOML order, measured magnetic
+    field. Navigator truth never rides this frame.
     """
 
     sim_time_s: float
@@ -154,11 +139,8 @@ def encode_sensor_frame(
 class FitManifest:
     """A decoded ``BSK_LINK/FitManifest``: what the world claims is fitted.
 
-    ``declared_bits`` are the bits of ``frame_rows`` order (sim.parts), and
-    ``registry_hash`` is the registry's semantics digest - the two numbers the
-    spacecraft compares against what it was BUILT with and what its bus
-    actually sees. Nothing else crosses on this frame: a handshake that needs
-    the whole catalog would be a config file in a packet costume.
+    ``declared_bits`` are the bits of ``frame_rows`` order (sim.parts) and
+    ``registry_hash`` is the registry's semantics digest.
     """
 
     sim_time_s: float
@@ -166,15 +148,12 @@ class FitManifest:
     declared_bits: int
     registry_hash: str
     # one mask per manifest id slot (bit n is id n+1); slot order is
-    # sim.parts.id_rows, and an all-zero slot claims no instance - either no
-    # id row occupies it or nothing is fitted there
+    # sim.parts.id_rows, and an all-zero slot claims no instance
     declared_ids: tuple[int, ...] = (0, 0, 0, 0)
-    # hardware presence: bit i is sim.parts.fit_type_list()[i]. The
-    # row mask above says which FRAMES a vehicle claims; a bundle row claims
-    # one frame for four instruments, so only this finer mask can say that
-    # one magnetometer vanished inside it. Declared, never compared to
-    # presence-by-stream: an absent instrument still rides its bundle frame
-    # as silence, and pretending otherwise would zero-fill the very absence.
+    # hardware presence: bit i is sim.parts.fit_type_list()[i]. The row mask
+    # above speaks for frames, and a bundle row claims one frame for four
+    # instruments, so only this mask can say an instrument vanished inside
+    # one. Declared, never compared to presence-by-stream.
     declared_types: int = 0
 
 
@@ -188,14 +167,10 @@ def encode_fit_manifest(
 ) -> Any:  # noqa: ANN401 - stub-less C extension
     """Build a packed ``BSK_LINK/FitManifest`` (the boot handshake).
 
-    Hand-written like the barrier's own frames on purpose: the generic
-    ``encode_container`` refuses containers that are not landed registry parts,
-    and that refusal is the point - a part's frame must be registered to reach
-    the bus. A control frame is not a part, so it encodes by name.
-
-    ``declared_ids`` fills the instance-attribution slots in order; a longer
-    sequence than the container's four slots is refused here, at the edge of
-    the world, rather than as a decode error inside the spacecraft.
+    Hand-written like the barrier's own frames: ``encode_container`` refuses
+    containers that are not landed registry parts, and a control frame is not
+    a part. More than four ``declared_ids`` masks are refused here, not as a
+    decode error inside the spacecraft.
     """
     lib = _lib()
     ids = list(declared_ids)
@@ -244,10 +219,8 @@ def encode_truth_state(
 ) -> Any:  # noqa: ANN401 - stub-less C extension
     """Build a packed ``BSK_LINK/TruthState`` (ground truth stream, never on cFS).
 
-    The burn ledger defaults to silence: a plant that never thrusts says so
-    with zeros, and every pre-burn caller stays untouched. The fuel rows
-    default to the other idiom: NaN declares "this vehicle has no tank"
-    where zero would lie about stock; the event counts are true zeros.
+    Burn rows default to zero; fuel rows default to NaN, which declares "no
+    tank" where zero would claim stock. The fuel event counts are true zeros.
     """
     lib = _lib()
     obj = entry("BSK_LINK/TruthState")()
@@ -282,12 +255,11 @@ def _registry_sizes() -> dict[str, int]:
 def encode_container(type_name: str, values: dict[str, float | int | tuple[float, ...]]) -> bytes:
     """Pack one observability container by EDS name (the sim's generic provider).
 
-    The field names are the contract: they come from the schema and arrive as
-    dict keys, so no per-container encode function is ever written again -
-    a registry row plus its XML container is the whole codec. The packed
-    length is checked against the registry's declared bytes, so a provider
-    packing a shape that disagrees with the row fails on the SIM side, at the
-    edge of the world, instead of as a decode error inside the spacecraft.
+    Field names come from the schema and arrive as dict keys; a registry row
+    plus its XML container is the whole codec. The packed length is checked
+    against the registry's declared bytes, so a provider whose shape
+    disagrees with the row fails on the SIM side, not as a decode error
+    inside the spacecraft.
     """
     sizes = _registry_sizes()
     if type_name not in sizes:
@@ -470,16 +442,11 @@ def decode_opnav_state(payload: bytes) -> OpNavState:
 class CamState:
     """A decoded ``BSK_LINK/CamState`` frame (confirmed device state).
 
-    The sim's side of the commanded-vs-confirmed pair: CAM_HK carries what the
-    ground asked for, this carries what the camera module is actually running.
-    ``captured`` counts distinct image writes seen since boot at recorder
-    granularity - the firstPass boot stream included, because it is what the
-    camera captured, as honesty demands. ``frames_recorded`` counts the
-    frames the STORE OUTLET has sent: every ``record_rate``-th capture whose
-    PNG bytes were chunked onto the wire. Zero means the camera is nav-only -
-    an absence, not a failure. ``snapshots`` counts shutter-pulse deliveries:
-    frames that left the shutter because the ground pulsed it, outside the
-    record cadence - the delivery half of the pair with CAM_HK.SnapshotCmds.
+    ``captured`` counts image writes since boot at recorder granularity, the
+    boot stream included; ``frames_recorded`` counts frames the STORE OUTLET
+    sent (every ``record_rate``-th capture; zero means the camera is
+    nav-only); ``snapshots`` counts shutter-pulse deliveries outside the
+    record cadence.
     """
 
     sim_time_s: float
@@ -512,15 +479,14 @@ def decode_cam_state(payload: bytes) -> CamState:
 class CamConfig:
     """A decoded ``BSK_LINK/CamConfig`` frame (cFS -> sim).
 
-    One accepted ``CAM_SET_CONFIG`` leaving the bus. Fire-and-forget: nothing
-    on this frame is a barrier, and a sim that cannot honour it (no such eye,
-    zero rate) refuses by counter, never by an ack the physics would wait on.
+    One accepted ``CAM_SET_CONFIG`` leaving the bus. Fire-and-forget: a sim
+    that cannot honour it (no such camera, zero rate) refuses by counter,
+    never by an ack the physics would wait on.
 
     ``pulse`` is the shutter-pulse edge (FC 2 SNAP sets it for one frame):
     the sim opens the shutter if closed, delivers the NEXT capture to the
     store outside the record cadence, and restores. It rides the same frame
-    as the steady config because it IS a config - "look now, at the settings
-    you have" - and a one-frame edge needs no second MID.
+    as the steady config.
     """
 
     sim_time_s: float
@@ -556,8 +522,7 @@ def encode_cam_config(
     """Build a packed ``BSK_LINK/CamConfig``.
 
     Production frames are egressed by ``bsk_link`` from the bus; this encoder
-    exists for tests that drive the sim's config door without a container -
-    the same fake-FSW role ``encode_step_ack`` plays at the barrier.
+    exists for tests that drive the sim's config door without a container.
     """
     lib = _lib()
     obj = entry("BSK_LINK/CamConfig")()
@@ -574,10 +539,9 @@ def encode_cam_config(
 class BurnCommand:
     """A decoded ``BSK_LINK/BurnCommand`` frame: one tick of a commanded burn.
 
-    The craft's claim, delivered apply-once: this tick, this force along this
-    body axis. ``burn_id`` is the craft's burn ordinal so the world's applied
-    ledger and the craft's forwarded ledger can be joined per burn by the
-    bench - neither side reads the other; only the bench does.
+    ``burn_id`` is the craft's burn ordinal, so the world's applied ledger and
+    the craft's forwarded ledger can be joined per burn; neither side reads
+    the other.
     """
 
     sim_time_s: float
@@ -610,8 +574,7 @@ def encode_burn_command(
     """Build a packed ``BSK_LINK/BurnCommand``.
 
     Production frames are egressed by ``bsk_link`` from the bus; this encoder
-    exists for tests that drive the sim's burn door without a container -
-    ``encode_cam_config``'s fake-FSW role again.
+    exists for tests that drive the sim's burn door without a container.
     """
     lib = _lib()
     obj = entry("BSK_LINK/BurnCommand")()
@@ -664,8 +627,8 @@ def encode_step_ack(sim_time_s: float, frame: int, mode: int, torques_issued: in
     """Build a packed ``BSK_LINK/StepAck``.
 
     Production acks come from ``fcs`` over the bus; this encoder exists for
-    the ground-side fake-FSW tests that must answer the check without a
-    container. verify.py pins that the bytes match ``<dQb3xI``.
+    ground-side tests that answer the check without a container. The wire
+    bytes are ``<dQb3xI``.
     """
     lib = _lib()
     obj = entry("BSK_LINK/StepAck")()

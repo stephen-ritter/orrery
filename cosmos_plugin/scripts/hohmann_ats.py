@@ -17,14 +17,14 @@ judges from the ground stream, exactly as the bench always did;
 HOHMANN_VERDICTS=bus judges from OPERATOR-VISIBLE PACKETS ALONE - the quiet
 GNSS opinion for the orbit, BSK_LINK_FUEL_STATE_TLM for the tank, FCS HK for
 the craft's claims. The two ledgers' agreement is published
-as the two-sided exhibit; the applied-impulse ledger has no bus row by design,
+as the two-sided check; the applied-impulse ledger has no bus row by design,
 so on the bus path it is QUOTED from the bench, never proven - which is
 exactly the operator's honest position. The mode arrives as a run-time
 environment variable; no canonical byte changes between the two flights.
 
-The laws it inherits from the bench: the plant header (+Y-body near t=0 is
+The rules it inherits from the bench: the plant header (+Y-body near t=0 is
 inertial prograde, hence T1=60); the cFE fold (an entry that does not fold
-to 0 never leaves the ground); the file-name law (<= 19 chars); and MEASURED
+to 0 never leaves the ground); the file-name rule (<= 19 chars); and MEASURED
 not predicted - the apoapsis must agree within 1% with BOTH the era's
 measurement and this script's own ground prediction.
 """
@@ -56,7 +56,7 @@ APOAPSIS_EXPECT_M = 7042659.0  # the closed-loop era's MEASUREMENT, kept as a cr
 BURN1_N, BURN1_S = 50.0, 36.0  # prograde at T1: raises apoapsis ~42.7 km
 BURN2_N, BURN2_S = 50.0, 34.0  # at apoapsis: circularizes (-Y is prograde there)
 BURN3_N, BURN3_S = 50.0, 240.0  # the dry door: priced ~12.2 kg against ~1.9 kg left
-T1 = 240  # the header law: body +Y is near-prograde through the first orbit
+T1 = 240  # the header rule: body +Y is near-prograde through the first orbit
 # (0.0615 deg/s drift). 240, not the bench's 60: measured, a Script Runner
 # ceremony (VM boot, bucket stage, CFDP ack, table ladder) lands near sim
 # ~110 - an entry tagged earlier than START_ATS fires late and off-point;
@@ -71,18 +71,18 @@ APOAPSIS_AXIS = (0.0, -1.0, 0.0)
 # The union payloads of the ceremony commands (a filename, a table name) ride
 # on dictionary packets the codegen promotes: CFE_TBL_LOAD, CFE_TBL_VALIDATE,
 # CFE_TBL_ACTIVATE, SC_START_ATS.
-ATS_FILE = "sc_ats_hohmann.tbl"  # 18 chars; the craft keeps 19 (name law)
+ATS_FILE = "sc_ats_hohmann.tbl"  # 18 chars; the craft keeps 19 (name rule)
 ATS_NAME = "SC.ATS_TBL1"
 CF_ENTITY = 25  # the chief's CF entity id
 
 
 def say(msg: str) -> None:
-    """Print one line for the Script Runner log, flushed so a witness reads live."""
+    """Print one line for the Script Runner log, flushed so a record reads live."""
     print(msg, flush=True)
 
 
 def cfs_checksum(packet_without_byte_7: bytes) -> int:
-    """The cFE command checksum law (cfe_msg_sechdr_checksum.c).
+    """The cFE command checksum rule (cfe_msg_sechdr_checksum.c).
 
     0xFF XOR-folded over the packet; the byte that makes the whole-image fold
     land on 0. Not the classic longitudinal sum - the first ATS flights
@@ -108,7 +108,7 @@ def build_raw(msgid: int, fc: int, payload: bytes = b"", seq: int = 0) -> bytes:
 
 
 def cfs_folds_to_zero(image: bytes) -> bool:
-    """True when the whole-image 0xFF XOR-fold lands on 0 - the cFE entry law."""
+    """True when the whole-image 0xFF XOR-fold lands on 0 - the cFE entry rule."""
     f = 0xFF
     for b in image:
         f ^= b
@@ -118,7 +118,7 @@ def cfs_folds_to_zero(image: bytes) -> bool:
 def burn_wire(
     force_n: float, duration_s: float, axis: tuple[float, float, float], msgid: int
 ) -> bytes:
-    """One FCS_BURN image (bench wire law: header, FC, payload, checksum fold).
+    """One FCS_BURN image (bench wire rule: header, FC, payload, checksum fold).
 
     These bytes are never SENT - they are the entries the craft will fire from
     inside the ATS table - so they are composed from the dictionary's MsgId,
@@ -190,13 +190,13 @@ def tv() -> dict[str, float]:
 
 
 # ----------------------------------------------------------------- verdict source ----
-# The two-wire law for this acceptance: TRUTH_FIELDS key -> (SAT packet, item).
+# The two-wire rule for this acceptance: TRUTH_FIELDS key -> (SAT packet, item).
 # The fuel rows ride the bus as sampled - the same books, not a second
 # opinion; r/v ride the GNSS opinion (15 m / 0.01 m/s), which is exactly what
 # an operator holds; BURN_ID becomes the craft's OWN claim row, LAST_BURN_ID -
 # a different provenance with the same verdict, and the wording says so.
 # BURN_IMPULSE_APPLIED_NS has no bus row by design: the
-# bus path fills it with NaN and the exhibit refuses to grade it.
+# bus path fills it with NaN and the check refuses to grade it.
 VERDICTS = os.environ.get("HOHMANN_VERDICTS", "truth").strip().lower()
 
 BUS_FIELDS: tuple[tuple[str, str, str], ...] = (
@@ -222,7 +222,7 @@ def bf() -> dict[str, float]:
     missing = [k for k, value in out.items() if value is None]
     if missing:
         raise RuntimeError(f"bus verdicts demand every row (none streamed for {missing})")
-    out["BURN_IMPULSE_APPLIED_NS"] = float("nan")  # bench-only ledger: see the exhibit
+    out["BURN_IMPULSE_APPLIED_NS"] = float("nan")  # bench-only ledger: see the check
     return out
 
 
@@ -241,7 +241,7 @@ def tbl_hk() -> dict[str, float | str]:
 
     The validation verdict is READ, not overheard: LAST_VAL_TABLE_NAME/
     LAST_VAL_STATUS and the VALIDATION/SUCCESS/FAILED counters are persistent
-    housekeeping - the law measured on the run-44 craft (three successful
+    housekeeping - the rule measured on the run-44 craft (three successful
     validations sat in HK with VALIDATION_COUNTER=3,
     LAST_VAL_TABLE_NAME='SC.ATS_TBL1', status=0, FAILED_VAL_COUNTER=0) while
     every EVS-text watcher went blind in the ~8/s Set-MET flood
@@ -270,7 +270,7 @@ say(
     + ("(OPERATOR VISIBLE BYTES ONLY)" if VERDICTS == "bus" else "(ground stream)")
 )
 
-# Safety law first: the plan assumes the hohmann plant (born at r=7.0e6,
+# Safety rule first: the plan assumes the hohmann plant (born at r=7.0e6,
 # circular, young). A script run against any other world must refuse BEFORE
 # it uploads or arms anything - the ops fleet's tank is not the test's.
 guard = frame()
@@ -309,14 +309,14 @@ assert len(image) == 16116, f"image is {len(image)} B, the ATS contract says 161
 # The CFDP plugin reads a PUT source from its staging root: the config bucket's
 # DEFAULT/targets_modified/CFDP/tmp (plugin.txt root_path default) - and that is
 # exactly the prefix the Script Runner's own bucket identity may write. Measured
-# on this yard: a get_client() write there plus a bare-name cfdp_put lands on
+# on this orrery: a get_client() write there plus a bare-name cfdp_put lands on
 # the craft FILESTORE_SUCCESS / DATA_COMPLETE. No privileged doors.
 Bucket.get_client().put_object("config", f"DEFAULT/targets_modified/CFDP/tmp/{ATS_FILE}", image)
 say(f"staged config:DEFAULT/targets_modified/CFDP/tmp/{ATS_FILE} ({len(image)} B)")
-connect_interface("CFDP_INT")  # idempotent; the yard leaves it dialed, a cold stack may not
+connect_interface("CFDP_INT")  # idempotent; orrery leaves it connected, a cold stack may not
 txn, indication = cfdp_put(
     destination_entity_id=CF_ENTITY,
-    # BARE name (bench law 5): the engine resolves it against its staging
+    # BARE name (bench rule 5): the engine resolves it against its staging
     # root; a prefixed source crossed the air empty, measured.
     source_file_name=ATS_FILE,
     destination_file_name=f"/cf/{ATS_FILE}",
@@ -358,7 +358,7 @@ for attempt in range(3):
         f"validate refused (attempt {attempt + 1}, {verdict or 'timeout'}, load rc={r}): "
         "aborting the refused buffer, reloading"
     )
-    # Measured law (the bench's first ATS flight): a validation the craft refused leaves
+    # Measured rule (the bench's first ATS flight): a validation the craft refused leaves
     # the table waiting on that buffer and the next LOAD answers "load in progress" -
     # the recovery is to abort the refused load, then load again.
     cmd("SAT_CHIEF", "CFE_TBL_ABORT_LOAD", {"TABLE_NAME": ATS_NAME})
@@ -381,7 +381,7 @@ else:
     raise RuntimeError("SC never took the ATS")
 say(f"START_ATS away at sim t~{frame()['SIM_TIME_S']:.0f}; the ground is now a witness")
 
-# 4. witness loop: sample the truth target until the mission is over.
+# 4. record loop: sample the truth target until the mission is over.
 fails: list[str] = []
 
 
@@ -449,7 +449,7 @@ while True:
         say(f"  witness: sim t={t:.0f} r={rm:.0f} e={ecc:.2e} fuel={vals['FUEL_REMAINING_KG']:.3f}")
     if t >= T3 + 300 or time.monotonic() > due_wall:  # burn 3 is the 240 s over-ask:
         # the door closes on its own clock when the tank starves (~t+110), so the
-        # witness must outlast it or the end-state verdicts grade a burning craft
+        # record must outlast it or the end-state verdicts grade a burning craft
         # (run 45: burn_state=1 and claimed=13000 mid-burn were honest readings of
         # a window that ended too early).
         break
@@ -484,7 +484,7 @@ require(
     f"burn 2 fired on its tag: fuel moved at t={fuel_t2} (T2={T2})",
 )
 # Sample floor 25 (was 50) rebased on run-45 density: the 200 s window yielded 34
-# samples at this plant's pacing, and r held to 53 m - the LAW is the < 200 m
+# samples at this plant's pacing, and r held to 53 m - the RULE is the < 200 m
 # hold; the count only has to prove we were actually looking.
 hold = max(coast_rs) - min(coast_rs) if coast_rs else float("inf")
 require(
@@ -513,7 +513,7 @@ if VERDICTS == "bus":
     # frame. Applied impulse has no bus row by design: on this
     # path it is QUOTED from the bench ledger, never graded. A bus run that
     # graded it would be grading a number the operator cannot see.
-    quote = tv()  # the bench's eye: quoting is legal, grading on it is not
+    quote = tv()  # the bench's camera: quoting is legal, grading on it is not
     require(
         fcs["BURN_IMPULSE_CLAIMED"] >= 15000
         and end["FUEL_TICKS_STARVED"] > 150
@@ -523,7 +523,7 @@ if VERDICTS == "bus":
         f"(applied {quote['BURN_IMPULSE_APPLIED_NS']:.0f} N s QUOTED from the bench, "
         f"not provable from the bus)",
     )
-    # The two-sided exhibit, published BY the bus flight: the same books on
+    # The two-sided check, published BY the bus flight: the same books on
     # both wires to the last bit. A nonzero delta here is a sampling bug,
     # never a story about the tank - that is what "sampled, not derived" buys.
     d_spent = abs(quote["FUEL_SPENT_KG"] - end["FUEL_SPENT_KG"])

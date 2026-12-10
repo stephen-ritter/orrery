@@ -87,16 +87,16 @@ SET(SPACECRAFT_ID 0x42)
 # This list is effectively appended to every TGTx_APPLIST in targets.cmake.
 #
 # orrery: the list is a scenario fact (docs/what_the_scenario_rules.md).
-# The yard door lands mission_applist.cmake (codegen/emit_applist) naming
+# The orrery door lands mission_applist.cmake (codegen/emit_applist) naming
 # the apps the flying scenario can wake - a scenario that never grew the
-# eye compiles no cam object at all. With no fragment (a hand-run yard)
+# camera compiles no cam object at all. With no fragment (a hand-run orrery)
 # the list below is the all-parts union: every organ, the way this build
 # has always booted. tests/test_scenario_image.py pins this union to
 # registry/apps.toml; moving the inventory moves this list too.
 # The fragment's presence is decided by a CONFIGURE_DEPENDS glob, not by an
 # OPTIONAL include: an include records nothing while the file is absent, and
 # CMake only tracks dependencies it saw at configure time - a fragment that
-# APPEARS later (a swept yard waking a scenario) would sleep through every
+# APPEARS later (a torn down orrery waking a scenario) would sleep through every
 # build. A globbed path re-checks at build time: appear, change, vanish, all
 # reconfigure.
 # Factory face: a plane is fed by the fragment its
@@ -121,7 +121,7 @@ if (ORRERY_APPLIST_FRAGMENT)
     include("${ORRERY_APPLIST_FRAGMENT}")
     message(STATUS "orrery plane '${MISSION_BINARY_DIR}' fed by '${ORRERY_APPLIST_FILE}': ${ORRERY_SCENARIO_APPLIST}")
 elseif (NOT ORRERY_APPLIST_FILE STREQUAL "mission_applist.cmake")
-    # THE FACTORY LAW: a per-vehicle plane that silently fell back to the
+    # THE FACTORY RULE: a per-vehicle plane that silently fell back to the
     # union would compile organs its bird must never carry - the exact
     # lie-by-residue this rung exists to end. Refuse instead.
     message(FATAL_ERROR

@@ -8,7 +8,7 @@ One ES startup table per vehicle, derived - never hand-written:
     registry/parts.toml        a part that brings an app says so (fsw_apps)
     the scenario file          what the vehicle actually mounts
 
-The grammar law (measured, from the pinned core's ES parser): records are
+The grammar rule (measured, from the pinned core's ES parser): records are
 eight comma-separated fields terminated by ';', and '!' ends the file -
 there are NO comments. So the generated table is pure records, and this
 module's docstrings are where the prose lives. A wake list must also be
@@ -17,14 +17,14 @@ bus, or the door refuses with a named sentence - "you asked for the
 manifest but no file-transfer engine" is caught here, not at request time.
 
 The build-time default table (``generate_startup.cmake``, the fallback for a
-hand-run compose yard) is pinned equal to this generator's all-parts union
+hand-run compose orrery) is pinned equal to this generator's all-parts union
 by tests/test_startup_table.py: two sources of one grammar, checked against
 each other, like every other surface here.
 
     uv run python -m codegen.emit_startup                       # the union
     uv run python -m codegen.emit_startup --scenario s.toml --vehicle chief
     uv run python -m codegen.emit_startup --scenario s.toml \
-        --write cfs_mission/mission/build/exe/cpu1/cf   # the yard door's step
+        --write cfs_mission/mission/build/exe/cpu1/cf   # orrery door's step
 """
 
 from __future__ import annotations
@@ -211,15 +211,15 @@ def table_path(out_dir: Path, vehicle: str) -> Path:
 
 
 def write_yard(out_dir: Path, scenario: Path, vehicles: list[str] | None = None) -> list[Path]:
-    """Land every vehicle's table, sweeping stale doors first.
+    """Land every vehicle's table, clearing stale doors first.
 
-    The sweep matters as much as the write: a leftover table from a dead
+    The teardown matters as much as the write: a leftover table from a dead
     scenario would wake the next same-named vehicle on the last world's
     authority list - the one failure mode a deploy-time artifact invites.
 
     ``vehicles`` narrows the fleet to one bird (the factory face): a plane
     is ONE vehicle's facts, tables included, so fleet.sh lands each
-    vehicle's table into that vehicle's own plane directory. The sweep
+    vehicle's table into that vehicle's own plane directory. The teardown
     stays fleet-wide for the directory it lands in - a plane must not keep
     another bird's wake table lying beside its own.
     """

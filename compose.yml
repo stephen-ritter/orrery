@@ -1,4 +1,4 @@
-# orrery yard - the fleet as compose services. This file is static and
+# orrery orrery - the fleet as compose services. This file is static and
 # hand-editable: to add a vehicle, copy the chief service pair below and
 # add a [[spacecraft]] block to your scenario (docs/adding_a_spacecraft.md).
 #
@@ -7,14 +7,14 @@
 # run before the fleet: `mission` fetches the pinned cFS core and builds the
 # flight binary (stamping it), `sync` resolves the Python world. `up -d` on a
 # bare clone boots a fleet; scripts/fleet.sh stays the documented door for
-# scenario ports, the boot-proof wait, and the sweeps.
+# scenario ports, the boot-proof wait, and the clears.
 #
 # scripts/fleet.sh derives the real port numbers from the scenario
 # (sim/fleet.py is the single authority) and passes them through the
 # environment; the ${...:-defaults} below are the stock twin_ops values,
 # so `docker compose up` also works by hand (export ORRERY_UID/ORRERY_GID
 # to your ids first: the init services build into this checkout).
-# ORRERY_VEHICLE names each craft's startup table: the yard door lands one
+# ORRERY_VEHICLE names each craft's startup table: orrery door lands one
 # per vehicle (codegen/emit_startup, docs/what_the_scenario_rules.md), and
 # container-start boots it - or says it is booting the image default.
 #
@@ -61,7 +61,7 @@ services:
       EDSLINK_BUILD_DIR: /work/edslink/build-fsw
       # factory face: space-separated vehicle names, each built as its own
       # plane with its own fragment (cfs_mission/build.sh ORRERY_VEHICLE).
-      # Empty means the all-parts union build - the yard's face until a
+      # Empty means the all-parts union build - orrery's face until a
       # launcher opts into planes, exactly as the fleet doctrine demands.
       ORRERY_FACTORY_VEHICLES: "${ORRERY_FACTORY_VEHICLES:-}"
     command:
@@ -108,14 +108,14 @@ services:
     volumes:
       - ${ORRERY_REPO:-.}:/work
       # factory face: this bird's plane stacked OVER the shared build path,
-      # so container-start and every /work-relative law stay path-ignorant.
+      # so container-start and every /work-relative rule stay path-ignorant.
       # The default IS the shared plane: unset env means byte-identical
       # union behavior (compose mounts a directory over itself, a no-op).
       - ${ORRERY_PLANE_CHIEF:-./cfs_mission/mission/build}:/work/cfs_mission/mission/build
     environment:
       HOME: /tmp
       ORRERY_VEHICLE: chief
-      # the craft's boot fence sweeps its recorder's stage unless the door kept
+      # the craft's boot fence clears its recorder's stage unless the door kept
       # it on purpose, and a keep is scoped to the SCENARIO it was seeded for -
       # so the craft has to know what it is booting for, exactly as the world does
       ORRERY_SCENARIO: "${ORRERY_SCENARIO:-/work/sim/scenarios/twin_ops.toml}"
@@ -125,7 +125,7 @@ services:
       ORRERY_ZMQ_CMD_ENDPOINT: "tcp://127.0.0.1:${CHIEF_CMD:-5581}"
       # Contact gate: the flag file is plant equipment - the
       # shell (fleet.sh link-gate) writes it, gs_tcp re-reads it ~1 Hz, and
-      # `down` sweeps it. The boot env is the blunt door for a whole run.
+      # `down` clears it. The boot env is the blunt door for a whole run.
       # fleet.sh exports these per scenario; unset means never armed.
       ORRERY_LINK_GATE: "${ORRERY_LINK_GATE:-}"
       ORRERY_LINK_GATE_FILE: "${CHIEF_LINK_GATE_FILE:-}"
@@ -143,7 +143,7 @@ services:
     volumes: *engine-volumes
     environment:
       <<: *engine-env
-      # the gateway is the other half of the door: same file law, same env
+      # the gateway is the other half of the door: same file rule, same env
       # (fleet.sh link-gate writes one file; both readers re-read it live)
       ORRERY_LINK_GATE: "${ORRERY_LINK_GATE:-}"
       ORRERY_LINK_GATE_FILE: "${CHIEF_LINK_GATE_FILE:-}"
@@ -160,7 +160,7 @@ services:
     working_dir: /work
     volumes:
       - ${ORRERY_REPO:-.}:/work
-      # factory face, same law as chief: its plane at its path, or the union
+      # factory face, same rule as chief: its plane at its path, or the union
       - ${ORRERY_PLANE_DEPUTY:-./cfs_mission/mission/build}:/work/cfs_mission/mission/build
     environment:
       HOME: /tmp
@@ -207,7 +207,12 @@ services:
       - ${ORRERY_STATE:-/tmp/opencode}:/state:ro # probe scenarios live here
       - orrery-bsk-venv:/opt/engine
       - orrery-bsk-eds:/opt/edslink
-    environment: *engine-env
+    environment:
+      <<: *engine-env
+      # Where orrery wrote what renders this world's cameras, when it staged
+      # one: the recorder stamps that into a flight's manifest instead of
+      # naming a renderer it cannot see. Empty means no renderer was staged.
+      ORRERY_RENDERER_RECORD: "${ORRERY_RENDERER_RECORD:-}"
     depends_on:
       sync:
         condition: service_completed_successfully
@@ -217,65 +222,3 @@ services:
       --duration ${ORRERY_DURATION:-600} --zmq ${ORRERY_PACE_ARG---pace}
       ${ORRERY_SIM_EXTRA:-} ${ORRERY_FIT_ARGS:-}
     stop_grace_period: 30s # SIGTERM ends the world at its tick boundary
-
-  # ---- the renderer: the previous renderer paints the world's [[camera]] frames -----------
-  # Profile-gated: an ordinary yard has no camera, and `up` without the
-  # camera profile boots a fleet that renders nothing. scripts/fleet.sh
-  # attaches the profile (and refuses early if the renderer pin's binary has not
-  # been fetched) when the scenario carries [[camera]].
-  #
-  # Three measured laws run this service. The FIRST is patience: the previous renderer IS
-  # the render socket's server (the sim connects OUT, retrying while the
-  # world builds), and the patience build pinned in the renderer pin waits for
-  # the world's first message as long as the world needs - so the renderer
-  # simply starts with the yard. (Stock the previous renderer closed its socket 0.5 s after
-  # the bind, which no service-started world can beat: the first scene
-  # message physically needs a full scan. That window is why this service
-  # once gated on a sentinel; the patch upstream removes the need, and the
-  # lock pins the interim.) The SECOND: no port probe - a listener on 5556
-  # can only be ourselves, and a probe CONNECTION while the world waits
-  # poisons its latch (measured); squatters are swept at the yard door
-  # (scripts/fleet.sh). The THIRD: the player is exec'd DIRECTLY behind a
-  # hand-started Xvfb - the xvfb-run wrapper corrupts the previous renderer's launch
-  # inside a container (measured: the child dies in the first seconds,
-  # and the wrapper outlives it, squatting the socket as a zombie).
-  camera:
-    profiles: ["camera"]
-    image: orrery-viz:dev
-    build:
-      context: ${ORRERY_REPO:-.}/docker
-      dockerfile: viz.Dockerfile
-    container_name: orrery-camera
-    network_mode: host
-    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
-    working_dir: /viz/the previous renderer_Linux
-    volumes:
-      - ${SCENE_DIR:-the renderer unpack/the previous renderer_Linux}:/viz/the previous renderer_Linux:ro # the renderer pin's verified unpack
-    environment:
-      HOME: /tmp
-      ORRERY_VIZ_PORT: "${CHIEF_VIZ:-5556}"
-    depends_on:
-      sync:
-        condition: service_completed_successfully
-    command:
-      - bash
-      - -c
-      - |
-        # NO port probe here, on purpose: the world's REP dials THIS service
-        # (the previous renderer binds the port), so a listener can only ever be ourselves -
-        # and a probe CONNECTION while the world waits poisons its latch.
-        # Squatters are swept at the yard door instead (scripts/fleet.sh).
-        # direct exec behind Xvfb: the wrapper kills the previous renderer's launch here
-        Xvfb :97 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
-        export DISPLAY=:97
-        for ((t = 0; t < 50; ++t)); do
-          [ -e /tmp/.X11-unix/X97 ] && break
-          sleep 0.2
-        done
-        if [ ! -e /tmp/.X11-unix/X97 ]; then
-          echo "camera: Xvfb :97 never came up" >&2
-          exit 1
-        fi
-        exec ./the previous renderer.x86_64 -args -batchmode -noDisplay \
-          "tcp://127.0.0.1:$${ORRERY_VIZ_PORT}"
-    stop_grace_period: 15s

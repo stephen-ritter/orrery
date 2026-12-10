@@ -78,6 +78,6 @@ SCREEN AUTO AUTO 1.0
 
   LABELLINE "the gap between the columns IS the boundary: |difference| rides the gyro bias + noise, never zero"
   LABELLINE "orbit rows: caches hold their own instants - the check aligns epochs; |Δv| visible here rides receiver bias (~cm/s)"
-  LABELLINE "tank rows are the degenerate exhibit: one ledger seen on two wires, sampled not derived - any delta is a sampling bug; silence (never received) means no tank was declared, not an empty one"
+  LABELLINE "tank rows are the degenerate check: one ledger seen on two wires, sampled not derived - any delta is a sampling bug; silence (never received) means no tank was declared, not an empty one"
 
 END

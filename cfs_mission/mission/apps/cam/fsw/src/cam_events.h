@@ -16,6 +16,6 @@
  * own inventory now (bsk_link), and cam writes no manifest to report on.
  * The numbers stay unclaimed - COSMOS decodes old logs by them. */
 #define CAM_SNAP_INF_EID        10 /* shutter pulse accepted and forwarded  */
-#define CAM_SNAP_ERR_EID        11 /* shutter pulse refused (no eye yet)    */
+#define CAM_SNAP_ERR_EID        11 /* shutter pulse refused (no camera yet)    */
 
 #endif /* CAM_EVENTS_H */

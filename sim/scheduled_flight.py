@@ -1,6 +1,6 @@
 """Scheduled-execution acceptance: a command scheduled aboard fires on the world's frame.
 
-Full loop, LOCKSTEP, same rig as the closed loop: the sim owns the clock, so
+Full loop, LOCKSTEP, same loop as the closed loop: the sim owns the clock, so
 "sim time T" is an observable the ground checks against the beacon itself. The
 sequencer is the pristine cFS SC, and the future rides up as ONE table image:
 composed against the EDS dictionary (sim/ats_compose), PUT into /cf over CFDP
@@ -16,7 +16,7 @@ START_ATS. Proven, in order:
 3. a stored image is a complete wire image, checksum included: SC folds every
    entry with the core's 0xFF XOR rule before transmitting, and a failed fold
    skips the command AND aborts the sequence. The composer computes the
-   identical law (sim/ground_probe.cfs_checksum, pinned offline);
+   identical rule (sim/ground_probe.cfs_checksum, pinned offline);
 4. the ATS never time-travels: an entry already in the past at START is
    counted as a skip and never executed - the FCS command counter is the
    wire proof;
@@ -31,7 +31,7 @@ START_ATS. Proven, in order:
 7. a schedule re-tunes the loop live, after the ground has gone silent - the
    satellite executing the future by itself.
 
-Times are absolute sim seconds: the clock law slaves SCT to the frame feed, so
+Times are absolute sim seconds: the clock rule slaves SCT to the frame feed, so
 an ATS tag of N belongs to the frame whose timecode reads N, and bsk_link
 strobes the sequencer's wake on that edge with the frame's physics time - a
 wake the app refuses is not a wake. Offsets and MsgIds read from the same EDS
@@ -96,10 +96,10 @@ def bad_ats_image() -> bytes:
     so this image arrives looking like a CFE table file (magic, name, size all true) and
     dies in SC's validation callback - the refusal the bench demands from the craft's own
     validator, not from the ground. The tag is an honest 10 s (secs=10, frac=0) under the
-    ORRERY tag law; the one lie in the image is the command number, and only the command
+    ORRERY tag rule; the one lie in the image is the command number, and only the command
     number - nothing else about the bytes is ambiguous about what the craft should do.
     """
-    entry = struct.pack("<IHH", 10, 7000, 0) + build_cmd(0x18C8, 0)  # ORRERY law v2 shape
+    entry = struct.pack("<IHH", 10, 7000, 0) + build_cmd(0x18C8, 0)  # ORRERY rule v2 shape
     body = entry + b"\x00" * (ATS_BUFF_BYTES - len(entry))
     head = struct.pack(">8I", 0x63464531, 8, 64, 66, 1, 0, 0, 0)
     head += b"bench malformed ATS".ljust(32, b"\x00")
@@ -125,7 +125,7 @@ def tbl_activate(tbl_cmd: Packet, name: str) -> bytes:
 def tbl_abort(tbl_cmd: Packet, name: str) -> bytes:
     """CFE_TBL ABORT: withdraw a load that is still in progress (TableName[40]).
 
-    Measured law, first flight: a LOAD whose validation FAILS leaves the table
+    Measured rule, first flight: a LOAD whose validation FAILS leaves the table
     waiting on that refused buffer, and the next LOAD is answered
     "load in progress" - which is how a refused table turned into "Start ATS
     Rejected: ATS A Not Loaded". The ground's own recovery is the operator's:
@@ -161,7 +161,7 @@ class ScHk:
         CmdCtr/CmdErrCtr judge what the GROUND asked for; AtsCmdCtr/AtsCmdErrCtr judge what
         the SEQUENCER put on the bus on its own (sc_cmds.c increments AtsCmdCtr on every
         successful CFE_SB_TransmitMsg of a stored entry, and never on a skipped one). The
-        second pair is the only beacon-side witness that the clock was actually strobing sc
+        second pair is the only beacon-side record that the clock was actually strobing sc
         - the link's own wake announcement fires once, before a ground client connects.
         """
         self.cmd = model.wire_get(pkt, ".CmdCtr")
@@ -366,7 +366,7 @@ def main(argv: list[str] | None = None) -> int:
         """Step onto a rung: put its command on the bus, then wait for its words."""
         if stage == "start":
             # START is not in LADDER: it is not a table step, it is the last command this
-            # bench gets to send, and its retry law lives in the "running" branch below.
+            # bench gets to send, and its retry rule lives in the "running" branch below.
             lad.starts += 1
             send(rungs["start"])
             go(log, lad, "running", time.monotonic(), GAP, START_WAIT)
@@ -504,7 +504,7 @@ def main(argv: list[str] | None = None) -> int:
                 break
     finally:
         client.close()
-        # No host staging to sweep: the ground's copies lived in a tempdir and the
+        # No host staging to teardown: the ground's copies lived in a tempdir and the
         # craft's copies are where CFDP put them - the airgap keeps both ends honest.
 
     if not ok:
@@ -561,10 +561,10 @@ def _verify(
     # ledger must be explainable line by line, and flight four measured what the lines are:
     # upstream SC charges a refused Start-RTS to CmdErrCtr (sc_rtsrq.c, the RTS-Disabled
     # branch), the factory ships no RTS tables, and the boot autostart therefore ends with
-    # exactly one error - witnessed on EVS as "Start RTS 001 Rejected: RTS Disabled" at
+    # exactly one error - recorded on EVS as "Start RTS 001 Rejected: RTS Disabled" at
     # sim t~6, AFTER the first housekeeping packet, so it lands in this delta and cannot be
     # assumed into the baseline. Every error is then either the craft's own boot refusal or
-    # a START the bench was refused; an error with neither witness means sc was unhappy on
+    # a START the bench was refused; an error with neither record means sc was unhappy on
     # its own, which is the thing this check exists to catch.
     base = sc_base.cmd if sc_base else 0
     if sc_last.cmd - base != 1:
@@ -581,12 +581,12 @@ def _verify(
             "was unhappy on its own"
         )
 
-    # The sequencer's own ledger, and the beacon's only witness that the wake reached sc:
+    # The sequencer's own ledger, and the beacon's only record that the wake reached sc:
     # sc_cmds.c increments AtsCmdCtr for every stored entry it puts on the bus and never for
     # a skipped one. Four went up, three fired - the FC-200 entry among them, because sc's
-    # law is form and meaning is FCS's refusal below. The link announces its wake on the
+    # rule is form and meaning is FCS's refusal below. The link announces its wake on the
     # first frame, before any ground client connects, so the console carries that word (the
-    # rig greps for it) and these counters are what the wire can prove.
+    # loop greps for it) and these counters are what the wire can prove.
     if sc_last.ats != ATS_FIRES:
         return (
             f"SC AtsCmdCtr {sc_last.ats}: expected {ATS_FIRES} ({ATS_ENTRIES} entries, 1 skipped)"
@@ -598,7 +598,7 @@ def _verify(
     # counts skips at DEBUG ("ATS started, skipped %d commands") - a level a console
     # may not show, with a count and no names - so "the plan ran", "the plan was
     # partly overtaken" and "nothing happened" all looked the same to the operator.
-    # This yard's law: a decision the craft made rides the bus at a delivered level.
+    # Orrery's rule: a decision the craft made rides the bus at a delivered level.
     # The ORRERY graft (SC_ATS_SKIPPED_ROWS_INF_EID, sc_events.h) speaks at
     # INFORMATION and names the ATS and the tags. The count below is cross-checked
     # against ATS_ENTRIES - ATS_FIRES: the voice and the ledger must agree, because a
@@ -628,7 +628,7 @@ def _verify(
     if missing:
         return f"frames without a torque answer: {missing[:5]}"
 
-    # Per-frame law: exactly one gain set fits each torque; the frame where the NEW set
+    # Per-frame rule: exactly one gain set fits each torque; the frame where the NEW set
     # starts fitting is the observed switch, which must sit exactly 35 frames behind the
     # onset (T=95 minus T=60) - the host's quantization cancels, so the schedule's
     # spacing cannot lie.

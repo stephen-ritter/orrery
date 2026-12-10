@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Firmware provenance: refuse to fly a yard this tree did not build.
+# Firmware provenance: refuse to fly an orrery this tree did not build.
 #
 #   scripts/firmware.sh stamp   write the stamp (cfs_mission/build.sh does this
 #                               at the end of every successful build)
@@ -26,7 +26,7 @@
 # an unrendered one is caught twice over - plus the cFS pin in
 # cfs_mission/cfs.lock: the core is fetched, not vendored, so the pin is the
 # fact to record, and moving it is a deliberate act that must re-fleet the
-# yard. Prose is not an input; see provenance_inputs().
+# orrery. Prose is not an input; see provenance_inputs().
 #
 # Escape hatch: ORRERY_ALLOW_STALE=1 flies anyway and SAYS SO on every
 # launch, for the case where the guard is right and you still want the flight.
@@ -35,7 +35,7 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Factory face: ORRERY_VEHICLE aims this guard at
 # ONE bird's plane - `mission/build-<vehicle>/` - exactly as build.sh built it.
-# Unset is the yard's union face, paths and all, byte-for-byte the historic
+# Unset is orrery's union face, paths and all, byte-for-byte the historic
 # behavior. The name is checked before it can touch any path.
 ORRERY_VEHICLE="${ORRERY_VEHICLE:-}"
 if [ -n "$ORRERY_VEHICLE" ] && ! [[ "$ORRERY_VEHICLE" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
@@ -83,7 +83,7 @@ cfs_checkout() {
 #
 #   *.md            prose is not an input. Documentation lives next to the code
 #                   and gets edited far more often than it; grounding the whole
-#                   yard every time a sentence improves would train people to set
+#                   orrery every time a sentence improves would train people to set
 #                   ORRERY_ALLOW_STALE, which is worse than no guard at all.
 #   cfs.lock        the pin is not a file to hash, it is a FACT to name: it
 #                   enters below as `cfs-pin <commit>`, so editing its prose
@@ -98,7 +98,7 @@ provenance_inputs() {
     # thing that has broken build scripts before.
     #
     # The scenario's build fragment (mission_applist.cmake) is not tracked - it
-    # lives exactly as long as the yard (scripts/fleet.sh lands it, sweeps it) -
+    # lives exactly as long as orrery (scripts/fleet.sh lands it, clears it) -
     # but while it exists it decided WHICH APPS got compiled, so it is part of
     # the fact being hashed: an image built for another scenario's list fails
     # the check exactly like stale sources do.
@@ -111,7 +111,7 @@ provenance_inputs() {
                 # A vehicle stamp hashes the organs THAT bird compiles: its
                 # own fragment, required. A missing fragment changes the
                 # input set silently, and a guard that sees less keeps
-                # passing - so this half of the law refuses, loudly.
+                # passing - so this half of the rule refuses, loudly.
                 frag="cfs_mission/mission/orrery_defs/mission_applist_${ORRERY_VEHICLE}.cmake"
                 [ -f "$frag" ] ||
                     die "vehicle stamp needs its fragment $frag - land it with codegen.emit_applist --vehicle"
@@ -163,7 +163,7 @@ provenance() {
 
 # The core on disk is allowed to disagree with the pin only until someone builds
 # against it. Checked at launch because a swapped-out core is invisible in every
-# other signal this yard produces: the binary still boots, and the mission stops
+# other signal this orrery produces: the binary still boots, and the mission stops
 # reproducing somewhere else's machine.
 check_core() {
     local got want

@@ -1,14 +1,14 @@
 """Derived screens: catalog from rows, widgets only from defs.
 
 `codegen/emit_screens.py` writes each vehicle's `carries.txt` from the
-scenario's mounts, the registry rows, and - as the law of what a widget
+scenario's mounts, the registry rows, and - as the rule of what a widget
 may reference - the target's GENERATED defs. Three families of proof:
 
 * the pair catalogs its own mounts (heterogeneity readable on the face),
 * every widget references an item that EXISTS in the defs (the screen
   cannot advertise a widget that would error on open - the
   execute-or-refuse doctrine at the operator layer),
-* a synthetic reel/tape world with nothing named "camera" flights the
+* a synthetic reel/recording world with nothing named "camera" flights the
   whole generator (the amnesia proof), and a mounted row
   whose frame is absent REFUSES rather than draws a quiet hole.
 """
@@ -89,7 +89,7 @@ def test_a_reel_world_forgets_the_camera(tmp_path: Path) -> None:
     """The amnesia proof: unknown row, unknown type, unknown packet - lands.
 
     Nothing in this world is a camera; the recorder line proves the
-    store-capability path is part-agnostic too (the same law, spoken at
+    store-capability path is part-agnostic too (the same rule, spoken at
     the operator layer).
     """
     scen, plugin = _scratch_world(
@@ -149,7 +149,7 @@ name = "g1"
 
 
 def test_missing_defs_refuse(tmp_path: Path) -> None:
-    """No defs = no item law = no screen; the cure names regen_defs.sh."""
+    """No defs = no item rule = no screen; the cure names regen_defs.sh."""
     scen = tmp_path / "world.toml"
     scen.write_text('[[spacecraft]]\nname = "probe"\n', encoding="utf-8")
     with pytest.raises(ScreenDoorError, match=r"regen_defs\.sh"):
@@ -178,7 +178,7 @@ def test_twin_pair_and_the_eye_catalog_their_own_mounts(tmp_path: Path) -> None:
     write_screens(SCENARIOS / "twin_ops.toml", plugin=plugin)  # the real registry
     chief = (plugin / "targets" / "SAT_CHIEF" / "screens" / "carries.txt").read_text()
     deputy = (plugin / "targets" / "SAT_DEPUTY" / "screens" / "carries.txt").read_text()
-    # TWIN-MISSION: both GEO birds carry an eye AND a sized store, so the
+    # TWIN-MISSION: both GEO birds carry a camera AND a sized store, so the
     # camera rows and the recorder line must appear on BOTH - and the sun
     # box reads on both too: every widget below is one row's
     # fact about a mount, never a hand-told story.
@@ -197,7 +197,7 @@ def test_twin_pair_and_the_eye_catalog_their_own_mounts(tmp_path: Path) -> None:
 
 
 def test_every_widget_references_a_real_item(tmp_path: Path) -> None:
-    """THE anti-lie law: each LABELVALUE's packet+item exists in the defs.
+    """THE anti-lie rule: each LABELVALUE's packet+item exists in the defs.
 
     The screen is generated from those files, so a failure here means the
     generator invented a widget - which is precisely the class of operator

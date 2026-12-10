@@ -5,8 +5,8 @@
 #   uv run python -m sim.forge_scenario --scenario sim/scenarios/chief.toml --duration 60
 #
 # Physics deltas from detumble_forge.toml (which stays frozen as the parity
-# witness): actuation moves to the reaction wheels, the scan grid drops to
-# 0.1 s (wheel/sensor reality; the rig ticks on the 1 s control boundaries),
+# record): actuation moves to the reaction wheels, the scan grid drops to
+# 0.1 s (wheel/sensor reality; the loop ticks on the 1 s control boundaries),
 # and the rate knowledge comes from the simulated IMU, not a Python model.
 
 [simulation]
@@ -61,7 +61,7 @@ omega_BN_B = [0.05, -0.04, 0.03]
 # max_torque 2 N m on a 750 kg m^2 bus closes the loop in tens of seconds;
 # momentum capacity J*omega_max = 0.2 * 628 = 125 N m s per axis vs the ~37
 # N m s the detumble from this tumble stores - comfortable, and saturation is
-# still reachable if the law ever demands it (the effector clamps internally).
+# still reachable if the rule ever demands it (the effector clamps internally).
 
 [[spacecraft.effectors]]
 type = "reactionWheels"

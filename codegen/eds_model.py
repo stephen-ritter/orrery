@@ -258,7 +258,7 @@ class Eds:
     # ---- loading -------------------------------------------------------- #
 
     # One typo in NASA's CF EDS, repaired at load time instead of in the
-    # core. Its source is pristine by law (cfs_mission/cfs.lock); this dict
+    # core. Its source is pristine by rule (cfs_mission/cfs.lock); this dict
     # is the mission-side record of the drift, like MODEL_DRIFT_EXCLUSIONS -
     # but here the measured symptom was silence, not mismatch: the value of
     # ``EotTlmTopicId`` closes its ${...} one byte late, so the constant
@@ -685,7 +685,7 @@ def load_eds(cfs_root: Path, mission_def_files: list[Path], extra_files: list[Pa
 
     A mission app package passed in ``extra_files`` SHADOWS the core file of
     the same name (the rule :func:`codegen.eds_sources.all_xml_files` states):
-    the mission rewrites an app's wire law together with its dictionary, and
+    the mission rewrites an app's wire rule together with its dictionary, and
     this runtime model is what every ground decoder builds from - if it still
     read the core's copy, the craft's widened SC_HK row would misparse two
     fields deep while every pinned width still described the old wire.

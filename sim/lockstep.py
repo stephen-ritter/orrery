@@ -1,22 +1,7 @@
 """The orrery lockstep harness: the barrier, the clock, the link sockets.
 
-One check implementation, many plants - and for a fleet, many vehicles
-world: the rig checks ONE world step on an ack from EVERY attached mission
-per container, one channel per vehicle. This module owns everything the
-amendment made load-bearing - the socket farm, the publish-and-check tick,
-the retransmitting barrier handshake with its tripwire counters, and the
-boundary-aware stepping that lets the control period be any integer
-multiple of the sim's scan grid. What a vehicle *is* (hand-written rigid
-body, bskforge TOML build, one body of a multi-vehicle world) is a channel
-of callbacks:
-
-* ``gyro() -> omega``      - what the satellite measures, never truth;
-* ``apply(torque)``        - write the effector command for this frame;
-* ``truth_bytes() -> bytes`` - the ground-only truth frame.
-
-``DetumbleScenario`` and ``ForgeScenario`` are thin plant builders on one
-channel; ``ForgeFleet`` rides N channels on one sim. Two copies of a
-barrier would drift, so there is exactly one copy: this file.
+One world step needs an ack from every attached mission container, one channel
+per vehicle: gyro() measures, apply_torque() writes, truth_bytes() reports.
 """
 
 from __future__ import annotations
@@ -78,7 +63,7 @@ TOPIC_TRUTH_CONTACT = b"TRUTH_CONTACT"
 # chatter, so it joins the barrier constants rather than OBSERVER_TOPICS, and
 # its EDS container has no TopicId: no MsgId, no ground def, no beacon.
 TOPIC_FIT = b"FIT"
-# Observability topics the rig may publish: the landed bsk_link rows
+# Observability topics the loop may publish: the landed bsk_link rows
 # of registry/parts.toml - the same table the spacecraft's generic consumer
 # reads, so sim and flight software can never disagree about which parts
 # exist. The constants above stay hardcoded on purpose: SENSOR/ACK/CMD are
@@ -103,12 +88,12 @@ ACK_TIMEOUT_S = 10.0
 # measured here: the mission's SUB connects before the sim's PUB exists, so
 # frame 1 dies exactly when a lockstep run needs it most. Retransmission makes
 # the barrier a real handshake (shout until the shout lands), and fcs answers a
-# repeat frame idempotently, so control-law runs and counters stay once-per-
+# repeat frame idempotently, so control-rule runs and counters stay once-per-
 # frame. Mid-run this also lets a mission RESTART heal the check within the ack
 # timeout instead of dooming the run.
 #
 # Retransmission heals a LATE subscriber; it cannot heal an EARLY one, measured
-# with the FIT probes: when the craft dials a port whose listener has
+# with the FIT probes: when the craft connects a port whose listener has
 # already exited, the kernel completes the connect into a dead backlog - the
 # SUB believes itself connected forever, libzmq never re-attaches, and the
 # re-shout has no peer to reach: a green-booting craft receiving nothing,
@@ -191,8 +176,8 @@ def trajectory_sha256(rate_history: list[tuple[float, float]]) -> str:
     NOT the trajectory: the name is legacy, the input is ``(sim_time_s,
     |omega_measured|)`` per tick - time and rate, nothing else. Position,
     orbit velocity and attitude angles NEVER enter this hash. That scope is a
-    measured law, not a preference: the deputy's digest held across an orbit
-    change - correct behavior for a cadence witness, a lie for a trajectory one.
+    measured rule, not a preference: the deputy's digest held across an orbit
+    change - correct behavior for a cadence record, a lie for a trajectory one.
     Two seeded runs on the
     same binary MUST print the same digest - single-scan stepping in the
     caller's thread makes the cadence a pure function of the seed, with no
@@ -217,7 +202,7 @@ def bind_link(
 
     The PULL on ``cmd_endpoint`` carries flight software's torque frames AND
     the lockstep barrier acks (topics ``CMD``/``ACK``, dispatched in
-    ``LockstepRig._await_barrier``); standalone runs leave it idle. The rig
+    ``LockstepRig._await_barrier``); standalone runs leave it idle. The loop
     publishes the torque it actually applied on ``echo_endpoint``, so a test or
     a human watches exactly what Basilisk felt, in either mode.
     """
@@ -238,7 +223,7 @@ def bind_link(
 class RigChannel:
     """One gated vehicle in the world: its callbacks and its link sockets.
 
-    The frame counter and the clock belong to the WORLD (the rig); the
+    The frame counter and the clock belong to the WORLD (the loop); the
     counters and histories belong to a channel - whose check shouted,
     stalled, or answered is a per-vehicle fact, and a fleet run reports
     them side by side.
@@ -251,13 +236,13 @@ class RigChannel:
     kp: np.ndarray
     # The contact rung's second truth frame (optional): published every tick
     # on the truth socket under TOPIC_TRUTH_CONTACT when set. Ground-only,
-    # telemetry-only, physics-neutral - the same PUB drop law as the state
+    # telemetry-only, physics-neutral - the same PUB drop rule as the state
     # frame. A vehicle referencing no station has no provider and no frames.
     truth_contact_provider: Callable[[], bytes] | None = None
     # Registry-driven observability: one provider per registered
     # topic, publish order = insertion order (determinism: the digest
     # ledger depends on the world never racing itself). A provider may
-    # return one payload or a LIST of them: a multi-instance row (N eyes)
+    # return one payload or a LIST of them: a multi-instance row (N cameras)
     # rides its topic once per instance, in the provider's order. Keys must
     # be landed registry rows' topics - see __post_init__.
     observers: dict[str, Callable[[], bytes | list[bytes]]] = field(default_factory=dict)
@@ -269,9 +254,9 @@ class RigChannel:
     fit_provider: Callable[[], bytes] | None = None
     # The camera config door: called with each decoded CamConfig
     # the instant it arrives, between ticks - the module write lands at the
-    # next Basilisk update by the sim's own law (camera.cpp re-reads its
+    # next Basilisk update by the sim's own rule (camera.cpp re-reads its
     # fields every tick, proven by an early spike). ``None`` means this
-    # vehicle has no commanded eye; a config for it is decoded, counted, and
+    # vehicle has no commanded camera; a config for it is decoded, counted, and
     # dropped - visible in the exit report, never silently absorbed.
     cam_sink: Callable[[CamConfig], None] | None = None
     # The burn door: called with each decoded BurnCommand the instant it
@@ -303,7 +288,7 @@ class RigChannel:
 
 
 class LockstepRig:
-    """The tick/barrier/stepper half of a orrery scenario.
+    """The tick/barrier/stepper half of an orrery scenario.
 
     A scan of the sim is the metronome; a tick is what happens AFTER the scan
     lands on a control boundary: for every channel measure with ``gyro`` and
@@ -312,7 +297,7 @@ class LockstepRig:
     (or zero - a disabled loop is inert, frame-matched), and only then let
     the next scan exist. One world step therefore needs one ack from every
     mission container; a dead container stalls the world, loudly.
-    In standalone mode the barriers are absent and each internal law
+    In standalone mode the barriers are absent and each internal rule
     ``-kp * omega`` closes its own loop.
     """
 
@@ -387,7 +372,7 @@ class LockstepRig:
         # the labeled clock's origin (see sim_time_s): label-only, physics-blind
         self.time_origin_s = float(time_origin_s)
         # The awake clock: monotonic time with frozen intervals subtracted.
-        # ``docker pause`` (the fit report's freeze leg) stops THIS process
+        # ``docker pause`` (the fit report's freeze run) stops THIS process
         # while the wall clock keeps running; a deadline or a pacer billed on
         # the wall executes on the world for time it was never given - the
         # ack watchdog then shot down a thaw every satellite had survived.
@@ -469,7 +454,7 @@ class LockstepRig:
         """GCD of every task rate, or 0 when the sim does not expose tasks.
 
         0 means "trust the plant builder": hand-written scenarios register a
-        single task at the control period, which is the pre-rig behaviour.
+        single task at the control period, which is the pre-loop behaviour.
         """
         rates = [
             int(task.TaskData.TaskPeriod) for task in (getattr(self.sim, "TaskList", None) or [])
@@ -488,7 +473,7 @@ class LockstepRig:
         integrates from zero, every dt is unchanged, but every consumer of
         the timecode - the craft's MET sync, the sensor frames, the truth
         row - reads a world that started at the origin. With the default 0
-        nothing anywhere moves; the offset exists so a bench can witness an
+        nothing anywhere moves; the offset exists so a bench can record an
         ATS tag months into a mission without the bench months of wall clock
         (the fire receipt), and pace/elapsed math must use
         ``sim_time_s - time_origin_s``, never the bare label.
@@ -540,15 +525,15 @@ class LockstepRig:
         libzmq considers the peer established, and the re-shout reaches no
         one (: boots green, receive zero, stall frame 1).
         Only the listener can break that phantom peer, by existing before
-        the dial. So the world binds first and waits for the craft to knock:
+        the connect. So the world binds first and waits for the craft to knock:
         a monitor on the sensor listener reports ACCEPTED + HANDSHAKE_SUCCEEDED
         per peer - a real, ZMTP-verified connection, not a kernel backlog
         maybe. One proof per vehicle, in channel order: a fleet whose first
-        craft answers is a fleet whose listener existed before any dial, and
+        craft answers is a fleet whose listener existed before any connect, and
         the remaining crafts' re-shouts are the barrier's own healing. A
         timeout is not fatal - the tick proceeds and the barrier stalls
         loudly with its named message - but it prints first, because "the
-        world waited 90 s and nobody dialed" is the sentence an operator needs.
+        world waited 90 s and nobody connected" is the sentence an operator needs.
         """
         for ch in self.channels:
             sensor = ch.sockets.get("sensor")
@@ -609,7 +594,7 @@ class LockstepRig:
         While waiting, the sensor frame is RE transmitted every ``ack_retry_s``
         (ZMQ's first-frame-eaten-by-subscription-handshake makes a bare single
         publish deadlock the very first tick); ``fcs`` answers repeats without
-        re-running the law, so retransmission costs nothing but saves the run.
+        re-running the rule, so retransmission costs nothing but saves the run.
 
         Ordering is load-bearing and real: fcs publishes torque{N} before
         StepAck{N}, both ride the one PUSH socket, and ZeroMQ preserves order
@@ -650,14 +635,14 @@ class LockstepRig:
                 if topic == TOPIC_CAM:
                     # Fire-and-forget: apply the config, keep
                     # waiting at the gate. A camera answer must never open a
-                    # physics barrier - that law survived from v1 unchanged.
+                    # physics barrier - that rule survived from v1 unchanged.
                     cfg = decode_cam_config(body)
                     ch.cam_configs += 1
                     if ch.cam_sink is not None:
                         ch.cam_sink(cfg)
                     continue
                 if topic == TOPIC_BURN:
-                    # The same fire-and-forget law as CAM - a burn answer
+                    # The same fire-and-forget rule as CAM - a burn answer
                     # never opens a barrier - but apply-ONCE physics: this
                     # frame buys the next tick only, never a held state.
                     burn = decode_burn_command(body)
@@ -718,7 +703,7 @@ class LockstepRig:
             # subscription, or into a run whose craft has not booted yet (the
             # 10 s barrier deadline is shorter than a craft boot - the world
             # must not be the first to give up): gate it. The env knob exists
-            # for the harness tests, which dial before they tick.
+            # for the harness tests, which connect before they tick.
             wait_s = float(os.environ.get("ORRERY_FIRST_TICK_WAIT_S", SUBSCRIBER_WAIT_S))
             if wait_s > 0:
                 self._await_subscribers(wait_s)
@@ -753,7 +738,7 @@ class LockstepRig:
                     # instant as the sensor frame,
                     # on the same socket, and NO check waits for it - fcs never
                     # sees knowledge through this path. Knowledge flows,
-                    # physics stays gated. A multi-instance row (an eye per
+                    # physics stays gated. A multi-instance row (an camera per
                     # frame) rides its topic once per payload, in order.
                     sampled = provider()
                     for payload in sampled if isinstance(sampled, list) else [sampled]:
@@ -899,7 +884,7 @@ class LockstepRig:
 def install_stop_handlers(rig: LockstepRig) -> None:
     """End a perpetual run on Ctrl-C (SIGINT) or service stop (SIGTERM).
 
-    The handler only raises the rig's stop flag - honored at the next
+    The handler only raises the loop's stop flag - honored at the next
     control boundary, after every container has acked - so ``fleet.sh down``
     (SIGTERM) and an operator's Ctrl-C both end the world the way a finite
     run ends it: complete tick, clean sockets, digest printed. A run stuck

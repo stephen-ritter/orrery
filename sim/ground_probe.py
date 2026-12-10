@@ -1,21 +1,7 @@
 """Ground-client test driver: a COSMOS-role client against the gs_tcp gateway.
 
-Proves the generic gateway end to end with zero per-message ground code:
-streams raw CCSDS telemetry out of cFS on the BEACON port (:5050), injects an
-OBC NOOP built from the EDS model on the COMMAND port (:5051), and verifies
-both the EVS event packet and the OBC command counter increment in live
-telemetry. Then the negative half: the same NOOP written to the beacon port
-must change nothing — no counter move, and an EVS complaint — because the
-gateway accepts commands on the uplink port only. Offsets and MsgIds come
-from codegen/eds_model, the same source the COSMOS defs and gs_tcp table use.
-
-(The witness was the bundle's HK app until the prebaked purge
-retired it; the mission's own OBC housekeeping took over - same shape, and
-closer to what an operator actually commands.)
-
-Wire format note: CCSDS primary header + cFS time header are big-endian
-(the message module encodes them); application payload fields are C struct
-memory, i.e. target-native = little-endian on the x86 native build.
+Streams telemetry on beacon :5050 and injects an EDS-built OBC NOOP on
+command :5051, checking EVS and the counter; beacon-port commands are refused.
 """
 
 from __future__ import annotations
@@ -39,18 +25,10 @@ GS_TCP_STRAY_RX_EID = 8  # gs_tcp_events.h GS_TCP_STRAY_RX_ERR_EID
 def cfs_checksum(header_and_body_wo_checksum: bytes) -> int:
     """The cFE command checksum: 0xFF XOR-folded over the packet, the byte that makes it 0.
 
-    Not the classic longitudinal sum. The pinned core computes
-    `chksum = 0xFF; for byte in packet: chksum ^= byte` (cfe_msg_sechdr_checksum.c) and a
-    stored image is valid when that fold lands on 0 - which is the same byte the law above
-    writes. The distinction was measured, not read: the first ATS flight carried
-    every composed entry with a sum-law checksum, and sc folded each one at the fire,
-    refused it - "ATS Command Failed Checksum: Command #4 Skipped" - and aborted the
-    sequence. Upstream's own staged image is the witness: SC_NOOP by SC (0x18A9) is
-    `18 a9 c0 00 00 01 00 8f`, and 0xFF^0x18^0xa9^0xc0^0x00^0x00^0x01^0x00 = 0x8f.
-
-    A stored image is the one command the craft judges on its own, later, without a
-    ground station in the loop - so this byte is not decoration, and the ground has to
-    compute the identical law or the sequencer silently refuses the mission's future.
+    The pinned core computes `chksum = 0xFF; for byte in packet: chksum ^= byte`
+    (cfe_msg_sechdr_checksum.c), and a stored image is valid when the fold
+    lands on 0. A stored ATS image is judged at the fire with no ground
+    station in the loop, so the ground must compute the identical rule.
     """
     chksum = 0xFF
     for byte in header_and_body_wo_checksum:
@@ -72,22 +50,11 @@ def build_cmd(msgid: int, funccode: int, payload: bytes = b"", seq: int = 0) -> 
 class GroundClient:
     """Length-framed CCSDS over TCP, speaking to the gs_tcp gateway.
 
-    Two connections, mirroring the satellite: telemetry arrives on the beacon
-    port, commands leave on the uplink port.
-
-    Every command leaving this class carries the ground command count
-    (`sim/gcc_link.py`): four bytes ahead of the frame, stamped here and
-    nowhere else, one counter per session. That is the single point the law
-    depends on - the count
-    is stamped AT SEND, the only moment the ground knows it sent - and
-    `tests/test_uplink_chokepoint.py` is what keeps it the single point.
-
-    The counter starts at 1 for a new session and counts up. A *reconnect* therefore
-    restarts it while the vehicle remembers the last count it heard: that is not a
-    bug to hide, it is the failure resync exists for. The cure is explicit by
-    ruling - pass ``resync_msgid`` (the EDS's GS_TCP_RESYNC msgid) or call
-    ``resync()`` yourself; a session that says nothing is a session guessing, and
-    the vehicle refuses guessers.
+    Telemetry arrives on the beacon port, commands leave on the uplink port.
+    Every command carries the ground command count (`sim/gcc_link.py`): four
+    bytes ahead of the frame, stamped here and nowhere else, one counter per
+    session. A new session starts at 1; reconnecting to a live craft needs
+    ``resync_msgid`` or an explicit ``resync()`` call.
     """
 
     def __init__(
@@ -105,11 +72,9 @@ class GroundClient:
         self._buf = b""
         self.gcc = 0  # the last count stamped on this session; 0 means "not yet"
         if resync_msgid is not None:
-            # The opt-in the ruling named: a session that reconnects to a live
-            # craft ANNOUNCES itself instead of silently restarting at 1. The
-            # default stays silent-on-connect because a second hand guessing at
-            # the counter must be REJECTED - the accident the rung exists to
-            # prevent, not a bug to route around.
+            # A session that reconnects to a live craft announces itself
+            # rather than silently restarting at 1. The default stays silent,
+            # so an unexpected second ground is refused.
             self.resync(resync_msgid)
 
     def close(self) -> None:
@@ -137,9 +102,9 @@ class GroundClient:
     def send_packet(self, data: bytes) -> None:
         """Inject one complete CCSDS command packet (uplink port), counted.
 
-        The prefix is prepended here and not inside `build_cmd`, so every command
-        definition, checksum and stored ATS row stays byte-identical: the count rides
-        outside the frame it labels.
+        The prefix is prepended here, not inside `build_cmd`: the count rides
+        outside the frame it labels, so command definitions, checksums and
+        stored ATS rows stay byte-identical.
         """
         self.gcc = (self.gcc + 1) & gcc_link.MAX_COUNTER
         self.cmd.sendall(gcc_link.stamp(self.gcc) + data)
@@ -147,13 +112,10 @@ class GroundClient:
     def resync(self, msgid: int) -> int:
         """Announce this session's counter as the vehicle's new baseline.
 
-        The frame is an ordinary stamped command - it leaves through
-        ``send_packet``, so the door law holds and the announcement itself is
-        numbered - but the vehicle treats GS_TCP_RESYNC as exempt: its tag
-        BECOMES vcc, and this session's next frame (gcc + 1) lands. Returns the
-        count announced, because the bench that heals should say what it healed
-        to. The WARNING the craft fires names old and new; the pair is the
-        receipt.
+        The frame leaves through ``send_packet``, so it is stamped and
+        numbered like any other; the vehicle treats GS_TCP_RESYNC as exempt:
+        its tag BECOMES vcc and this session's next frame (gcc + 1) lands.
+        Returns the count announced.
         """
         self.send_packet(build_cmd(msgid, 0))
         return self.gcc
@@ -161,23 +123,17 @@ class GroundClient:
     def send_replay(self, data: bytes, counter: int) -> None:
         """Write the same frame again under the count it already carried.
 
-        The ONLY way a bench can prove the door refuses a duplicate: a real
-        retransmission is the same four bytes plus the same frame, and nothing
-        on the ground is allowed to invent that by re-calling send_packet
-        (which would advance the counter - the whole point). Never touches
-        self.gcc; named in the test that guards the door; nothing in a mission
-        plan should ever call it.
+        A bench-only door: it proves the craft refuses a duplicate, since
+        nothing else may invent one by re-calling send_packet. Never touches
+        self.gcc; nothing in a mission plan should call it.
         """
         self.cmd.sendall(gcc_link.stamp(counter) + data)
 
     def send_unstamped(self, data: bytes) -> None:
         """Write a command frame with NO ground count, on purpose.
 
-        This exists for one reason: a bench has to be able to prove the vehicle
-        *notices* an unstamped ground, the same way `send_on_beacon` exists to prove
-        the beacon refuses. It is the door's second and only other outlet, it is
-        named in the test that guards the door, and nothing in a mission plan should
-        ever call it.
+        A bench-only door: it proves the vehicle notices an unstamped ground.
+        Nothing in a mission plan should call it.
         """
         self.cmd.sendall(data)
 
@@ -227,8 +183,7 @@ def main() -> int:
                 counter_after = value
 
         if not sent:
-            # hold the NOOP until a counter baseline is on the books (firing
-            # blind left counter_before None)
+            # hold the NOOP until a counter baseline is on the books
             if counter_before is not None and len(seen_msgids) >= 3:
                 client.send_packet(build_cmd(obc_cmd.msgid, OBC_NOOP_FC))
                 sent = True
@@ -244,8 +199,8 @@ def main() -> int:
                 noop_event = True
                 print(f"EVS event via TCP: [{app}/{eid}] {text}")
 
-    # Negative half: the beacon port is a beacon. A command written there must
-    # not reach the bus - the counter must freeze and EVS must complain once.
+    # Negative half: a command written to the beacon port must not reach the
+    # bus - the counter freezes and EVS complains once.
     stray_complaint = False
     stray_freeze_checked = False
     if counter_after is not None:

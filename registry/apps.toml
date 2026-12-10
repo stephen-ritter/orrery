@@ -1,65 +1,20 @@
-# orrery app inventory - what the core is allowed to wake, and on whose word.
-#
-# One [[app]] row per module the ES startup table can name, in boot order
-# (the startup file IS an order: ES starts apps as it reads them). The
-# startup generator (codegen/emit_startup.py) reads this file plus the parts
-# registry's fsw_apps fields to answer one question per vehicle: which apps
-# does this scenario's declaration wake? Everything here is one visible
-# sentence; the fallback table the image installs is pinned equal to the
-# all-parts union by tests/test_startup_table.py - two sources of one
-# grammar, checked against each other.
+# orrery app inventory: what the core wakes, and on whose word.
+# One [[app]] row per module the ES startup table can name, in boot order -
+# ES starts apps as it reads them. codegen/emit_startup.py plus the parts
+# registry's fsw_apps fields decide which rows a scenario wakes.
 #
 # Field notes:
-#   class       the ES entry type: CFE_APP or CFE_LIB (drivers/tasks would
-#               be legal too; this fleet has none yet).
-#   entry       the module's entry symbol; short    its ES short name;
-#               priority/stack/flags/load ride the startup record verbatim -
-#               the values the yard has always booted with.
-#   when        "baseline"  = the vehicle's plumbing: every vehicle, every
-#                            scenario, by declaration instead of by comment.
-#               "declared"  = payload authority: wakes only on a vehicle
-#                            whose scenario mounts a part whose fsw_apps
-#                            names this app (registry/parts.toml).
-#   eds_packages  the EDS package names this app owns (the target_app on a
-#               generated ground definition). The ground-scope generator
-#               (codegen/eds2cosmos --scope-scenario) cuts a vehicle's
-#               dictionary with it: no command for an app that vehicle never
-#               wakes. CFE_* packages belong to the core and are nobody's to
-#               scope away; a packet whose package no app owns is a door
-#               refusal, not a silent pass.
-#   requires    entailments: apps this one needs awake on the same bus.
-#   shipped_with  "core" = built by the core or the per-CPU lists (sch_lab,
-#               the assert lib): present on every image whatever
-#               the scenario says, outside the scenario's build fragment
-#               (codegen/emit_applist). Absent = the mission builds it, and
-#               the scenario's wake list decides whether it exists at all.
-#               The generator refuses an unsatisfiable wake list with a
-#               named sentence - "you asked for the manifest but no
-#               file-transfer engine" is a door, not a segfault.
-#
-# The grammar law this file obeys: cFE's startup parser knows commas as
-# field delimiters, ';' as end-of-record, and '!' as end-of-file - it has NO
-# comments. This registry is the comment-free file's comment-bearing twin.
-#
-# --- the prebaked-app purge --------------------------------------------------
-#
-# This inventory once carried thirteen modules the yard never spoke to: hk hs
-# lc mm sc md ds cs fm ci_lab to_lab sample_app sample_lib. An audit of every
-# bench, probe, test, screen and doc found ZERO live consumers - not one send
-# to their commands, not one listener to their telemetry. Each role was
-# already rebuilt where the mission needs it: gs_tcp is the uplink (ci_lab)
-# and the beacon (to_lab), SPS is the stored-command service (sc), obc_hk is
-# the health observer (hs, hk), and CF plus the bsk_link store move the files
-# (fm, ds, mm, md). The labs and samples were the cFS demo organ: 13 tasks
-# booted, ~22 boot tables parsed, half the ground command dictionary (31 of
-# 63 packets) and 55% of the SPS schedulable rows served nobody.
-#
-# Retirement is total, on the FC 1 precedent: no optional tier was invented,
-# the rows leave the registry, their bundle EDS packages leave the defs, and
-# their MIDs and event IDs go unclaimed - old logs still decode, and if a
-# watchdog law ever needs HS, the row comes back and git remembers it was
-# here. Half-measures cannot sneak in: a registry row owns its EDS packages,
-# so a dropped row orphans packets the ground-scope door REFUSES to build.
+#   when          "baseline" = the vehicle's plumbing, woken on every vehicle;
+#                 "declared" = payload authority, woken only on a vehicle whose
+#                 scenario mounts a part whose fsw_apps names this app.
+#   eds_packages  the EDS packages this app owns. The ground-scope generator
+#                 (codegen/eds2cosmos --scope-scenario) cuts a vehicle's
+#                 dictionary with it: no command for an app that vehicle never
+#                 wakes, and a packet no app owns is a build refusal.
+#   requires      apps this one needs awake on the same bus.
+#   shipped_with  "core" = present on every image whatever the scenario says
+#                 (codegen/emit_applist); absent = the scenario's wake list
+#                 decides whether the app exists at all.
 
 schema_version = 1
 
@@ -116,13 +71,9 @@ when = "baseline"
 eds_packages = ["OBC"]
 
 # --- the payload authorities: woken by declaration ---------------------------
-#
-# cam sits where the yard has always booted it (priority 68, ahead of
-# cf_tcp), and a declared flight's table must stay byte-equivalent in MEANING
-# to the table that earned the digests.
-# Its entailments: the store's request path answers through CF and the PDU
-# bridge - ask for the manifest without them and the promise is a lie, so
-# the door says so at boot time, not at request time.
+# cam's entailments: the store's request path answers through CF and the PDU
+# bridge, so an unsatisfiable wake list is refused at boot, not at request
+# time.
 
 [[app]]
 name = "cam"
@@ -154,9 +105,6 @@ short = "GS_TCP"
 priority = 60
 stack = 65536
 when = "baseline"
-# The ground command count gave the bridge a packet set of its own: the row it answers
-# with and the two commands it obeys. Before that it really owned no EDS -
-# the scope door now says so rather than letting GS_TCP_VCC_TLM roam unclaimed.
 eds_packages = ["GS_TCP"]
 
 [[app]]
@@ -169,24 +117,11 @@ stack = 131072
 when = "baseline"
 eds_packages = ["CF"]
 
-# The purge's own clause invoked here: "the row comes back and git remembers it
-# was here". The stored-command arc decided to fly
-# pristine upstream SC rather than grow SPS into a sequencer, so the row
-# returns with its bundle EDS package (the ground dictionary grows SC's own
-# packets). It boots LAST, the way the prebaked era booted it: the executor
-# of stored commands comes up only after every organ it will command is
-# listening. The wake law is mission-authored: the link sends SC its own 8-byte
-# wakeup once per frame, right after slaving the clock to that frame's timecode
+# SC boots LAST: the executor of stored commands comes up only after every
+# app it will command is listening. The link sends SC its own 8-byte wakeup
+# once per frame, right after slaving the clock to that frame's timecode
 # (bsk_link.c BSK_Link_WakeSequencer), so whole-second ATS tags fire on frame
-# boundaries. SC's seats stay upstream's - the flight measures why a borrowed
-# seat fails: sc measures its wakeup struct and refuses a frame that is not one.
-#
-# And the clause now runs the other way: with SC flying, sps was retired the
-# same total way - the row leaves the registry, its EDS
-# package leaves the defs, its MIDs go unclaimed and unrecycled. The purge's
-# "SPS is the stored-command service" line above stands as what the audit
-# believed that day; the service moved, and it moved to pristine upstream
-# code this mission does not patch.
+# boundaries. SC checks its wakeup struct and refuses a frame that is not one.
 [[app]]
 name = "sc"
 class = "CFE_APP"

@@ -1,12 +1,8 @@
-"""The compose fan-out is derived, refused, and byte-identical.
+"""The compose overlay for added vehicles is derived, refused on bad names, and
+byte-identical on the canonical set.
 
-`codegen/compose_fleet.py` decides which birds a scenario adds to the
-services compose.yml already writes by hand. Three laws, three test
-families: canonical scenarios gain NOTHING (the byte-identical law -
-`twin_ops` composes the graph it always did); a stranger's pair is chief's
-exact shape with name and truth-instance swapped (a generated bird must
-not be a cheaper citizen); and bad names are refused at the door with a
-sentence, not discovered as an empty docker log.
+Canonical scenarios gain no overlay; an added vehicle gets chief's exact shape
+with name and truth-instance swapped; bad names are refused with a message.
 """
 
 from __future__ import annotations
@@ -38,13 +34,11 @@ def _scenario(tmp_path: Path, *names: str) -> Path:
 
 
 def _overlay_doc(scenario: Path) -> dict:
-    """Parse the overlay the way compose will see it: ALIVE BESIDE the template.
-
-    The generated services borrow compose.yml's YAML anchors
-    (`*engine-volumes`, `*engine-env`); docker compose parses the `-f` list
-    into one document stream, so anchors cross the file boundary. The test
-    mirrors that merge exactly - concatenating in `-f` order and loading it
-    as one YAML document - which also proves the anchors are real.
+    """Parse the overlay beside compose.yml the way docker compose will see it.
+    
+    The generated services borrow compose.yml's YAML anchors (`*engine-volumes`,
+    `*engine-env`); docker compose parses the `-f` list into one document stream,
+    so anchors cross the file boundary. This mirrors that merge in `-f` order.
     """
     text = overlay_text(scenario_vehicles(scenario))
     assert text, "expected an overlay for a stranger scenario"
@@ -53,7 +47,7 @@ def _overlay_doc(scenario: Path) -> dict:
 
 
 def test_canonical_scenarios_gain_no_overlay() -> None:
-    """The byte-identical law: what compose.yml names stays compose.yml's."""
+    """Vehicles that compose.yml already names gain no overlay."""
     for name in ("twin_ops.toml", "chief.toml", "camera_ops.toml"):
         scen = SCENARIOS / name
         assert overlay_text(scenario_vehicles(scen)) == "", f"{name}: gained an overlay"
@@ -67,13 +61,10 @@ def test_write_overlay_lands_nothing_for_the_union_fleet(tmp_path: Path) -> None
 
 
 def test_a_stranger_gains_exactly_chiefs_shape(tmp_path: Path) -> None:
-    """Generated citizenship is not second-class: same keys, same law.
-
-    Comparing the generated `sparrow` block against compose.yml's own chief
-    block (names substituted) is the pin: when chief's shape grows, this
-    test fails until the generator grows with it - a silent divergence
-    between the hand-written and generated birds is exactly what the
-    overlay must never become.
+    """A generated vehicle gets chief's exact shape, names substituted.
+    
+    The generated block is compared against compose.yml's own chief block: when
+    chief's shape grows this test fails until the generator grows with it.
     """
     scen = _scenario(tmp_path, "chief", "sparrow")
     doc = _overlay_doc(scen)
@@ -91,7 +82,7 @@ def test_a_stranger_gains_exactly_chiefs_shape(tmp_path: Path) -> None:
 
 
 def test_truth_gateway_gets_the_block_index(tmp_path: Path) -> None:
-    """The gateway's --instance IS the port slot; block order decides it."""
+    """The gateway's --instance is the port slot; the scenario's vehicle order fixes it."""
     scen = _scenario(tmp_path, "chief", "deputy", "sparrow")
     doc = _overlay_doc(scen)
     cmd = doc["services"]["truth-sparrow"]["command"]
@@ -99,11 +90,11 @@ def test_truth_gateway_gets_the_block_index(tmp_path: Path) -> None:
 
 
 def test_the_overlay_names_the_env_the_launcher_exports(tmp_path: Path) -> None:
-    """One port authority: the bird reads <NAME>_BEACON, as fleet.sh exports it."""
+    """One port authority: the vehicle reads <NAME>_BEACON, as fleet.sh exports it."""
     text = overlay_text(scenario_vehicles(_scenario(tmp_path, "sparrow")))
     for var in ("SPARROW_BEACON", "SPARROW_UPLINK", "SPARROW_SENSOR", "SPARROW_CMD"):
         assert f"${{{var}:-}}" in text, f"overlay lost the launcher's {var}"
-    assert "ORRERY_PLANE_SPARROW" in text  # the plane law, same scheme as chief
+    assert "ORRERY_PLANE_SPARROW" in text  # the plane mount, same scheme as chief
 
 
 @pytest.mark.parametrize(
@@ -118,27 +109,27 @@ def test_the_overlay_names_the_env_the_launcher_exports(tmp_path: Path) -> None:
     ],
 )
 def test_bad_names_refuse_with_a_sentence(tmp_path: Path, name: str, phrase: str) -> None:
-    """Reserved, illegal and collision names all die at the door, naming the why."""
+    """Reserved, illegal, and collision names are refused at the door, each with a reason."""
     scen = _scenario(tmp_path, name)
     with pytest.raises(ValueError, match=phrase):
         unknown(scenario_vehicles(scen))
 
 
 def test_a_digit_first_name_is_a_legal_bird(tmp_path: Path) -> None:
-    """`9lives` starts with a digit yet names a sane container: it flies."""
+    """`9lives` starts with a digit and still names a legal service."""
     strangers = unknown(scenario_vehicles(_scenario(tmp_path, "9lives")))
     assert [v.name for v in strangers] == ["9lives"]
 
 
 def test_the_cli_is_a_door_not_a_crash(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
-    """fleet.sh grades the exit code: refusal is REFUSE, with the cure on stderr."""
+    """Refusal exits REFUSE and prints the cure on stderr, as fleet.sh expects."""
     scen = _scenario(tmp_path, "world")
     assert main(["--scenario", str(scen)]) == REFUSE
     assert "machinery" in capsys.readouterr().err
 
 
 def test_a_stranger_alone_still_flies_the_law(tmp_path: Path) -> None:
-    """A one-bird scenario (the first bird) is a legal fleet: overlay, no refusals."""
+    """A single added vehicle is a legal fleet: overlay written, no refusals."""
     scen = _scenario(tmp_path, "sparrow")
     strangers = unknown(scenario_vehicles(scen))
     assert [v.name for v in strangers] == ["sparrow"]
@@ -146,7 +137,7 @@ def test_a_stranger_alone_still_flies_the_law(tmp_path: Path) -> None:
     assert doc["services"]["sparrow"]["environment"]["ORRERY_VEHICLE"] == "sparrow"
     dest = tmp_path / "out" / "fleet.yml"
     assert write_overlay(scen, dest) == dest
-    # bytes-stable: the second call rewrites nothing
+    # byte-stable: the second call rewrites nothing
     before = dest.read_bytes()
     assert write_overlay(scen, dest) == dest
     assert dest.read_bytes() == before

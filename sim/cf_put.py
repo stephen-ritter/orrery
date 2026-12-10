@@ -1,45 +1,9 @@
-"""Ground-side CFDP PUT: hand the craft a file over the air it already has.
+"""Ground-side CFDP PUT: hand the craft a file over the link it already has.
 
-The ATS arc needs a composed table image inside the craft's /cf, and CFDP is
-the mission's existing file path - the downlink feature proves it one way,
-this module is the upload half of the same pipe. The vendor engine behind
-``CFDP_INT`` answers ``POST /cfdp/put``; these are the laws this yard measured
-for it, not the CCSDS 727.0 textbook:
-
-1. **The destination is the sender's to name.** CF stores what it is told and
-   enforces nothing, so "files land under /cf, one directory deep" is a rule
-   the GROUND writes - here, because the mission's tables live there flat.
-2. **A file name is 19 characters.** ``OS_MAX_FILE_NAME`` is 20 with its NUL,
-   and OSAL checks at the MOVE, after the whole file is received and
-   checksummed: error ``-104`` beside ``DATA_COMPLETE`` means the bytes
-   arrived and the craft refused to keep them. The ceilings come from the
-   mission's own EDS config, and the downlink obeys the same limit.
-3. **One transaction in flight per craft.** CF holds an RX slot until its 30 s
-   inactivity timer recycles it, so :func:`put` waits unless told otherwise.
-4. **Completion is a combination, never one field.** A PUT is good when the
-   indication is ``Transaction-Finished`` and ``NO_ERROR`` +
-   ``FILESTORE_SUCCESS`` + ``DATA_COMPLETE`` all hold; abandoned transfers
-   report ``NO_ERROR`` and stored rejections report ``DATA_COMPLETE``.
-5. **The engine reads its source from a bucket, by bare name.** Bytes stage in
-   the station's ``config`` bucket under ``cfdp/<name>``, but the
-   ``source_file_name`` is ``<name>`` - a prefixed key crosses the air as an
-   all-green zero-byte success. Staging goes through the bucket's own
-   container; the gateway cannot carry a binary table over HTTP.
-6. **The station's HTTP is not uniform.** The CFDP microservice wants the
-   scope in the QUERY STRING, some replies are bare ids rather than JSON, and
-   an unknown query parameter is ignored rather than refused - a page read
-   with a misspelled cursor is somebody else's history, not an error.
-7. **The bearer adapts to the bird.** The craft's ceiling is
-   ``CF_MAX_PDU_SIZE`` (512); the station MIB chunks to 480, the craft's own
-   ``outgoing_file_chunk_size``. A refusal here is a station
-   misconfiguration, not a file problem.
-
-The other half of the completion law lives in firmware: the craft eats ~50
-PDUs/s out of a 16-deep queue (``rx_max_messages_per_wakeup`` per pass,
-``CF_RCVMSG_TIMEOUT`` between passes), so ``cf_tcp`` paces the upload to that
-rate. The ground sees pacing only through a finished transaction, so the
-upload gate also greps for an SB overflow that never appears and a pacing
-line that does.
+Uploads a table image into the craft's /cf through the CFDP_INT engine's
+``POST /cfdp/put``, checking the destination against the craft's filesystem
+limits before the transfer starts and grading completion from the engine's
+indication and transaction records.
 """
 
 from __future__ import annotations
@@ -60,13 +24,13 @@ from sim.cosmos_api import BASE, SCOPE, login, rpc
 
 #: The craft's CFDP entity id, as the mission MIB names it (``station-cfdp``).
 ENTITY = int(os.environ.get("ORRERY_CF_ENTITY", "25"))
-#: The station's CFDP interface: the engine that dials the craft's ``cf_tcp``.
+#: The station's CFDP interface: the engine that connects the craft's ``cf_tcp``.
 INTERFACE = "CFDP_INT"
-#: Where a PUT's source bytes wait, and how the yard reaches them. The root is
+#: Where a PUT's source bytes wait, and how orrery reaches them. The root is
 #: the engine's ``root_path`` (loaded as /DEFAULT/targets_modified/CFDP/tmp by
 #: scripts/cosmos_stack.sh): the ONE prefix Script Runner's bucket user may
 #: PutObject into, so a pilot staged from a script and a bench staged from here
-#: wait at the same door. Old law (/cfdp) was unwritable there.
+#: wait at the same door. Old rule (/cfdp) was unwritable there.
 BUCKET = os.environ.get("ORRERY_BUCKET_CONTAINER", "cosmos-openc3-buckets-1")
 BUCKET_DIR = os.environ.get("ORRERY_BUCKET_DIR", "/data/config/DEFAULT/targets_modified/CFDP/tmp")
 RUNTIME = os.environ.get("ORRERY_RUNTIME", "docker")
@@ -123,7 +87,7 @@ def name_laws(config: Path = CONFIG_XML) -> NameLaws:
 
 
 def check_destination(dest: str, laws: NameLaws | None = None) -> str:
-    """Return ``dest`` if the craft could keep a file there; refuse with the law.
+    """Return ``dest`` if the craft could keep a file there; refuse with the rule.
 
     Every refusal here is a measured craft failure moved upstream of the wire:
     a long name is ``error=-104`` and a discarded complete file, and a volume the
@@ -152,7 +116,7 @@ def check_destination(dest: str, laws: NameLaws | None = None) -> str:
     if len(dest) > laws.max_path:
         # OS_TranslatePath checks the whole path before the last component, so the
         # ground refuses in the same order the craft refuses, or the two messages
-        # would disagree about which law a name like /cf/yyy...y breaks.
+        # would disagree about which rule a name like /cf/yyy...y breaks.
         raise CfPutError(
             f"{dest!r} is {len(dest)} characters; the craft keeps {laws.max_path} "
             f"(OS_MAX_PATH_LEN {laws.max_path_len}): OS_FS_ERR_PATH_TOO_LONG"
@@ -167,7 +131,7 @@ def check_destination(dest: str, laws: NameLaws | None = None) -> str:
 
 
 def check_stage_key(name: str) -> str:
-    """Refuse a stage name that cannot be a bucket key (law 5: the key IS the source)."""
+    """Refuse a stage name that cannot be a bucket key (rule 5: the key IS the source)."""
     if "/" in name or name in ("", ".", ".."):
         raise CfPutError(f"{name!r} is not a single bucket key name under {STAGE_PREFIX}/")
     return name
@@ -198,7 +162,7 @@ def _cfdp_reply(raw: bytes) -> object:
 
 
 def _cfdp_get(token: str, path: str, **params: object) -> object:
-    """One CFDP microservice GET. The scope goes in the QUERY (law 6)."""
+    """One CFDP microservice GET. The scope goes in the QUERY (rule 6)."""
     query = urllib.parse.urlencode({"scope": SCOPE, **params})
     req = urllib.request.Request(
         f"{BASE}{path}?{query}", method="GET", headers={"Authorization": token}
@@ -225,7 +189,7 @@ def interface_state(token: str) -> str:
 
     ``get_all_interface_info`` is the call this gateway answers - one row per
     interface, name then state. The more natural-sounding ``get_interface_status``
-    answers HTTP 500 (measured the first time this module tried to dial), so the
+    answers HTTP 500 (measured the first time this module tried to connect), so the
     rows are read rather than a per-interface endpoint that is not there.
     """
     info = rpc(token, "get_all_interface_info")
@@ -241,7 +205,7 @@ def dial(token: str, timeout: float = 60.0) -> str:
 
     A retry is not always a redial: the interface can sit in ATTEMPTING on a dead
     socket, and asking to connect again then does nothing. Measured on the second
-    spike flight - the disconnect first, then dial, then watch the craft say
+    spike flight - the disconnect first, then connect, then watch the craft say
     ``cfdp engine connected (total N)``. That sentence is the craft's own, so a
     caller who needs certainty reads the craft's console; this returns the
     station's belief, which is the same thing until it isn't.
@@ -266,7 +230,7 @@ def dial(token: str, timeout: float = 60.0) -> str:
 def stage(name: str, data: bytes) -> str:
     """Put bytes where the engine can read them and return the PUT's source key.
 
-    The engine reads its source from a bucket (law 5), and the only door the yard
+    The engine reads its source from a bucket (rule 5), and the only door orrery
     has into that bucket for BINARY bytes is the bucket's own container: the
     gateway's bucket proxy wants a signed S3 request, and its JSON-RPC would carry
     the image as a JSON string. ``sim/cam_probe.py`` reaches the same
@@ -382,7 +346,7 @@ def transaction_row(token: str, txn: str) -> dict[str, object] | None:
 
 
 def is_good(finished: dict[str, object]) -> bool:
-    """Law 4: the combination, or it is not a completed upload."""
+    """Rule 4: the combination, or it is not a completed upload."""
     return (
         finished.get("condition_code") == "NO_ERROR"
         and finished.get("file_status") == "FILESTORE_SUCCESS"
@@ -391,7 +355,7 @@ def is_good(finished: dict[str, object]) -> bool:
 
 
 def shipped(row: dict[str, object] | None, size: int) -> bool:
-    """Law 4's fourth field: the engine's byte count must equal what it was handed.
+    """Rule 4's fourth field: the engine's byte count must equal what it was handed.
 
     The three-field combination is necessary and not sufficient: given a source
     name the engine cannot open, the transaction finishes
@@ -472,9 +436,9 @@ def put(
 ) -> dict[str, object]:
     """Upload ``local`` to the craft's ``dest`` and return the craft's verdict.
 
-    The order is the law's: check the destination before the bytes go anywhere
+    The order is the rule's: check the destination before the bytes go anywhere
     (the ground composer is the upload verifier), stage them where the engine can
-    read them, dial, send, then wait for the combination - never for one field.
+    read them, connect, send, then wait for the combination - never for one field.
     """
     laws = name_laws()
     check_destination(dest, laws)
@@ -524,7 +488,7 @@ REFUSAL_CASES: tuple[tuple[str, str], ...] = (
     ("/cf/sc_ats_tbl1.tbl", "ok"),
     ("/cf/" + "x" * 15 + ".tbl", "ok"),  # exactly at the 19-character ceiling
     ("/cf/" + "x" * 16 + ".tbl", "name"),  # the measured -104 case: 21 characters
-    ("/cf/nested/dir/x.tbl", "nested"),  # one deep is the mission's law; the rest is unmeasured
+    ("/cf/nested/dir/x.tbl", "nested"),  # one deep is the mission's rule; the rest is unmeasured
     ("/ram/x.tbl", "volume"),  # measured: the craft stores this file happily
     ("cf/x.tbl", "absolute"),
     ("/cf/", "basename"),
@@ -533,7 +497,7 @@ REFUSAL_CASES: tuple[tuple[str, str], ...] = (
 
 
 def refusal_verdict(dest: str, laws: NameLaws | None = None) -> str:
-    """'ok' or the name of the law ``dest`` breaks - the same code the flight path uses."""
+    """'ok' or the name of the rule ``dest`` breaks - the same code the flight path uses."""
     try:
         check_destination(dest, laws)
     except CfPutError as exc:
@@ -573,7 +537,7 @@ def refusal_demo() -> int:
 
 
 def main(argv: list[str]) -> int:
-    """Four modes, one per call: --refuses, --name PATH, --dial, --put <local> <dest>."""
+    """Four modes, one per call: --refuses, --name PATH, --connect, --put <local> <dest>."""
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
@@ -581,7 +545,7 @@ def main(argv: list[str]) -> int:
         return refusal_demo()
     if argv[0] == "--dial":
         # The station's belief, printed. A gate that needs the craft's belief reads the
-        # craft's own "cfdp engine connected" line, because dial() can only report here.
+        # craft's own "cfdp engine connected" line, because connect() can only report here.
         state = dial(login())
         print(f"{INTERFACE}: {state}")
         return 0 if state == "CONNECTED" else 1

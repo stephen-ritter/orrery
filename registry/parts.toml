@@ -1,65 +1,33 @@
-# orrery parts registry - the sensor circuit made data.
-#
-# One [[part]] row per cataloged part: the bskforge type the plant builds,
-# the wire identity the frame crosses on, the FSW that moves it, and the
-# acceptance exhibit it must arrive with. Generators and checks READ this
+# orrery parts registry: the sensor circuit made data.
+# One [[part]] row per cataloged part: the bskforge type the spacecraft
+# builds, the wire identity the frame crosses, the FSW that moves it, and the
+# acceptance check it must arrive with. Generators and checks READ this
 # file (sim/parts.py); tests/test_parts.py pins that every row agrees with
-# reality surface by surface - a row that lies about a topic, a MsgId, an
-# EVS id, or a container fails CI exactly like a wrong C struct would.
-#
-# Law: a part without a first-class bskforge type is not a part, and
-# the fleet never uses [custom]; the loader cross-checks every bskforge_type
-# against the bskforge schema union, so this file cannot outrun the catalog.
+# the topic tables, MsgIds, EVS ids and containers, like a wrong C struct.
 #
 # Field notes:
 #   topic_offset  TELEMETRY_BASE_TOPICID + offset == the Define in
 #                 cfe-topicids.xml; the mirror headers derive the MsgId from
 #                 it (orrery_msgids.h), never the other way around.
-#   consumer      the FSW app that crosses the frame over the airgap
-#                 ("bsk_link" = the generic world-frame consumer).
-#   fsw_apps      payload apps a mounting vehicle wakes with (codegen/
-#                 emit_startup.py); empty = a pure-row part riding the
-#                 generic consumer. Names must exist in registry/apps.toml.
-#   instances     the mounts law: how many mount blocks of a named type ONE
-#                 vehicle may carry; a type without a raised law is single.
-#                 A row may legislate only for hardware it names, and rows
-#                 naming one type must agree (the loader refuses a
-#                 disagreement like a wrong topic). The forge enforces the
-#                 law at world build - a scenario cannot quietly mount
-#                 hardware no wire reports.
-#   instance_field  the container field naming WHICH device a frame
-#                 carries (empty = one opinion, no which). The boot
-#                 handshake counts these ids per row, so a verdict names
-#                 the instance that stalled, not just the part. Landed
-#                 frame rows only, and the manifest holds four slots.
-#   stream_slot / presence / provider  the world->wire table: the row's
-#                 position in the publish order the digest
-#                 ledger hashes (unique, dense from one - the file order
-#                 and the stream order legitimately differ), the named
-#                 FACT saying a plant can feed the frame, and the rig
-#                 provider that packs it. Blind to the firmware digest on
-#                 purpose: world wiring is not firmware semantics. The
-#                 loader refuses half a wire; the rig refuses at boot a
-#                 fact or provider with no home, by name.
+#   instances     how many mount blocks of a named type ONE vehicle may
+#                 carry; a type without a raised limit is single. The forge
+#                 enforces it at world build - a scenario cannot quietly
+#                 mount hardware no wire reports.
+#   stream_slot   the row's position in the publish order the digest ledger
+#                 hashes (unique, dense from one); presence is the named
+#                 FACT saying a spacecraft can feed the frame, provider the
+#                 function that packs it. Blind to the firmware digest on
+#                 purpose: world wiring is not firmware semantics.
 #   subscribers   bus consumers AFTER bsk_link republishes ([] = the frame
 #                 exists for ground observation only).
-#   exhibit       the acceptance promise, declaratively: kind truth_pair =
-#                 flight opinion vs truth must DIFFER at device scale and
-#                 AGREE as one world, bounded from the part's own declared
-#                 sigmas (floor x sigma .. ceiling x 3*sqrt(3) x sigma);
-#                 epoch strict = raw velocity pairs may not cross any skew.
-#   compare       how the pair becomes a verdict: "vector3" (componentwise,
-#                 bounds = (pos_sigma, vel_sigma), skew < 0.5 s) or
-#                 "rotation_mrp" (flight quaternion vs truth MRP as the
-#                 representation-free angle gap 2*acos(|dot|), skew < 1e-6 s:
-#                 at these tumble rates one second is 4 degrees, four orders
-#                 over a 1e-4 rad sigma). A mode the check cannot execute stops
-#                 the run - it never skips a row quietly.
-#   declared      FIELD NAMES into the vehicle's own device block; coverage reads
-#                 numbers from the manifest that built the device, so this file
-#                 restates no sigma a vehicle could outgrow. A fitted device
-#                 whose named sigma is missing or zero stops the check: a bound
-#                 of nothing grades a tautology (an ideal device IS an oracle).
+#   check       the acceptance promise: kind truth_pair = flight opinion vs
+#                 truth must DIFFER at device scale and AGREE as one world,
+#                 bounded from the part's own declared sigmas; epoch strict =
+#                 raw velocity pairs may not cross any skew.
+#   declared      FIELD NAMES into the vehicle's own device block, so the
+#                 check reads numbers from the manifest that built the device
+#                 instead of restating them. A named sigma that is missing or
+#                 zero stops the check: a bound of nothing grades a tautology.
 
 schema_version = 1
 
@@ -103,24 +71,23 @@ floor = 0.2                            # under 0.2 sigma: the flight side reads 
 ceiling = "3sqrt3"                     # GM clamps each component at 3 sigma: norm <= 3*sqrt(3)*sigma
 epoch = "strict"                       # |skew| > 0.5 s is refused, not corrected
 
-# --- bundles (pre-registry legacy) ------------------------------------------
-# One frame, many parts: the OnboardState bundle predates the registry; its
-# meaning is split across bsk_link (publisher), fcs (supervisor) and obc_hk
-# (mirror). It stays as-is; the fit verdict gives presence semantics to every
-# row, bundles included. Recorded here so the registry is the COMPLETE map.
+# --- bundles ----------------------------------------------------------------
+# One frame, many parts: the OnboardState bundle's meaning is split across
+# bsk_link (publisher), fcs (supervisor) and obc_hk (mirror). Recorded here
+# so the registry is the complete map; the fit verdict gives presence
+# semantics to every row, bundles included.
 
 [[part]]
 name = "onboard"
 display = "onboard knowledge bundle (wheels/ST/CSS/mag in one frame)"
 kind = "bundle"
 landed = true
-# Coverage = the hardware whose READINGS this frame carries: wheel speeds, ST
-# quaternion, CSS cosines, magnetometer field. The effector belongs in a row that
-# is otherwise a sensor list because its bytes are in the frame (the fit
-# vocabulary is exactly "would this vehicle stream this frame?"). The IMU does
-# NOT belong: its reading rides the barrier's SENSOR frame, which is physics and
-# not a registry part, so a vehicle with only an IMU streams no bundle - and a
-# row that claimed one would raise a false SILENT verdict at boot.
+# The parts listed are the hardware whose READINGS this frame carries: wheel
+# speeds, ST quaternion, CSS cosines, magnetometer field. The effector belongs
+# in a sensor list because its bytes are in the frame: the fit vocabulary is
+# "would this vehicle stream this frame?". The IMU does NOT belong: its
+# reading rides the barrier's SENSOR frame, so a vehicle with only an IMU
+# streams no bundle.
 bskforge_types = ["reactionWheels", "starTracker", "coarseSunSensor", "magnetometer"]
 zmq_topic = "ONBOARD"
 stream_slot = 1
@@ -139,23 +106,17 @@ subscribers = ["fcs", "obc_hk"]
 
 [part.instances]
 # This container fixes four cosines (TOML order), so four CSS mounts per
-# vehicle is the law and the row - not the forge - says so. The wheel
+# vehicle is the limit - and this row, not the forge, states it. The wheel
 # AXES count lives inside one effector block (a shape of the frame, not a
-# mount count) and stays a forge door until the axes themselves go plural.
+# mount count) and stays a forge check until the axes themselves go plural.
 coarseSunSensor = 4
 
-# --- the exit part: registered AND landed ------------------------------------
-#
-# This row is the exit criterion made concrete: fitting a star tracker on a
-# vehicle was already one TOML line (the bundles have it); landing the
-# part meant THIS file plus the container XML, one provider method, and one
-# regen. The topic, MsgId, world-frame table row, beacon slot and coverage
-# all arrived on their own - zero C, zero rig edits.
+# --- attitude knowledge (star tracker) ---------------------------------------
 
 [[part]]
 name = "attitude"
 display = "star tracker (attitude knowledge)"
-landed = true                          # the circuit flew: device, provider, frame, exhibit
+landed = true                          # the circuit flew: device, provider, frame, check
 bskforge_type = "starTracker"
 plant_output = "attitude"              # the device's own STSensorMsg: quaternion only
 zmq_topic = "ATTSTATE"
@@ -165,11 +126,7 @@ provider = "attitude_state"
 eds_container = "BSK_LINK/AttitudeState"
 container_bytes = 48                   # SimTimeS + Frame + StqBn[4]; the ST's message
 #   carries quaternion ONLY (Basilisk STSensorMsgPayload) - rate knowledge is
-#   the gyro's business (SENSOR), and inventing a rate here would be the
-#   harness modelling a device output, not the device speaking. It was
-#   first authored as 56 B with a RateBias field; the first flight corrected
-#   the row to the wire - the registry's own audit caught it, and the
-#   container-size test refused to pass a fiction.)
+#   the gyro's business (SENSOR frame), not this device's output.
 topic_offset = 208
 topic_name = "BSK_LINK_ATTITUDE_STATE_TLM_TOPICID"
 mid_name = "BSK_LINK_ATTITUDE_STATE_TLM"
@@ -196,7 +153,7 @@ ceiling = "3sqrt3"                     # per-axis Gaussian: |theta| beyond 3sqrt
 epoch = "strict"                       # same TICK: at 0.08 rad/s one second is 4 degrees
 
 # --- camera knowledge (CAM) ---------------------------------------------------
-# The OpNav circuit: the previous renderer paints, Basilisk's camera module receives, the
+# The OpNav circuit: scryer paints, Basilisk's camera module receives, the
 # limb/horizon estimators turn pixels into a planet vector, and ONLY that
 # estimate crosses the airgap. Knowledge-channel rules by construction: the
 # frame carries no actuator meaning, fcs subscribes nothing, and the pair
@@ -213,7 +170,7 @@ display = "Optical navigation (planet knowledge from rendered images, CAM)"
 landed = true                          # the circuit exists end to end (CAM ceremony)
 # The presence gate is the craft's [[camera]] section - a top-level module
 # section, not a sensor/effector-union device, and the test_parts catalog
-# seam learned that door (catalog before factory, one law, new shape).
+# seam learned that door (catalog before factory, one rule, new shape).
 bskforge_type = "camera"
 plant_output = "opNavOutMsg"           # horizonOpNav's knowledge message
 zmq_topic = "OPNAV"
@@ -229,7 +186,7 @@ evs_info = "BSK_LINK_OPNAV_INF_EID"
 evs_info_id = 20                       # 14..19 serve ONBOARD/NAV/ATTSTATE and the FIT verdict
 evs_label = "OpNav knowledge"
 consumer = "bsk_link"                  # the generic consumer: zero C edits at landing
-fsw_apps = ["cam"]                     # the eye's payload authority wakes with the eye
+fsw_apps = ["cam"]                     # the camera's payload authority wakes with the camera
 subscribers = []                       # knowledge channel: ground watches; fcs never reads it
 
 [part.declared]
@@ -281,8 +238,8 @@ consumer = "bsk_link"                  # the generic consumer: zero C edits at l
 fsw_apps = ["cam"]                     # same authority, same presence: one wake list
 subscribers = []                       # ground screens it; the cam app forwards, never reads
 instance_field = "CameraId"            # the handshake counts instances: every CamState
-#                                       says which eye it came from, so a verdict can name
-#                                       the eye that stalled. The opnav row stays
+#                                       says which camera it came from, so a verdict can name
+#                                       the camera that stalled. The opnav row stays
 #                                       single-eyed until its knowledge goes plural.
 
 [part.store]
@@ -330,7 +287,7 @@ landed = true                          # the circuit exists end to end
 #                                       ([[ground_station]] registry, referenced per vehicle);
 #                                       the world computes access and samples the union verdict
 #                                       onto the bus. No fit TYPE bit exists for it (it names no
-#                                       type), no mount law, no HK presence entry; the row-claim
+#                                       type), no mount rule, no HK presence entry; the row-claim
 #                                       in the FIT manifest is a fact about this vehicle's DATA
 #                                       BUS (does this frame stream), claimed exactly when the
 #                                       vehicle references a station - never a claim that the
@@ -362,7 +319,7 @@ display = "sun aspect (coarse sun sensor cosines, on the bus)"
 landed = true                          # the circuit exists end to end
 bskforge_type = "coarseSunSensor"      # the plant's own sun cells: the first row landed
 #                                       By PURE SELECTION - registry row +
-#                                       provider method, the rig's table walk streaming it
+#                                       provider method, the loop's table walk streaming it
 #                                       with no shared code opened. Existing fleets that
 #                                       already mount sun cells gain the frame the moment
 #                                       this row lands: derivation does not ask permission,
@@ -370,7 +327,7 @@ bskforge_type = "coarseSunSensor"      # the plant's own sun cells: the first ro
 plant_output = "cssDataOutMsg"         # per-cell raw cosine message, one artifact per cell
 zmq_topic = "SUNASPECT"
 stream_slot = 8                        # the stream's tail: new frames join last (fuel's
-#                                       append-only law, honored row eight times over)
+#                                       append-only rule, honored row eight times over)
 presence = "plant_css"
 provider = "css_state"
 eds_container = "BSK_LINK/SunAspect"
@@ -385,10 +342,10 @@ evs_label = "sun aspect"
 consumer = "bsk_link"                  # the generic consumer: zero C edits at landing
 subscribers = []                       # sun-blind by design aboard (fuel's shape): the
 #                                       craft reads nothing; the OPERATOR watches the sky.
-#                                       No exhibit declared - the row promises no verdict,
+#                                       No check declared - the row promises no verdict,
 #                                       and inventing a truth-pair for cells with no
 #                                       declared sigma would grade a tautology.
-instances = { coarseSunSensor = 4 }    # the mount law the container's four cells legislate:
+instances = { coarseSunSensor = 4 }    # the mount rule the container's four cells legislate:
 #                                       a fourth cell is still a sun sensor, a fifth is a
 #                                       scenario that meant to buy a bigger container.
 
@@ -401,19 +358,19 @@ bskforge_type = "power"                # the CRAFT-LEVEL hardware block [spacecr
 #                                       one array, loads) and the plant's wiring is the
 #                                       presence - a vehicle claims this row exactly when a
 #                                       battery was built (absence, never zero-filled).
-#                                       One block per craft is the schema's own law: a
+#                                       One block per craft is the schema's own rule: a
 #                                       section, not a list, so no mount table to legislate.
 plant_output = "batPowerOutMsg"        # the battery's own books; the array and each load
 #                                       side are sampled from the same nodes the battery
 #                                       integrates, so the frame cannot disagree with its own sum
 zmq_topic = "POWERSTATE"
 stream_slot = 9                        # the stream's tail: new frames join last
-#                                       (fuel's append-only law, honored row nine times over)
+#                                       (fuel's append-only rule, honored row nine times over)
 presence = "plant_power"
 provider = "power_state"
 eds_container = "BSK_LINK/PowerState"
 container_bytes = 56                   # SimTimeS + Frame + level + net + array + hk + wheels
-#                                       (Basilisk sign law rides: loads negative, so the
+#                                       (Basilisk sign rule rides: loads negative, so the
 #                                       four spend/earn fields sum to the battery net)
 topic_offset = 220                     # 216 fuel, 217 FIT handshake, 218 contact, 219 sun
 topic_name = "BSK_LINK_POWER_STATE_TLM_TOPICID"
@@ -423,7 +380,7 @@ evs_info_id = 34                       # 32 contact, 33 sun aspect: 34 is the ne
 evs_label = "electrical budget"
 consumer = "bsk_link"                  # the generic consumer: zero C edits at landing
 subscribers = []                       # watt-blind by design aboard (fuel's shape): the
-#                                       craft acts on nothing electrical - the read-only law
+#                                       craft acts on nothing electrical - the read-only rule
 #                                       says a dead battery is a loud fact, not a rudder, and
 #                                       enforcement would be its own schema decision. The
 #                                       OPERATOR keeps the books from downlink bytes alone.

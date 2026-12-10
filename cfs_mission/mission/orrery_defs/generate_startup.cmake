@@ -1,9 +1,9 @@
 # Fallback wake-up table: codegen/emit_startup.py derives a startup table
-# per vehicle from the scenario and the registry, and the yard door lands
+# per vehicle from the scenario and the registry, and orrery door lands
 # it (docs/what_the_scenario_rules.md). This build-time table is what a
-# hand-run compose yard boots - and it names only apps THIS build built:
+# hand-run compose orrery boots - and it names only apps THIS build built:
 # the build list itself is the scenario's wake list (codegen/emit_applist
-# lands mission_applist.cmake), so a variant that never grew the eye has
+# lands mission_applist.cmake), so a variant that never grew the camera has
 # no cam object to boot, and this table cannot promise one.
 # tests/test_startup_table.py pins the two sources of this grammar to each
 # other - edit registry/apps.toml, and this file's list must follow.

@@ -15,7 +15,7 @@
 # Known caveat, accepted for a same-world twin: both IMUs inherit Basilisk's
 # constant default sensor seed (this Basilisk fixes RNGSeed at 464374481), so
 # the vehicles' gyro noise is CORRELATED - visible only if the two rate
-# residuals are ever differenced, harmless while each flies its own law.
+# residuals are ever differenced, harmless while each flies its own rule.
 
 [simulation]
 name = "orrery twin fleet (one world, two vehicles)"
@@ -246,14 +246,14 @@ name = "gnss"
 [spacecraft.logging.state]
 sample_time = 1.0
 
-# the rendered eye needs the interface; cameras render through it
+# the rendered camera needs the interface; cameras render through it
 [visualization]
 enabled = true
 live_stream = false
 broadcast_stream = false
 no_display = true
 
-# --- invariance probe (CAM): append the rendered eye to the twin world -----
+# --- invariance probe (CAM): append the rendered camera to the twin world -----
 # Physics must not move: the camera is a knowledge channel, and the digest
 # check proves it. At LEO the Earth overfills the 50 deg FOV, so the limb
 # estimator honestly reports no fix - the flight still renders, still

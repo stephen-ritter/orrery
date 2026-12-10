@@ -1,4 +1,4 @@
-"""The station script's own laws, pinned offline.
+"""The station script's own rules, pinned offline.
 
 A green word from a wrapper is a claim; the registry is the proof. Two failures
 on the load path are pinned here: a crashed load that still printed "loaded",
@@ -23,7 +23,7 @@ def test_the_load_never_unloads_the_name_of_what_is_not_loaded() -> None:
 
     The entry is versioned (openc3-cosmos-orrery-<ver>.gem__<n>): unloading
     the NEW version's name before a bump is the no-op that let the old entry
-    survive, the load half-install beside it, and the replace sweep kill the
+    survive, the load half-install beside it, and the replace teardown kill the
     fresh microservices.
     """
     text = STACK.read_text(encoding="utf-8")

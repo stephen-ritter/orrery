@@ -3,9 +3,9 @@
 The schedule table (orrery_defs/tables/sch_lab_table.c) is compiled into
 every image and fires on its own, onboard - so it can only ever speak to
 apps the scenario cannot refuse: the core and the baseline organs. A
-payload app's housekeeping (the eye's CAM_HK) is therefore ground-polled
+payload app's housekeeping (the camera's CAM_HK) is therefore ground-polled
 through the scoped dictionary (codegen/eds2cosmos --scope-scenario),
-never timer-driven. This is the law that lets a per-scenario flight
+never timer-driven. This is the rule that lets a per-scenario flight
 image leave a declared app out without stranding a timer that talks to
 it (docs/what_the_scenario_rules.md).
 
@@ -38,7 +38,7 @@ MISSION_DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs" / "eds"
 CORE = "core"
 
 # The committed schedule, stem by stem: the topicid name (the macro minus
-# _MID) and the app whose organ it pokes. The eye is absent on purpose: its
+# _MID) and the app whose organ it pokes. The camera is absent on purpose: its
 # housekeeping answers the ground, not a timer. The timer speaks only to the core
 # and the baseline organs that answer it (registry/apps.toml). sc has a SEND_HK
 # row and deliberately NO wakeup row: sc's wake is the bsk_link sensor frame
@@ -124,9 +124,9 @@ def test_the_committed_schedule_is_exactly_the_ledger() -> None:
 
 
 def test_every_timer_target_is_an_organ_every_vehicle_grows() -> None:
-    """The law in one assertion: scheduled means baseline (or the core).
+    """The rule in one assertion: scheduled means baseline (or the core).
 
-    The day someone schedules a declared app's message - the eye included
+    The day someone schedules a declared app's message - the camera included
     - this refuses, because a vehicle whose scenario never mounted that
     organ would still hear a timer for it every tick, and a per-scenario
     image without the app would schedule a command to nothing.
@@ -144,7 +144,7 @@ def test_the_eye_never_ticks_from_the_timer() -> None:
 
     The startup table lets cam wake, the scoped dictionary lets the
     station ask, and silence undeclared stays silence: no onboard path
-    fires the eye's housekeeping without the ground asking for it.
+    fires the camera's housekeeping without the ground asking for it.
     """
     assert "cam" not in LEDGER.values()
     assert not [stem for stem in scheduled_stems() if stem.startswith("CAM_")]

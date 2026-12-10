@@ -1,26 +1,26 @@
 """VIZ INSTRUMENTS: teach the recorder what the craft actually carries.
 
-bskforge's visualization phase hands the previous renderer the vehicles and the wheels and
+bskforge's visualization phase hands the scene generator the vehicles, the wheels and
 nothing else: every other instrument must be registered by whoever owns it,
 and the camera phase is the precedent. This module is that same move for
 the nozzles.
 
-The gap was indicted by the tape: across all recorded frames of a burn
+The gap was indicted by the recording: across all recorded frames of a burn
 window, no plume value moved. Subscribing the effector's own
 ``thrusterOutMsgs`` was tried first and proved insufficient by the same
 method - ``ThrusterDynamicEffector`` never writes those per-nozzle messages
 on this on-time-commanded path, and a module reading an unwritten message
 writes nothing. The cure is therefore not a subscription but a LEDGER: the
-yard owns per-nozzle ``THROutputMsg``s and writes the force it actually
+orrery owns per-nozzle ``THROutputMsg``s and writes the force it actually
 achieved, one write per tick, from ``apply_burn``'s own allocation - the
-same "achieved, not asked" law the fuel and impulse ledgers keep.
+same "achieved, not asked" rule the fuel and impulse ledgers keep.
 
-The TICK LAW is dictated by the reader (measured against the vizInterface
-C++ and two instrumented tapes):
+The TICK RULE is dictated by the reader (measured against the vizInterface
+C++ and two instrumented recordings):
 
 * the reader thread SKIPS any message whose ``timeWritten`` equals the
   stamp it already consumed - one tick, ONE write, ONE fresh stamp, or the
-  tape freezes at its first value;
+  recording freezes at its first value;
 * the reader consumes on a WALL-CLOCK round (~10 Hz), not on sim steps, so
   a value living between two beats may never be seen. The ledger therefore
   writes once per control tick, at the measure beat, the value the PREVIOUS
@@ -28,10 +28,10 @@ C++ and two instrumented tapes):
   (``run_to``, sim/lockstep.py). What the player sees is exactly the tick
   that was flown, one frame late.
 
-What the previous renderer plots: ``currentThrust`` is the payload's ``thrustForce`` in
+What the generator plots: ``currentThrust`` is the payload's ``thrustForce`` in
 newtons, so plume brightness scales force over maxThrust - honest hardware
 units end to end. Whether FILE PLAYBACK paints plumes is the player's
-question; bench bytes and a human eye are the court of record, not
+question; bench bytes and a human camera are the court of record, not
 documentation.
 """
 
@@ -115,11 +115,11 @@ class PlumeLedger:
         self._write(t_s, forces)
 
     def read_factors(self) -> list[float]:
-        """Witness access: each nozzle's latest written duty (0..1)."""
+        """Record access: each nozzle's latest written duty (0..1)."""
         return [float(msg.read().thrustFactor) for msg in self._msgs]
 
     def read_forces(self) -> list[float]:
-        """Witness access: each nozzle's latest written force [N]."""
+        """Record access: each nozzle's latest written force [N]."""
         return [float(msg.read().thrustForce) for msg in self._msgs]
 
 
@@ -137,7 +137,7 @@ def register_plumes(
     visualization at all (nothing to register with), or a vehicle with
     no thrusters (the station deputy: no tank, no nozzle, no plume).
 
-    The subscriber list points at the yard's OWN message objects, not
+    The subscriber list points at orrery's OWN message objects, not
     the effector's unwritten ones; the ledger that writes them is the
     only honest source of "this nozzle was open this tick". Runs after
     the bskforge builder and before sim init: ``scData`` is plain data

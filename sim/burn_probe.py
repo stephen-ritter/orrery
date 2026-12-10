@@ -1,33 +1,7 @@
-"""Rung-1 burn acceptance: the quota door, the per-tick stream, both ledgers.
+"""Burn acceptance client: quota door, per-tick stream, both ledgers.
 
-Requires the running mission (gs_tcp :5050/:5051) and the burn plant flying
-in lockstep (``forge_scenario --zmq --pace --scenario sim/scenarios/burn.toml``
-: four 5 N devices in the CoM plane, so in-plane demand is feasible and an
-over-demand saturates honestly). From a ground seat this drives, in order:
-
-1. sense: frames flow, HK says BurnState 0 - and the control loop stays
-   DISABLED for the whole run, because burn authority is the ground's door,
-   not a side effect of the attitude law's mode;
-2. REFUSE the nonsense ask (negative force): EVS + HK refusal counter, no
-   quota opens, the world stays untouched (truth BurnId 0);
-3. open burn 1 (3 N along +Y for 10 s), then REFUSE an overlapping second
-   ask while it runs - quotas do not queue;
-4. watch the claim rise onboard (HK BurnFramesForwarded / BurnImpulseClaimed
-   plus the BSK_LINK_BURN_COMMAND_TLM frames on the beacon) while the APPLIED
-   ledger rises on the truth stream - the same burn read through two
-   independent ledgers, the two-ledger law breathing;
-5. BURNSTOP closes burn 1 mid-quota; a second BURNSTOP with nothing to stop
-   is REFUSED - a stop with no burn is a misunderstanding, not a no-op;
-6. burn 2 (2.5 N +X, 4 s) closes on its own clock (EVS complete), HK LastBurnId
-   advances, and the ledgers reconcile within a tick's grace;
-7. the honest gap: 8 N along +Y passes the craft's door (firmware caps
-   nonsense, not the plant) and saturates in the world - HK claims 8 N per
-   tick, truth applies 5 N and counts every tick saturated. Claim and
-   applied MUST diverge here, and the world says so with its own counter.
-
-Wire offsets come from the EDS model end to end; the truth frame is decoded
-as the 18 f64 the EDS declares. The sim is the only place both ledgers can
-be read - that is the law, and this probe is its exhibit.
+Requires the mission running (gs_tcp :5050/:5051) with the burn scenario in
+lockstep (``forge_scenario --zmq --pace --scenario sim/scenarios/burn.toml``).
 """
 
 from __future__ import annotations
@@ -61,15 +35,13 @@ FUEL_STARVED = 20  # FuelTicksStarved
 FUEL_THROTTLED = 21  # FuelTicksThrottled
 
 MAX_NOZZLE_N = 5.0  # every device in sim/scenarios/burn.toml
-TICK_S = 1.0  # control tick the plant runs at (the claim's nominal promise)
+TICK_S = 1.0  # control tick period of the simulation
 
 
 class TruthWatcher:
-    """The world's own voice: the sim's truth PUB, ground-side.
+    """The sim's truth PUB, ground-side: the applied ledger.
 
-    The applied ledger lives here and nowhere else onboard can see it -
-    that separation IS the two-ledger law. Raw 176 B frames (22 LE f64)
-    on topic TRUTH, one per lockstep tick.
+    Raw 176 B frames (22 LE f64) on topic TRUTH, one per lockstep tick.
     """
 
     def __init__(self, truth_dial: str) -> None:
@@ -95,7 +67,7 @@ class TruthWatcher:
 
 
 class BurnLog:
-    """Beacon-side evidence: HK claims, the burn-frame stream, events."""
+    """Beacon-side record: HK claims, the burn-frame stream, events."""
 
     def __init__(self, pkts: dict) -> None:
         """Cache the EDS packet models; decode happens once per field, not per frame."""
@@ -176,30 +148,17 @@ def hk_field(log: BurnLog, key: str) -> float:
 
 
 class LegLedger:
-    """The world's applied books, split per burn leg.
+    """The world's applied books, split per burn.
 
-    The truth wire carries CUMULATIVE rows - BurnImpulseAppliedNs and
-    FuelSpentKg rise since boot and never reset (fcs calls the HK twin "a
-    claim, not a measurement"; this is the measurement). A total books clean
-    while one leg robs the other - the yard has seen a fuel overshoot hide
-    inside a total impulse inside its band. Which leg paid is invisible
-    until the books are cut by leg.
-
-    The leg boundary is the world's OWN ordinal, never a wall clock: truth
-    row 17 (BurnId) is the craft ordinal of the last APPLIED tick, so a leg
-    is exactly one BurnId era. When BurnId steps to a new era the previous
-    era is history: its impulse/tick/fuel/fuel-flag deltas are final at the
-    frame BEFORE the step, because the world applies nothing outside a burn.
-
-    A settle arms on the craft's BURN_DONE word, and the bake discipline
-    after it is not decoration: the word outruns the fuel ledger by a tick,
-    so the verdict waits until the era truly ends. A close taken mid-era is
-    a partial read, and a partial read is recorded as a gap - never as a
-    verdict.
+    BurnImpulseAppliedNs and FuelSpentKg are cumulative since boot, so each
+    burn's delta needs a boundary: truth row BurnId (17), the craft ordinal of
+    the last APPLIED tick, never a wall clock. An era's delta is final at the
+    frame before BurnId steps, because the world applies nothing outside a
+    burn.
     """
 
     def __init__(self, *, with_fuel: bool = True) -> None:
-        """Open the books. `with_fuel` False where the plant has no tank."""
+        """Open the books. `with_fuel` is False where the spacecraft has no tank."""
         self.with_fuel = with_fuel
         self.expected: dict[int, tuple[float, float | None]] = {}
         self.records: dict[int, dict[str, float]] = {}
@@ -208,13 +167,11 @@ class LegLedger:
         self._prev: tuple[float, ...] | None = None
         self._last_id: float | None = None
         # the highest ordinal whose era is booked (or gapped): the cursor that
-        # decides whether a frame opens a NEW era - never last_seen, which the
-        # stepping frame would immediately reopen (the first synthetic flight
-        # caught it: leg 1 rebooked from its own mid-burn base)
+        # decides whether a frame opens a NEW era, not the last frame seen
         self._closed_through: int = 0
 
     def declare(self, burn_id: int, claimed_ns: float, claimed_kg: float | None = None) -> None:
-        """Attach the plan's price to the leg the craft will mint with this ordinal."""
+        """Attach the plan's expected impulse and fuel to a burn ordinal."""
         self.expected[int(burn_id)] = (float(claimed_ns), claimed_kg)
 
     def observe(self, latest: Sequence[float]) -> None:
@@ -229,44 +186,38 @@ class LegLedger:
         if self._last_id is not None and burn_id != self._last_id and self._open is not None:
             # The era ended. The frame BEFORE this one is the era's last word:
             # this frame's cumulative rows already carry the new era's first
-            # tick, so reading them here would tax the new leg for the old one.
+            # tick.
             assert self._prev is not None and self._base is not None, (
                 "an open era always has a previous frame to read its delta from"
             )
             self._close(self._open, self._prev, self._base)
             self._open = None
         if self._open is None and burn_id > self._closed_through:
-            # A new era begins at the frame that FIRST carries it; its price
-            # in the cumulative rows is measured from the previous frame.
+            # A new era begins at the frame that first carries it; its cost in
+            # the cumulative rows starts at the previous frame.
             self._open = int(burn_id)
             self._base = self._prev if burn_id > 1 else (0.0, 0.0, 0.0, 0.0)
         self._prev = row
         self._last_id = burn_id
 
     def settled(self, latest: Sequence[float], burn_id: int) -> bool:
-        """True only once this leg's era has truly ended on the wire.
+        """True only once this burn's era has ended on the wire.
 
-        BurnId is ahead of the leg, or this leg never opened and the world is
-        quiet at its ordinal: either way the leg's rows can no longer move.
-        Equal to the leg means mid-burn - the word may have fired while the
-        world's last tick is still in flight, which is NOT settled.
+        BurnId ahead of the burn, or no open era with BurnId equal: either way
+        the rows can no longer move. BurnId equal with an open era is mid-burn:
+        the world's last tick may still be in flight.
         """
         burn_now = int(latest[TRUTH_BURN_ID])
         return burn_now > int(burn_id) or (self._open is None and burn_now == int(burn_id))
 
     def close(self, burn_id: int, latest: Sequence[float], *, force: bool = False) -> None:
-        """Record leg `burn_id`'s final numbers, if the wire says the era ended.
+        """Record a burn's final numbers, if the wire says the era ended.
 
-        A close attempted before settled() is a partial read: recorded as a
-        gap, so the ledger names the hole instead of inventing a number.
-
-        force=True is for the flight's LAST leg: with no next era there is no
-        ordinal step to convict the end, so the caller owes the settle - its
-        own stage discipline must have proven the craft closed the door AND
-        given the world's last tick time to reach the wire (the bake after
-        BURN_DONE). Forcing past an unsettled mid-burn frame
-        re-imports exactly that race, so it remains the caller's duty, not
-        this method's guess.
+        A close attempted before settled() is recorded as a gap, not a number.
+        force=True is for a run's last burn: with no next era there is no
+        ordinal step to prove the end, so the caller owes the settle - its own
+        stage discipline must have proven the craft closed the door and given
+        the world's last tick time to reach the wire.
         """
         burn_id = int(burn_id)
         if burn_id in self.records or self._prev is None:
@@ -279,7 +230,7 @@ class LegLedger:
         self._close(burn_id, self._prev, base)
 
     def expected_base(self, burn_id: int) -> tuple[float, ...]:
-        """The cumulative reading the era began from (leg 1 starts at zero)."""
+        """The cumulative reading the era began from (burn 1 starts at zero)."""
         if burn_id <= 1:
             return (0.0, 0.0, 0.0, 0.0)
         prev = self.records.get(burn_id - 1)
@@ -314,18 +265,13 @@ class LegLedger:
         self.records[burn_id] = rec
 
     def report(self, name: str, burn_id: int) -> str:
-        """One leg's line: what the world delivered against what the plan priced.
-
-        The per-N s fuel rate is the diagnostic the flight asked
-        for: identical claimed impulse with a different N s/kg ratio between
-        legs puts the 9.5 % overshoot on a named leg instead of on the run.
-        """
+        """One burn's line: what the world delivered against what the plan priced."""
         rec = self.records.get(burn_id)
         if rec is None or not rec.get("settled", 0.0):
             return f"leg {name} (burn {burn_id}): NOT BOOKED - era never closed on the wire"
         d_ns = rec["impulse"]
         d_kg = rec["fuel"]
-        has_kg = d_kg == d_kg  # NaN: a plant with no tank books no fuel, no rate, no flags
+        has_kg = d_kg == d_kg  # NaN: a spacecraft with no tank books no fuel, no rate, no flags
         head = f"world applied {d_ns:.2f} N s"
         if rec["claimed_ns"] == rec["claimed_ns"]:
             head += f" of {rec['claimed_ns']:.1f} N s"
@@ -376,12 +322,11 @@ def main(argv: list[str] | None = None) -> int:
     last_pull = 0.0
 
     def pull_hk(force: bool = False) -> None:
-        """Demand fresh evidence: HK rides a slow scheduler tick, so PULL it.
+        """Pull HK on demand: HK rides a slow scheduler tick.
 
-        An HK published in reply to this beat cannot predate any ground act
-        already uplinked, which turns every stage's freshness question from a
-        cadence race into a round trip. After each command: force a pull;
-        between beats: one per second keeps the ledger honest cheaply.
+        An HK published in reply to this command cannot predate any ground act
+        already uplinked, so each stage gets a fresh read without a cadence
+        race. Between beats: one pull per second.
         """
         nonlocal last_pull
         now = time.monotonic()
@@ -395,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         pull_hk(force=True)
 
     def require(cond: bool, verdict: str) -> None:
-        """Fail LOUD but keep flying: a half-run hides the second ledger."""
+        """Record a failure and keep flying: a half-run hides the second ledger."""
         if cond:
             print(verdict)
         else:
@@ -426,9 +371,8 @@ def main(argv: list[str] | None = None) -> int:
                 continue
 
             if stage == "refuse-nonsense":
-                # EVS proves the door spoke; HK proves it landed in the
-                # ledger. HK rides the scheduler tick, so wait for the HK
-                # that SHOWS the refusal, never assume the event implies it.
+                # Wait for the HK that shows the refusal; the EVS event alone
+                # does not prove the ledger moved.
                 if log.saw(FCS_APP, EVS_FCS_BURN_REJ_EID) and hk_field(log, "refused") >= 1:
                     refused = hk_field(log, "refused")
                     require(
@@ -498,8 +442,8 @@ def main(argv: list[str] | None = None) -> int:
                 continue
 
             if stage == "stop":
-                # forwarded>=3 proves the HK is mid-burn-1-era or later, so
-                # state==0 on it means the STOP closed it, not a pre-open echo.
+                # forwarded>=3 means this HK is from burn 1's era or later, so
+                # state==0 on it records the STOP, not a pre-open echo.
                 if (
                     log.saw(FCS_APP, EVS_FCS_BURNSTOP_EID)
                     and hk_field(log, "burn_state") == 0
@@ -530,10 +474,10 @@ def main(argv: list[str] | None = None) -> int:
                 continue
 
             if stage == "clock":
-                # last_id==2 proves the HK is from burn 2's era; state==0 on
-                # THAT packet is the close. An HK sent during the idle gap
-                # after burn 1's stop (state 0, last_id 1) must not pass -
-                # freshness is proven by content, not by arrival order.
+                # last_id==2 places this HK in burn 2's era, so state==0 on it
+                # is the close. An HK from the idle gap after burn 1's stop
+                # (state 0, last_id 1) must not pass: freshness is proven by
+                # content, not by arrival order.
                 if (
                     log.count(FCS_APP, EVS_FCS_BURN_DONE_EID) >= 1
                     and hk_field(log, "last_id") == 2

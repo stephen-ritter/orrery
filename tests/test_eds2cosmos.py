@@ -61,8 +61,8 @@ def test_no_skip_warnings(eds: Eds) -> None:
 def test_msgid_mapping_matches_mission_defs(packets: list[Packet]) -> None:
     """Topic->msgid mirrors CFE_MissionLib_TryMapping (V1 header packing).
 
-    These witnesses are the mission's own packets rather than the bundle apps
-    they replaced: the derivation law did not change, only whose numbers prove
+    These records are the mission's own packets rather than the bundle apps
+    they replaced: the derivation rule did not change, only whose numbers prove
     it.
     """
     assert _pkt(packets, "OBC_HK_TLM").msgid == 0x08CD  # 0x0800 | 0x0CD (TM topic)
@@ -73,7 +73,7 @@ def test_msgid_mapping_matches_mission_defs(packets: list[Packet]) -> None:
 def test_function_code_states(packets: list[Packet]) -> None:
     """CAM_CMD carries the EDS-constrained function-code dispatch table.
 
-    (This law was witnessed on HK_CMD until the purge retired it; FC 1
+    (This rule was recorded on HK_CMD until the purge retired it; FC 1
     stays unclaimed there for its own reason - see the retirement test.)
     """
     cam = _pkt(packets, "CAM_CMD")
@@ -87,7 +87,7 @@ def test_header_layout_matches_c_structs(packets: list[Packet]) -> None:
 
     Regression guard for the flattened model skipping the EDS <LengthEntry>:
     primary(6) + telemetry sec hdr(6) + alignment pad(4) -> payload at 16.
-    (Witnessed on HK until the purge; the OBC's housekeeping
+    (Recorded on HK until the purge; the OBC's housekeeping
     carries the same flattened-header shape.)
     """
     assert _pkt(packets, "OBC_HK_TLM").byte_offset(".CommandCounter") == 16
@@ -165,7 +165,7 @@ def test_cf_eot_survives_the_vendor_typo(packets: list[Packet]) -> None:
     which used to drop CF's only per-file telemetry out of the model in
     silence. Eds.VENDOR_REPAIRS patches that in memory - the core file is
     untouched, and the repair reports itself when upstream fixes it. The
-    field order and sizes here are the wire law measured off the beacon on
+    field order and sizes here are the wire rule measured off the beacon on
     180 B total, sixteen-byte telemetry header, then nine
     target-native uint32s and two 64-byte names.
     """
@@ -240,7 +240,7 @@ def test_every_field_speaks_for_itself(packets: list[Packet]) -> None:
 
 
 def test_dictionary_knows_the_request_length(packets: list[Packet]) -> None:
-    """The command dictionary carries the same 136-byte payload law."""
+    """The command dictionary carries the same 136-byte payload rule."""
     rows = command_dictionary(packets)
     assert rows[(0x18D6, 0)] == ("FCS_CFDP_DOWN", 136)
 
@@ -321,11 +321,11 @@ def test_command_dictionary_is_the_schedulable_law(packets: list[Packet]) -> Non
     # the Rung 1 burn ask: 40 B payload (force, duration, 3-axis), pinned the
     # same way - what fcs will check its length against.
     assert rows[(0x18D7, 0)] == ("FCS_BURN", 40)
-    # the stamped authority law: mode byte (FCS_CMD vocabulary), explicit
+    # the stamped authority rule: mode byte (FCS_CMD vocabulary), explicit
     # alignment pad, and the frame it enters on - the same doctrine that
     # ended arrival-timed gains, applied to the loop's other switch.
     assert rows[(0x18D8, 0)] == ("FCS_SET_AUTHORITY", 16)
-    # FC-dispatched subtypes pack at their OWN size, the law flight's exact
+    # FC-dispatched subtypes pack at their OWN size, the rule flight's exact
     # struct-length check enforces (sc_dispatch, CFE_EDS_ENABLED=false).
     assert rows[(0x18A9, 2)] == ("SC_CMD.StartAtsCmd", 4)
 
@@ -344,7 +344,7 @@ def test_the_retired_sequencer_leaves_every_surface(packets: list[Packet]) -> No
 
     Its packets must be absent from the model, the ground defs and the beacon
     table; its MIDs go unclaimed and unrecycled (orrery_topicids.h says the
-    law). A sequencer that still appears in the dictionary is a sequencer an
+    rule). A sequencer that still appears in the dictionary is a sequencer an
     operator can address and no craft will answer.
     """
     assert not [p.name for p in packets if p.name.startswith("SPS")]
@@ -404,7 +404,7 @@ def test_sc_revival_is_on_the_wire(packets: list[Packet]) -> None:
     the ground cannot read is a sequencer the ground cannot fly. The command
     side (SC_CMD on TC+169, SEND_HK TC+170) is present for the same reason.
     SC_WAKEUP (TC+171) keeps upstream's seat and is never sent by the ground -
-    the link strobes it once per sensor frame, which is the law the ATS flight
+    the link strobes it once per sensor frame, which is the rule the ATS flight
     measures (test_the_wake_is_scs_own_message_not_the_frame).
     """
     byname = {p.name: p for p in packets}
@@ -462,7 +462,7 @@ def test_set_gain_carries_its_payload(packets: list[Packet]) -> None:
     assert any(n.endswith(".Kp_0") for n in names)
     assert any(n.endswith(".Kp_1") for n in names)
     assert any(n.endswith(".Kp_2") for n in names)
-    # The frame stamp is part of the gain law: arrival once decided whether
+    # The frame stamp is part of the gain rule: arrival once decided whether
     # a retune landed in frame G or G+1, and the anchored twin measured both
     # answers as different digests. The stamp makes the frame the clock.
     assert any(n.endswith(".ApplyFrame") for n in names)
@@ -645,7 +645,7 @@ def test_topicids_header_mirrors_xml() -> None:
             f"topic {name}: XML {value} != C header {c_topics.get(name)}"
         )
     # one fit report topic joins apps + parts + ledger + CFDP + burn + fuel
-    # + the stamped authority law + the contact verdict row + the sun aspect
+    # + the stamped authority rule + the contact verdict row + the sun aspect
     # row + the electrical budget row + the two TIME AUTHORITY commands (the
     # mirror count grows exactly when a row or a command lands, which is the
     # test saying so)
@@ -676,7 +676,7 @@ def test_time_cmd_mid_derives_from_topicids() -> None:
 
 
 def test_the_wake_is_scs_own_message_not_the_frame() -> None:
-    """The wake law, pinned where it is measurable: the seat, and who sends it.
+    """The wake rule, pinned where it is measurable: the seat, and who sends it.
 
     Measured on the first ATS flight: SC_WAKEUP_MID had been seated on the sensor
     frame's MsgId on the theory that a frame arrival IS a wake. sc measures its wakeup
@@ -685,7 +685,7 @@ def test_the_wake_is_scs_own_message_not_the_frame() -> None:
     wake - so the mission's claim on the wake is the SENDER and the EDGE, never the
     number: sc keeps upstream's seat (TC+171, the number the mission XML already
     mints) and the link sends exactly that message once per frame, after slaving the
-    clock. Four surfaces, one law: the XML seat, the C mirror, the empty override
+    clock. Four surfaces, one rule: the XML seat, the C mirror, the empty override
     seam, and the sender.
     """
     import re
@@ -754,7 +754,7 @@ def test_step_ack_never_reaches_ground(packets: list[Packet]) -> None:
 def test_fit_report_never_reaches_ground(packets: list[Packet]) -> None:
     """The fit report is bus-internal by exclusion, twice over.
 
-    Same law as the step ack: ``BSK_LINK_FIT_STATE_TLM`` (0x08D9) is a real
+    Same rule as the step ack: ``BSK_LINK_FIT_STATE_TLM`` (0x08D9) is a real
     bus packet - bsk_link announces it when the fit knowledge changes, for obc_hk
     to mirror -
     and absent from the ground defs and the beacon. The operator's surface

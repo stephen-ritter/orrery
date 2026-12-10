@@ -1,11 +1,11 @@
-"""The ground command count's byte law, pinned on both sides of the airgap.
+"""The ground command count's byte rule, pinned on both sides of the airgap.
 
 The ground command count puts four bytes ahead of every uplink frame. Two independent writers
-produce them - the yard's probes through `sim/gcc_link.py`, and the station through a
+produce them - orrery's probes through `sim/gcc_link.py`, and the station through a
 protocol inside the COSMOS plugin - and one reader, `gs_tcp.c` in flight software.
 Three implementations of one wire is the classic way to lose a flight to endianness,
 and there is no Ruby on this host to execute the station's half, so what this file can
-do is pin the law completely on the ground side, pin it *literally* against the C
+do is pin the rule completely on the ground side, pin it *literally* against the C
 that reads it, and leave the station's half a target it must be measured against
 when that half ships.
 
@@ -13,9 +13,9 @@ What is proved here, rather than asserted:
 
   * the golden vectors, both directions;
   * that a real command frame cannot wear the tag - not "has not in practice", but by
-    the 14-bit message-id bound, exercised through the frame builder the yard actually
+    the 14-bit message-id bound, exercised through the frame builder orrery actually
     uses, across the whole message-id range and sequence range;
-  * that the counter wraps by law and does not overflow;
+  * that the counter wraps by rule and does not overflow;
   * that the C's constants and the C's byte order agree with this module's, read out of
     the source that builds the firmware.
 """
@@ -41,7 +41,7 @@ def _define(header: str, name: str) -> int:
 
 
 def test_the_golden_vectors_hold_both_ways() -> None:
-    """The vectors are law, and they are the same law read and written."""
+    """The vectors are rule, and they are the same rule read and written."""
     for counter, wire in gcc_link.GOLDEN:
         assert gcc_link.stamp(counter) == wire, f"{counter} stamps wrong"
         assert gcc_link.read(wire) == counter, f"{wire!r} reads back wrong"
@@ -108,7 +108,7 @@ def test_the_cost_model_is_the_same_law_in_both_languages() -> None:
     question about a refusal - was it refused for WANT of a number (a sender
     that does not stamp) or OUT OF WINDOW (a fault no stamper saves)? The
     vehicle keeps the station's modelled count at one recurrence: the number
-    ANNOUNCED at the last resync, plus one per frame the door reads. The yard
+    ANNOUNCED at the last resync, plus one per frame the door reads. The orrery
     mirrors it, and the pin keeps the mirror from aging out: the gate grades
     the row against this function, so a drifted mirror means the gate grades a
     fiction.
@@ -181,7 +181,7 @@ def test_the_law_is_a_leaf() -> None:
 
     The plugin's protocol and every bench derive from this one module. If it ever
     grows a dependency on the EDS or the fleet, the station's half can no longer be
-    checked against it without building half the yard.
+    checked against it without building half orrery.
     """
     text = (REPO / "sim/gcc_link.py").read_text(encoding="utf-8")
     imports = re.findall(r"^(?:import|from)\s+([\w.]+)", text, re.MULTILINE)

@@ -5,7 +5,7 @@ docs/what_the_scenario_rules.md), so the tests read like every other
 generated surface: the generator agrees with the hand-written fallback it
 displaces, its records obey the parser's grammar, payload authority wakes
 only where a scenario mounts the part that brings it, entailments refuse
-loudly, and the yard's landed tables are exactly what the door would land.
+loudly, and orrery's landed tables are exactly what the door would land.
 """
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ def test_the_union_equals_the_build_time_fallback() -> None:
     """The image's own table and the generator's all-parts union are one list.
 
     Two sources of one grammar (generate_startup.cmake installs what the
-    hand-run yard boots; emit_startup derives what the door lands), checked
+    hand-run orrery boots; emit_startup derives what the door lands), checked
     against each other - move registry/apps.toml without moving the cmake
     file and this names both.
     """
@@ -124,7 +124,7 @@ def test_union_records_obey_the_startup_grammar() -> None:
         ("camera_record.toml", "chief", True),
         ("camera_downlink.toml", "chief", True),
         ("chief.toml", "chief", False),
-        ("twin_ops.toml", "chief", True),  # TWIN-MISSION: the GEO eyes
+        ("twin_ops.toml", "chief", True),  # TWIN-MISSION: the GEO cameras
         ("twin_ops.toml", "deputy", True),
     ],
 )
@@ -292,7 +292,7 @@ def test_reserved_grammar_characters_are_refused_by_the_inventory(tmp_path: Path
         load_apps(broken, load_registry(parts_path))
 
 
-# --- the yard's landing -------------------------------------------------------
+# --- orrery's landing -------------------------------------------------------
 
 REAL_SCENARIO = SCENARIOS / "twin_ops.toml"
 
@@ -311,7 +311,7 @@ def test_write_yard_lands_every_vehicle_sweeps_every_ghost(tmp_path: Path) -> No
 
 
 def test_write_yard_is_idempotent(tmp_path: Path) -> None:
-    """Re-landing a yard changes nothing - the generator's word is stable."""
+    """Re-landing an orrery changes nothing - the generator's word is stable."""
     first = {path.name: path.read_bytes() for path in write_yard(tmp_path, REAL_SCENARIO)}
     second = {path.name: path.read_bytes() for path in write_yard(tmp_path, REAL_SCENARIO)}
     assert first == second
@@ -364,7 +364,7 @@ def test_the_yard_door_lands_tables_and_waits_for_the_sentence() -> None:
 def test_write_yard_scoped_to_one_bird_lands_only_its_table(tmp_path: Path) -> None:
     """The factory face: a plane carries ONE bird's wake list, nothing else.
 
-    The sweep still clears the whole directory first (another bird's table
+    The teardown still clears the whole directory first (another bird's table
     left lying inside a plane is an intruder, not scenery), and a scoped
     check grades exactly that claim: the bird's own table must match, and a
     table of a different vehicle present there is named - loudly, because

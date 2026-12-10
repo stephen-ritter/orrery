@@ -12,8 +12,8 @@ target's screens, and resolves target, packet and item against the generated
 def files themselves. It asserts nothing about layout or taste - only that what
 a screen promises to show, the defs actually contain.
 
-Two judgement laws ride the same file, because both are about what a screen
-*is*: the count law's row must be on both vehicles in full, with its cure, its
+Two judgement rules ride the same file, because both are about what a screen
+*is*: the count rule's row must be on both vehicles in full, with its cure, its
 absence-reading and its limit in words, and no screen may act - the shell
 and the script runner are the control, which is the design for anything
 that re-baselines a window (see `link_gate.txt`).
@@ -29,7 +29,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 TARGETS = REPO / "cosmos_plugin" / "targets"
 
-# `LABELVALUE TARGET PACKET ITEM ["label"] [options...]` - the widget the yard
+# `LABELVALUE TARGET PACKET ITEM ["label"] [options...]` - the widget orrery
 # actually uses (a screen here is LABELVALUE/TBOX/LABELLINE/SCREEN and nothing
 # else; a new widget that references a packet would need to join this list, and
 # the count assertion below is what says so loudly rather than silently).
@@ -130,7 +130,7 @@ def test_the_resolver_actually_refuses(defs_by_target: dict[str, dict[str, set[s
 def test_the_command_count_screen_is_the_account(
     defs_by_target: dict[str, dict[str, set[str]]],
 ) -> None:
-    """The count law's whole book, on both vehicles, or the rung is not operator-facing.
+    """The count rule's whole book, on both vehicles, or the rung is not operator-facing.
 
     The claim is small and specific: an operator can see what the craft owes and
     what it refused, without a bench. The row is gs_tcp's own account
@@ -241,7 +241,7 @@ def test_screens_stay_the_indicator() -> None:
     it: the shell, or the script runner's `interface_cmd`.
     """
     acting = re.compile(r"^\s*(?!.*LABEL)([A-Z_]*BUTTON|[A-Z_]*COMMAND|[A-Z_]*SET_PARAMETER)\b")
-    # a guard that cannot fail guards nothing: the widget this law refuses must be one it
+    # a guard that cannot fail guards nothing: the widget this rule refuses must be one it
     # actually recognises, and the widget every screen uses must not be.
     assert acting.match('  COMMAND_BUTTON SAT_CHIEF OBC_NOOP "send"'), (
         "the law cannot see a command button"

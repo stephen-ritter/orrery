@@ -97,7 +97,7 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
     ),
     # The electrical budget (power rung). 56 B is the C twin's contract
     # (orrery_bus_msg.h): every field an 8-byte scalar, loads riding
-    # NEGATIVE per Basilisk's sign law - the golden sample speaks a
+    # NEGATIVE per Basilisk's sign rule - the golden sample speaks a
     # sunlit craft mid-charge, array positive against two load sides.
     "PowerState": (
         "<dQ" + "ddddd",
@@ -144,7 +144,7 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
     ),
     # The craft's standing fit report: bsk_link writes this with the
     # hand-written C twin (BskFitState_Payload_t, 52 B), so the EDS layout
-    # needs its own witness here - the u8 verdict + 3-byte pad is the same
+    # needs its own record here - the u8 verdict + 3-byte pad is the same
     # explicit-pad idiom as StepAck's.
     "FitState": (
         "<dQB3x6IQ",

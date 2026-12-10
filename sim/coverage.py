@@ -1,16 +1,7 @@
 """Coverage ledger loader and renderer.
 
-`registry/coverage.toml` is the authoritative statement of which parts bskforge
-exposes and what this project does with each; `docs/coverage.md` is this module's
-output. Pure ``tomllib`` like ``sim/parts.py`` - importing bskforge's *schema*
-happens only inside the union helpers, so the loader works before Basilisk is
-importable and the test check can decide when to pay for it.
-
-The point of rendering rather than writing prose: a hand-maintained "we support
-N of M" line is folklore. Here the count is computed from the rows, and
-``tests/test_coverage.py`` refuses any edit to the document that is not the
-output of this function - the same discipline that made the generated identity
-headers trustworthy.
+`registry/coverage.toml` is authoritative; `docs/coverage.md` is this module's
+output. bskforge's schema is imported only inside the union helpers.
 """
 
 from __future__ import annotations
@@ -28,12 +19,11 @@ DOC = REPO / "docs" / "coverage.md"
 BEGIN = "<!-- BEGIN GENERATED (registry/coverage.toml via sim/coverage.py) -->"
 END = "<!-- END GENERATED -->"
 
-# Five states, each with a hard meaning; see the ledger header for the prose.
+# Allowed type statuses; the ledger header defines each.
 STATUSES = frozenset({"landed", "barrier", "catalog-unlanded", "command-path", "refused"})
 AREA_STATUSES = frozenset({"used", "unused-with-reason", "banned"})
 
-# The first missing hop, from the vocabulary docs/adding_a_sensor.md uses for a
-# part's circuit. Fixed, because "somewhere, eventually" is not a cost.
+# The first missing hop, from the vocabulary of docs/adding_a_sensor.md.
 FIRST_HOPS = frozenset(
     {
         "",  # nothing missing: it flies
@@ -50,12 +40,8 @@ FIRST_HOPS = frozenset(
     }
 )
 
-# Owners, in words a reader can act on. registry/coverage.toml keeps the project's
-# own short codes - that is what the working plan indexes gaps by - and the
-# generated page translates them, because someone deciding what to build next
-# needs to know WHO will close a gap, not what a private schedule calls it. A
-# code with no label fails tests/test_docs_vocabulary.py rather than printing a
-# puzzle in the page.
+# registry/coverage.toml keeps short owner codes; the generated page shows
+# these labels.
 OWNER_LABELS = {
     "digest": "the per-configuration digest round",
     "authority": "the control-authority round",
@@ -84,7 +70,7 @@ _AREA_KEYS = frozenset({"name", "status", "why"})
 
 @dataclass(frozen=True)
 class TypeEntry:
-    """One part type, as the project stands on it."""
+    """One part type row in the ledger."""
 
     name: str
     kind: str  # "sensor" | "effector" | "disturbance" | "power"
@@ -105,7 +91,7 @@ class TypeEntry:
 
 @dataclass(frozen=True)
 class AreaEntry:
-    """One scenario-section: the other half of "do we support everything"."""
+    """One scenario-section row in the ledger."""
 
     name: str
     status: str
@@ -135,7 +121,7 @@ class Coverage:
 
     @property
     def effectors(self) -> list[TypeEntry]:
-        """Actuator rows - the parts that push."""
+        """Actuator rows: the parts that push."""
         return [t for t in self.types if t.kind == "effector"]
 
     @property
@@ -149,11 +135,11 @@ class Coverage:
         return [t for t in self.types if t.kind == "power"]
 
     def names_by_status(self, status: str) -> set[str]:
-        """Every type carrying a status - the shape most of the audits want."""
+        """Every type carrying a status."""
         return {t.name for t in self.types if t.status == status}
 
     def count(self, status: str) -> int:
-        """How many types carry a status, for the doc's headline numbers."""
+        """How many types carry a status."""
         return sum(1 for t in self.types if t.status == status)
 
     def area_count(self, status: str) -> int:
@@ -162,16 +148,15 @@ class Coverage:
 
 
 def _clean(text: str) -> str:
-    """One line of prose, for tables and bullets: the ledger wraps, the doc must not."""
+    """Collapse to one line: the ledger wraps, the generated doc must not."""
     return " ".join(text.split())
 
 
 def load_coverage(path: str | Path = COVERAGE) -> Coverage:
     """Read the ledger, refusing unknown keys and unclassified statuses.
 
-    Strict here so a typo fails with a name rather than as a silently missing
-    row in the completeness test - a coverage file that quietly drops a type is
-    exactly the failure this ledger exists to prevent.
+    Strict here so a typo fails with a name rather than dropping a row in
+    silence.
     """
     data: dict[str, Any] = tomllib.loads(Path(path).read_text(encoding="utf-8"))
 
@@ -223,7 +208,7 @@ def load_coverage(path: str | Path = COVERAGE) -> Coverage:
     return Coverage(types=tuple(types), areas=tuple(areas))
 
 
-# --- the upstream unions (what bskforge actually exposes) -------------------
+# --- the upstream unions (what bskforge exposes) -----------------------------
 
 
 def schema_sensor_types() -> set[str]:
@@ -243,15 +228,8 @@ def schema_effector_types() -> set[str]:
 def schema_hardware_blocks() -> set[str]:
     """Hardware declared INSIDE an effector block: [spacecraft.effectors.fuel_tank].
 
-    A tank is hardware the forge builds - its config model lives in the
-    effector schema beside the devices it feeds - but a discriminator union
-    only names top-level device types. A catalog that could not name nested
-    blocks would push their presence back into hand-written code, the failure
-    mode the catalog seam exists to prevent (the CAM move for module sections
-    is the same). The rule is derived, not hand-kept: an optional field whose
-    type is another effector-schema model is a block - fuel_tank today,
-    whatever the schema grows tomorrow. Lists of devices are physics, not
-    blocks, and stay out.
+    Derived from the schema, not hand-kept: an optional field whose type is
+    another effector-schema model is a block; lists of devices stay out.
     """
     from bskforge.schema import effectors as effector_schema
     from bskforge.schema.effectors import EffectorConfig
@@ -272,19 +250,9 @@ def schema_hardware_blocks() -> set[str]:
 def schema_craft_hardware_blocks() -> set[str]:
     """Hardware declared at CRAFT level: ``[spacecraft.power]``.
 
-    The same reasoning as the effector-nested block: the section builds
-    devices (a battery, an array, loads) that the world can name, fit, and
-    report onto a bus, and a catalog that could not name them would push
-    their presence back into hand-written code. The rule is NOT derived from
-    field shape the way the effector rule is: at craft level an optional
-    model field is as likely a scenario knob (logging switches, viz hints)
-    as hardware, and deriving capability from structure would make every
-    knob upstream grows a hardware classification this project owes. The
-    decision stays where the yard wrote it: a craft-level section is
-    hardware exactly when a parts row mounts a wire on it - and the loader
-    refuses rows naming types the schema lacks, so the intersection cannot
-    rot in either direction: a row without a section, or a section that
-    outlived its row, both fail at load.
+    Not derived from field shape: a craft-level optional model is as likely a
+    scenario knob as hardware. A section is hardware when a parts row mounts
+    a wire on it, and the loader refuses rows naming types the schema lacks.
     """
     from bskforge.schema.spacecraft import SpacecraftSection
 
@@ -297,9 +265,8 @@ def schema_craft_hardware_blocks() -> set[str]:
 def schema_disturbance_types() -> set[str]:
     """Every environmental disturbance model bskforge can build.
 
-    A separate union upstream (``[[disturbance]]`` beside ``[[effector]]``), kept
-    separate here for the same reason: a disturbance has no command path, so
-    lumping it in with actuators would ask the ledger to lie about who drives it.
+    A separate union upstream: disturbances have no command path, so they are
+    kept apart from actuators.
     """
     from bskforge.schema.effectors import DisturbanceConfig
 
@@ -309,8 +276,7 @@ def schema_disturbance_types() -> set[str]:
 def schema_area_names() -> set[str]:
     """Every scenario section bskforge's root schema accepts.
 
-    Private attributes are excluded: ``_source_path`` is loader bookkeeping, not
-    a capability the project can decline.
+    Private attributes are excluded: loader bookkeeping, not capabilities.
     """
     from bskforge.schema.root import ScenarioConfig
 
@@ -332,8 +298,7 @@ def _discriminator_names(config: Any) -> set[str]:  # noqa: ANN401 - pydantic mo
 def owner_label(owner: str) -> str:
     """Who will close this gap, in words a reader can act on.
 
-    A code with no label is an error, not a fallback: the ledger is data and the
-    page is prose, and the translation is the whole reason the page is generated.
+    A code with no label is an error, not a fallback.
     """
     if not owner:
         return ""
@@ -354,9 +319,8 @@ def _cell(text: str) -> str:
 def render_doc(text: str, cov: Coverage) -> str:
     """Replace the GENERATED region of ``docs/coverage.md`` with the ledger.
 
-    Callers compare the result against the file they read: an edit inside the
-    region that does not come from this function fails the check, which is the
-    only way the summary numbers can be trusted.
+    Callers compare the result against the file they read, so an edit inside
+    the region that does not come from this function fails the check.
     """
     if BEGIN not in text or END not in text:
         raise ValueError("coverage: the doc has no GENERATED region - restore the markers")
@@ -482,12 +446,7 @@ def _type_rows(entries: list[TypeEntry], *, wire_column: bool) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`--check` says whether the page matches the ledger; `--write` refreshes it.
-
-    A generated page whose generator has no command is a page that gets edited by
-    hand the first time it is stale. `tests/test_coverage.py` pins the page to this
-    renderer either way, so the check stays honest about which half is authoritative.
-    """
+    """`--check` says whether the page matches the ledger; `--write` refreshes it."""
     parser = argparse.ArgumentParser(
         description="render registry/coverage.toml into docs/coverage.md"
     )

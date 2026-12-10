@@ -80,7 +80,7 @@ def station(
     """An equatorial registry row at ``longitude_deg``; ``radio`` gives it an end.
 
     ``antenna`` overrides the end's declared hardware - the mixed-strength
-    union tests wire one strong eye and one deliberately deaf one.
+    union tests wire one strong camera and one deliberately silent one.
     """
     row = {
         "name": name,
@@ -109,7 +109,7 @@ def doc(vehicles: list[dict], stations: list[dict] | None = None) -> Any:  # noq
 
 
 def fly_first_vehicle(config: Any) -> tuple[fz.ForgeBody, Any]:  # noqa: ANN401
-    """Build the first vehicle's plant with no rig, initialize, step one tick.
+    """Build the first vehicle's plant with no loop, initialize, step one tick.
 
     Returns the body AND the build context: verdict cross-checks read the
     context's public ``ground_access_msgs``, never a body private.
@@ -198,7 +198,7 @@ class TestUnionRule:
 
 
 class TestRfTail:
-    """The electrical reading beside the verdict, world law.
+    """The electrical reading beside the verdict, world rule.
 
     The division of labor, graded at the plant: the budget MEASURES (the
     row's CNR/FSPL/Rx arrive from the modules, never re-derived here), the
@@ -248,7 +248,7 @@ class TestRfTail:
     def test_below_margin_speaks_when_the_floor_demands(self) -> None:
         """A floor nothing can meet: visible, measured, and BELOW MARGIN.
 
-        The floor is absurdly high ON PURPOSE: the law must obey whatever
+        The floor is absurdly high ON PURPOSE: the rule must obey whatever
         the scenario declared, and the only honest reading of "horizon met,
         margin missed" is code 2 with visible still truthfully 1.
         """
@@ -283,11 +283,11 @@ class TestMixedStrengthUnion:
     and geometry comes from the best - and the RF tail inherited it: the
     row's dB is what the BEST station can actually hear. Nobody had flown
     the MIXED case: one site strong and visible while another is visible
-    but deaf, then only the deaf one visible. The laws here:
+    but silent, then only the silent one visible. The rules here:
 
-      * a strong best station decides LINK even while a deaf site shares
+      * a strong best station decides LINK even while a silent site shares
         the sky (no flap: weakness elsewhere must not touch the verdict);
-      * when only the deaf site is visible, the horizon says YES and the
+      * when only the silent site is visible, the horizon says YES and the
         margin says NO - code 2, measured, slack wide enough that no
         future bandwidth edit flips it by accident;
       * the same tie floor rides every site; weakness is the SITES'
@@ -303,7 +303,7 @@ class TestMixedStrengthUnion:
         }
 
     def test_strong_best_decides_while_a_deaf_site_shares_the_sky(self) -> None:
-        """Overhead the strong site, a deaf one 2 deg away also above 5 deg."""
+        """Overhead the strong site, a silent one 2 deg away also above 5 deg."""
         body, _ = fly_first_vehicle(
             doc(
                 [
@@ -326,7 +326,7 @@ class TestMixedStrengthUnion:
         assert frame.dark_code == 0, "weakness elsewhere must not touch LINK"
 
     def test_only_deaf_visible_horizon_says_yes_margin_says_no(self) -> None:
-        """40 deg downrange: the strong eye is dark; the deaf one still sees."""
+        """40 deg downrange: the strong camera is dark; the silent one still sees."""
         body, _ = fly_first_vehicle(
             doc(
                 [
@@ -350,7 +350,7 @@ class TestMixedStrengthUnion:
         assert frame.dark_code == 2
 
     def test_dark_everywhere_names_the_horizon_not_the_margin(self) -> None:
-        """Neither eye up: horizon outranks fade - horizon first, then margin."""
+        """Neither camera up: horizon outranks fade - horizon first, then margin."""
         body, _ = fly_first_vehicle(
             doc(
                 [

@@ -70,9 +70,9 @@ for pair in $targets; do
 done
 
 # Carries screens: the catalog voice - each vehicle's
-# mounts x registry rows, reading BACK the defs just regenerated as the law
+# mounts x registry rows, reading BACK the defs just regenerated as the rule
 # of what a widget may reference. Last scenario naming a vehicle wins (the
-# operational default below is the face the yard ships); judgment screens
+# operational default below is the face orrery ships); judgment screens
 # are hand-written and untouched by this loop.
 for path in "${SCENARIOS[@]}"; do
     echo "--- screens for $path ---"

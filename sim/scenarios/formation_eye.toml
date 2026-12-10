@@ -1,16 +1,16 @@
-# orrery formation-eye plant: ONE world, TWO vehicles - this file IS the
+# orrery formation-camera plant: ONE world, TWO vehicles - this file IS the
 # fleet. One Basilisk process, one clock, one sun; each [[spacecraft]] block
 # is an independently-flown vehicle with its own cFS container, its own
 # lockstep gate and its own port block (block INDEX = port slot, block NAME =
 # COSMOS target SAT_<name>/TRUTH_<name>). See twin_cam.toml for the fleet
 # fine print (shared RNG seed caveat included).
 #
-# The formation eye: chief's camera points straight DOWN and the deputy
+# The formation camera: chief's camera points straight DOWN and the deputy
 # hovers 100 m below it, so the sister vehicle rides the frame center while
 # the Earth fills the narrow FOV as the measuring cloth.
 #
-# Pointing laws, measured:
-#   * the previous renderer's capture camera renders the OTHER spacecraft - the default
+# Pointing rules, measured:
+#   * The capture camera renders the OTHER spacecraft - the default
 #     model at TRUE physical size (~2 m across). At 100 m through a 0.2 rad
 #     FOV that is a legible ~40-140 px blob; at 5 km it would be sub-pixel.
 #   * Named model_dictionaryKey meshes are authored for the planet-view
@@ -18,15 +18,15 @@
 #     the deputy therefore ships unnamed, like every honest bird.
 #   * A circular deputy below the chief carries its own circular speed:
 #     the line of sight leads at |v_d| - |v_c| = 0.008 m/s -> 0.2 px/s
-#     across the frame (on its Y - this eye puts along-track on Y):
-#     the blob's motion is itself an ephemeris witness (intercept 0 px =
+#     across the frame (on its Y - this camera puts along-track on Y):
+#     the blob's motion is itself an ephemeris record (intercept 0 px =
 #     on the boresight).
 #   * Dayside +X start (sun at +X): the disc is full, the deputy is full-moon
 #     - the geometry where a rendered vehicle cannot hide in shadow.
 #
 #
 [simulation]
-name = "orrery formation eye (sister vehicle in the chief's frame)"
+name = "orrery formation camera (sister vehicle in the chief's frame)"
 duration = 180.0
 
 [simulation.dt]
@@ -39,7 +39,7 @@ fsw = 1.0
 central_body = "earth"
 
 [world.sun]
-# Dayside start: chief sits under the sun on +X, so the nadir eye looks at a
+# Dayside start: chief sits under the sun on +X, so the nadir camera looks at a
 # fully-lit disc and its deputy is fully-lit too (full-moon geometry).
 position = [1.496e11, 0.0, 0.0]
 
@@ -65,14 +65,14 @@ izz = 540.0
 type = "rv"
 
 [spacecraft.orbit.rv]
-# The camera_record orbit: circular at r = 25 000 km, where the eye's
+# The camera_record orbit: circular at r = 25 000 km, where the camera's
 # estimators see a limb and the deputy's 100 m below reads as pixels.
 position = [2.5e7, 0.0, 0.0]
 velocity = [0.0, 3993.0, 0.0]
 
 [spacecraft.attitude.initial]
 # Nadir from tick zero (the camera_record recipe, MRP tan(45/4 deg) about -Y):
-# flight software only has to HOLD it, and the eye looks straight at the deputy.
+# flight software only has to HOLD it, and the camera looks straight at the deputy.
 sigma_BN = [0.0, -0.41421356, 0.0]
 omega_BN_B = [0.0, 0.0, 0.0]
 
@@ -175,7 +175,7 @@ type = "rv"
 [spacecraft.orbit.rv]
 # 100 m radially below chief, circular at its own radius (v = 3993.008):
 # the only relative motion is the 0.008 m/s along-track lead of a lower
-# circular orbit - the blob's measured crawl is the witness against it.
+# circular orbit - the blob's measured crawl is the record against it.
 position = [2.49999e7, 0.0, 0.0]
 velocity = [0.0, 3993.008, 0.0]
 
@@ -257,18 +257,18 @@ name = "gnss"
 [spacecraft.logging.state]
 sample_time = 1.0
 
-# the rendered eye needs the interface; cameras render through it
+# the rendered camera needs the interface; cameras render through it
 [visualization]
 enabled = true
 live_stream = false
 broadcast_stream = false
 no_display = true
 
-# --- the formation eye ------------------------------------------------------
+# --- the formation camera ------------------------------------------------------
 # Narrow by design: at 100 m a 0.2 rad FOV puts the frame at 20 m wide, so
 # the true-size deputy is tens of pixels and its drift is a third of a pixel
 # per second - geometry written in pixels. Every capture is recorded: the
-# store outlet (record_rate) is the pixel witness's ledger.
+# store outlet (record_rate) is the pixel record's ledger.
 [[camera]]
 parent = "chief"
 camera_id = 1
@@ -280,7 +280,7 @@ record_rate = 1
 
 # The recorder the store outlet writes into, sized before flight. A store
 # with no declared capacity cannot say when it is full, and "full" is the
-# moment the craft needs a law instead of an improvisation. Both bounds are
+# moment the craft needs a rule instead of an improvisation. Both bounds are
 # declared because one is not enough: bytes bound the volume, files bound the
 # catalog's reach, and frame size follows the scene - 1.6 KB of empty sky,
 # 230 KB with a sister vehicle on the disc.

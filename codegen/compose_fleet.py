@@ -39,7 +39,7 @@ from sim.fleet import Vehicle, scenario_vehicles
 REPO = Path(__file__).resolve().parents[1]
 
 #: birds whose services compose.yml writes by hand today. Their face is the
-#: byte-identical law: an overlay never restates them, so existing yards
+#: byte-identical rule: an overlay never restates them, so existing fleets
 #: compose exactly the graph they always did.
 CANONICAL = ("chief", "deputy")
 

@@ -113,21 +113,21 @@ def test_effector_runs_before_the_spacecraft_after_the_build_fix() -> None:
 
 
 def test_bskforge_fsw_stack_is_rejected(tmp_path: Path) -> None:
-    """A TOML that grows an onboard law cannot be loaded."""
+    """A TOML that grows an onboard rule cannot be loaded."""
     path = _write(tmp_path, _MINIMAL_TOML + "[spacecraft.fsw]\n")
     with pytest.raises(fz.ForgeError, match="control law lives"):
         fz.ForgeScenario(path)
 
 
 def test_multi_vehicle_scenario_is_rejected(tmp_path: Path) -> None:
-    """One rig commands one body; a second spacecraft means a second run."""
+    """One loop commands one body; a second spacecraft means a second run."""
     path = _write(tmp_path, _MINIMAL_TOML + '[[spacecraft]]\nname = "sc2"\n')
     with pytest.raises(fz.ForgeError, match="exactly one spacecraft"):
         fz.ForgeScenario(path)
 
 
 def test_fake_fsw_closes_the_gate_on_the_forge_plant(forge_ports: dict[str, str]) -> None:
-    """The lockstep barrier rides the forge plant unchanged: same rig, same rules.
+    """The lockstep barrier rides the forge plant unchanged: same loop, same rules.
 
     Same pre-pushed answer script that pins the hand-written plant's check:
     torque{N} applied on frame N, ack-only (loop disabled) applies bit-exact
@@ -173,9 +173,9 @@ def test_cli_reports_convergence(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_wheeled_plant_detumbles_through_the_wheels() -> None:
-    """The rig commands a WHEEL ARRAY, not a bare torque port.
+    """The loop commands a WHEEL ARRAY, not a bare torque port.
 
-    Same lockstep-independent law, same rig, same acceptance ratio - but
+    Same lockstep-independent rule, same loop, same acceptance ratio - but
     actuation now goes through motor torques (body torque = -motor torque)
     with 2 N m clamps and real momentum bookkeeping: the momentum that left
     the body must show up as wheel speed (Js * omega_w ~= the per-axis body
@@ -233,7 +233,7 @@ def test_plant_imu_is_the_rate_knowledge_when_fitted() -> None:
     assert np.allclose(imu.gyro_bias, dz.GYRO_BIAS_RADS), "TOML bias drifted from the constant"
 
     scenario = fz.ForgeScenario(ORRERY_TOML)
-    scenario.run_to(0.5)  # five scans, no control boundary crossed: law never runs
+    scenario.run_to(0.5)  # five scans, no control boundary crossed: rule never runs
     measured_minus_truth = scenario.gyro() - np.asarray(scenario.truth().omega_bn_b, dtype=float)
     np.testing.assert_allclose(measured_minus_truth, dz.GYRO_BIAS_RADS, atol=1e-6)
 
@@ -250,12 +250,12 @@ def test_operations_plant_sees_the_sun_from_boot() -> None:
     scenario = fz.ForgeScenario(ORRERY_TOML)
     scenario.run_to(1.0)
     state = decode_onboard_state(scenario._onboard_state_bytes())
-    assert state.css_cos[0] > 0.1, f"css1 blind at boot: {state.css_cos}"  # the +X eye
+    assert state.css_cos[0] > 0.1, f"css1 blind at boot: {state.css_cos}"  # the +X camera
     assert abs(state.st_quat_bn[0]) > 0.5, "ST quaternion must be unit-ish, not a zero message"
     assert max(abs(v) for v in state.mag_b) > 1e-7, "magnetometer must feel the dipole"
 
 
-# --- the mounts law at the world door ----------------------------------------
+# --- the mounts rule at the world door ----------------------------------------
 
 
 def _mount(kind: str, name: str) -> str:
@@ -277,7 +277,7 @@ def _mount(kind: str, name: str) -> str:
 
 
 def test_a_second_star_tracker_is_refused_not_ignored(tmp_path: Path) -> None:
-    """First-wins was the silence; a duplicate past the law stops the build."""
+    """First-wins was the silence; a duplicate past the rule stops the build."""
     path = _write(
         tmp_path, _MINIMAL_TOML + _mount("starTracker", "st1") + _mount("starTracker", "st2")
     )
@@ -286,7 +286,7 @@ def test_a_second_star_tracker_is_refused_not_ignored(tmp_path: Path) -> None:
 
 
 def test_a_second_magnetometer_is_refused_not_ignored(tmp_path: Path) -> None:
-    """The field sensor answers to the law too, with its own model in place."""
+    """The field sensor answers to the rule too, with its own model in place."""
     toml = _MINIMAL_TOML.replace(
         "[[spacecraft]]",
         '[environment.magnetic_field]\ntype = "centered_dipole"\n\n[[spacecraft]]',

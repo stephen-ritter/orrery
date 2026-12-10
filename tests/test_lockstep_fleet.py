@@ -44,7 +44,7 @@ from sim.lockstep import (
 # database like the other link tests do. Without the guard the failure was
 # cryptic in the worst way: the publisher silently encoded nothing and the
 # world turned zero frames ("a perpetual world should just keep turning",
-# assert 0 >= 3) - a missing artifact reporting as a physics bug. The yard
+# assert 0 >= 3) - a missing artifact reporting as a physics bug. The orrery
 # proved this by wiping edslink/dist; the skip names the command instead.
 pytestmark = pytest.mark.skipif(
     not available(), reason="run edslink/build.sh to build the EDS database"
@@ -66,7 +66,7 @@ class _FakeTotalSim:
 
 
 class _FakeSim:
-    """Just enough sim for the rig without Basilisk: no TaskList -> grid 0."""
+    """Just enough sim for the loop without Basilisk: no TaskList -> grid 0."""
 
     def __init__(self) -> None:
         self.TotalSim = _FakeTotalSim()
@@ -254,7 +254,7 @@ def test_each_gate_books_its_own_torque(tmp_path: Path) -> None:
                 assert answered is not None and answered == pytest.approx(np.array(want))
         assert sink_a and all(t == pytest.approx(np.array(sink_a[0])) for t in sink_a)
         assert sink_b and all(t == pytest.approx(np.array(sink_b[0])) for t in sink_b)
-        assert not np.allclose(sink_a[0], sink_b[0])  # distinct laws, no cross-talk
+        assert not np.allclose(sink_a[0], sink_b[0])  # distinct rules, no cross-talk
         assert (rig.stale_torques, rig.foreign_frames, rig.bad_frames) == (0, 0, 0)
     finally:
         for acker in ackers:
@@ -282,7 +282,7 @@ def test_silent_mission_stalls_the_world_and_is_named(tmp_path: Path) -> None:
         rig.close()
 
 
-# --- the first-tick peer gate (the stall law) ---------------------
+# --- the first-tick peer gate (the stall rule) ---------------------
 
 
 def test_first_tick_holds_for_a_late_dialer(
@@ -290,9 +290,9 @@ def test_first_tick_holds_for_a_late_dialer(
 ) -> None:
     """A craft that boots after the world gets frame 1 - the world waits, not dies.
 
-    The yard law this pins: the 10 s barrier deadline is SHORTER than a real
+    The orrery rule this pins: the 10 s barrier deadline is SHORTER than a real
     craft boot, so a world that ticks immediately would execute its own stall
-    before the craft ever dials (: FIT legs where the craft
+    before the craft ever connects (: FIT runs where the craft
     booted green and received nothing - the world had already died at frame 1).
     The gate holds frame 1; the late dialer's ACCEPTED opens it; the re-shout
     does the rest, exactly as the fleet's boot choreography needs.
@@ -435,7 +435,7 @@ def test_stop_before_run_ends_immediately_without_scanning(tmp_path: Path) -> No
 
 
 def test_fingerprint_grades_time_and_rate_and_nothing_else() -> None:
-    """The WITNESS-SENSITIVITY audit, pinned as law.
+    """The RECORD-SENSITIVITY audit, pinned as rule.
 
     The "trajectory" digest is a hash of ``(tick, |omega|)`` pairs - an
     attitude-cadence fingerprint, not a trajectory: position is not even
@@ -444,7 +444,7 @@ def test_fingerprint_grades_time_and_rate_and_nothing_else() -> None:
     placement and noise sequence, never orbital physics. If a future owner
     decides the fingerprint must see position, THIS test is where the
     contract changes - change every lean-on digest's prose in the same
-    commit, or the law below becomes the next comfortable lie.
+    commit, or the rule below becomes the next comfortable lie.
     """
     base = [(0.0, 1e-5), (1.0, 9e-6), (2.0, 8e-6)]
     assert trajectory_sha256(base) == trajectory_sha256(list(base))

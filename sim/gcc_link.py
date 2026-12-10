@@ -1,38 +1,8 @@
-"""The ground command count: four bytes, one tag, one law.
+"""The ground command count: four bytes, one tag, one rule.
 
-The uplink gets the law the downlink already had. A capture's life ends at
-delivery - CF class 2 closes it with an end-of-transmission - while a command
-that reaches `gs_tcp` has always been obeyed, and obeyed again if it arrived
-twice: TCP makes a *connection* reliable and no law existed about the
-*frame*. This module is the byte half of that law: what the ground writes
-ahead of a command frame, and what the vehicle's bridge (`gs_tcp.c`) reads
-back.
-
-The count is stamped AT SEND, the only moment the ground knows it sent
-something. That makes the distinction real: a retransmission is the same four
-bytes and dies at the door, while an operator who acts twice sends a new
-number and lands. `build_cmd` stays byte-identical - the count rides OUTSIDE
-the CCSDS frame, so no length field in the system changes and a stored ATS
-row never carries a counter.
-
-Why a tag, and why at the front: a plain count cannot be recognised - the
-peel loop would have to guess whether the next four bytes are a counter or a
-message header, and guessing wrong does not skip the law, it loses the frame
-boundary for every frame behind it. So the leading nibble is `0xA`: message
-ids in this mission are 14 bits, byte 0 of a CCSDS command never exceeds
-`0x3F`, and `0xA_` is unreachable by a real frame - a proof, not a heuristic.
-The prefix serialises **big-endian**, because the tag must be the first byte
-a reader sees: byte order is a declared part of the law and `GOLDEN` pins it
-on both sides. The counter is **28 bits**, not 32: 268,435,455 frames is a
-forever-run at one command a second for eight years, and when it wraps the
-vehicle's rule is resync - the design's own resync-on-wrap clause.
-
-The counter belongs to a *ground*, and this yard has two: the probes (this
-module) and the station (the plugin's WRITE protocol, whose stamp must agree
-with `GOLDEN` byte for byte). A vehicle restart wipes the vehicle's memory -
-a fresh boot always resyncs; a *ground* restart resets this counter to 1
-while the vehicle remembers something else, which is the failure resync
-exists for and why the probes must say a reconnect loudly.
+Each uplink frame is preceded by a big-endian 4-byte stamp: leading nibble
+0xA (unreachable in a CCSDS command header) plus a 28-bit count, one per
+frame issued per ground, wrap handled as a resync. ``gs_tcp.c`` reads it back.
 """
 
 from __future__ import annotations
@@ -49,19 +19,16 @@ GCC_MAX = 0x0FFFFFFF  # 28-bit window; mirrors GS_TCP_GCC_MAX in gs_tcp_app.h
 _TAG_SHIFT = 28
 _COUNTER_MASK = (1 << _TAG_SHIFT) - 1
 
-#: Highest count representable. Reaching it and wrapping is legal and expected; what
-#: is not legal is a vehicle that silently aliases one count onto another.
+#: Highest count representable. Wrapping is legal; a vehicle that silently
+#: aliases one count onto another is not.
 MAX_COUNTER = _COUNTER_MASK
 
-#: The stamp of a given counter, as the wire sees it. Pinned once here, checked on
-#: both ends: the probes call `stamp`, the plugin's protocol must produce the same
-#: four bytes, and `gs_tcp` reads them back big-endian.
+#: The stamp of a given counter, as the wire sees it: big-endian, so the tag
+#: is the first byte a reader sees. The probes, the station's protocol, and
+#: ``gs_tcp`` must all produce and read these same four bytes.
 _WIRE = ">I"
 
-#: Golden vectors: the counter, and the four bytes the vehicle has to see. If the
-#: station's Ruby protocol and this function ever disagree about one of these, the
-#: flight that follows is a mystery about endianness, so the vectors are law and not
-#: illustration.
+#: Golden vectors: the counter, and the four bytes the vehicle has to see.
 GOLDEN: tuple[tuple[int, bytes], ...] = (
     (0, b"\xa0\x00\x00\x00"),
     (1, b"\xa0\x00\x00\x01"),
@@ -75,9 +42,7 @@ GOLDEN: tuple[tuple[int, bytes], ...] = (
 def stamp(counter: int) -> bytes:
     """The four bytes that say "this ground's frame number ``counter``".
 
-    Wraps rather than raising: the law defines wrap as a resync event, and a ground
-    that crashes at frame 268,435,456 is a worse operator than one that wraps and
-    announces it.
+    Wraps rather than raising: the rule defines wrap as a resync event.
     """
     if counter < 0:
         raise ValueError(f"a command count cannot be negative: {counter}")
@@ -92,8 +57,8 @@ def tagged(prefix: bytes) -> bool:
 def read(prefix: bytes) -> int | None:
     """The counter a prefix carries, or ``None`` when it carries none at all.
 
-    This is the ground's mirror of the vehicle's test, and it exists so a bench can
-    assert what the craft will decide about a frame *before* sending it.
+    The ground's mirror of the vehicle's test: a bench can assert what the
+    craft will decide about a frame before sending it.
     """
     if not tagged(prefix):
         return None
@@ -101,20 +66,13 @@ def read(prefix: bytes) -> int | None:
 
 
 def station_model(announced: int, reads_since_anchor: int) -> int:
-    """The count an ORDERLY station is writing, anchored at its last announcement.
+    """The count an orderly station is writing, anchored at its last announcement.
 
-    A bare frame carries no number, so the vehicle cannot test one - it can only
-    model the writer: one command, one count, no retransmission, restarts
-    ANNOUNCED by resync. The anchor is the number announced at the last resync
-    (boot, before any station frame is read, is count 0); the ANNOUNCEMENT is
-    itself one frame written, so the shadow rests at ``announced + 1`` there
-    and advances once per further frame the door READS, obeyed or refused,
-    because a refused command still costs its writer a count. The vehicle keeps
-    StationNext at exactly this recurrence (the pin in tests/test_gcc_link.py
-    holds the two together).
-    It is a MODEL, not a measurement, and deliberately not a drift detector -
-    nothing the vehicle writes could disagree with it while the station is
-    bare, and a flight app may not carry machinery that can never fire.
+    A bare frame carries no number, so the vehicle models the writer: the
+    shadow rests at ``announced + 1`` (the announcement is itself one frame
+    written) and advances once per further frame the door READS, obeyed or
+    refused, because a refused command still costs its writer a count. A
+    model, not a measurement, and not a drift detector.
     """
     return (announced + 1 + reads_since_anchor) & GCC_MAX
 

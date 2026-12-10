@@ -3,7 +3,7 @@
 Rung two of the source-of-truth ladder (docs/what_the_scenario_rules.md): the
 manifest decides not only what the core boots but what the mission compiles.
 The tests read like every other generated surface - the fragment equals the
-fleet's union of wake lists, the eye appears only where a part mounted it (on
+fleet's union of wake lists, the camera appears only where a part mounted it (on
 any vehicle), core-shipped organs sit outside the cut, cmake's all-parts
 fallback stays equal to the inventory, the entailments refuse compilation with
 the boot door's sentence, and the build-time wake table can only name what the
@@ -47,17 +47,17 @@ def _names(scenario: str) -> list[str]:
 
 
 def test_the_eye_is_built_only_for_scenarios_that_grew_it() -> None:
-    """No eye declared anywhere in the fleet, no cam in the compile list."""
+    """No camera declared anywhere in the fleet, no cam in the compile list."""
     assert "cam" in _names("camera_ops.toml")
     assert "cam" in _names("camera_downlink.toml")
-    # TWIN-MISSION : the GEO plant mounted eyes on both birds.
+    # TWIN-MISSION : the GEO plant mounted cameras on both birds.
     assert "cam" in _names("twin_ops.toml"), "the GEO twins declared eyes"
     for bare in ("chief.toml",):
         assert "cam" not in _names(bare), f"{bare} built an organ nobody mounted"
 
 
 def test_a_fleet_builds_what_any_vehicle_wakes(tmp_path: Path) -> None:
-    """One plane per fleet: the eye on deputy is enough to build the eye.
+    """One plane per fleet: the camera on deputy is enough to build the camera.
 
     Heterogeneity never shrinks the build below the fleet (and never builds
     the same organ twice): chief flies without it, deputy carries it, the
@@ -94,7 +94,7 @@ def test_core_shipped_organs_are_outside_the_cut() -> None:
 
 
 def test_the_union_fallback_is_the_registry() -> None:
-    """The hand-run yard's list and the inventory stay one fact.
+    """The hand-run orrery's list and the inventory stay one fact.
 
     targets.cmake's fallback literal equals every mission-built row, and the
     core-shipped rows are exactly what the per-CPU list adds on top - move
@@ -153,7 +153,7 @@ def test_the_build_door_speaks_the_boot_door_sentence(tmp_path: Path) -> None:
 
 
 def test_the_fragment_is_idempotent_and_swept_clean(tmp_path: Path) -> None:
-    """Same scenario twice, byte for byte; a swept yard really is swept."""
+    """Same scenario twice, byte for byte; a torn down orrery really is torn down."""
     out = tmp_path / "mission_applist.cmake"
     scenario = SCENARIOS / "camera_ops.toml"
     write_fragment(scenario, path=out)
@@ -164,7 +164,7 @@ def test_the_fragment_is_idempotent_and_swept_clean(tmp_path: Path) -> None:
     assert "cam" in once
     sweep_fragment(out)
     assert not out.exists()
-    sweep_fragment(out)  # sweeping a quiet yard is a no-op, not an error
+    sweep_fragment(out)  # clearing a quiet orrery is a no-op, not an error
 
 
 def test_the_module_answers_when_the_door_calls_it(tmp_path: Path) -> None:
@@ -197,17 +197,17 @@ def test_the_module_answers_when_the_door_calls_it(tmp_path: Path) -> None:
         text=True,
         cwd=REPO,
     )
-    assert swept.returncode == 0, swept.stderr  # --sweep alone IS a complete sentence
+    assert swept.returncode == 0, swept.stderr  # --teardown alone IS a complete sentence
     assert not out.exists()
 
 
 def test_the_fragment_names_no_scenario(tmp_path: Path) -> None:
     """Two worlds that compile the same organs earn the same provenance.
 
-    TWIN-MISSION  moved twin_ops into the eyes-grown family, so
+    TWIN-MISSION  moved twin_ops into the cameras-grown family, so
     the byte-identical pair is now the scenario and a copy under a different
-    name - the same law (the stamp is a content fact, never a name) with the
-    witness the world now affords. The flip is asserted too: chief.toml and
+    name - the same rule (the stamp is a content fact, never a name) with the
+    record the world now affords. The flip is asserted too: chief.toml and
     twin_ops.toml compile DIFFERENT sets now, and their fragments disagree -
     the fragment follows the organs, which is the half that keeps a shared
     stamp from ever hiding an organ difference.
@@ -219,7 +219,7 @@ def test_the_fragment_names_no_scenario(tmp_path: Path) -> None:
     b = render(build_apps(load_apps(), load_registry(), copied))
     assert a == b
     chief = render(build_apps(load_apps(), load_registry(), SCENARIOS / "chief.toml"))
-    assert chief != a  # the eye is in the twins' list now: content speaks
+    assert chief != a  # the camera is in the twins' list now: content speaks
 
 
 # --- the build-time table cannot promise a missing organ -----------------------------
@@ -231,7 +231,7 @@ def test_the_build_table_can_only_wake_what_the_list_built() -> None:
     The grammar stays ES's (eight fields, quoted records); presence belongs
     to the build list. A cam record that could enter un-gated would promise
     a .so to a cut build that never compiled it - ES's boot failure waiting
-    for the first hand-run yard.
+    for the first hand-run orrery.
     """
     cmake = GEN_STARTUP.read_text(encoding="utf-8")
     assert "list (FIND ARGN ${APP} SHOULD_START)" in cmake  # the gate's idiom
@@ -248,7 +248,7 @@ def test_the_build_table_can_only_wake_what_the_list_built() -> None:
 def test_the_landed_fragment_moves_the_provenance_stamp() -> None:
     """An image built for one list fails another's check - by hash, not memory.
 
-    The fragment is untracked (it lives exactly as long as the yard), so the
+    The fragment is untracked (it lives exactly as long as orrery), so the
     guard must see it: this asks scripts/firmware.sh itself, both ways, and
     leaves the tree exactly as it found it.
     """
@@ -282,7 +282,7 @@ def test_the_landed_fragment_moves_the_provenance_stamp() -> None:
 def test_the_eye_is_compiled_only_for_the_bird_that_mounted_it() -> None:
     """The twin_cam pair, one fleet, two organ lists: heterogeneity at the build.
 
-    The fleet-union law above says one plane carries any organ ANY bird
+    The fleet-union rule above says one plane carries any organ ANY bird
     wakes. The factory face is the same door asked of ONE bird: chief's
     fragment names cam, its blind twin's does not - one scenario file,
     two compile lists, no shared lie.
@@ -299,7 +299,7 @@ def test_the_eye_is_compiled_only_for_the_bird_that_mounted_it() -> None:
 def test_a_factory_list_is_the_boot_list_minus_core(tmp_path: Path) -> None:
     """The same select_apps feeds boot and build: the tables cannot lie apart.
 
-    The union law 'the build-time wake table can only name what the build
+    The union rule 'the build-time wake table can only name what the build
     actually compiled' has a per-vehicle mirror, and this pins it: every
     non-core organ the vehicle's wake list boots appears in its fragment,
     and nothing else does.
@@ -313,7 +313,7 @@ def test_a_factory_list_is_the_boot_list_minus_core(tmp_path: Path) -> None:
 
 
 def test_a_factory_header_its_law_a_union_header_its(tmp_path: Path) -> None:
-    """Both fragments announce which fallback law governs the file in hand."""
+    """Both fragments announce which fallback rule governs the file in hand."""
     assert "REFUSES when it is absent" in render(["fcs"], vehicle="chief")
     assert "all-parts union" in render(["fcs"])
 
@@ -334,7 +334,7 @@ def test_a_vehicle_the_world_never_wrote_refuses(tmp_path: Path) -> None:
 
 
 def test_write_and_sweep_round_trip_one_face(tmp_path: Path) -> None:
-    """A factory fragment lands, reads as factory law, and sweeps alone."""
+    """A factory fragment lands, reads as factory rule, and clears alone."""
     out = tmp_path / "mission_applist_chief.cmake"
     write_fragment(SCENARIOS / "twin_cam.toml", path=out, vehicle="chief")
     assert "REFUSES when it is absent" in out.read_text(encoding="utf-8")
@@ -345,7 +345,7 @@ def test_write_and_sweep_round_trip_one_face(tmp_path: Path) -> None:
 def test_sweep_all_clears_every_face_but_only_every_face(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Step (1b)'s quiet-tree law: every fragment dies, nothing else does."""
+    """Step (1b)'s quiet-tree rule: every fragment dies, nothing else does."""
     import codegen.emit_applist as ea
 
     monkeypatch.setattr(ea, "DEFS", tmp_path)
@@ -360,7 +360,7 @@ def test_sweep_all_clears_every_face_but_only_every_face(
 
 
 def test_targets_cmake_binds_a_plane_to_its_named_fragment() -> None:
-    """The cmake face of the law.
+    """The cmake face of the rule.
 
     A marker file at the plane root names the feeding fragment (a -D cannot
     cross cFS's per-CPU invocation boundary - measured, journaled), refusal

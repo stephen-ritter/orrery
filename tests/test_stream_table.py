@@ -2,9 +2,9 @@
 
 The seven if-lines this replaced carried their own surrender in a
 docstring - fitting a part "is meant to cost one ``if`` line in this
-function plus its provider method" - shared rig code every new frame row
+function plus its provider method" - shared loop code every new frame row
 had to open, with the publish order the digest ledger hashes woven into
-the control flow. These tests pin the law that replaced them: the walk
+the control flow. These tests pin the rule that replaced them: the walk
 reproduces the flown order byte for byte, the firmware digest stays blind
 to world wiring (a re-slotted world must never demand a mission rebuild,
 while a new container always does), and half a wire - a slot without a
@@ -23,11 +23,11 @@ from sim.parts import REPO, Part, load_registry, registry_digest
 
 REGISTRY = REPO / "registry" / "parts.toml"
 
-# The order the yard has flown since before the factory existed: the OBC's
+# The order orrery has flown since before the factory existed: the OBC's
 # own view leads, gnss rides second. The registry FILE starts with gnss -
 # the two orders legitimately differ, which is exactly why the stream
 # order is legislated by slot and not inherited from file trivia. The tail
-# is the append-only law in action: sunaspect joined as slot eight without
+# is the append-only rule in action: sunaspect joined as slot eight without
 # any earlier frame moving - a mid-chain move is what this pin turns red.
 FLOWN_ORDER = [
     "onboard",
@@ -76,7 +76,7 @@ def test_firmware_digest_blind_to_stream_wiring() -> None:
 
     The complement is already pinned in test_fit_handshake (a new topic or
     container MUST move the digest); this is the half that keeps a rung-4
-    landing from re-anchoring the yard for a fact no firmware can observe.
+    landing from re-anchoring orrery for a fact no firmware can observe.
     """
     parts = load_registry()
     unwired = [dataclasses.replace(p, stream_slot=0, presence="", provider="") for p in parts]
@@ -115,7 +115,7 @@ def test_streamed_row_without_a_provider_refuses(tmp_path: Path) -> None:
 
 def test_presence_without_a_slot_is_half_a_wire() -> None:
     """A fact that streams nothing is the same lie, mirrored."""
-    from sim.parts import _validate_stream_law  # the law this test owns
+    from sim.parts import _validate_stream_law  # the rule this test owns
 
     row = next(p for p in load_registry() if p.stream_slot)
     ghost = dataclasses.replace(row, name="ghost", stream_slot=0, presence="plant_nav", provider="")

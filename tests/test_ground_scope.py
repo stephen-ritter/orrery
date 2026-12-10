@@ -3,8 +3,8 @@
 Rung three of the source-of-truth ladder (docs/what_the_scenario_rules.md):
 `eds2cosmos --scope-scenario` cuts a vehicle's COSMOS dictionary to the apps
 its scenario wakes. The tests here pin the two halves of the promise: the
-flight that already happens changes not one byte (the declared-eye scope IS
-the shipped dictionary), and the vehicle that declared no eye is offered no
+flight that already happens changes not one byte (the declared-camera scope IS
+the shipped dictionary), and the vehicle that declared no camera is offered no
 command for an organ it never grew.
 """
 
@@ -45,7 +45,7 @@ def _scope(scenario: str, vehicle: str) -> tuple[str, str]:
 
 
 def test_a_declared_eye_scopes_to_exactly_the_shipped_dictionary() -> None:
-    """Every check that commands the eye commands THIS byte sequence, still.
+    """Every check that commands the camera commands THIS byte sequence, still.
 
     The scoped emission for a vehicle that mounted the camera must equal the
     committed definitions: scoping is a filter, not a re-render - the
@@ -56,7 +56,7 @@ def test_a_declared_eye_scopes_to_exactly_the_shipped_dictionary() -> None:
     assert tlm_text == (SHIPPED / "sat_chief_tlm_def.txt").read_text(encoding="utf-8")
 
 
-# --- the vehicle that declared no eye is offered nothing it cannot honor -----
+# --- the vehicle that declared no camera is offered nothing it cannot honor -----
 
 CAM_COMMANDS = ("CAM_CMD", "CAM_SET_CONFIG", "CAM_SEND_HK")
 
@@ -67,7 +67,7 @@ def test_the_undeclared_vehicle_loses_exactly_the_camera_authority() -> None:
     The delta must be exactly that - no core command may scope away, and the
     frames that ride the generic consumer (CamState, OpNav) stay: they are
     shared vocabulary owned by bsk_link, scoped by row-landing on the wire,
-    not by the boot record - the same law that keeps NavState defined on a
+    not by the boot record - the same rule that keeps NavState defined on a
     vehicle whose GNSS row never streams.
     """
     catalog_cmd, catalog_tlm = emit_cosmos(list(_packets()))
@@ -92,8 +92,8 @@ def test_both_twin_vehicles_scope_alike_and_core_survives() -> None:
     for vehicle in ("chief", "deputy"):
         cmd_text, tlm_text = _scope("twin_ops.toml", vehicle)
         target = f"SAT_{vehicle.upper()}"
-        # TWIN-MISSION: both GEO birds mounted an eye, so CAM_CMD is now a
-        # scoped command for BOTH - a plant with eyes the ground cannot
+        # TWIN-MISSION: both GEO birds mounted a camera, so CAM_CMD is now a
+        # scoped command for BOTH - a plant with cameras the ground cannot
         # command would be the same lie in the other direction.
         assert f"COMMAND {target} CAM_CMD " in cmd_text
         assert f"COMMAND {target} CFE_ES" in cmd_text  # the core always boots

@@ -8,10 +8,10 @@ build's app list and the per-vehicle startup table. What these tests pin:
 
 * a recording scenario lands a row naming its vehicle and both bounds;
 * an outlet that writes bytes with no sized recorder is refused before a
-  single object file is compiled - the yard's copy of a law that also lives in
+  single object file is compiled - orrery's copy of a rule that also lives in
   bskforge's schema, because a dependency bump must not be able to soften it;
-* the union default claims nothing: a quiet yard does not invent a recorder;
-* the yard door lands the header on the way up and sweeps it on the way down,
+* the union default claims nothing: a quiet orrery does not invent a recorder;
+* orrery door lands the header on the way up and clears it on the way down,
   so a dead scenario's numbers cannot bias the next build.
 """
 
@@ -56,7 +56,7 @@ def test_two_eyes_share_the_one_row_they_declare(tmp_path: Path) -> None:
 
 
 def test_an_outlet_with_no_recorder_is_refused(tmp_path: Path) -> None:
-    """The yard refuses to build what the craft could not obey."""
+    """The orrery refuses to build what the craft could not obey."""
     with pytest.raises(StoreDoorError, match="no sized recorder"):
         store_rows(without_store(FORMATION_EYE, tmp_path))
 
@@ -91,7 +91,7 @@ def test_a_recorder_beyond_the_ledgers_reach_is_refused(tmp_path: Path) -> None:
 
 
 def test_the_union_default_claims_no_recorder() -> None:
-    """A quiet yard invents no hardware it did not declare."""
+    """A quiet orrery invents no hardware it did not declare."""
     header = render([], None)
     assert '{"", "", 0ULL, 0U}' in header
     assert "no vehicle claims a recorder" in header

@@ -14,7 +14,7 @@
 # and the images (OPENC3_TAG) - and `OPENC3_TAG=latest`, the upstream
 # default, quietly guarantees they do not: this deployment once ran a
 # v6.4-era checkout against 7.5-era images, the checkout cloned in May and
-# the images pulled in October. Nothing else in this yard runs on an
+# the images pulled in October. Nothing else in this orrery runs on an
 # unverified version. cfs.lock is the sibling lockfile - same discipline,
 # different fetcher, because the cFS core is a build input and this is a
 # deployment.

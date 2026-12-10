@@ -17,7 +17,7 @@ becoming folklore again:
   guard that grounds the fleet over a README typo gets switched off.
 * the cFS core is fetched from `cfs_mission/cfs.lock` rather than committed, and
   the guard compares what is on disk with that pin: the core drifting off its
-  pin is invisible in every other signal this yard produces.
+  pin is invisible in every other signal this orrery produces.
 """
 
 from __future__ import annotations
@@ -242,7 +242,7 @@ def test_prose_is_not_a_build_input() -> None:
     """A README typo must not ground the fleet - and the exclusion is audited.
 
     Both halves matter. Including documentation means every sentence that
-    improves invalidates a yard of running containers, which trains people to set
+    improves invalidates an orrery of running containers, which trains people to set
     ORRERY_ALLOW_STALE and the guard becomes decoration. Excluding it silently is
     the other failure: a narrowed input set keeps passing. So the exclusion is
     asserted through the script's own `inputs` verb, next to an assertion that
@@ -384,14 +384,14 @@ def test_every_container_launcher_demands_provenance() -> None:
     """Every script that launches `container-start` must ask what built it.
 
     The guard's value is that it covers the paths nobody remembers: every
-    launcher is swept, however it is invoked. A new launcher that forgets
+    launcher is torn down, however it is invoked. A new launcher that forgets
     the check fails here, naming itself. The count
-    floor only proves the glob found the yard; the invariant is the forgotten
+    floor only proves the glob found orrery; the invariant is the forgotten
     list, so deleting a launcher never weakens this test.
     """
     # The launch forms are `./container-start` (a hand-run craft) and `$COMPOSE up`
-    # (the yard, which is how every craft is raised now that the seat drivers are gone).
-    # A count floor of three was a fact about the old fleet, not about the law: it would
+    # (orrery, which is how every craft is raised now that the seat drivers are gone).
+    # A count floor of three was a fact about the old fleet, not about the rule: it would
     # have failed on a tree that had simply become smaller and quieter. What still matters
     # is that a launcher exists to be guarded, and that none of them forgot the stamp.
     launchers = sorted(
@@ -410,7 +410,7 @@ def test_every_container_launcher_demands_provenance() -> None:
 
 
 def test_fleet_sh_guards_launch_not_shutdown() -> None:
-    """Bringing a stale yard DOWN must always be possible.
+    """Bringing a stale orrery DOWN must always be possible.
 
     A guard on the down path would be a guard that traps an operator unable
     to stop a fleet - which is how people end up disabling guards. The
@@ -446,7 +446,7 @@ def test_the_eds_archive_is_rebuilt_when_the_xml_moves(tmp_path: Path) -> None:
     ``edslink_prep`` recompiled it only when it was entirely absent - and
     bsk_link's runtime guard woke the next bench with "PowerState is 0 bytes
     in schema but 56 in the registry table", a true message naming the wrong
-    knob. The keeper is cmake's own mtime law, stated where the build had
+    knob. The keeper is cmake's own mtime rule, stated where the build had
     been pretending existence was freshness: pinned by reading build.sh,
     then exercised with the same find condition over a planted archive.
     """
@@ -480,7 +480,7 @@ def test_the_eds_archive_is_rebuilt_when_the_xml_moves(tmp_path: Path) -> None:
 def test_a_vehicle_stamp_hashes_its_own_fragment(tmp_path: Path) -> None:
     """ORRERY_VEHICLE swaps the hashed fragment: chief's stamp over chief's organs.
 
-    The union face's law (the fragment is part of the stamped fact while it
+    The union face's rule (the fragment is part of the stamped fact while it
     exists) re-lands per bird, and the two faces must not see each other's
     lists: a vehicle stamp never carries the union fragment, the union stamp
     never carries a vehicle's.
@@ -520,8 +520,8 @@ def test_the_union_face_is_untouched_by_the_factory_face() -> None:
     """Step (1a) is additive: no ORRERY_VEHICLE, every historic path applies.
 
     The union stamp still lands at mission/build/, still hashes the union
-    fragment alone (when the yard has landed one), and equals its own twin
-    run for run - the yard the fleet is standing in did not move.
+    fragment alone (when orrery has landed one), and equals its own twin
+    run for run - orrery the fleet is standing in did not move.
     """
     first = _guard("hash")
     second = _guard("hash")
@@ -533,7 +533,7 @@ def test_the_union_face_is_untouched_by_the_factory_face() -> None:
 def test_the_factory_face_is_a_launcher_fact_not_a_mount_accident() -> None:
     """ORRERY_FACTORY is read once, defaults OFF, and drives every per-bird door.
 
-    Step (1b)'s laws, pinned as document facts on both launchers. The face
+    Step (1b)'s rules, pinned as document facts on both launchers. The face
     must never be autodetected from planes that happen to exist on disk -
     that coincidence is the poisoning doctrine's named enemy - so the
     switch's default is the test's first demand. Then the doors: the
@@ -553,7 +553,7 @@ def test_the_factory_face_is_a_launcher_fact_not_a_mount_accident() -> None:
     assert 'ORRERY_VEHICLE="${_fact%% *}" bash "$REPO/scripts/firmware.sh" check' in fleet
     assert "emit_applist --sweep-all" in fleet, "down left factory fragments standing"
 
-    # The yard is the only launcher, so the law is pinned where it lives: the
+    # The orrery is the only launcher, so the rule is pinned where it lives: the
     # launcher DECLARES each bird's plane and compose mounts that declaration.
     # A mount that happens to exist
     # is the poisoning doctrine's named enemy, which is why both ends of the handover are

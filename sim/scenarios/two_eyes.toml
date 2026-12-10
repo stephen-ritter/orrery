@@ -1,24 +1,24 @@
-# The two-eyed camera plant: ONE bird, TWO rendered eyes.
+# The two-eyed camera plant: ONE bird, TWO rendered cameras.
 #
 # This file is camera_record.toml plus one [[camera]] block - which IS the
-# acceptance argument: a second eye is a second instance of the same part,
-# not a new world. Both eyes stream CAMSTATE (ids 1 and 2), both hold their
-# own store outlet, and one SET_CONFIG still commands exactly one named eye
+# acceptance argument: a second camera is a second instance of the same part,
+# not a new world. Both cameras stream CAMSTATE (ids 1 and 2), both hold their
+# own store outlet, and one SET_CONFIG still commands exactly one named camera
 # at a time. The knowledge frame (OPNAV) keeps its v1 scope - the first
-# eye's opinion - until its own channel goes plural; that scope is the
+# camera's opinion - until its own channel goes plural; that scope is the
 # check's own assertion, not a silent gap.
 #
 #   scripts/fleet.sh up sim/scenarios/two_eyes.toml     (profile camera)
 #
-# Physics law inherited from camera_record.toml, unchanged and re-proven
+# Physics rule inherited from camera_record.toml, unchanged and re-proven
 # here: pixels never touch torque. The trajectory digest of this flight must
-# equal the one-eyed record leg's byte for byte - a second eye that moved
-# the bird is a second eye wired into the control law, and the digest says
-# so. Both eyes ride the same nadir-pointed bus at 25 000 km (the disc fits
+# equal the one-eyed record run's byte for byte - a second camera that moved
+# the bird is a second camera wired into the control law, and the digest says
+# so. Both cameras ride the same nadir-pointed bus at 25 000 km (the disc fits
 # the frame there; see camera_record.toml's header for the full trap tour).
 
 [simulation]
-name = "chief with two eyes (multi-instance camera plant)"
+name = "chief with two cameras (multi-instance camera plant)"
 duration = 120.0
 
 [simulation.dt]
@@ -55,7 +55,7 @@ type = "rv"
 
 [spacecraft.orbit.rv]
 position = [2.5e7, 0.0, 0.0]
-# SI - metres per second. The altitude is the camera's, not the law's:
+# SI - metres per second. The altitude is the camera's, not the rule's:
 # the limb must fit the frame (see the header). The velocity-unit trap
 # that free-fell the fleet once lives in chief.toml's comment.
 velocity = [0.0, 3993.0, 0.0]   # circular at r = 25 000 km: sqrt(mu/r)
@@ -148,20 +148,20 @@ name = "gnss"
 [spacecraft.logging.state]
 sample_time = 1.0
 
-# --- the rendered eyes (CAM x2) ------------------------------------------------
-# Eye 1 is camera_record.toml's eye down to the byte: same render cadence,
-# same outlet. Eye 2 differs only in what any second instrument may decide
+# --- the rendered cameras (CAM x2) ------------------------------------------------
+# Camera 1 is camera_record.toml's camera down to the byte: same render cadence,
+# same outlet. Camera 2 differs only in what any second instrument may decide
 # on its own - id, cadence, and a coarser picture - so a per-instance stream
-# that reports (id, rate, captures) can be told apart on the wire by eye.
+# that reports (id, rate, captures) can be told apart on the wire by camera.
 
 [visualization]
 enabled = true
-no_display = true          # headless: the renderer dials in, nobody watches a window
+no_display = true          # headless: the renderer connects in, nobody watches a window
 
 [[camera]]
 parent = "chief"
 camera_id = 1
-render_rate = 2.0          # s between frames; each render tick costs one the previous renderer latency
+render_rate = 2.0          # s between frames; each render tick costs one renderer latency
 resolution = [512, 512]
 field_of_view = 0.8726646  # 50 deg: the Earth disc spans ~29 deg at 25 000 km
 sky_box = "black"
@@ -170,7 +170,7 @@ record_rate = 2              # store outlet: every 2nd capture crosses the airga
 [[camera]]
 parent = "chief"
 camera_id = 2
-render_rate = 3.0          # the second eye blinks at its own rhythm
+render_rate = 3.0          # the second camera blinks at its own rhythm
 resolution = [256, 256]
 field_of_view = 0.8726646
 sky_box = "black"
@@ -178,7 +178,7 @@ record_rate = 3              # its own outlet: every 3rd capture, its own files
 
 # The recorder the store outlet writes into, sized before flight. A store
 # with no declared capacity cannot say when it is full, and "full" is the
-# moment the craft needs a law instead of an improvisation. Both bounds are
+# moment the craft needs a rule instead of an improvisation. Both bounds are
 # declared because one is not enough: bytes bound the volume, files bound the
 # catalog's reach, and frame size follows the scene - 1.6 KB of empty sky,
 # 230 KB with a sister vehicle on the disc.

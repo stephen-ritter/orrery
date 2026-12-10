@@ -1,4 +1,4 @@
-"""The store law is capability-driven (the behavior registry).
+"""The store rule is capability-driven (the behavior registry).
 
 `emit_store` must not know the camera exists. The old door detected
 writers by reading `doc["camera"]` by name, which made "an organ that
@@ -8,7 +8,7 @@ registry declares recorder outlets (`[part.store]`) and the door iterates
 declarations: a writer with no sized recorder is refused, and a recorder
 no part declares is refused the other way. These tests are the proof of
 amnesia: a synthetic registry with a part the camera has never heard of
-flights the whole law, and the real scenarios keep their exact rows.
+flights the whole rule, and the real scenarios keep their exact rows.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def test_the_real_registry_declares_exactly_the_cam_outlet() -> None:
 
 
 def test_real_scenarios_keep_their_rows_exact(tmp_path: Path) -> None:
-    """Byte-identical law: making the door generic moved no existing store."""
+    """Byte-identical rule: making the door generic moved no existing store."""
     golden = {
         "camera_record.toml": [("chief", "cam", 67108864, 512)],
         "camera_downlink.toml": [("chief", "cam", 67108864, 512)],
@@ -79,7 +79,7 @@ def test_real_scenarios_keep_their_rows_exact(tmp_path: Path) -> None:
 
 
 def test_a_foreign_part_flights_the_whole_law(tmp_path: Path) -> None:
-    """The generator's amnesia proof: a part named 'reel', a payload named 'tape'.
+    """The generator's amnesia proof: a part named 'reel', a payload named 'recording'.
 
     Nothing here is a camera; if any code path still knew one, this world
     could not land its store row.
@@ -105,7 +105,7 @@ capacity_files = 8
 
 
 def test_a_writer_without_a_recorder_is_refused(tmp_path: Path) -> None:
-    """The original law, now capability-driven: writing bytes demands a sized recorder."""
+    """The original rule, now capability-driven: writing bytes demands a sized recorder."""
     reg, scen = (
         _registry(tmp_path),
         _scenario(
@@ -152,7 +152,7 @@ def test_two_parts_cannot_claim_one_payload(tmp_path: Path) -> None:
 
 
 def test_sizing_laws_survive_the_generalization(tmp_path: Path) -> None:
-    """LEDGER_REACH and the one-row-per-store law grade foreign payloads too."""
+    """LEDGER_REACH and the one-row-per-store rule grade foreign payloads too."""
     reg, scen = (
         _registry(tmp_path),
         _scenario(
@@ -193,7 +193,7 @@ def test_no_scenario_out_grows_the_camera_a_store() -> None:
 
     This recomputes the old camera-named rule straight from the TOML files
     and demands the generic door agrees with it for every scenario - the
-    byte-identical law, checked as a set rather than sampled by golden.
+    byte-identical rule, checked as a set rather than sampled by golden.
     """
     for scen in sorted(SCENARIOS.glob("*.toml")):
         doc = tomllib.loads(scen.read_text(encoding="utf-8"))

@@ -44,7 +44,7 @@ static void CAM_SendHk(void)
  * config was commanded while the vehicle believed it was at t=..." The sim
  * applies at the next frame boundary, so the stamp is attribution, not a
  * deadline - the command surface owns no delivery guarantee, and honesty about that is the
- * whole reason CamState exists as a separate witness.
+ * whole reason CamState exists as a separate record.
  *
  * Pulse is the shutter-pulse edge: 1 rides ONE frame (the SNAP command's),
  * never the steady state. There is no pending flag to clear, because the
@@ -112,9 +112,9 @@ static void CAM_HandleSetConfig(const CFE_SB_Buffer_t *BufPtr)
 
     /* Three refusals, each its own failure mode:
      * - shutter beyond on/off is a schema disagreement, not a value;
-     * - camera id 0 names no eye ([[camera]] ids start at 1);
+     * - camera id 0 names no camera ([[camera]] ids start at 1);
      * - rate <= 0 or non-finite is a divide-by-zero one layer before the
-     *   hardware could take it. The sim door refuses again on the same law:
+     *   hardware could take it. The sim door refuses again on the same rule:
      *   both sides of the airgap guard the modulo, because the cost of one
      *   side being stale is a dead vehicle. */
     if (Shutter > 1 || CameraId == 0 || !isfinite(Rate) || Rate <= 0.0 || Rate > CAM_RENDER_RATE_MAX)
@@ -148,15 +148,15 @@ static void CAM_HandleSetConfig(const CFE_SB_Buffer_t *BufPtr)
 /**
  * FC 2 SNAP - the shutter pulse: "look now" with no argument.
  *
- * The eye is the one this app already commands (CameraId), at the rate it
+ * The camera is the one this app already commands (CameraId), at the rate it
  * already runs; only the Pulse edge is new. This side does not open anything
  * or count any delivery - it forwards one config frame carrying the edge and
  * tallies the ASK. The sim door owns the shutter, the out-of-cadence send,
  * and the CamState.Snapshots counter that measures what actually left; a
  * pulse with no delivery is CAM_HK saying one and CamState saying zero, which
  * is exactly the divergence the ground was built to screen. Refused before
- * any SET_CONFIG: CameraId 0 is a sentinel that no eye exists, and pulsing
- * eye 0 would be the app guessing at TOML it never read.
+ * any SET_CONFIG: CameraId 0 is a sentinel that no camera exists, and pulsing
+ * camera 0 would be the app guessing at TOML it never read.
  */
 static void CAM_HandleSnap(void)
 {
@@ -336,7 +336,7 @@ void CAM_AppMain(void)
                     break;
 
                 case BSK_LINK_CAM_STATE_TLM_MID:
-                    /* RECORDED witness: the sim's own tally of what its
+                    /* RECORDED record: the sim's own tally of what its
                      * store outlet sent. Wrong length is schema drift -
                      * keep the last honest value, count nothing. */
                     if (Size == sizeof(BskCamStateTlm_t))
@@ -347,7 +347,7 @@ void CAM_AppMain(void)
                     break;
 
                 case BSK_LINK_CAM_STORAGE_TLM_MID:
-                    /* STORED witness only. The inventory law moved: the
+                    /* STORED record only. The inventory rule moved: the
                      * ground's manifest is now published by the store
                      * itself - bsk_link writes it beside its catalog at
                      * every mutation and at the boot census - because the
@@ -362,7 +362,7 @@ void CAM_AppMain(void)
                     break;
 
                 case CF_EOT_TLM_MID:
-                    /* TRANSFERRED witness: CF ends every closed file
+                    /* TRANSFERRED record: CF ends every closed file
                      * transaction with one EOT packet - the only per-file
                      * testimony CF gives. Count only what crossed: TX
                      * direction, clean status (wire values documented on

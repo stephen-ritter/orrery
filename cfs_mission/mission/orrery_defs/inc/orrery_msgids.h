@@ -42,14 +42,14 @@
 /** \brief fcs wheel supervisor threshold with payload (ground only) */
 #define FCS_SET_WHEEL_LIMIT_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_FCS_SET_WHEEL_LIMIT_TOPICID)
 
-/** \brief fcs authority law: ENABLE/DISABLE stamped to a frame (ground only) */
+/** \brief fcs authority rule: ENABLE/DISABLE stamped to a frame (ground only) */
 #define FCS_SET_AUTHORITY_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_FCS_SET_AUTHORITY_TOPICID)
 
 /** \brief file downlink request with payload (ground only) */
 #define FCS_CFDP_DOWN_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_FCS_CFDP_DOWN_TOPICID)
 
 /** \brief fcs burn command with payload (ground only; own packet per the
- * SetGain law - an argument-bearing command is its own interface) */
+ * SetGain rule - an argument-bearing command is its own interface) */
 #define FCS_BURN_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_FCS_BURN_TOPICID)
 
 /** \brief gs_tcp bridge commands: NOOP / SEND_VCC (ground only;
@@ -85,7 +85,7 @@
 /** \brief cam housekeeping request (scheduler -> cam) */
 #define CAM_SEND_HK_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_CAM_SEND_HK_TOPICID)
 
-/** \brief camera config upload (COSMOS -> cam, own packet per SetGain law) */
+/** \brief camera config upload (COSMOS -> cam, own packet per SetGain rule) */
 #define CAM_SET_CONFIG_MID (SAMPLE_CPU1_CMD_MID_BASE + CFE_MISSION_CAM_SET_CONFIG_TOPICID)
 
 /** \brief cam housekeeping telemetry (cam -> beacon) */
@@ -107,7 +107,7 @@
 
 /** \brief sequencer wake strobe (bsk_link -> sc, one per sensor frame)
  *
- * sc's own seat, upstream's number, sent by the link: see the wake law in
+ * sc's own seat, upstream's number, sent by the link: see the wake rule in
  * orrery_topicids.h and BSK_Link_WakeSequencer. */
 #define ORRERY_SC_WAKEUP_MID (SAMPLE_CPU1_CMD_MID_BASE + ORRERY_SC_WAKEUP_TOPICID)
 

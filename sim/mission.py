@@ -19,7 +19,7 @@ The features, and what each one is really asking:
                          controller holds authority
     command door         the vehicle obeys a numbered command, and refuses a
                          bare one, a replay, and a gap - the ground's count
-                         is law
+                         is rule
     commanded imaging    a shutter pulse is obeyed and the recorder counts it
     store inventory      the store's published manifest agrees with the frame
                          counters, so "we saved it" is a fact and not a hope
@@ -112,7 +112,7 @@ class Mission:
 
         A new session restarts the count at 1 while the vehicle remembers the last
         number it heard, so every session here RESYNCS on connect. The alternative
-        is a bench that refuses to speak the vehicle's own law and then reports the
+        is a bench that refuses to speak the vehicle's own rule and then reports the
         vehicle as broken.
         """
         if self.client is not None:
@@ -280,7 +280,7 @@ class Mission:
     def wait_event(self, seconds: float, needle: str) -> tuple[bool, float]:
         """Collect telemetry until the craft's own event stream carries `needle`.
 
-        The wire is the witness here, not `docker logs`: the events arrive in order
+        The wire is the record here, not `docker logs`: the events arrive in order
         with the frames, so a needle found after a command was sent cannot belong to
         an earlier boot or an earlier rung.
         """
@@ -406,7 +406,7 @@ def f_boot_identity(m: Mission) -> None:
 
 
 def f_command_door(m: Mission) -> None:
-    """The count is law: obey the next number, refuse a bare one, a replay, a gap."""
+    """The count is rule: obey the next number, refuse a bare one, a replay, a gap."""
     m.session()
     m.ask_vcc()
     m.watch_telemetry(4)
@@ -464,7 +464,7 @@ def f_command_door(m: Mission) -> None:
     resync_ok = after_resync["Resyncs"] >= base["Resyncs"] + 1
     ok = bare_ok and replay_ok and tag_ok and resync_ok and obeyed
     # an obeyed command is what makes the refusals mean something: a door that
-    # refuses absolutely everything would score well on the legs above
+    # refuses absolutely everything would score well on the runs above
     ok = ok and enabled["Accepted"] > base["Accepted"]
     m.record(
         "command door",
@@ -483,7 +483,7 @@ def f_commanded_imaging(m: Mission) -> None:
     m.watch_telemetry(5)
     before = m.cam_hk()
     # shutter is a switch (0|1) and the rate must be positive: the craft refuses either
-    # mistake, and a refused config makes every later pulse come back as "no eye
+    # mistake, and a refused config makes every later pulse come back as "no camera
     # commanded yet" - a bench bug dressed up as a flight bug.
     # ... rate=0"), so the mission commands a real render cadence and says so.
     m.send(cam_set_config(m.pkts["CAM_SET_CONFIG"], seq=1, shutter=1, camera_id=1, rate_s=2.0))
@@ -605,7 +605,7 @@ def f_scope(m: Mission) -> None:
         (REPO / "sim/scenarios/camera_downlink.toml").read_text(encoding="utf-8"),
     )
     # CameraId 0 is the unconfigured boot default ("camera unconfigured (CameraId
-    # 0)"), not a second eye: only a numbered eye is evidence of a vehicle.
+    # 0)"), not a second camera: only a numbered camera is evidence of a vehicle.
     cams = {
         n for n in (int(m.pkts["CAM_HK_TLM"].wire_get(p, ".CameraId")) for p in m._cam_seen) if n
     }

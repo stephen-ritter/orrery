@@ -1,6 +1,6 @@
-"""The tag law: the craft holds a ladder of months.
+"""The tag rule: the craft holds a ladder of months.
 
-The ask is weeks to months of planning horizon. Law v1 packed the tag as
+The ask is weeks to months of planning horizon. Rule v1 packed the tag as
 (secs u16, frac u16 @ 1/65536 s) - 65 535 s, ~18.2 h of MET. v2 widens the
 seconds half to u32
 (CFE_TIME's own width), keeps the fraction half EXACTLY as is, and reorders
@@ -10,7 +10,7 @@ identity survive. The ceiling moves to 2^32-1 s (~136 y): months fit with
 three orders of margin, and a v1 table misreads under v2 ~65 536x in the
 FUTURE (never early - a stale table cannot fire a burn it does not owe).
 
-These pins hold the one law across all four places it is written: the C
+These pins hold the one rule across all four places it is written: the C
 header (fsw), the composer (ground), the EDS dictionary (both sides'
 decoder), and the boot line (what a console can verify). The fire itself is
 flown live; nothing here substitutes for the flight.
@@ -178,7 +178,7 @@ def test_the_runtime_model_door_speaks_the_graft_wire() -> None:
 
 
 def test_pack_and_unpack_agree_at_the_ceiling_and_the_corner() -> None:
-    """The C law restated in python: pack(unpack(tag)) == tag for legal tags.
+    """The C rule restated in python: pack(unpack(tag)) == tag for legal tags.
 
     If the C ever splits seconds and fraction differently from this pair,
     these numbers are where the two first disagree.

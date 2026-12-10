@@ -74,7 +74,7 @@
 _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
                "the beacon's pipe cannot be deeper than OSAL's queue ceiling");
 
-/** Witness, not verdict. Two very different explanations hide behind one dropped
+/** Record, not verdict. Two very different explanations hide behind one dropped
  *  row - the app did not run for a while, or more rows arrived than the 50-slot
  *  queue could hold while it ran normally - and OSAL caps the depth, so telling
  *  them apart is the only way to fix the right one. The loop therefore records
@@ -103,7 +103,7 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
 #define GS_TCP_GAP_WRN_MS   1000
 #define GS_TCP_BURST_WRN    16
 
-/** Seconds between witness lines. The exit report is unreachable in practice: the
+/** Seconds between record lines. The exit report is unreachable in practice: the
  *  bench archives `docker logs` at cleanup, which is BEFORE the app runs its exit
  *  path, so a bridge that only testifies on the way out testifies to nobody. */
 #define GS_TCP_WITNESS_S 30
@@ -142,9 +142,9 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  *  mid-flight.
  *
  *  32 is one burst plus margin, inside the queue's own 50 slots. The
- *  fix is capacity, deliberately: the acceptance laws on the ground stay exactly
+ *  fix is capacity, deliberately: the acceptance rules on the ground stay exactly
  *  as strict, because a row lost to a queue depth is not a row the satellite
- *  failed to send, and loosening the ground's law to match the plumbing would
+ *  failed to send, and loosening the ground's rule to match the plumbing would
  *  have hidden every future real frame-skip behind today's bug.
  */
 #define GS_TCP_MSG_LIMIT_PER_ID 32
@@ -180,7 +180,7 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
  * is swallowed untouched, including RESYNC, because you cannot re-baseline a
  * link you cannot reach.
  *
- * TWO GROUNDS, TWO BOOKS. The yard writes numbered frames (sim/gcc_link.py) and
+ * TWO GROUNDS, TWO BOOKS. The orrery writes numbered frames (sim/gcc_link.py) and
  * the operator's station writes them bare until it stamps its own commands, so a
  * refusal has to say
  * whether it COST anything: GccStation counts refusals that would have been
@@ -302,7 +302,7 @@ typedef struct
     bool     ContactSeen;    /* first verdict row armed the gate            */
     bool     VerdictVisible; /* verdict of the latest row (meaningless pre-arm) */
     uint64   VerdictDark;    /* latest row's why-dark (0 LINK / 1 horizon / 2 margin) */
-    bool     Bypass;         /* force-link: the debug door, see the flag law */
+    bool     Bypass;         /* force-link: the debug door, see the flag rule */
     uint8    BypassSource;   /* 0=enforce default 1=boot env 2=flag file     */
     char     FlagPath[GS_TCP_FLAG_PATH_MAX]; /* env ORRERY_LINK_GATE_FILE    */
     time_t   LastFlagCheck;  /* throttle: the flag re-read runs at ~1 Hz     */
@@ -312,7 +312,7 @@ typedef struct
     uint32   UplinkRefused;  /* command frames refused out of contact         */
     uint32   BlackoutCount;  /* edges into silence, this boot                 */
 
-    /* --- ground command-count law (see the prefix law above): accept iff
+    /* --- ground command-count rule (see the prefix rule above): accept iff
      * gcc == (vcc + 1) mod 2^28, RESYNC exempt by msgid,
      * no count no obey. These are the numbers a reject quotes and a row
      * carries; the operator heals the window by reading them, never by
