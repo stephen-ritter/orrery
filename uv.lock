@@ -116,8 +116,8 @@ wheels = [
 
 [[package]]
 name = "bskforge"
-version = "0.12.0"
-source = { git = "https://github.com/stephen-ritter/bskforge.git?tag=v0.12.0#6b31b08137a149e12fc7ead9e5f2034ee7e08ce8" }
+version = "0.12.1"
+source = { git = "https://github.com/stephen-ritter/bskforge.git?tag=v0.12.1#32d3c3d636f542689c01d9b8e8a1886c7369344e" }
 dependencies = [
     { name = "bsk", extra = ["all"] },
     { name = "pydantic" },
@@ -1105,7 +1105,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "bsk", extras = ["all"], specifier = "~=2.12" },
-    { name = "bskforge", git = "https://github.com/stephen-ritter/bskforge.git?tag=v0.12.0" },
+    { name = "bskforge", git = "https://github.com/stephen-ritter/bskforge.git?tag=v0.12.1" },
     { name = "pyzmq" },
     { name = "xlsxwriter", specifier = ">=3.3.5" },
 ]

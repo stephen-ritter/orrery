@@ -13,7 +13,7 @@ dependencies = [
 [tool.uv.sources]
 # Resolved from the GitHub tag, not a sibling checkout; uv.lock records the
 # exact commit behind the tag, so bumping it is a deliberate change.
-bskforge = { git = "https://github.com/stephen-ritter/bskforge.git", tag = "v0.12.0" }
+bskforge = { git = "https://github.com/stephen-ritter/bskforge.git", tag = "v0.12.1" }
 
 [dependency-groups]
 dev = [
