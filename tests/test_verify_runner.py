@@ -102,15 +102,15 @@ def test_every_gate_target_exists() -> None:
         ).stdout.strip(), f"{check['name']}: child shell cannot resolve {first!r}"
 
 
-def test_the_blocked_rule_runs_before_the_yard_is_touched() -> None:
+def test_the_blocked_rule_runs_before_the_fleet_is_touched() -> None:
     """A broken build must not even take the operator's fleet down.
 
     Ordering is the whole rule: report BLOCKED before the teardown, or the runner
     destroys the standing orrery on its way to refusing to use it.
     """
     blocked = TEXT.index('"BLOCKED"')
-    sweep = TEXT.index("sweeping the yard")
-    assert blocked < sweep, "the live-tier BLOCKED check must precede the fleet sweep"
+    teardown = TEXT.index("tearing down the fleet")
+    assert blocked < teardown, "the live-tier BLOCKED check must precede the fleet teardown"
     assert "BUILD_BROKEN" in TEXT
 
 

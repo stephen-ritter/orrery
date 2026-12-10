@@ -23,7 +23,7 @@ if [ ! -f "$ACL" ]; then
 fi
 
 if grep -qF -- '~*__openc3* ' "$ACL"; then
-    echo "cosmos_bench_acl: bench law already in $ACL"
+    echo "cosmos_bench_acl: bench rules already in $ACL"
     exit 0
 fi
 

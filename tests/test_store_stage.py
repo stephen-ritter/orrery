@@ -124,7 +124,7 @@ def test_an_unparsable_override_is_refused_rather_than_guessed(tmp_path: Path) -
     made = seed(tmp_path)
     done = run(tmp_path, "sweep", "--who", "test", fresh="maybe")
     assert done.returncode != 0, "an ambiguous override must stop the boot, not choose a side"
-    assert "must be 1 (wipe, the law) or 0 (named override)" in done.stderr
+    assert "must be 1 (wipe, the default) or 0 (named override)" in done.stderr
     assert made["img"].exists(), "a refused sweep must not have touched the store"
 
 

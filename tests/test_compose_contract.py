@@ -142,10 +142,10 @@ def test_the_staged_renderer_is_a_swept_host_process() -> None:
     """
     script = (REPO / "scripts" / "renderer.sh").read_text()
     assert r"\[\[camera\]\]" in script, "a world without a camera stages no renderer"
-    assert "already has a listener" in script, "squatters are refused at the yard door"
+    assert "already has a listener" in script, "a squatter on the scene socket is refused"
     assert "/dev/tcp" not in script, "no probe connection: the socket is OURS to bind"
     assert "ss -tln" in script, "readiness is our own bind, read from the socket table"
-    assert "fleet_${stem}_renderer.pid" in script, "the yard owns the pid it starts"
+    assert "fleet_${stem}_renderer.pid" in script, "orrery owns the pid it starts"
     assert "fleet_${stem}_renderer.json" in script, "what ran is written where /state reaches it"
     assert "${file%.pid}.json" in script, "a record outliving its renderer is a lie"
     assert "cargo build --release -p scryer" in script, "a cold machine gets the fixing command"
@@ -155,7 +155,7 @@ def test_the_staged_renderer_is_a_swept_host_process() -> None:
 
     door = (REPO / "scripts" / "fleet.sh").read_text()
     assert 'RENDERER="${RENDERER:-scryer}"' in door, "the scene socket has one answerer"
-    assert 'bash "$REPO/scripts/renderer.sh" stage' in door, "the door stages the eye with the world"
+    assert 'bash "$REPO/scripts/renderer.sh" stage' in door, "the launcher stages the scene generator with the world"
     assert 'bash "$REPO/scripts/renderer.sh" down' in door, "and takes it down with the world"
     assert "COMPOSE_PROFILES" not in door, "there is no profile left to attach for a camera"
 

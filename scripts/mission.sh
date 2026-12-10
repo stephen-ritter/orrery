@@ -53,8 +53,8 @@ mkdir -p "$OUT"
 world_state="$("$RUNTIME" inspect -f '{{.State.Status}}' orrery-world 2>/dev/null || echo none)"
 if ss -ltn 2>/dev/null | grep -q ":$SENSOR_PORT " && [ "$world_state" != "running" ]; then
     holder="$(ss -ltnp 2>/dev/null | awk -v p=":$SENSOR_PORT" '$4 ~ p"$" {print $NF}' | head -1)"
-    echo "something already holds tcp://*:$SENSOR_PORT (${holder:-unknown}), and the yard's world is not running"
-    echo "stop that process first: the yard's world cannot bind the physics socket while it lives"
+    echo "something already holds tcp://*:$SENSOR_PORT (${holder:-unknown}), and orrery's world is not running"
+    echo "stop that process first: orrery's world cannot bind the physics socket while it lives"
     exit 1
 fi
 
@@ -85,7 +85,7 @@ echo "=== a clean sky: the mission always flies a FRESH plant ==="
 # exactly that state as their evidence.
 bash "$REPO/scripts/fleet.sh" down >/dev/null 2>&1 || true
 
-echo "=== raising the yard: $SCENARIO ==="
+echo "=== raising the fleet: $SCENARIO ==="
 DURATION=inf ORRERY_PACE_ARG= bash "$REPO/scripts/fleet.sh" up "$SCENARIO" 2>&1 | tail -3
 
 WORLD=orrery-world

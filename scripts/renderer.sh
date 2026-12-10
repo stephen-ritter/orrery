@@ -92,10 +92,10 @@ action="${1:-}"
 # The stem keys the pidfile, so two fleets on one host teardown their own renderers.
 # `stage` takes it third (its second argument is the scenario); `down` takes it
 # second, and takes every stem's renderer when it is named by nobody.
-stem="yard"
+stem="orrery"
 case "$action" in
-stage) stem="${3:-yard}" ;;
-down) stem="${2:-yard}" ;;
+stage) stem="${3:-orrery}" ;;
+down) stem="${2:-orrery}" ;;
 esac
 pidfile="$STATE_DIR/fleet_${stem}_renderer.pid"
 vlog="$STATE_DIR/fleet_${stem}_renderer.log"

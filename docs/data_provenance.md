@@ -88,32 +88,22 @@ own chain: `BSK_LINK/FitState` (0x08D9) restates the handshake's state — verdi
 the four masks, both digests, and a hardware-presence mask over the generated
 type list (`sim/parts.fit_type_list`, baked to C as `orrery_fit_types.h`) — when
 the fit KNOWLEDGE changes (boot handshake, session events) and not otherwise,
-bus-internal and BEACON-EXCLUDED exactly like the step ack. That cadence was
-pinned by a lesson told twice, and the second telling is the true one. A
-version that re-announced inside every sensor-frame wake moved the anchored
-chief digest on *every* flight, and a loop-bottom keepalive still moved it on
-some — all attributed, honestly at the time, to the publish. A build that
-published NOTHING moved the digest just as reliably, which cleared every
-publish; a control flight of the pre-wave firmware on the same world engine
-landed on the trusted digest again, which cleared the world; and a sample-wise
-diff of the two chief rate series put the first divergence on exactly one
-tick — the frame its anchored `SET_GAIN` was fired at. The mover was never the
-report: the gain command used to be *arrival-timed*, so whether a retune
-entered that frame's torque or the next frame's was decided by which pipe wake
-ran first, a coin that binary layout biases. New code in an unrelated app
-moved the layout, and the coin landed the other way. The cure is by
-construction, and it is the same doctrine this document keeps repeating:
-physics may depend on the FRAME, never on an arrival. `FCS_SET_GAIN` now
-carries its frame stamp (`ApplyFrame`; 0 or the legacy unstamped length keeps
-on-arrival semantics for stored ceremonies), fcs stages the rule, and it enters
-the loop on the wake that processes a sensor frame at or past the stamp — a
+bus-internal and BEACON-EXCLUDED exactly like the step ack. The cadence is a
+physics rule rather than a style choice: a row published inside the
+sensor-frame wake moves the anchored digests, so how often it speaks is a
+question about the world, not about the operator's console. The rule it leads
+to is the one this document keeps repeating - physics may depend on the FRAME,
+never on an arrival. A command whose effect is timed by arrival enters on
+whichever pipe wake runs first, and binary layout can flip that coin: new
+code in an unrelated app moves the layout. So `FCS_SET_GAIN` and
+`FCS_SET_AUTHORITY` (the stamped sibling of the payloadless ENABLE/DISABLE)
+carry their frame stamp (`ApplyFrame`; 0 or the legacy unstamped length keeps
+on-arrival semantics for stored ceremonies): fcs stages the rule, and it
+enters on the wake that processes a sensor frame at or past the stamp - a
 command that arrives early is merely early, and one that arrives late says so
-on the event bus. The same stamp then went on the loop's other switch
-(`FCS_SET_AUTHORITY`, the stamped sibling of the payloadless ENABLE/DISABLE):
-authority's frame, too, had been decided by the wake order. The rule predicts
-its own cost — a stamped authority enters one frame earlier than the arrival
-did, so the fleet digests re-anchor once more, with the prediction on record
-before the first flight rather than reconstructed after it. The fit report's silence is still by construction — a
+on the event bus. A stamped authority enters one frame earlier than an
+arrival-timed one, which is a digest move recorded before the flight rather
+than after it. The fit report's silence is still by construction - a
 re-announcement of unchanged knowledge carries no information, and the age
 semantics below make silence the normal reading, not a liveness gap. `obc_hk`, the
 passive mirror, is the only ground of the operator's screen (`fit_report.txt` on
@@ -129,9 +119,7 @@ while `OBC_HK` keeps flowing is the world silent with the craft alive (the fit
 report's own age climbs uneventfully — its silence is health), and the armed
 control law has its own record on the same silence (fcs's scheduler-beat
 watchdog, `ENABLED->SAFE`, latched, ground recovery). All three are the
-watchdog's own reads; the seat that used to fly them live — honest boot,
-unfitted boot, and a `docker pause` of the world — was retired with the fleet on
-2026-12-09.
+watchdog's own reads.
 
 ## The rules
 

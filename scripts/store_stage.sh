@@ -67,7 +67,7 @@ sweep() {
     local want="${!FRESH_ENV:-}"
     case "$want" in
         "" | 0 | 1) ;;
-        *) die "$FRESH_ENV must be 1 (wipe, the law) or 0 (named override); got '$want'" ;;
+        *) die "$FRESH_ENV must be 1 (wipe, the default) or 0 (named override); got '$want'" ;;
     esac
     [ -d "$stage" ] || return 0 # no build stage: no store anywhere near this boot
 

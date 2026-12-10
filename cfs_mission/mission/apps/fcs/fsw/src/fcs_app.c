@@ -28,18 +28,15 @@ FCS_AppData_t FCS_AppData;
 /**
  * The rate-feed watchdog, then the housekeeping report.
  *
- * Silence is the one fact a silent feed cannot report: the control law
- * wakes ON the frames, so if they stop, so does every record inside the
- * stream. This wake - the scheduler's 7.8 s beat, independent of the judged
- * feed - is therefore the watchman. It judges the frame watermark (world
- * time, not OS time: the stall is a fact about the link, not the host), and
- * after FCS_SENSOR_STALL_BEATS wakes without movement, a live ENABLED rule
- * latches SAFE. The trip guards the RESUME as much as the gap: torque must
- * not restart mid-stride on a gyro belief that silently skipped an unknown
- * interval - the same reasoning that latches SAFE against hot wheels. While
- * no frame has EVER been seen there is no judgement to make (a craft booted
- * before its world is healthy, not stalled), and a DISABLED rule is already
- * inert: the trip belongs to the armed rule only.
+ * Silence is the one fact a silent feed cannot report: the control law wakes
+ * on the frames, so when they stop, every record inside the stream stops with
+ * them. The scheduler's 7.8 s beat - independent of the judged feed - is the
+ * watchman. It judges the frame watermark in world time, since a stall is a
+ * fact about the link and not the host, and after FCS_SENSOR_STALL_BEATS
+ * wakes without movement a live ENABLED rule latches SAFE: torque must not
+ * restart mid-stride on a gyro belief that skipped an unknown interval. No
+ * frame ever seen is nothing to judge (a craft booted before its world is
+ * healthy, not stalled), and a DISABLED rule is already inert.
  */
 static void FCS_SendHk(void)
 {
@@ -94,14 +91,13 @@ static const char *FCS_ModeName(FCS_Mode_t Mode)
 }
 
 /**
- * Is the onboard knowledge fresh enough to judge the actuators NOW?
+ * Is the onboard knowledge fresh enough to judge the actuators now?
  *
- * Fresh means: at least one snapshot, and its frame within a few sensor
- * frames of the one being processed (the simulator publishes ONBOARD right after
- * SENSOR, so a live link sits at age 1). A plant that never publishes
- * onboard state - the hand-written record loop - keeps this permanently
- * false: the supervisor stays unarmed, and old knowledge about a restarted
- * sim (frame watermarks reset) never trips a modern rule.
+ * Fresh means at least one snapshot whose frame is within a few sensor frames
+ * of the one being processed (the simulator publishes ONBOARD right after
+ * SENSOR, so a live link sits at age 1). A simulator that never publishes
+ * onboard state keeps this permanently false: the supervisor stays unarmed,
+ * and old knowledge about a restarted sim never trips a modern rule.
  */
 static bool FCS_OnboardFresh(uint64 SensorFrame)
 {
@@ -154,11 +150,11 @@ static void FCS_CloseBurn(void)
 /**
  * One tick of an open quota: forward this frame's burn command to the sim.
  *
- * Called ONLY from ControlStep's new-frame path - which is what makes the
- * rule structural rather than polite: a barrier retransmit re-acks without
- * re-running, so one sensor frame can buy AT MOST one tick of thrust. The
- * quota closes on the first frame whose SIM time has passed the duration:
- * a burn's length is a property of the orbit, never of host scheduling.
+ * Called only from ControlStep's new-frame path, which makes the rule
+ * structural rather than polite: a barrier retransmit re-acks without
+ * re-running, so one sensor frame buys at most one tick of thrust. The quota
+ * closes on the first frame whose SIM time has passed the duration - a burn's
+ * length is a property of the orbit, never of host scheduling.
  */
 static void FCS_EgressBurnFrame(const BskSensorFrame_Payload_t *Sensor)
 {
@@ -261,14 +257,13 @@ static void FCS_StepAck(const BskSensorFrame_Payload_t *Sensor)
  */
 /* --------------------------------------------------------------------------
  * Mode entry, shared by the legacy FC path and the frame-stamped
- * FCS_SET_AUTHORITY: whichever clock delivers the order, ONE code owns the
- * rule - the refusal, the stall-clock reset, the event. Returns false only
- * for the SAFE refusal, which is a statement about the actuators, not a
- * mode to cycle out of: while the freshest knowledge still shows a wheel at
- * the limit, ENABLE is refused. Ground raises the limit or waits for
- * momentum management - recovery is a decision, not a race with the
- * supervisor. (A stale snapshot never refuses: absence of knowledge is not
- * knowledge of a fault.)
+ * FCS_SET_AUTHORITY: whichever clock delivers the order, one code owns the
+ * rule - the refusal, the stall-clock reset, the event. It returns false only
+ * for the SAFE refusal, a statement about the actuators rather than a mode to
+ * cycle out of: while the freshest knowledge still shows a wheel at the limit,
+ * ENABLE is refused, and ground raises the limit or waits for momentum
+ * management. A stale snapshot never refuses - absence of knowledge is not
+ * knowledge of a fault.
  * -------------------------------------------------------------------------- */
 
 static bool FCS_EnterEnabled(void)
@@ -657,12 +652,12 @@ static void FCS_HandleSetWheelLimit(const CFE_SB_Buffer_t *BufPtr)
 /**
  * FCS_BURN: the ground's quota ask - force along a body axis for a duration.
  *
- * The doors here are the firmware's honest limits: finite, positive, capped
+ * The gates here are the firmware's honest limits: finite, positive, capped
  * against absurdity, non-degenerate axis, one quota at a time. What the
- * nozzles can REALLY do is the world's knowledge, and the world answers an
- * over-demand honestly: it saturates against the plant and its truth ledger
- * records the ACHIEVED impulse. The axis is normalized onboard because the
- * wire's contract says unit, and normalized twice costs nothing.
+ * nozzles can really do is the world's knowledge, and the world answers an
+ * over-demand honestly: it saturates against the model and its truth ledger
+ * records the achieved impulse. The axis is normalized onboard because the
+ * wire's contract says unit.
  */
 static void FCS_HandleBurn(const CFE_SB_Buffer_t *BufPtr)
 {

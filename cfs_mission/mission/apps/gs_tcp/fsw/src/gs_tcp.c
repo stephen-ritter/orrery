@@ -1,31 +1,25 @@
 /*
- * gs_tcp: generic groundstation TCP gateway (COSMOS <-> software bus).
+ * gs_tcp: ground station TCP gateway (COSMOS <-> software bus).
  *
- * One gateway for ALL of cFS: subscribes to every MsgId in the EDS-generated
- * table (rs_mid_table.h), streams complete CCSDS packets out over TCP as soon
- * as they hit the bus, and injects complete CCSDS command packets received
- * from the ground straight onto the SB. No per-message code lives here; new
- * messages appear in COSMOS by regenerating the table, not by editing this
- * app, replacing the TO_LAB-UDP + separate ingest-app pattern.
+ * Subscribes to every MsgId in the EDS-generated table (rs_mid_table.h),
+ * streams complete CCSDS packets out over TCP as they hit the bus, and injects
+ * complete CCSDS command packets from the ground onto the SB. New messages
+ * reach COSMOS by regenerating the table, not by editing this app.
  *
- * Uplink and downlink are SEPARATE ports, the way a real bird separates its
- * command receiver from its telemetry beacon: :5050 streams packets out and
- * accepts nothing in, :5051 accepts command frames and never answers. A
- * ground station wired to the wrong port therefore cannot inject (bytes on
- * the beacon port are counted and discarded), which makes the command path a
- * property of the interface, not of client politeness.
+ * Command in (:5051) and beacon out (:5050) are separate ports, as a real bird
+ * separates its receiver from its transmitter: bytes arriving on the beacon
+ * port are counted and discarded, so the command path is a property of the
+ * interface rather than of client politeness.
  *
- * Framing on the wire is plain CCSDS: the primary header's data-field length
- * octet gives packet extent, so OpenC3 rides a length protocol. Clients may
- * come and go at any time; telemetry with no downlink peer is counted and
- * dropped.
+ * Framing is plain CCSDS - the primary header's data-field length octet gives
+ * packet extent - so OpenC3 rides a length protocol. Peers may come and go at
+ * any time; telemetry with no downlink peer is counted and dropped.
  *
- * ONE message-aware exception lives here: the contact gate reads the VERDICT
- * FIELD of BSK_LINK/ContactState (never any other packet's payload, and the
- * relay stays byte-for-byte opaque) because a gate that could not see the
- * horizon could not enforce it. The mirror in orrery_bus_msg.h is generated
- * against the same EDS XML and pinned by _Static_assert, so the field this
- * app reads cannot silently drift from what the ground defs decode.
+ * The one message-aware exception is the contact gate, which reads the verdict
+ * field of BSK_LINK/ContactState and no other payload: a gate that could not
+ * see the horizon could not enforce it. Its mirror in orrery_bus_msg.h is
+ * generated from the same EDS XML and pinned by _Static_assert, so the field
+ * cannot drift from what the ground defs decode.
  */
 
 #include "gs_tcp_app.h"
@@ -59,54 +53,48 @@ static union
 
 /* -------------------------------------------------------------------------- */
 /*
- * The contact gate: the airgap becomes one only if the bus
- * ever says so.
+ * The contact gate: the airgap is real only if the bus says so.
  *
- * The WORLD computes the horizon (groundLocation), MEASURES the link
- * (LinkBudget), and samples the verdict onto the bus as CONTACTSTATE; this
- * app ENFORCES the world's why-dark: below the horizon OR below the margin
- * the link was declared to need, the beacon stops flowing and uplink frames
- * are refused, exactly like a radio out of range - silently, onboard. The
- * floor itself rides no wire: this door decides on the world's derived
- * DarkCode, never on arithmetic it is not allowed to own. The craft's FSW never learns: nothing
- * here touches the SB side, the mission keeps being told the verdict while
- * the ground stops being able to hear or speak.
+ * The world computes the horizon (groundLocation), measures the link
+ * (LinkBudget) and samples the verdict onto the bus as CONTACTSTATE. This app
+ * enforces it: below the horizon, or below the margin the link was declared to
+ * need, the beacon stops flowing and uplink frames are refused, like a radio
+ * out of range. The threshold never rides the wire - this gate decides on the
+ * world's DarkCode, never on arithmetic it does not own. Nothing here touches
+ * the SB side, so the craft's FSW never learns: the mission keeps being told
+ * the verdict while the ground cannot hear or speak.
  *
- * Absence rule: a vehicle that references no station never streams a verdict
- * row, the gate never arms, and both sockets stay the always-on wire they
- * have always been - the frozen orrery is untouched by configuration absence.
+ * Absence rule: a vehicle referencing no station never streams a verdict row,
+ * the gate never arms, and both sockets stay always-on.
  *
- * Bypass rule (bench debugging, NEVER onboard): a plant-side flag file,
- * re-read once per second, overrides the verdict - force-link keeps the
- * packets flowing while the world's rows keep honestly saying LOS, which is
- * exactly the picture debugging wants. Precedence is the most recent, most
- * specific statement: flag file (when a path is configured and readable) >
- * boot env ORRERY_LINK_GATE > enforce. A missing file falls through to the
- * env; garbage in a present file is enforce - forgetting can only ever make
- * the bench MORE honest.
+ * Bypass rule (bench debugging, never onboard): a flag file the bridge
+ * re-reads once per second keeps packets flowing while the world's rows still
+ * honestly say LOS. Precedence is the most recent, most specific statement:
+ * flag file (if configured and readable) > boot env ORRERY_LINK_GATE >
+ * enforce. A missing file falls through to the env; garbage in a present file
+ * is enforce - forgetting can only make the bench more honest.
  *
- * This file carries TWO message-aware exceptions, and both are deliberate. The
- * door above decides on the world's verdict without asking the mission; the
- * Ground command count below decides, from the bytes themselves,
- * whether a frame identifies itself as the ground's next frame. Neither is the
- * SB side's business: the craft's FSW sees the same injected packets either way,
- * and what changes is whether the bridge obeys a frame and what it says when it
- * does not. A third exception here would want a very good reason.
+ * These are the two message-aware exceptions in this file, and both are
+ * deliberate: the gate reads the world's verdict, and the ground command count
+ * below decides from the bytes themselves whether a frame is the ground's next
+ * frame. Neither is the craft's business - the FSW sees the same packets either
+ * way; what changes is whether the bridge obeys a frame and what it says when
+ * it does not.
  */
 
-/* Door rule: the world's why-dark is the one authority.
- * A tie-less reference keeps the tail's zero sentinel - dark reads 0 while
- * visible - so this degenerates EXACTLY into the horizon-only rule: same
- * crossings, same swallow-by-ordering, no new door any old orrery walks
- * into. The floor rides no wire and this door cannot even know the
+/* Gate rule: the world's why-dark is the one authority. The reference has no
+ * tie: the tail's zero sentinel keeps dark at 0 while visible, so this
+ * degenerates exactly into the horizon-only rule - same crossings, same
+ * swallow-by-ordering. The floor rides no wire and this gate cannot know the
  * threshold; it obeys the verdict, never the arithmetic. An unknown code
- * shuts (only LINK opens): obey the number, translate it on the console.
+ * shuts the link (only LINK opens): obey the number, translate it on the
+ * console.
  *
- * Fail-open before the first row is the ABSENCE rule, kept deliberately:
- * a vehicle that references no station ships no rows by design, and a
- * door that shut without a verdict would cut every station-less truth
- * stream (the fleet twins and every digest anchor fly that rule). A dead
- * world is a bench question - plant liveness - not a door that guesses. */
+ * Fail-open before the first row is the absence rule, kept deliberately: a
+ * vehicle referencing no station ships no rows by design, and a gate that
+ * shut without a verdict would cut every station-less stream (the fleet
+ * twins and every digest anchor fly that way). A dead world is a liveness
+ * question for the bench, not a gate that guesses. */
 static bool GS_TCP_GateOpen(void)
 {
     return !GS_TCP_AppData.ContactSeen || GS_TCP_AppData.VerdictDark == 0 ||
@@ -740,17 +728,14 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
 
         if (!GS_TCP_GateOpen())
         {
-            /* Out of contact, commands do not arrive - and nothing says why:
-             * a real radio refuses no explanations, it just stops answering.
-             * The frame is consumed (the bytes did reach the ground station);
-             * the peer's own timeout is the news. The first refusal of each
-             * blackout is said LOUD on the console, where orrery reads it.
-             *
-             * The door outranks the count rule ON PURPOSE, and RESYNC included:
+            /* Out of contact, commands do not arrive and nothing says why: a
+             * real radio offers no explanations, it just stops answering. The
+             * frame is consumed (the bytes did reach the ground station); the
+             * peer's own timeout is the news. The first refusal of each
+             * blackout is said loud on the console, where orrery reads it.
+             * The gate outranks the count rule on purpose, RESYNC included:
              * a swallowed frame advances nothing and refuses nothing, because
-             * you cannot re-baseline a link you cannot reach. The ground-side
-             * sequence - wait for AOS, read VCC, resync, resend - starts here,
-             * with the silence. */
+             * a link you cannot reach cannot be re-baselined. */
             GS_TCP_AppData.UplinkRefused++;
             if (GS_TCP_AppData.LastBlackout == 0)
             {
@@ -772,27 +757,20 @@ static void GS_TCP_ServiceUplinkRx(GS_TCP_Client_t *Client)
              * per boot, because a CF burst is a storm and an event queue is not
              * a log file. */
             GS_TCP_AppData.GccBare++;
-            /* What the rule COST, while the station writes bare. A bare frame
-             * carries no number, so the vehicle cannot test one - it can only
-             * model the writer (one command, one count, no retransmission,
-             * restarts ANNOUNCED by resync), and StationNext is that model:
-             * the anchored count, +1 per frame read, obeyed or refused, since
-             * a refused command still costs its writer a number. It is not a
-             * drift detector and pretends to be nothing else: the vehicle
-             * writes nothing that could disagree with it while the station is
-             * bare. The pricing therefore stands on what the door knows:
-             * GccStation counts the frames refused for WANT of a number (the
-             * station's own bill until it stamps its commands); GccLost counts
-             * frames refused for being OUT OF WINDOW, which no stamper would
-             * ever have saved. Today every writer but orrery is bare, so the
-             * columns are exactly bare-refusals and tagged-refusals; once the
-             * station numbers its commands, its refusals move from the first
-             * column to the second, and a row that reads GccStation=0 says the
-             * station owes nothing more. The orderly-station assumption is the
-             * row's to state, not
-             * the operator's to guess.
-             * (The door outranks this branch already: a swallowed frame is
-             * never counted as a cost.) */
+            /* What the rule costs while the station writes bare. A bare frame
+             * carries no number, so the vehicle can only model the writer: one
+             * command, one count, no retransmission, restart announced by
+             * resync. StationNext is that model - the anchored count, +1 per
+             * frame read, obeyed or refused, since a refused command still
+             * costs its writer a number. It is not a drift detector and
+             * pretends to be nothing else: while the station is bare the
+             * vehicle writes nothing that could disagree with it. So
+             * GccStation counts frames refused for want of a number (the
+             * station's own bill until it stamps its commands) and GccLost
+             * counts frames refused for being out of window, which no stamper
+             * would have saved. A row reading GccStation=0 says the station
+             * owes nothing more. A swallowed frame is never counted as a cost:
+             * the gate outranks this branch already. */
             GS_TCP_AppData.GccStation++;
             if (!GS_TCP_BareNamed(LawMsgId))
             {
@@ -1192,24 +1170,21 @@ static int32 GS_TCP_AppInit(void)
 /**
  * Take everything one pipe is holding and forward it. Returns the rows handled.
  *
- * The exit is measured as carefully as the work: CFE_SB_TIME_OUT means the
- * queue was empty, which is the normal way out, while any other status means the
- * loop stopped with rows possibly still queued - the one exit that can overflow a
- * pipe next to an app that looks perfectly healthy.
+ * The exit is as measured as the work: CFE_SB_TIME_OUT means the queue was
+ * empty, which is the normal way out; any other status means the loop stopped
+ * with rows possibly still queued - the one exit that can overflow a pipe
+ * next to an app that looks perfectly healthy.
  */
 /** Forward everything the event queue holds, right now. Returns the rows sent.
  *
- * The two queues exist for room, and room is worthless if the split quietly costs an
- * ordering rule. One such rule exists: FCS's "staged authority in force" event must reach
- * the ground no later than the torque row it authorises, because the bench reads that
- * order as proof that authority entered on the stamp and not on some other clock. One
- * FIFO gave that for free - the craft emits the event before it publishes the torque,
- * so arrival order WAS emission order. Two queues do not.
- *
- * What they can still do is this: FCS emits the event, EVS queues it synchronously,
- * and only then does FCS publish the torque. So whenever a telemetry row is about to
- * cross, every event emitted before it is ALREADY in the event queue - and draining
- * that queue first restores the guarantee exactly, not probabilistically. */
+ * The two queues exist for room, and room is worthless if the split costs an
+ * ordering rule. One rule exists: FCS's "staged authority in force" event must
+ * reach the ground no later than the torque row it authorises, because the
+ * bench reads that order as proof that authority entered on the stamp. FCS
+ * emits the event, EVS queues it synchronously, and only then does FCS
+ * publish the torque - so whenever a telemetry row is about to cross, every
+ * event emitted before it is already in the event queue, and draining that
+ * queue first restores the guarantee exactly rather than probabilistically. */
 static int GS_TCP_ForwardEvents(int Timeout, uint64 *Empty, uint64 *Odd);
 
 static int GS_TCP_ServicePipe(CFE_SB_PipeId_t Pipe, int Timeout, uint64 *Empty, uint64 *Odd,
@@ -1338,16 +1313,15 @@ void GS_TCP_AppMain(void)
             First = false;
 
             /* Drain both queues, then give the sockets their turn. The blocking
-             * read alternates between them so neither can hold a delivered row
-             * back for more than one timeout (GS_TCP_SB_TIMEOUT, 50 ms); the
-             * other queue is polled on the same pass.
+             * read alternates between them so neither holds a delivered row back
+             * for more than one timeout (GS_TCP_SB_TIMEOUT, 50 ms); the other
+             * queue is polled on the same pass.
              *
-             * Two queues because one queue cannot be deepened - OS_QUEUE_MAX_DEPTH
-             * is pinned with the core at 50 - and every residual drop lands
-             * where bursts arrive: the enable boundary, and
-             * boot. Separating events from telemetry doubles the room and, more
-             * usefully, names the traffic that overflows: the core's notice
-             * carries the pipe name, so the next drop says which class did it. */
+             * Two queues because one cannot be deepened - OS_QUEUE_MAX_DEPTH is
+             * pinned with the core at 50 - and bursts land at the enable boundary
+             * and at boot. Separating events from telemetry doubles the room and
+             * names the traffic that overflows: the core's notice carries the
+             * pipe name. */
             int Wait = WaitIdx; /* which queue carries this pass's blocking read */
             WaitIdx = (WaitIdx + 1) % 3;
 

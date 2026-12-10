@@ -283,15 +283,13 @@ void OBC_HK_AppMain(void)
                     break;
 
                 case BSK_LINK_FIT_STATE_TLM_MID:
-                    /* The fit report, mirrored - masks, hashes, the
-                     * verdict, and one byte of hardware presence per catalog
-                     * type. Bit order comes from the generated header, never
-                     * from a hand-kept list here. Mirrored, not judged. The
-                     * report speaks on knowledge change and is silent for a
-                     * healthy session (cadence beside the physics is
-                     * collision - see bsk_link), so silence here is NORMAL:
-                     * these fields simply hold the last knowledge while
-                     * OBC_HK keeps flowing, and AgeFitTicks climbing beside
+                    /* The fit report, mirrored - masks, hashes, the verdict,
+                     * and one byte of hardware presence per catalog type. Bit
+                     * order comes from the generated header, never a hand-kept
+                     * list. Mirrored, not judged: the report speaks on knowledge
+                     * change and stays silent for a healthy session, so silence
+                     * here is normal and these fields hold the last knowledge
+                     * while OBC_HK keeps flowing. AgeFitTicks climbing beside
                      * them is the sound of health, not of a gap. */
                     if (Size == sizeof(BskFitStateTlm_t))
                     {

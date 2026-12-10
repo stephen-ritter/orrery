@@ -8,45 +8,36 @@
 #   scripts/verify.sh --list               the plan and what each check proves
 #   scripts/verify.sh --only mission       the one live check, by name
 #
-# ONE LIVE CHECK: scripts/mission.sh - one satellite on the widest plant,
-# flown through the project's capabilities in one timeline, graded by
-# sim/mission.py into one report with one verdict and one wall time:
-# 10 features, about 4.5 minutes.
+# One live check: scripts/mission.sh flies one satellite through the project's
+# capabilities in one timeline, and sim/mission.py grades it into one report
+# with one verdict and one wall time: 10 features, about 4.5 minutes.
 #
-# TIERS ARE CUMULATIVE, on purpose. `--tier live` also runs offline and
-# build, because scripts/fleet.sh launches the ALREADY-BUILT
-# cfs_mission/mission/build/ exe/cpu1/container-start: a live check against
-# a stale build directory flies old firmware while the tree says otherwise.
+# Tiers are cumulative: --tier live also runs offline and build, because
+# scripts/fleet.sh launches the ALREADY-BUILT cfs_mission/mission/build/
+# exe/cpu1/container-start, and a live check against a stale build directory
+# flies old firmware while the tree says otherwise.
 #
-# Five rules, each one structure now rather than memory:
+# Structure, not memory:
+#   1. orrery comes down before any digest check: anchored checks refuse to
+#      anchor against a running world;
+#   2. a dirty tree does not fly digest checks - the `git status` they record is
+#      the receipt that the flight matched the commit (--allow-dirty overrides,
+#      and the override voids what it overrides);
+#   3. COSMOS is probed, not assumed: a missing gem otherwise fails as a
+#      three-minute timeout when a two-second JSON-RPC call names the fix;
+#   4. nothing is skipped quietly: a check that could not run is INCOMPLETE and
+#      exits non-green with its fix; a check whose dependency failed is BLOCKED
+#      even under --keep-going;
+#   5. stale firmware is refused by scripts/firmware.sh at every boot of
+#      container-start (ORRERY_ALLOW_STALE=1 to fly knowingly);
+#   6. a check is a command a child shell can resolve - a script or an argv,
+#      never a shell function living only here;
+#   7. orrery is restored on the way out, so the standing fleet is found as its
+#      operator left it (--no-restore to keep it down).
 #
-#   1. orrery is torn down before any digest check: anchored checks refuse to
-#      anchor against a world that is already running, and the teardown costs
-#      seconds;
-#   2. a dirty tree does not fly digest checks - several checks record
-#      `git status` as the receipt that the flight matched the commit, so
-#      editing files under a running check voids that check's own proof
-#      (--allow-dirty overrides, and voids what it overrides);
-#   3. COSMOS is probed before the ground checks, not assumed: a missing gem
-#      otherwise fails as a three-minute missing-packet timeout when a
-#      two-second JSON-RPC call could name the fix;
-#   4. nothing is skipped quietly: a check that could not run is INCOMPLETE
-#      and exits non-green with the command that fixes it - a SKIP that
-#      reports green is how a check becomes folklore - and a check blocked
-#      by a failed dependency is BLOCKED even under --keep-going: collecting
-#      verdicts among peers never outranks physics;
-#   4b. orrery refuses stale firmware on its own: every launcher of
-#      container-start calls scripts/firmware.sh, which stamps the mission
-#      build with a content hash and refuses to boot a binary this tree did
-#      not produce (ORRERY_ALLOW_STALE=1 to fly knowingly);
-#   4c. a check is a command a child shell can resolve - a script or an
-#       argv, never a shell function living only here;
-#   5. orrery is restored on the way out, so the standing fleet is found
-#      as its operator left it (--no-restore to keep it down).
-#
-# Every check's own output is kept in $LOG_DIR (default
-# /tmp/opencode/checks/<UTC stamp>/), one file per check: this script adds
-# no verdict beyond an exit code, because the checks are the authority.
+# Every check's output stays in $LOG_DIR (default
+# /tmp/opencode/checks/<UTC stamp>/), one file per check: this script adds no
+# verdict beyond an exit code, because the checks are the authority.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -60,13 +51,11 @@ NO_RESTORE=0
 ONLY=""
 GATE_TIMEOUT="${GATE_TIMEOUT:-3600}"
 
-# A bench's verdict IS its testimony, and a killed process keeps an unflushed
-# stdout buffer: the hohmann gate ran 3600 s and left four lines in
-# its log, because python block-buffers below ~8 KB when its stdout is a pipe
-# and `timeout` then SIGTERMed it. Unbuffered, every stage line reaches the log
-# the moment it is spoken, so a red gate can be read instead of inferred.
-# (The rendezvous bench did this for its own world first; now no gate can lose
-#  its evidence this way -- a killed process keeps an unflushed buffer.)
+# A bench's verdict is its testimony, and a killed process keeps an unflushed
+# stdout buffer: python block-buffers below ~8 KB when its stdout is a pipe, so
+# a gate ended by `timeout` can leave its stage lines unwritten. Unbuffered,
+# every line reaches the log the moment it is spoken and a red gate can be read
+# instead of inferred.
 export PYTHONUNBUFFERED=1
 LOG_DIR="${GATE_LOG_DIR:-/tmp/opencode/checks/$(date -u +%Y%m%d-%H%M%SZ)}"
 STATE_DIR="${STATE_DIR:-/tmp/opencode}"
@@ -93,11 +82,9 @@ usage() {
 
 # A check is a command a CHILD shell must resolve (`timeout … bash -c "$cmd"`):
 # a script path or an argv, never a shell function defined here, and never a
-# variable that lives only in this process. Both failures of the build check were
-# that mistake - rc=127 when the function was invisible to the child, then
-# rc=125 when $REPO arrived as a name instead of a value (`docker: invalid spec:
-# :/work`). scripts/mission_build.sh is the fix, and it is also the command a
-# human would type.
+# variable that lives only in this process. rc=127 came from the invisible
+# function and rc=125 from $REPO arriving as a name instead of a value
+# (`docker: invalid spec: :/work`). scripts/mission_build.sh is both fixes.
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -173,10 +160,10 @@ BLOCKED=0
 RAN=0
 BUILD_BROKEN=""
 SWEPT=0
-YARD_AT_START=0
+FLEET_AT_START=0
 STOPPED_AT=""
 
-yard_count() { docker ps --filter name=orrery- --format '{{.Names}}' 2>/dev/null | grep -c . || true; }
+fleet_count() { docker ps --filter name=orrery- --format '{{.Names}}' 2>/dev/null | grep -c . || true; }
 
 # The probe asks for the thing the ground checks actually need, not for a web
 # server: COSMOS answers JSON-RPC all day with no orrery gem loaded, and the
@@ -198,13 +185,13 @@ if missing:
     [ -z "$GROUND_WHY" ]
 }
 
-restore_yard() {
+restore_fleet() {
     local code=$?
-    if [ "$SWEPT" -eq 1 ] && [ "$NO_RESTORE" -eq 0 ] && [ "$YARD_AT_START" -gt 0 ]; then
+    if [ "$SWEPT" -eq 1 ] && [ "$NO_RESTORE" -eq 0 ] && [ "$FLEET_AT_START" -gt 0 ]; then
         echo "--- restoring the standing fleet ($PERPETUAL, perpetual) ---"
         DURATION=inf bash scripts/fleet.sh up "$PERPETUAL" >"$STATE_DIR/gates_restore.log" 2>&1 || {
             echo "verify.sh: RESTORE FAILED - see $STATE_DIR/gates_restore.log" >&2
-            echo "          the yard is EMPTY until this succeeds; re-run:" >&2
+            echo "          the fleet is EMPTY until this succeeds; re-run:" >&2
             echo "          DURATION=inf bash scripts/fleet.sh up $PERPETUAL" >&2
         }
     fi
@@ -214,14 +201,14 @@ restore_yard() {
     echo "logs: $LOG_DIR"
     exit "$code"
 }
-trap restore_yard EXIT
+trap restore_fleet EXIT
 
 echo "=== orrery checks: tiers up to $TIER, logs $LOG_DIR ==="
 
 if [ "$WANTED_TIER" -ge 3 ]; then
-    YARD_AT_START="$(yard_count)"
-    if [ "$YARD_AT_START" -gt 0 ] && [ "$KEEP_GOING" -eq 0 ]; then
-        echo "note: $YARD_AT_START container(s) already in the yard; they will be swept and restored"
+    FLEET_AT_START="$(fleet_count)"
+    if [ "$FLEET_AT_START" -gt 0 ] && [ "$KEEP_GOING" -eq 0 ]; then
+        echo "note: $FLEET_AT_START container(s) already running; they will be torn down and restored"
     fi
     if [ -n "$(git status --porcelain)" ] && [ "$ALLOW_DIRTY" -eq 0 ]; then
         echo "verify.sh: the tree is DIRTY, and live checks record 'git status' as their receipt."
@@ -275,13 +262,11 @@ GROUND_OK=""
 while IFS='|' read -r tier name proves cmd tag; do
     [ -n "$tier" ] || continue
 
-    # A dependency is not a peer. --keep-going collects verdicts among checks
-    # that are independent of each other; it must never override the physical
-    # fact that live checks fly the firmware the build tier produces. This was
-    # the worse half of the rc=127 discovery: the ladder walked into the fleet
-    # after its own build check had failed. Note the order - blocked live checks
-    # are reported BEFORE the teardown, so a broken build does not even take the
-    # operator's orrery down.
+    # A dependency is not a peer: --keep-going collects verdicts among
+    # independent checks and must never override the fact that live checks fly
+    # the firmware the build tier produces. Blocked live checks are reported
+    # BEFORE the teardown, so a broken build does not even take the operator's
+    # orrery down.
     if [ "$tier" = live ] && [ -n "$BUILD_BROKEN" ]; then
         printf '%-7s %-13s %-14s  the build tier did not pass (%s)\n' \
             "$tier" "$name" "BLOCKED" "$BUILD_BROKEN"
@@ -293,7 +278,7 @@ while IFS='|' read -r tier name proves cmd tag; do
     RAN=$((RAN + 1))
 
     if [ "$tier" = live ] && [ "$SWEPT" -eq 0 ]; then
-        echo "--- sweeping the yard (digest checks must anchor against nothing) ---"
+        echo "--- tearing down the fleet (digest checks must anchor against nothing) ---"
         bash scripts/fleet.sh down </dev/null >"$LOG_DIR/sweep.log" 2>&1 || true
         SWEPT=1
     fi
@@ -332,12 +317,10 @@ while IFS='|' read -r tier name proves cmd tag; do
     fi
 done < <(selected | tee "$LOG_DIR/gate-plan.txt")
 
-# The verdict may only count what the plan promised. A plan that ran short is
-# not success with fewer gates. Two honest ways to run short, and the verdict
-# names which: a DECLARED stop (the first failure breaks the loop unless
-# --keep-going) is reported as such - it stopped, not vanished; a shortfall
-# with no declared stop is the runner itself failing (a drained stdin once
-# turned three uneaten live gates into "ALL PASS").
+# The verdict may only count what the plan promised; a plan that ran short is
+# not success with fewer gates. A DECLARED stop (the first failure breaks the
+# loop unless --keep-going) reports as such - it stopped, not vanished - and a
+# shortfall with no declared stop is the runner itself failing.
 PLANNED=$(grep -c . "$LOG_DIR/gate-plan.txt" 2>/dev/null || echo 0)
 if [ "$PLANNED" -ne "$RAN" ]; then
     if [ -n "$STOPPED_AT" ]; then
@@ -360,11 +343,11 @@ for result in "${RESULTS[@]}"; do
 done
 if [ "$BLOCKED" -gt 0 ]; then
     echo "BLOCKED: $BLOCKED check(s) never ran - the build tier failed ($BUILD_BROKEN)"
-    echo "         Fix the build; the yard was left as it was."
+    echo "         Fix the build; the fleet was left as it was."
     exit 1
 fi
 if [ "$SKIPPED" -gt 0 ]; then
-    echo "INCOMPLETE: $SKIPPED check(s) could not run - that is not a green sweep"
+    echo "INCOMPLETE: $SKIPPED check(s) could not run - that is not a green run"
     exit 1
 fi
 if [ "$FAILURES" -gt 0 ]; then

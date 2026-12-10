@@ -457,27 +457,22 @@ static bool BSK_Link_ValidateMember(const EdsLib_Binding_DescriptorObject_t *Par
 /**
  * Generic world-frame consumer: decode, validate, publish.
  *
- * One decoder and publisher serves every observability part instead of a
- * hand-walked field list per part: the registry knows each container, so ONE
- * function covers every row of orrery_frames.h:
+ * One decoder and publisher serves every observability part: the registry
+ * knows each container, so one function covers every row of
+ * orrery_frames.h.
  *
  *   - the size must be exactly what the row declares,
- *   - EdsLib must unpack the packed buffer for the container,
- *   - EVERY top-level member must load - a whole-schema validation pass
- *     with no per-field C, so a container that grew a field still fails
- *     loudly, just not by name,
- *   - SimTimeS and Frame are read by name for the event line (every world
- *     frame carries them; the SENSOR control path keeps its own named walk
- *     because its values drive physics,
- *   - the published payload is the RAW container bytes: the EDS container
- *     IS the bus image (plain LE doubles, no padding), so what this puts
- *     on the bus is byte-identical to the typed messages of old, and fcs,
- *     obc_hk, and the generated ground defs all keep casting the same
- *     structs they always did.
+ *   - EdsLib unpacks the packed buffer for the container,
+ *   - every top-level member must load - a whole-schema pass with no
+ *     per-field C, so a container that grew a field still fails loudly,
+ *   - SimTimeS and Frame are read by name for the event line (the SENSOR
+ *     control path keeps its own named walk: its values drive physics),
+ *   - the published payload is the raw container bytes: the EDS container IS
+ *     the bus image, so fcs, obc_hk and the generated ground defs keep
+ *     casting the same structs.
  *
- * Knowledge stays observability: a disabled row (its schema never resolved)
- * or a malformed frame is counted, never fatal - missing knowledge changes
- * the screen, not the physics.
+ * A disabled row or a malformed frame is counted, never fatal: missing
+ * knowledge changes the screen, not the physics.
  */
 static bool BSK_Link_WorldFrame(unsigned RowIndex, const void *Payload, size_t Size)
 {
@@ -593,28 +588,20 @@ static int BSK_Link_WorldFrameLookup(const char *Topic)
 /* -------------------------------------------------------------------------- */
 
 /**
- * Slave the mission clock to the link timecode (the sim is the
- * spacecraft's time source - the HIL pattern in software).
+ * Slave the mission clock to the link timecode: the sim is the spacecraft's
+ * time source, the HIL pattern in software.
  *
- * Every sensor frame carries SimTimeS, the sim instant the frame describes.
- * Promote it to the mission clock with the same TIME ground commands an
- * operator uses, BOTH terms of SCT = MET + STCF: SET_STCF pins the
- * spacecraft-time offset at zero, SET_MET pins elapsed time to the frame's
- * timecode. The link then owns every term of the craft clock and all three
- * TIME bases read physics seconds - the platform's 1e6 s default STCF would
- * otherwise sit under every timestamp, and the first clock bench caught it
- * sitting there. On a real bird a timecode unit does this once per tone;
- * here the link does it once per frame - and a frame is one sim second by
- * construction. A frozen sim freezes MET: onboard time advances exactly when
- * sim time does, and the time-tagged schedule waits with the sim. Between
- * frames the TIME task's 1 Hz software tone free-runs - sub-second wall-clock
- * slop on pure observability traffic, which is all a watching link is.
- * Control-path logic that must be frame-exact reads the frame's SimTimeS:
- * between frames the CFE clock free-runs on the wall, and a stored-command
- * evaluator must not decide on slop that no frame ordered.
+ * Every sensor frame carries SimTimeS. Promote it with the same TIME ground
+ * commands an operator uses, both terms of SCT = MET + STCF: SET_STCF pins
+ * the spacecraft-time offset at zero, SET_MET pins elapsed time to the
+ * frame's timecode. Left alone, the platform's 1e6 s default STCF sits under
+ * every timestamp.
  *
- * TIME answers every accepted command with its own EVS event and counts it
- * in its HK: the sync is audible on the console and auditable on the beacon.
+ * A frozen sim freezes MET, and the time-tagged schedule waits with the sim.
+ * Between frames the TIME task's 1 Hz software tone free-runs, so control
+ * logic that must be frame-exact reads the frame's SimTimeS rather than the
+ * clock. TIME answers each accepted command with its own EVS event and
+ * counts it in its HK: the sync is audible and auditable.
  */
 static void BSK_Link_SyncMissionTime(void)
 {
@@ -665,26 +652,19 @@ static void BSK_Link_SyncMissionTime(void)
 }
 
 /**
- * TIME SET (ground): move MET, only while FREEZE, only forward, always
- * recorded.
+ * TIME SET (ground): move MET, only while FREEZE, only forward, recorded.
  *
- * WHY FREEZE-GATED. While FOLLOW, the next frame re-slaves MET anyway, so a
- * ground set in FOLLOW is either overwritten within a tick or - worse - wins
- * the race by one tick and moves the mission clock of every decision in that
- * frame without anyone meaning it. One authority at a time: the ground that
- * wants to move the clock says so LOUDLY (TIME SYNC FREEZE) first, and the
- * refusal names the missing step. Same measured ordering as everything else
- * here: the SET this function forwards reaches the TIME task's pipe before
- * any consumer the same event wakes.
+ * Freeze-gated because in FOLLOW the next frame re-slaves MET anyway: a
+ * ground set there either vanishes or wins the race by one tick and moves the
+ * clock under every decision in that frame. One authority at a time - the
+ * ground says FREEZE first, and the refusal names the missing step.
  *
- * WHY FORWARD-ONLY AND RECORDED. MET is the time ATS and SC compare on; a
- * step backwards is the accident class, not a nuisance. And the craft holds a
- * second record - the last frame's physics time - so every accepted set is
- * graded against it: within tolerance is quiet truth (the ground and physics
- * agree), beyond it the craft says out loud, in the event line, that it just
- * believed the ground over physics. The set still lands: the FREEZE was
- * commanded, the ground owns the clock now, and obedience with a shout beats
- * second-guessing an operator who knows something the frame does not.
+ * Forward-only because MET is what ATS and SC compare on, and a step back is
+ * the accident class rather than a nuisance. Every accepted set is graded
+ * against the last frame's physics time: within tolerance, quiet truth;
+ * beyond it, the event line says the craft just believed the ground over
+ * physics. The set still lands - the FREEZE was commanded, and obedience
+ * with a shout beats second-guessing an operator.
  */
 static void BSK_Link_HandleTimeSet(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize)
 {
@@ -812,41 +792,29 @@ static void BSK_Link_HandleTimeSync(const CFE_SB_Buffer_t *BufPtr, size_t MsgSiz
  * Strobe the stored-command sequencer: sc's own wakeup, once per frame,
  * carrying the waking frame's physics time.
  *
- * WHY THE LINK SENDS IT. Upstream sc paced itself on a stock 1 Hz sch tick, a
- * wall-clock heartbeat that knows nothing about the physics world. This
- * mission's heartbeat is the sensor frame, so the frame is what has to wake
- * the sequencer: an ATS tag of N is a promise about the frame whose timecode
- * reads N, and a decision made on a timer beside the frame is a decision made
- * on somebody else's clock. The wake therefore follows BSK_Link_SyncMissionTime
- * in the same breath that publishes the frame - the same ordering the clock
- * bench measures for every other frame consumer.
+ * The sensor frame is this mission's heartbeat, so the frame wakes the
+ * sequencer: an ATS tag of N is a promise about the frame whose timecode
+ * reads N, and a decision made on a wall-clock timer beside the frame is a
+ * decision made on somebody else's clock. The wake therefore follows
+ * BSK_Link_SyncMissionTime, in the same breath that publishes the frame.
  *
- * WHY THE TIME RIDES WITH THE WAKE. The edge alone is not enough. CFE_TIME
- * free-runs on the wall between frames, and at sub-second frame rates that
- * slop swamps the tag fraction: the sub-second bench measured a wake reading
- * CFE_TIME before the frame's SET_MET landed firing ATS entries ~0.4 s
- * early, stretching a 3-frame tag spacing into 5. So the wake carries this
- * frame's physics time - the same LastSimTimeS the frame reports and the MET
- * was slaved to - and sc's ATS decides on THAT: frame-exact at any sim pace,
- * because it never consults the wall clock for the fire decision. (Wire
- * mirror: ScWakeupCmd_t in orrery_bus_msg.h; both ends pin the size at
- * compile time.)
+ * The wake carries that time rather than reading CFE_TIME, which free-runs
+ * on the wall between frames; at sub-second frame rates the slop swamps the
+ * tag fraction. sc decides on the carried time and never consults the wall
+ * clock for a fire decision. (Wire mirror: ScWakeupCmd_t in
+ * orrery_bus_msg.h; both ends pin the size at compile time.)
  *
- * WHY IT IS A MESSAGE OF ITS OWN. sc checks its wakeup with
- * SC_VerifyCmdLength(sizeof(SC_WakeupCmd_t)) - sixteen bytes, the command
- * header plus the frame's timecode. The first ATS flight seated the wake on
- * the sensor frame's
- * MsgId instead, and measured the result: a 56-byte frame arrives, the length
- * check refuses it, and the refusal is an EVS error and a tick of the command
- * error counter EVERY SECOND while the ATS sits frozen. A wake the app
- * refuses is not a wake. So the frame keeps its own MsgId and the wake is the
- * envelope sc asked for, on the seat the mission EDS already mints for it
- * (orrery_topicids.h carries the mirror rule; an app does not read another
- * app's headers).
+ * It is a message of its own because sc checks its wakeup length
+ * (SC_VerifyCmdLength, sizeof(SC_WakeupCmd_t)). Riding a wider container
+ * means sc refuses every wake, an EVS error and a command-error tick each
+ * second while the ATS sits frozen. So the frame keeps its own MsgId and the
+ * wake is the envelope sc asked for, on the topic the mission EDS mints for
+ * it (orrery_topicids.h carries the mirror rule; an app does not read
+ * another app's headers).
  *
- * Silence on failure: one event on the first refused wake, then counting. A
- * sequencer that stops being strobed stops executing the future, which must
- * never be quiet - but at frame cadence neither can it flood the bus.
+ * Failure is one event, then counting: a sequencer that stops being strobed
+ * stops executing the future, which must not be quiet - and at frame cadence
+ * it must not flood the bus either.
  */
 static void BSK_Link_WakeSequencer(void)
 {
@@ -1177,27 +1145,22 @@ static void BSK_Link_FitMaskNames(uint32 Mask, char *Out, size_t Size)
 }
 
 /**
- * Compare the three views of this vehicle's fit.
+ * Compare the three views of this vehicle's fit: the manifest CLAIMS one,
+ * this binary was BUILT from a registry digest, and the bus STREAMS what
+ * actually decoded. The two ways they disagree are different, and the code
+ * says so.
  *
- * The world's manifest CLAIMS a fit; this binary was BUILT from a registry
- * digest; the bus STREAMS whatever actually decoded. The two ways they can
- * disagree are categorically different, and the code says so:
+ *   - Digests differ: this firmware and the world's catalog are different
+ *     builds. Sizes may match while layouts differ, so a decoded field could
+ *     be another field's bytes. Latch the abort, refuse the barrier, and name
+ *     both digests - a stall with a cause beats drifting on invented fields.
+ *   - Bits differ with agreed digests: a claimed part that never streams
+ *     (SILENT), or a stream the manifest denies (DENIED). Both are facts
+ *     about the vehicle, not lies about the schema, so the mission flies and
+ *     the event names the rows.
  *
- *   - The DIGESTS differ: this firmware predates (or postdates) the catalog the
- *     world is running. Sizes may match while layouts differ, so a decoded
- *     field could be another field's bytes. A mission must not fly on data it
- *     may be mislabelling: latch the abort, refuse the barrier, and say both
- *     digests out loud. The sim then stalls with a named cause instead of
- *     quietly drifting on invented knowledge.
- *
- *   - The BITS differ with the digests agreed: a claimed part that never
- *     streams (SILENT), or a stream the manifest denies (DENIED). Both are
- *     facts about this vehicle, not lies about the schema, so the mission flies
- *     and the event names the rows - absence stays declared, never zero-filled
- *     and an undeclared stream stays an alarm rather than telemetry.
- *
- * Events fire on TRANSITIONS only: the manifest arrives every tick, and a
- * verdict that repeated itself at 1 Hz would drown the console it reports to.
+ * Events fire on transitions only: the manifest arrives every tick, and a
+ * verdict repeated at 1 Hz would drown the console it reports to.
  */
 static const char *BSK_Link_FitSlotLabel(uint8 Slot)
 {
@@ -1453,33 +1416,22 @@ static bool BSK_Link_DecodeFitFrame(const void *Payload, size_t Size)
  *
  * The bounds arrive via codegen/emit_store (orrery_store.h): this vehicle
  * looks up its own name (ORRERY_VEHICLE) and either owns a recorder or flies
- * unclaimed - unclaimed means bytes land unbounded, exactly the pre-recorder
- * behaviour, and the telemetry says so as state 3 rather than pretending.
+ * unclaimed - unclaimed means bytes land unbounded, and the telemetry reports
+ * state 3 rather than pretending.
  *
- * Occupancy lives in a RAM ledger of the files standing under /cf/img now,
- * restored at boot from the store's own catalog - /cf/img/.catalog, a file
- * the recorder rewrites whenever the store changes: path, size, creation,
- * and whether an acknowledged transfer PROVED the ground holds that path.
- * The catalog is the ledger's memory across restarts; the ledger is its
- * working set. Boot nets are one-directional and conservative: a standing
- * file the catalog never heard of joins UNPROVEN (it may be occupancy, it
- * may never be deleted on the strength of a receipt it never earned), and
- * a catalog line whose file is gone is dropped with an event. The catalog
- * can be wrong, but never dangerous.
+ * Occupancy is a RAM ledger of the files standing under /cf/img, restored at
+ * boot from the store's catalog (/cf/img/.catalog: path, size, creation, and
+ * whether an acknowledged transfer proved the ground holds that path). Boot
+ * nets are one-directional: a standing file the catalog never heard of joins
+ * UNPROVEN, and a catalog line whose file is gone is dropped with an event.
+ * The catalog can be wrong, but never dangerous.
  *
- * The rule has three lanes and one record that opens the second:
- * a capture is admitted when the recorder has headroom; a PROVEN frame is
- * recycled the moment its receipt lands - the queue rule, a frame's life
- * ends at delivery, with or without pressure; and a recorder that is full
- * with nothing proven refuses new captures and says so on the event bus.
- * (Admission still recycles on the spot when it can: a receipt whose
- * delete failed - disk busy, file stuck - waits for the next admission
- * to finish the job.) Receipt is proven only when CF was handed an
- * acknowledged (class 2) transfer - recorded on CF's own command MID,
- * not on a relayer's intention - and CF's end-of-transaction report for
- * that exact path closes clean, TX and NO_ERROR. A class 1 completion
- * says "we sent it"; ground never answered; it proves nothing and
- * recycles nothing.
+ * Three lanes: a capture is admitted while there is headroom; a PROVEN frame
+ * is recycled the moment its receipt lands, with or without pressure; a full
+ * recorder with nothing proven refuses captures and says so on the event bus.
+ * Proof needs an acknowledged (class 2) transfer recorded on CF's own command
+ * MID plus a clean end-of-transaction for that exact path. A class 1
+ * completion says the bytes were sent, proves nothing, recycles nothing.
  * -------------------------------------------------------------------------- */
 static void BSK_Link_EmitCamStorage(void); /* defined with the outlet below     */
 
