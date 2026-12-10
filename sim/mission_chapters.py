@@ -163,10 +163,9 @@ def f_scheduled_actions(m: Mission) -> None:
     * the craft narrates a gain the ground never asked for ("staged gain in force from
       frame N: Kp=+21 +22 +23").
 
-    A torque/omega check used to carry this verdict, and it failed on a ladder that had
-    in fact fired: a closed loop drives the rate to zero, so late in a flight there is
-    nothing left to divide by. The frame agreement is still reported when measurable,
-    and required never.
+    A rate-based verdict fails on a ladder that did fire: a closed loop drives the
+    rate to zero, so late in a flight there is nothing left to divide by. The frame
+    agreement is reported when measurable and required never.
     """
     from sim.scheduled_flight import sc_start_ats, tbl_activate, tbl_load, tbl_validate
 

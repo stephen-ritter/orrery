@@ -110,9 +110,9 @@
 /** \} */
 
 /**
- * Onboard state and GNSS fix used to declare their field walks
- * here; the generated registry table (orrery_frames.h) now carries every
- * observability identity. The payload structs they
+ * Field walks are declared in the generated registry table
+ * (orrery_frames.h), which carries every observability identity. The payload
+ * structs they
  * decode INTO remain the bus contract in orrery_bus_msg.h - fcs and obc_hk
  * still cast the bus image to them - but the generic consumer produces
  * that image from raw container bytes, so no field name lives in C per

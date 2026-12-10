@@ -1053,7 +1053,7 @@ static int32 GS_TCP_AppInit(void)
 
     /* Events get their own queue (see GS_TCP_EVT_LONG_MID): one 50-slot pipe
      * cannot be deepened, so a burst of event messages and a burst of telemetry
-     * used to compete for the same slots, and the core drops from whichever one
+     * would compete for the same slots, and the core drops from whichever one
      * arrived into a full queue. Two queues double the room and, far more
      * usefully, name the culprit: a drop now says which pipe overflowed. */
     Status = CFE_SB_CreatePipe(&GS_TCP_AppData.EvtPipe, GS_TCP_PIPE_DEPTH, "GS_TCP.EvtPipe");

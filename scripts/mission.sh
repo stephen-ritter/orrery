@@ -72,8 +72,8 @@ fi
 # The station's CFDP engine numbers transfers in a field whose width is a MIB value; the
 # vendor default fits 256 transfers, and past that the craft echoes an id that fits while
 # the engine looks up the real one - so every file transfer starts looking like a lost
-# file. Read-only check, before any feature asks for a file. (The seat that used to guard
-# this is gone; the rule now travels with the thing that flies files.)
+# file. Read-only check, before any feature asks for a file. The rule travels with
+# the thing that flies files.
 bash "$REPO/scripts/cfdp_seq_width.sh" --check || {
     echo "the station's transaction-id field is too narrow for a run: bash scripts/cfdp_seq_width.sh"
     exit 1

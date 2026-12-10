@@ -162,7 +162,7 @@ def test_cf_eot_survives_the_vendor_typo(packets: list[Packet]) -> None:
     """CF_EOT_TLM reaches the beacon tables even though NASA's cf.xml is broken.
 
     Its EotTlmTopicId closes the ${...} one byte early (``...TOPICID)}``),
-    which used to drop CF's only per-file telemetry out of the model in
+    which would drop CF's only per-file telemetry out of the model in
     silence. Eds.VENDOR_REPAIRS patches that in memory - the core file is
     untouched, and the repair reports itself when upstream fixes it. The
     field order and sizes here are the wire rule measured off the beacon on

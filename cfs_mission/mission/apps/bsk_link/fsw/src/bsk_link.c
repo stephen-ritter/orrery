@@ -323,8 +323,8 @@ static void BSK_Link_PublishSensorFrame(void)
 /**
  * Re-announce the craft's fit state on the bus.
  *
- * The handshake verdict used to be a syslog line: true, single-use, and
- * grepable by exactly one audience (the bench). obc_hk - the passive mirror
+ * A syslog line cannot reach an operator: it is true, single-use, and grepable
+ * by exactly one audience (the bench). obc_hk - the passive mirror
  * that owns the beacon's housekeeping surface - may only mirror bus traffic,
  * so for the fit to reach an operator screen the fit must cross the bus.
  * This packet is that crossing: a RESTATEMENT of state the last manifest
@@ -457,10 +457,9 @@ static bool BSK_Link_ValidateMember(const EdsLib_Binding_DescriptorObject_t *Par
 /**
  * Generic world-frame consumer: decode, validate, publish.
  *
- * Observability parts used to ship a bespoke decoder and publisher each
- * hand-walking fields into a payload struct, copied to the bus.
- * The registry knows each container now, so ONE function serves every row
- * of orrery_frames.h:
+ * One decoder and publisher serves every observability part instead of a
+ * hand-walked field list per part: the registry knows each container, so ONE
+ * function covers every row of orrery_frames.h:
  *
  *   - the size must be exactly what the row declares,
  *   - EdsLib must unpack the packed buffer for the container,

@@ -23,11 +23,9 @@ STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 DURATION="${DURATION:-600}"
 # The world's scene socket (tcp/5556) has one answerer: scryer, orrery's own
 # scene generator, staged by scripts/renderer.sh whenever a scenario carries
-# [[camera]]. There is no second renderer to choose between. Orrery used to
-# boot a licensed commercial player here - a compose profile, a lock pin, a
-# patch of its own, and an X server the player needed and a headless generator
-# does not - and that is gone: any `RENDERER` other than scryer refuses with the
-# reason rather than raising a world whose camera sees nothing. The one
+# [[camera]]. There is no second renderer to choose between: any `RENDERER`
+# other than scryer refuses with the reason rather than raising a world whose
+# camera sees nothing. The one
 # exception carries no name: `RENDERER=external RENDERER_PID=<pid>` says the
 # CALLER owns the scene socket for this flight and orrery stages nothing -
 # which is how a measurement harness flies a different generator against the

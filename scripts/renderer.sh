@@ -7,8 +7,8 @@
 # When a scenario carries [[camera]], the scene generator joins orrery the way
 # every other part of it does: started by the harness that flies the world, and
 # torn down by that harness when the world comes down. The generator is scryer, a
-# host process rendering offscreen - no X server, no image, no licensed unpack
-# mounted read-only, and nothing to fetch before a camera world can fly.
+# host process rendering offscreen, so nothing is fetched, mounted or unpacked
+# before a camera world can fly.
 #
 # Four rules still run this launch, and each one is here because of something
 # that was measured going wrong.
@@ -16,11 +16,9 @@
 # ONE: the renderer BINDS the scene socket and waits. scryer's REP answers the
 # world's first message whenever it lands, so the renderer starts with orrery
 # and no sentinel hands it over: a marker that is an EFFECT of streaming can only
-# ever deadlock behind the streaming it reports. (The renderer orrery used
-# before this one closed its socket half a second after the bind, which no
-# service-started world can beat - the first scene message physically needs a
-# full scan - so a world could lose its camera on ANY boot. That is the fault this
-# script no longer has to work around.)
+# ever deadlock behind the streaming it reports. A readiness check that races the
+# bind loses a camera on any boot: the world's first scene message physically
+# needs a full scan, so it can reach a socket nothing has drawn on yet.
 #
 # TWO: no probe CONNECTION against the socket. The renderer owns the bind, and a
 # connection while the world is waiting to be served poisons its latch. Waiting

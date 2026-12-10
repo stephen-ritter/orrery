@@ -226,9 +226,7 @@ class TruthGateway:
         root cause found by the TRUTH-WIRE-HOST audit : a
         slow host reader was handed a truncated header (it looked like a
         "10-byte handshake") followed by misaligned bytes that parse as
-        nothing. The comment here used to say "would block = dead peer"
-        while the code said otherwise by continuing. Now the code agrees:
-        a peer whose buffer filled is not reading; it is dropped loudly,
+        nothing. A peer whose buffer filled is not reading: it is dropped loudly,
         so every SURVIVING client keeps a stream whose framing is total.
         """
         for fd in list(self._clients):

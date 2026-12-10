@@ -7,9 +7,8 @@
 #
 #                                zero cadence sends for a streaming camera)
 #
-# The bench used to get this behavior by arithmetic - a record_rate pinned a
-# thousand captures away, a numeric trick pretending to be a rule. The schema
-# now says it instead and refuses a record_rate beside record_mode: one
+# A capture on demand is declared, not computed: no record_rate stands in for
+# the rule, and the schema refuses a record_rate beside record_mode. One
 # outlet, one door. The pulse rules are camera_record's and unchanged: refusal
 # until SET_CONFIG names the camera, payment by the NEXT capture, patience while
 # bytes land, uncounted drops at the deadline. Downlink stays at its honest

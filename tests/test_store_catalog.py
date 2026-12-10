@@ -45,9 +45,8 @@ def test_the_catalog_hides_behind_a_dot_name() -> None:
 def test_both_walks_skip_store_internals() -> None:
     """The boot seed and the ground's inventory share one blindness: dot names.
 
-    Both walks live in the store's own source now - the clerk that used to
-    walk from cam is retired - so the guard must stand TWICE in bsk_link
-    and not at all in cam.
+    Both walks live in the store's own source, so the guard must stand TWICE in
+    bsk_link and not at all in cam.
     """
     guard = "Name[0] == '\\0' || Name[0] == '.'"
     assert LINK_C.read_text().count(guard) >= 2, "a store walk lost its blindness to dot names"

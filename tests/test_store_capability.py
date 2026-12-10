@@ -122,7 +122,7 @@ write_rate = 2
 
 
 def test_a_recorder_no_part_declares_is_refused(tmp_path: Path) -> None:
-    """The second direction: an unclaimed recorder used to be a silent no-op."""
+    """The second direction: an unclaimed recorder is refused, not ignored."""
     reg, scen = (
         _registry(tmp_path),
         _scenario(

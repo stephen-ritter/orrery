@@ -1,7 +1,6 @@
 """The manifest rule has teeth: hardware is declared by naming a type.
 
-The rule used to be written in three documents and enforced by none of them. It is
-enforced by the loader now — bskforge's ``profile="audited"`` — which is where it
+The loader enforces this rule — bskforge's ``profile="audited"`` — which is where it
 belongs: the escape surface stays available to every other user of the library,
 and this project asks for it closed. What is left to test here is ours:
 

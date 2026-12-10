@@ -602,11 +602,10 @@ def check_vehicle(
 
     # THE DOOR FIRST, and receipts from the ledger. A control command that was
     # never obeyed is not physics refusing - it is a command that never arrived,
-    # and this run used to report the second as the first (measured on an orrery
-    # rebuilt under a live interface: GS_TCP_VCC_TLM vcc=0 accepted=0 while
-    # REJECTED_TAGGED climbed 2 -> 3 per write, FCS_MODE staying DISABLED, and
-    # the run printing "commanded damp did not happen"). The station's count is
-    # MODELLED, so announce and then prove obeyance before asking the world.
+    # and the two read alike unless the station is asked first: GS_TCP_VCC_TLM
+    # can report vcc=0 accepted=0 while REJECTED_TAGGED climbs per write and
+    # FCS_MODE stays DISABLED. The station's count is MODELLED, so announce and
+    # then prove obeyance before asking the world.
     rpc(token, "cmd", flight, "GS_TCP_RESYNC", {})
     ledger_deadline = time.monotonic() + 90.0
     while True:

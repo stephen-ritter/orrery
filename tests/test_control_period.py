@@ -1,10 +1,9 @@
 """The FSW tick has one owner: the scenario's ``[simulation.dt] fsw``.
 
-The loop's period used to default to 1.0 in Python while the TOML separately
-declared the fswTask rate; the two connects could disagree silently (a 0.5 s
-tick is a legal multiple of a 0.1 s scan grid, so the loop's own guard let it
-through), and a world gating between sensor-frame boundaries is how stale
-acks are born. Resolution now lives in one pure function, tested here
+A default in Python and a declaration in the TOML could disagree silently (a
+0.5 s tick is a legal multiple of a 0.1 s scan grid, so the loop's own guard
+lets it through), and a world gating between sensor-frame boundaries is how
+stale acks are born. Resolution lives in one pure function, tested here
 without building a sim: the TOML owns the number, and an explicit
 ``--control-period`` must match it exactly.
 

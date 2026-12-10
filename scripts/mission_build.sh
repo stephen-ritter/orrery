@@ -32,9 +32,9 @@
 # root-owned build tree aborts PSP boot with 'open: Permission denied'.
 # --hostname and USER are pinned here for the opposite reason they are NOT
 # pinned in the launchers: cFE compiles BUILDUSER and BUILDHOST into
-# core-cpu1 and the GNU build-id hashes them, so two containers used to
-# yield two binaries differing in 30 bytes with identical physics - "did my
-# build change anything?" was then unanswerable by digest. Pinned, a build
+# core-cpu1 and the GNU build-id hashes them, so unpinned builds differ in
+# about 30 bytes while the physics is identical, and "did my build change
+# anything?" stops being answerable by digest. Pinned, a build
 # differs from any other build of the same tree only in the build-minute
 # cFE stamps: two builds inside one minute are byte-identical, and a diff
 # larger than a minute's worth is a real change.

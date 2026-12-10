@@ -214,8 +214,8 @@ _Static_assert(GS_TCP_PIPE_DEPTH <= OS_QUEUE_MAX_DEPTH,
 /**
  * Downlink backlog: whole packets, bounded, FIFO, one ring per beacon client.
  *
- * The beacon used to hand each row straight to send() on a nonblocking socket
- * and, on EAGAIN, abandon it - which does two different things depending on
+ * Handing each row straight to send() on a nonblocking socket and, on EAGAIN,
+ * abandoning it, does two different things depending on
  * where the kernel's buffer was:
  *
  *   - nothing written: one row lost, stream still framed;

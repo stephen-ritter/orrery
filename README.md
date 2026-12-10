@@ -234,11 +234,9 @@ world runs unpaced (`ORRERY_PACE_ARG=`) — every criterion here is in sim
 seconds, so pacing only buys wall time. The mission always tears orrery down
 first: a claim about a fresh plant is not the same claim about an inherited one.
 
-There used to be forty-eight live gates in thirty-eight shell files, each
-raising its own simulated satellite to prove one narrow thing in its own dialect
-of the same three idioms. They are gone; the deletion is the point, not a side
-effect. What was not carried into a chapter is named as uncovered in the docs
-rather than implied.
+Every check lives in a chapter rather than in a script of its own: one gate per
+claim, run by the runner that owns the world it grades. A check no chapter
+carries is named as uncovered in the docs rather than implied.
 
 ## The fleet
 
