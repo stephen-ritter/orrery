@@ -78,7 +78,7 @@ def test_the_inventory_speaks_no_receipts() -> None:
 
 
 def test_cam_holds_no_clerk_left_to_wake() -> None:
-    """ Retirement is total or it is folklore: no path, no flag, no writer."""
+    """Retirement is total or it is folklore: no path, no flag, no writer."""
     text = CAM_C.read_text() + "\n" + CAM_C.with_suffix(".h").read_text()
     for residue in ("CAM_MANIFEST", "ManifestWrite", "HandleManifest", "FormatUtc"):
         assert residue not in text, f"the retired clerk left {residue} behind in cam"

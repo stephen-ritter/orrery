@@ -83,7 +83,9 @@ def apply_recording(config: ScenarioConfig, path: str | Path) -> Path:
     """
     out = Path(path)
     if out.suffix != ".bin":
-        raise ValueError(f"the recorder writes Basilisk's vizInterface stream: {out} must end in .bin")
+        raise ValueError(
+            f"the recorder writes Basilisk's vizInterface stream: {out} must end in .bin"
+        )
     out.parent.mkdir(parents=True, exist_ok=True)
     viz = config.visualization
     viz.enabled = True
@@ -511,7 +513,7 @@ def _renderer_stamp() -> dict[str, str]:
     return {
         "name": "unknown",
         "version": "unknown",
-        "note": "no renderer record in the environment: the yard staged no generator for this world",
+        "note": "no renderer record: the yard staged no generator for this world",
     }
 
 

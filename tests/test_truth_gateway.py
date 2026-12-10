@@ -110,8 +110,7 @@ class TestGateLaw:
 
 
 def test_truth_target_rule_is_stable_across_rename_input() -> None:
-    """ The derive-rule survives whatever a vehicle's flight target is named.
-    """
+    """The derive-rule survives whatever a vehicle's flight target is named."""
     assert truth_target("SAT_CHIEF") == "TRUTH_CHIEF"
     assert truth_target("SAT_DEPUTY") == "TRUTH_DEPUTY"
     # a vehicle whose target never carried the SAT_ prefix keeps its name:

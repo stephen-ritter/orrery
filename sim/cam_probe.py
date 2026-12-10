@@ -30,6 +30,8 @@ class CamHk:
     """The commanded view: one decoded CAM_HK_TLM packet."""
 
     def __init__(self, pkt: bytes, model: Packet) -> None:
+        """Decode CAM_HK_TLM: what the bus was told, leaf by leaf."""
+
         def u(leaf: str) -> int:
             return model.wire_get(pkt, leaf)
 
@@ -60,6 +62,8 @@ class CamState:
     """One BSK_LINK_CAM_STATE_TLM: what the device is, not what was asked."""
 
     def __init__(self, pkt: bytes, model: Packet) -> None:
+        """Decode BSK_LINK_CAM_STATE_TLM: what the device is."""
+
         def u(leaf: str) -> int:
             return model.wire_get(pkt, leaf)
 
@@ -89,6 +93,7 @@ class CamStorage:
     """One BSK_LINK_CAM_STORAGE_TLM: bsk_link's /cf/img ledger."""
 
     def __init__(self, pkt: bytes, model: Packet) -> None:
+        """Decode BSK_LINK_CAM_STORAGE_TLM: the store's own totals."""
         self.sim_time_s = wire_float(pkt, model.byte_offset(".SimTimeS"))
         self.files_stored = model.wire_get(pkt, ".FilesStored")
         self.bytes_stored = model.wire_get(pkt, ".BytesStored")

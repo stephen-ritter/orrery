@@ -56,8 +56,10 @@ def test_start_ats_packs_its_number(dictionary: tuple[dict, dict]) -> None:
 
 
 def test_the_checksum_is_the_crafts_law(dictionary: tuple[dict, dict]) -> None:
-    """ The stored image's checksum is the craft's fold: 0xFF XOR over the packet,
-    valid when the fold lands on 0."""
+    """The stored image's checksum is the craft's fold: 0xFF XOR over the packet.
+
+    The load is accepted when the fold lands on 0.
+    """
     upstream = bytes.fromhex("18a9c0000001008f")
     assert cfs_checksum(upstream[:7] + b"\x00" + upstream[8:]) == upstream[7] == 0x8F
     assert cfe_fold(upstream) == 0  # what CFE_MSG_ValidateChecksum asks for
@@ -149,7 +151,7 @@ def test_tag_law(dictionary: tuple[dict, dict]) -> None:
 
 def test_tag_encoding_is_floor_on_the_sixty_fifth_thousandth(dictionary: tuple[dict, dict]) -> None:
     """Tags encode as (secs, frac) with the fraction floored to the 1/65536 s grid.
-    
+
     A floored tag fires on the first frame at or past its instant, never before;
     whole-second tags keep a zero fraction.
     """

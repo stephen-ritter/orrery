@@ -56,7 +56,7 @@ def apoapsis(truth: Truth) -> float:
 
 def _quiet_scenario(tmp_path: Path) -> Path:
     """The spacecraft born still: zero attitude, zero rate, body frame equal to inertial.
-    
+
     A tumbling body rotates its thrust axis, and the analytic comparison needs one
     that is an inertial frame; otherwise the TOML is unchanged.
     """
@@ -72,7 +72,7 @@ def _quiet_scenario(tmp_path: Path) -> Path:
 
 def _fly_body(path: Path) -> tuple[fz.ForgeBody, Any]:
     """Build the spacecraft without the lockstep loop, initialize it, return body and sim.
-    
+
     The barrier, checks, and sockets the loop adds stay out of the physics path; the
     scenario's fsw rate is the tick a quota covers, passed like any scenario would.
     """
@@ -120,7 +120,7 @@ def _burn_for_ticks(
 
 def test_quota_raises_apoapsis_and_silence_freezes_the_orbit(tmp_path: Path) -> None:
     """Ten ticks of 3 N along-track raise apoapsis by the two-body estimate, then hold.
-    
+
     Thirty newton-seconds on a 300 kg craft is 0.1 m/s; a tangential burn leaves the
     burn point the periapsis, so the far side rises by d(ra) ~ 4 a^2 v dv / mu ~ 370 m.
     The window is wide because a finite burn bends the path; apoapsis holding after
@@ -238,7 +238,7 @@ def test_truth_frame_carries_the_applied_ledger() -> None:
 
 def test_burn_frame_rides_the_cmd_socket_and_never_gates() -> None:
     """Over the ZMQ cmd socket, BURN applies once and never blocks the step.
-    
+
     Frame 1 rides a burn quota plus its ack; frame 2 answers bare. One frame buys
     one tick, and the coast frame after it thrusts nobody.
     """

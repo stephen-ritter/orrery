@@ -75,7 +75,7 @@ def test_the_craft_keeps_exactly_nineteen_characters() -> None:
 
 def test_the_path_law_is_checked_before_the_name_law() -> None:
     """A long path is refused as a path error, before the file name is judged.
-    
+
     A 60-character name breaks both limits; the craft answers OS_FS_ERR_PATH_TOO_LONG,
     so the ground message quotes that error, not -104.
     """
@@ -85,7 +85,7 @@ def test_the_path_law_is_checked_before_the_name_law() -> None:
 
 def test_a_volume_the_mission_does_not_name_is_refused() -> None:
     """A destination outside the sanctioned volumes is refused before transfer.
-    
+
     CF enforces no destination policy - /ram stores happily - so the volume list is
     the mission's policy.
     """
@@ -120,7 +120,7 @@ def test_only_the_landing_combination_is_a_success() -> None:
 
 def test_condition_code_alone_is_not_a_verdict() -> None:
     """condition_code alone cannot decide a transaction.
-    
+
     An abandoned transfer still reports NO_ERROR, so a verdict on that field alone
     would call a starved transaction a success.
     """
@@ -130,7 +130,7 @@ def test_condition_code_alone_is_not_a_verdict() -> None:
 
 def test_a_perfect_verdict_can_describe_an_empty_file() -> None:
     """The byte count decides; the other three fields can all read success at once.
-    
+
     The engine resolves a PUT's source name inside its staging directory; a name
     carrying a path reads nothing, yet the transaction can finish NO_ERROR /
     FILESTORE_SUCCESS / DATA_COMPLETE and the craft keeps a zero-byte file. The
@@ -153,12 +153,11 @@ def test_a_perfect_verdict_can_describe_an_empty_file() -> None:
 
 
 def test_the_station_pages_indications_by_continuation() -> None:
-    """Indication pages use `indications` plus a `continuation` cursor; the ledger
-answers a bare list.
-    
-    The station answers 200 and the whole history for a parameter it does not know,
-    so a client inventing `updates`/`cursor` sees an empty page and calls a live
-    transaction dead.
+    """Indication pages use `indications` plus a `continuation` cursor.
+
+    The ledger answers a bare list. The station answers 200 and the whole history
+    for a parameter it does not know, so a client inventing `updates`/`cursor` sees
+    an empty page and calls a live transaction dead.
     """
     page: dict[str, object] = {"continuation": "1795901149089-0", "indications": [LANDED]}
     assert page_records(page) == [LANDED]

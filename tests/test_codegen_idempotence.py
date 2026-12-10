@@ -60,7 +60,7 @@ def _defs(target: str) -> list[Path]:
 
 def test_flight_defs_are_their_own_golden(eds: Eds, packets: list[Packet]) -> None:
     """Each committed def file equals what the generator emits now, byte for byte.
-    
+
     The file is the golden: a hand-edited or stale definition fails here rather than
     decoding silently wrong in COSMOS.
     """
@@ -77,7 +77,7 @@ def test_flight_defs_are_their_own_golden(eds: Eds, packets: list[Packet]) -> No
 
 def test_truth_defs_are_their_own_golden(eds: Eds) -> None:
     """The truth target's defs follow the same rule and stay exactly one file.
-    
+
     The truth side has no actuators, so the absence of a cmd def is part of the
     assertion; two packets ride the one file: state and contact verdict.
     """
@@ -95,7 +95,7 @@ def test_truth_defs_are_their_own_golden(eds: Eds) -> None:
 
 def test_the_c_tables_are_theirs_too(eds: Eds) -> None:
     """The beacon table is flight software under the same rule.
-    
+
     A stale table hides a packet from the ground, which is costly to discover any
     other way.
     """
@@ -112,7 +112,7 @@ def test_emitting_twice_gives_the_same_bytes(packets: list[Packet]) -> None:
 
 def test_no_generated_artifact_records_a_clock() -> None:
     """Every generated surface is scanned for a timestamp pattern.
-    
+
     A file that changes when nothing changed invalidates diffs and would make the
     "C tables changed - rebuild the mission" warning in scripts/regen_defs.sh a
     coin flip.

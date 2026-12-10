@@ -1,5 +1,4 @@
-"""The compose overlay for added vehicles is derived, refused on bad names, and
-byte-identical on the canonical set.
+"""The compose overlay for added vehicles is derived, refused, and byte-identical.
 
 Canonical scenarios gain no overlay; an added vehicle gets chief's exact shape
 with name and truth-instance swapped; bad names are refused with a message.
@@ -35,7 +34,7 @@ def _scenario(tmp_path: Path, *names: str) -> Path:
 
 def _overlay_doc(scenario: Path) -> dict:
     """Parse the overlay beside compose.yml the way docker compose will see it.
-    
+
     The generated services borrow compose.yml's YAML anchors (`*engine-volumes`,
     `*engine-env`); docker compose parses the `-f` list into one document stream,
     so anchors cross the file boundary. This mirrors that merge in `-f` order.
@@ -62,7 +61,7 @@ def test_write_overlay_lands_nothing_for_the_union_fleet(tmp_path: Path) -> None
 
 def test_a_stranger_gains_exactly_chiefs_shape(tmp_path: Path) -> None:
     """A generated vehicle gets chief's exact shape, names substituted.
-    
+
     The generated block is compared against compose.yml's own chief block: when
     chief's shape grows this test fails until the generator grows with it.
     """

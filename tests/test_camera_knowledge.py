@@ -23,7 +23,7 @@ FORMATION_EYE_SCENARIO = REPO / "sim" / "scenarios" / "formation_eye.toml"
 
 def build_bodies(path: Path) -> list[fz.ForgeBody]:
     """Build every body of a scenario without initializing the sim.
-    
+
     The same construction path ForgeScenario and ForgeFleet take, truncated before
     InitializeSimulation: the window where the estimators join the graph.
     """
@@ -86,7 +86,7 @@ def test_the_opnav_provider_joins_only_the_camera_world() -> None:
 
 def test_the_frame_packs_and_reports_silence_before_the_first_render() -> None:
     """Before any rendered frame the provider says so: valid=0 with a zero vector.
-    
+
     A knowledge channel shipping a plausible default estimate would be inventing a fix.
     """
     from sim.eds_link import decode_opnav_state
@@ -104,7 +104,7 @@ def test_the_frame_packs_and_reports_silence_before_the_first_render() -> None:
 
 def test_the_camstate_frame_reports_the_device_as_built() -> None:
     """The device frame packs the module's own fields, pre-run.
-    
+
     One payload per mounted camera: a single-camera craft streams exactly one frame
     per tick, append-only, never zero-filled or doubled.
     """
@@ -129,7 +129,7 @@ def test_the_camstate_frame_reports_the_device_as_built() -> None:
 
 def test_the_store_outlet_streams_every_nth_capture_and_only_once(tmp_path: Path) -> None:
     """The store outlet sends every Nth capture's PNG, each exactly once.
-    
+
     The filename is the capture time at 6 decimals (camera.cpp's format); a file over
     the chunk size arrives as ordered parts; the tally counts complete sends; a
     capture whose file has not landed yet is retried, never skipped.
@@ -214,7 +214,7 @@ def test_the_store_outlet_is_silent_when_the_scenario_said_no() -> None:
 
 def test_the_config_door_applies_refuses_and_stays_reversible() -> None:
     """The sim's config door applies a write, refuses a zero rate, and reverses.
-    
+
     Writes take effect at the next update and a refused value never reaches the
     module. The door sends no receipt: refusals are tallied, not acknowledged.
     """
@@ -243,11 +243,11 @@ def test_the_config_door_applies_refuses_and_stays_reversible() -> None:
 
 def test_a_two_eyed_plant_streams_every_eye_in_order() -> None:
     """The multi-instance device stream: two cameras, one tick, two frames.
-    
+
     The provider answers once per camera in ascending id; each camera keeps its own
     cadence; the config door writes only the named camera; the knowledge frame keeps
     its scope to the lowest id until its own channel goes plural.
-    
+
     Camera 1's model tags stay as fitted: adding a camera must not relabel the first
     one's models, because the frozen digests are named artifacts.
     """
@@ -288,7 +288,7 @@ def test_the_cam_config_frame_round_trips_through_the_schema() -> None:
 
 def test_cam_frames_apply_between_ticks_and_never_open_the_barrier() -> None:
     """Camera configs apply between ticks and never become a barrier receipt.
-    
+
     Camera traffic must not open the step check or hold the physics waiting.
     """
     import zmq
@@ -346,7 +346,7 @@ def test_cam_frames_apply_between_ticks_and_never_open_the_barrier() -> None:
 
 def test_the_rig_keeps_no_startup_window_for_the_renderer() -> None:
     """The lockstep loop keeps no renderer startup window, port probe, or sentinel.
-    
+
     The renderer's REP socket answers the world's first message whenever it lands; a
     timed retry window or a start-marker handoff can only delay or deadlock the
     first frame. A SIM_UPDATE failure mid-flight means the renderer died and is
@@ -367,9 +367,8 @@ def test_the_rig_keeps_no_startup_window_for_the_renderer() -> None:
 
 
 def test_the_rig_is_wired_before_the_player_clock_starts() -> None:
-    """The loop is wired before InitializeSimulation, so its first tick is the first
-message to the renderer.
-    
+    """The loop is wired before InitializeSimulation: its first tick is the first send.
+
     No message or step may fire before the loop: Basilisk's render-cadence check is
     a modulo by a renderRate that only the first scan copies in, so an early send
     divides by zero.
@@ -395,9 +394,8 @@ message to the renderer.
 
 
 def test_the_formation_eye_holds_its_sister_on_the_boresight() -> None:
-    """The formation scenario's pointing promise: deputy below chief, camera nadir,
-FOV narrow.
-    
+    """The formation scenario's pointing promise: deputy below chief, camera nadir.
+
     The deputy sits straight below the chief (radial, 100 m), each on the circular
     orbit of its own radius, so the only relative motion is the along-track lead
     |v_d| - |v_c|. The chief starts nadir-pointed (the camera_record MRP recipe) so
@@ -444,7 +442,7 @@ FOV narrow.
 
 def test_every_recording_vehicle_declares_its_recorder() -> None:
     """Every vehicle with a recording outlet declares a sized recorder.
-    
+
     The forge's door refuses an outlet that writes bytes without one; reading the
     scenario files here pins the requirement on this side of the dependency too.
     One row per vehicle: cameras sharing a store share its size.

@@ -29,7 +29,7 @@ def haystack() -> str:
 
 def test_the_ladder_waits_only_for_measured_words(haystack: str) -> None:
     """Each rung's expected words are literals the craft's source can emit.
-    
+
     Fragments are tails of format strings, so a literal match in the source is enough.
     """
     assert CFS.is_dir(), f"pinned core not where the tripwire expects: {CFS}"
@@ -42,7 +42,7 @@ def test_the_ladder_waits_only_for_measured_words(haystack: str) -> None:
 
 def test_start_and_the_app_names_are_not_invented(haystack: str) -> None:
     """The terminal rung's event words and app name exist in the craft's source.
-    
+
     The table service names itself CFE_TBL on the wire; a matcher filtering on another
     app name would drop the events it waits for.
     """
@@ -76,8 +76,10 @@ def test_the_ladder_is_a_path_that_ends_at_start() -> None:
 
 
 def test_the_malformed_image_dies_on_form_not_on_bytes() -> None:
-    """ The malformed image is refused by sc's validator, not by the loader: its
-    file magic, table name, and checksum are valid."""
+    """The malformed image is refused by sc's validator, not by the loader.
+
+    Its file magic, table name, and checksum are valid.
+    """
     image = bad_ats_image()
     assert image[:4] == b"cFE1"  # the loader's file magic: the load itself must succeed
     assert b"SC.ATS_TBL1" in image[64:116]  # the table it claims to be

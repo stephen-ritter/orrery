@@ -57,7 +57,7 @@ def measured(m: Mission) -> list[tuple[int, tuple[float, ...]]]:
 
 
 def fits(got: tuple[float, ...], want: tuple[float, ...], tol: float = 0.02) -> bool:
-    """ Does a measured gain triple agree with the one that was commanded?"""
+    """Does a measured gain triple agree with the one that was commanded?"""
     return all(abs(g - w) <= tol * max(abs(w), 1e-9) for g, w in zip(got, want, strict=True))
 
 

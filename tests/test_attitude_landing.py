@@ -57,7 +57,7 @@ def _write(tmp_path: Path, name: str, extra: str) -> Path:
 
 def test_one_toml_line_adds_the_registered_part(tmp_path: Path) -> None:
     """One [[spacecraft.sensors]] line puts ATTSTATE on the wire.
-    
+
     The observer topic is keyed from registry/parts.toml; the codec and the consumer
     are shared machinery nothing else had to learn about.
     """
@@ -75,7 +75,7 @@ def test_one_toml_line_adds_the_registered_part(tmp_path: Path) -> None:
 
 def test_an_undeclared_sigma_stops_the_truth_gate(tmp_path: Path) -> None:
     """A fitted device with no declared noise has no bound to check against.
-    
+
     The acceptance verdicts are multiples of this sigma, so a missing or zero
     white_noise makes both meaningless and declared_sigmas raises. A device that was
     never fitted reports None.
@@ -96,7 +96,7 @@ def test_an_undeclared_sigma_stops_the_truth_gate(tmp_path: Path) -> None:
 @pytest.mark.skipif(not available(), reason="run edslink/build.sh for the EDS runtime")
 def test_attitude_frame_is_the_device_opinion(tmp_path: Path) -> None:
     """ATTSTATE is 48 B plain LE; the quaternion is the device's own, scalar-first.
-    
+
     Read scalar-first against truth the gap is noise; scalar-last it is the attitude
     itself, so the two conventions cannot be confused.
     """

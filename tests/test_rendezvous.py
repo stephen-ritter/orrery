@@ -62,8 +62,7 @@ def _mrp_shadow(sigma: np.ndarray) -> np.ndarray:
 
 
 def test_quaternion_round_trip_and_identity_map() -> None:
-    """ Quaternion round-trip survives, and the identity points -Z_B at inertial
-    -Z."""
+    """Quaternion round-trip survives, and the identity points -Z_B at inertial -Z."""
     assert np.allclose(q_to_matrix([0.0, 0.0, 0.0, 1.0]), np.eye(3))
     assert np.allclose(boresight_in_n([0.0, 0.0, 0.0, 1.0]), [0.0, 0.0, -1.0])
     q = [0.0, 0.0, math.sin(math.pi / 8), math.cos(math.pi / 8)]  # 45 deg about Z
@@ -172,8 +171,7 @@ def test_pointing_angle_reads_the_wrong_way_up() -> None:
 
 
 def test_plan_prices_the_mission_and_phases_the_arrival() -> None:
-    """ Burns buy their delta-v honestly, the tank covers them, the arc lands near
-    10 km."""
+    """Burns buy their delta-v honestly, the tank covers them, the arc lands near 10 km."""
     pl = plan()
     assert abs(pl.dv1_bought - pl.dv1) < 0.5  # whole-second runs, sub-half-m/s lies
     assert abs(pl.dv2_bought - pl.dv2) < 0.5

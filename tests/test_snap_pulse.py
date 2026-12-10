@@ -188,8 +188,7 @@ def test_a_missed_deadline_drops_the_ask_uncounted(tmp_path: Path) -> None:
 
 
 def test_the_config_frame_round_trips_with_its_edge() -> None:
-    """ Pulse survives the schema both ways, and steady frames default to 0.
-    """
+    """Pulse survives the schema both ways, and steady frames default to 0."""
     from sim.eds_link import decode_cam_config, encode_cam_config
 
     steady = bytes(encode_cam_config(3.5, 42, 1, 0, 4.25))

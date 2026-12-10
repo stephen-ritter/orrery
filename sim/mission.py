@@ -257,8 +257,7 @@ class Mission:
         return FcsCounters(self._fcs_pkt, self.pkts["FCS_HK_TLM"]).command
 
     def watch_telemetry(self, seconds: float) -> int:
-        """ Collect, and remember the newest row of each packet we grade against.
-        """
+        """Collect, and remember the newest row of each packet we grade against."""
         want = {
             self.pkts["GS_TCP_VCC_TLM"].msgid: "_vcc_pkt",
             self.pkts["CAM_HK_TLM"].msgid: "_cam_pkt",
