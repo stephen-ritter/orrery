@@ -148,7 +148,8 @@ def _bird_service(v: Vehicle) -> str:
     depends_on:
       mission:
         condition: service_completed_successfully
-    command: bash -c 'cd /work/cfs_mission/mission/build/exe/cpu1 && ./container-start'
+    # chief's shape includes its exec: the core has to be the signalled process.
+    command: bash -c 'cd /work/cfs_mission/mission/build/exe/cpu1 && exec ./container-start'
 
   truth-{v.name}:
     image: orrery-bsk:dev

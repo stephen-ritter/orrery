@@ -55,4 +55,7 @@ bash "$SWEEP" sweep --who "container-start (${ORRERY_VEHICLE:-craft})" \
     exit 1
 }
 
-./core-cpu1
+# exec, so the core is the process the container signals: a plain call leaves a
+# bash between the stop and the flight software, and the grace expires into a
+# SIGKILL that the core never sees.
+exec ./core-cpu1

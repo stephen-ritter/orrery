@@ -129,6 +129,12 @@ services:
       context: ${ORRERY_REPO:-.}/docker
       dockerfile: render.Dockerfile
     container_name: orrery-render
+    # scryer is this container's PID 1 and installs no SIGTERM handler, and the
+    # kernel applies no default signal action to PID 1: its stop ends in SIGKILL
+    # however long the grace. Two seconds is that wait, not a graceful window -
+    # the frames are written by the world's camera module, so nothing here is
+    # worth holding the teardown for.
+    stop_grace_period: 2s
     network_mode: host
     user: "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}:${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
     volumes:
@@ -177,7 +183,10 @@ services:
     depends_on:
       mission:
         condition: service_completed_successfully
-    command: bash -c 'cd /work/cfs_mission/mission/build/exe/cpu1 && ./container-start'
+    # `exec` puts the core at PID 1: a plain `bash -c` stays resident between the
+    # container's signal and the flight software, and the stop then waits out the
+    # whole grace for SIGKILL. The core is the last line of container-start.
+    command: bash -c 'cd /work/cfs_mission/mission/build/exe/cpu1 && exec ./container-start'
 
   truth-chief:
     image: orrery-bsk:dev
@@ -222,7 +231,8 @@ services:
     depends_on:
       mission:
         condition: service_completed_successfully
-    command: bash -c 'cd /work/cfs_mission/mission/build/exe/cpu1 && ./container-start'
+    # chief's command, exec included: the core must be the signalled process.
+    command: bash -c 'cd /work/cfs_mission/mission/build/exe/cpu1 && exec ./container-start'
 
   truth-deputy:
     image: orrery-bsk:dev
