@@ -35,11 +35,21 @@ x-engine-volumes: &engine-volumes
   - orrery-bsk-venv:/opt/engine
   - orrery-bsk-eds:/opt/edslink
 
+# Where the ephemeris kernels live: written by `sync`, read by every engine
+# service. One value, because a writer and a reader that disagree is a plant
+# that builds on one machine and not on the next.
+x-kernel-cache: &kernel-cache /opt/engine/support_data
+
 x-engine-env: &engine-env
   HOME: /tmp
   OMP_NUM_THREADS: "1" # BLAS threads change float summation; digests are float
   EDSLINK_DIST: /opt/edslink/dist # the binding THIS interpreter built
   PYTHONUNBUFFERED: "1" # an empty buffered log turns every failure into a bodyless autopsy
+  # Ephemeris kernels live in the venv volume, not in a container's /tmp: HOME is
+  # /tmp here, so pooch's default cache would be container-local and a plant with
+  # a second gravity body would re-download the ephemeris on every `up` - and fail
+  # outright with no network. `sync` warms it (sim/kernels.py); a world only reads.
+  BSK_SUPPORT_DATA_CACHE: *kernel-cache
 
 services:
   # the flight-side init: fetch the cFS core pinned in cfs_mission/cfs.lock,
@@ -94,11 +104,16 @@ services:
     user: "0:0"
     working_dir: /work
     volumes: *engine-volumes
+    environment:
+      # The one engine-env member sync needs: it WRITES this cache into the
+      # venv volume. HOME is deliberately left alone here - uv's own cache
+      # belongs to the image, and a /tmp HOME re-downloads packages per run.
+      BSK_SUPPORT_DATA_CACHE: *kernel-cache
     command:
       [
         "bash",
         "-c",
-        "uv sync --frozen -q && EDSLINK_PYTHON=/opt/engine/venv/bin/python EDSLINK_BUILD_DIR=/opt/edslink/build EDSLINK_DIST=/opt/edslink/dist bash edslink/build.sh && chown -R ${ORRERY_UID:-0}:${ORRERY_GID:-0} /opt/engine /opt/edslink",
+        "uv sync --frozen -q && /opt/engine/venv/bin/python -m sim.kernels && EDSLINK_PYTHON=/opt/engine/venv/bin/python EDSLINK_BUILD_DIR=/opt/edslink/build EDSLINK_DIST=/opt/edslink/dist bash edslink/build.sh && chown -R ${ORRERY_UID:-0}:${ORRERY_GID:-0} /opt/engine /opt/edslink",
       ]
 
   # the scene generator behind every camera in this world: scryer, built from

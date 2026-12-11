@@ -222,6 +222,34 @@ def test_volumes_are_declared_and_name_pinned() -> None:
         assert DOC["volumes"][vol]["name"] == vol
 
 
+def test_the_kernel_cache_is_warmed_where_every_engine_reads_it() -> None:
+    """A second gravity body is unbuildable without ephemeris kernels on disk.
+
+    ``sync`` fetches Basilisk's default set into the venv volume before anything
+    else starts (``sim/kernels.py``), and every service that runs the engine's
+    python reads the SAME path: those containers run with ``HOME=/tmp``, so
+    pooch's default cache is container-local and each `up` would re-download the
+    ephemeris - or fail outright with no network. One path, warmed once, by the
+    service that already owns the volume; the volume is mounted at both ends,
+    which is what makes sync's fetch the world's read.
+    """
+    sync = SERVICES["sync"]
+    assert "sim.kernels" in " ".join(sync["command"]), "sync no longer warms the kernels"
+    cache = "/opt/engine/support_data"
+    assert sync["environment"]["BSK_SUPPORT_DATA_CACHE"] == cache
+    readers = [
+        (name, svc)
+        for name, svc in SERVICES.items()
+        if "/opt/engine/venv/bin/python" in " ".join(map(str, svc.get("command") or []))
+    ]
+    assert readers, "no service runs the engine's python"
+    for name, svc in readers:
+        env = svc.get("environment") or {}
+        assert env.get("BSK_SUPPORT_DATA_CACHE") == cache, f"{name} reads another cache"
+        # the cache rides the venv volume, so a fetch by sync is a read for them
+        assert any("/opt/engine" in str(v) for v in svc.get("volumes", [])), f"{name} cannot see it"
+
+
 def test_every_service_shares_the_host_network_like_the_launcher_did() -> None:
     """The fleet speaks on well-known ports; network isolation would stop it."""
     for svc in SERVICES.values():
