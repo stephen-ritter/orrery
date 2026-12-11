@@ -232,7 +232,7 @@ plant (`sim/scenarios/camera_downlink.toml`), flies it through the project's
 capabilities in a single timeline, and grades every claim from what the craft
 and the station actually said — then writes one report with one verdict and one
 wall time: **10 features, about 4.5 minutes, one plant, one evidence bundle**
-(`/tmp/opencode/mission/bundle.json`).
+(`state/mission/bundle.json`).
 
 | Feature | What the verdict is made of |
 | --- | --- |
@@ -276,6 +276,13 @@ scenario, a boot-proof wait (each vehicle's own startup line naming its own
 telemetry and command ports, not a fixed sleep), a provenance check of the binary that
 flew, a pre-launch teardown of stale containers and evidence — and a stop
 delivered at a tick boundary so a perpetual run still prints its digest.
+
+The yard keeps its working files in `state/`: pid files, the sim and truth logs,
+the generated compose overlays, the renderer's record of what ran, and the
+mission's evidence bundle. The directory is gitignored, reaches the world and
+render containers as `/state`, and `fleet.sh down` sweeps the files that belonged
+to one flight — logs, pid files, contact-gate flags. `STATE_DIR=<path>` moves it
+for a run.
 
 **A fresh craft boots with an empty recorder's stage.** `/cf/img` and the store's
 inventory live in the host build tree and survive every `down`, so bytes from an

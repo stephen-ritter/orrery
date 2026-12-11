@@ -749,7 +749,7 @@ def main(argv: list[str] | None = None) -> int:
         "--container", default="", help="the craft container to fly and to read logs from"
     )
     ap.add_argument("--runtime", default="docker")
-    ap.add_argument("--out", default="/tmp/opencode/mission")
+    ap.add_argument("--out", default=str(REPO / "state" / "mission"))
     ap.add_argument("--only", default="", help="comma list of feature names to run (debugging)")
     ap.add_argument(
         "--grade-only", action="store_true", help="print the last run's report, fly nothing"

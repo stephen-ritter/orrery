@@ -21,7 +21,10 @@ COMPOSE="$COMPOSE_BASE"
 # Compose resolves every service's `user:` while it reads the document, so the host ids
 # go out for EVERY subcommand: `down` and `status` read the same document.
 export ORRERY_UID="${ORRERY_UID:-$(id -u)}" ORRERY_GID="${ORRERY_GID:-$(id -g)}"
-STATE_DIR="${STATE_DIR:-/tmp/opencode}"
+# The yard's own directory: created before any compose command reads the
+# document, so a bind mount never makes it root-owned on a fresh seat.
+STATE_DIR="${STATE_DIR:-$REPO/state}"
+mkdir -p "$STATE_DIR"
 DURATION="${DURATION:-600}"
 # The world's scene socket (tcp/5556) has one answerer: scryer, staged by
 # scripts/renderer.sh whenever a scenario carries [[camera]]. `scryer` is the
@@ -100,8 +103,8 @@ for v in scenario_vehicles('$SCENARIO', port_base=$PORT_BASE):
     case "$abs" in
         "$REPO"/*) export ORRERY_SCENARIO="/work/${abs#"$REPO"/}" ;;
         "$STATE_DIR"/*) export ORRERY_SCENARIO="/state/${abs#"$STATE_DIR"/}" ;;
-        *) echo "fleet.sh: $SCENARIO is neither under $REPO nor $STATE_DIR;" \
-               "the world container cannot see it" >&2; exit 2 ;;
+        *) echo "fleet.sh: $SCENARIO is not under the yard's roots ($REPO, $STATE_DIR);" \
+               " the world container cannot see it" >&2; exit 2 ;;
     esac
 }
 

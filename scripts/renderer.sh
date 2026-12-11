@@ -39,7 +39,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STATE_DIR="${STATE_DIR:-/tmp/opencode}"
+STATE_DIR="${STATE_DIR:-$REPO/state}"
 # The generator lives beside orrery by default. SCRYER_BIN overrides it when a
 # harness has staged one of its own; SCRYER_HOME moves the whole checkout.
 SCRYER_HOME="${SCRYER_HOME:-$REPO/../scryer}"

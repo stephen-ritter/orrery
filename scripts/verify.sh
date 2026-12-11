@@ -36,7 +36,7 @@
 #      operator left it (--no-restore to keep it down).
 #
 # Every check's output stays in $LOG_DIR (default
-# /tmp/opencode/checks/<UTC stamp>/), one file per check: this script adds no
+# $STATE_DIR/checks/<UTC stamp>/), one file per check: this script adds no
 # verdict beyond an exit code, because the checks are the authority.
 set -uo pipefail
 
@@ -57,8 +57,8 @@ GATE_TIMEOUT="${GATE_TIMEOUT:-3600}"
 # every line reaches the log the moment it is spoken and a red gate can be read
 # instead of inferred.
 export PYTHONUNBUFFERED=1
-LOG_DIR="${GATE_LOG_DIR:-/tmp/opencode/checks/$(date -u +%Y%m%d-%H%M%SZ)}"
-STATE_DIR="${STATE_DIR:-/tmp/opencode}"
+STATE_DIR="${STATE_DIR:-$REPO/state}"
+LOG_DIR="${GATE_LOG_DIR:-$STATE_DIR/checks/$(date -u +%Y%m%d-%H%M%SZ)}"
 PERPETUAL="${PERPETUAL_SCENARIO:-sim/scenarios/twin_ops.toml}"
 
 # tier | check | what it proves | command | tag

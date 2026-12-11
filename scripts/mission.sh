@@ -35,7 +35,8 @@ BUCKET="${BUCKET:-cosmos-openc3-buckets-1}"
 BUCKET_DIR="/data/config/DEFAULT/targets_modified/CFDP/tmp"
 SENSOR_PORT=5580
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-150}"
-OUT="${OUT:-/tmp/opencode/mission}"
+STATE_DIR="${STATE_DIR:-$REPO/state}"
+OUT="${OUT:-$STATE_DIR/mission}"
 ONLY=""
 KEEP=0
 

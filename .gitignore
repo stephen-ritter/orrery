@@ -47,11 +47,8 @@ ROADMAP.md
 logs/
 .rate-dump
 
-# contact-gate flag files: plant equipment for a live yard, swept by
-# `fleet.sh down` - never tracked, never shipped, never a scenario fact
+# The yard's own directory (STATE_DIR): pid files, sim and truth logs, the
+# generated compose overlay, renderer records, contact-gate flags, mission
+# evidence. `fleet.sh` writes it, `fleet.sh down` sweeps the parts that belong
+# to one flight - never tracked, never shipped, never a scenario fact.
 state/
-
-# The last true census IS shared knowledge: scripts/impacted_seats.sh resolves every
-# diff against it, and a machine-local receipt would silently degrade the whole
-# bench to "fly everything". Everything else under state/ stays untracked.
-!state/last_full_sweep

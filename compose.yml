@@ -119,7 +119,7 @@ services:
     volumes:
       # a harness that asks for the frames it is served written to disk
       # (SCRYER_ARGS --dump-images) writes them where the host can read them back
-      - ${ORRERY_STATE:-/tmp/opencode}:/state
+      - ${ORRERY_STATE:-./state}:/state
     command:
       [
         "--bind",
@@ -234,7 +234,7 @@ services:
     working_dir: /work
     volumes:
       - ${ORRERY_REPO:-.}:/work
-      - ${ORRERY_STATE:-/tmp/opencode}:/state:ro # probe scenarios live here
+      - ${ORRERY_STATE:-./state}:/state:ro # probe scenarios live here
       - orrery-bsk-venv:/opt/engine
       - orrery-bsk-eds:/opt/edslink
     environment:
