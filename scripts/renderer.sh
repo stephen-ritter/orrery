@@ -104,6 +104,9 @@ gather_identity() {
 # Neither backend probe-connects, and both write the same record the world reads
 # back through /state.
 COMPOSE="${COMPOSE:-docker compose -f $REPO/compose.yml -p orrery}"
+# Standalone runs (`renderer.sh up` with no fleet.sh parent) still have to name the
+# ids compose requires; a fleet.sh child already has them.
+export ORRERY_UID="${ORRERY_UID:-$(id -u)}" ORRERY_GID="${ORRERY_GID:-$(id -g)}"
 RENDER_IMAGE="${RENDER_IMAGE:-orrery-render:dev}"
 
 # Which device path the container draws on, and the overlay that asks for it.

@@ -18,6 +18,9 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNTIME="${RUNTIME:-docker}"
 COMPOSE_BASE="${COMPOSE:-docker compose -f $REPO/compose.yml -p orrery}"
 COMPOSE="$COMPOSE_BASE"
+# Compose resolves every service's `user:` while it reads the document, so the host ids
+# go out for EVERY subcommand: `down` and `status` read the same document.
+export ORRERY_UID="${ORRERY_UID:-$(id -u)}" ORRERY_GID="${ORRERY_GID:-$(id -g)}"
 STATE_DIR="${STATE_DIR:-/tmp/opencode}"
 DURATION="${DURATION:-600}"
 # The world's scene socket (tcp/5556) has one answerer: scryer, staged by
@@ -104,7 +107,6 @@ for v in scenario_vehicles('$SCENARIO', port_base=$PORT_BASE):
 
 export_env() {
     export ORRERY_REPO="$REPO" ORRERY_STATE="$STATE_DIR" ORRERY_DURATION="$DURATION"
-    export ORRERY_UID="$(id -u)" ORRERY_GID="$(id -g)"
     # contact-gate flag files: one per vehicle under
     # state/plants/, addressed by the RUNNING scenario's stem so two fleets
     # never share a bypass. Container-visible /work paths (gs_tcp and the

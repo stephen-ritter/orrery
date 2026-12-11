@@ -12,8 +12,11 @@
 # scripts/fleet.sh derives the real port numbers from the scenario
 # (sim/fleet.py is the single authority) and passes them through the
 # environment; the ${...:-defaults} below are the stock twin_ops values,
-# so `docker compose up` also works by hand (export ORRERY_UID/ORRERY_GID
-# to your ids first: the init services build into this checkout).
+# so `docker compose up` also works by hand after
+#   export ORRERY_UID="$(id -u)" ORRERY_GID="$(id -g)"
+# Those two are required rather than defaulted: an init service builds into
+# THIS checkout, and a build that runs as root leaves a tree its owner cannot
+# rebuild.
 # ORRERY_VEHICLE names each craft's startup table: orrery door lands one
 # per vehicle (codegen/emit_startup, docs/what_the_scenario_rules.md), and
 # container-start boots it - or says it is booting the image default.
@@ -50,7 +53,7 @@ services:
       dockerfile: cfs.Dockerfile
     container_name: orrery-mission-build
     network_mode: host
-    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
+    user: "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}:${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
     working_dir: /work
     volumes:
       - ${ORRERY_REPO:-.}:/work
@@ -112,7 +115,7 @@ services:
       dockerfile: render.Dockerfile
     container_name: orrery-render
     network_mode: host
-    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
+    user: "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}:${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
     volumes:
       # a harness that asks for the frames it is served written to disk
       # (SCRYER_ARGS --dump-images) writes them where the host can read them back
@@ -130,7 +133,7 @@ services:
     image: orrery-cfs:dev
     container_name: orrery-chief
     network_mode: host
-    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
+    user: "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}:${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
     working_dir: /work
     volumes:
       - ${ORRERY_REPO:-.}:/work
@@ -165,7 +168,7 @@ services:
     image: orrery-bsk:dev
     container_name: orrery-truth-chief
     network_mode: host
-    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
+    user: "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}:${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
     working_dir: /work
     volumes: *engine-volumes
     environment:
@@ -183,7 +186,7 @@ services:
     image: orrery-cfs:dev
     container_name: orrery-deputy
     network_mode: host
-    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
+    user: "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}:${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
     working_dir: /work
     volumes:
       - ${ORRERY_REPO:-.}:/work
@@ -210,7 +213,7 @@ services:
     image: orrery-bsk:dev
     container_name: orrery-truth-deputy
     network_mode: host
-    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
+    user: "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}:${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
     working_dir: /work
     volumes: *engine-volumes
     environment:
@@ -227,7 +230,7 @@ services:
     image: orrery-bsk:dev
     container_name: orrery-world
     network_mode: host
-    user: "${ORRERY_UID:-0}:${ORRERY_GID:-0}"
+    user: "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}:${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
     working_dir: /work
     volumes:
       - ${ORRERY_REPO:-.}:/work

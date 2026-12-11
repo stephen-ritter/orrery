@@ -52,8 +52,17 @@ flight's frames is in that flight's renderer record.
 
 `scripts/fleet.sh` is the documented door (bare `docker compose up` works once
 `ORRERY_UID`/`ORRERY_GID` are exported, but skips the checks `fleet.sh` performs
-— see [The fleet](#the-fleet)). `scripts/mission_build.sh` is the standalone
-build for when you have edited flight software and want the receipt on its own.
+— see [The fleet](#the-fleet)):
+
+```bash
+export ORRERY_UID="$(id -u)" ORRERY_GID="$(id -g)"
+```
+
+Those two are required, not defaulted. Compose resolves them into every container's
+`user:`, and the init services build into this checkout: a build with no ids runs as
+root and leaves a tree its owner cannot rebuild. `scripts/mission_build.sh` is the
+standalone build for when you have edited flight software and want the receipt on its
+own.
 
 Want ground control too (optional; the fleet runs without it):
 

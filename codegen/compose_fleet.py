@@ -38,6 +38,13 @@ from sim.fleet import Vehicle, scenario_vehicles
 
 REPO = Path(__file__).resolve().parents[1]
 
+#: The `user:` line a generated service carries: compose must not default the host ids,
+#: because an init service builds into the checkout a root build cannot hand back.
+_HOST_IDS = (
+    "${ORRERY_UID:?scripts/fleet.sh exports it; by hand export your uid}"
+    ":${ORRERY_GID:?scripts/fleet.sh exports it; by hand export your gid}"
+)
+
 #: birds whose services compose.yml writes by hand today. Their face is the
 #: byte-identical rule: an overlay never restates them, so existing fleets
 #: compose exactly the graph they always did.
@@ -121,7 +128,7 @@ def _bird_service(v: Vehicle) -> str:
     image: orrery-cfs:dev
     container_name: orrery-{v.name}
     network_mode: host
-    user: "${{ORRERY_UID:-0}}:${{ORRERY_GID:-0}}"
+    user: "{_HOST_IDS}"
     working_dir: /work
     volumes:
       - ${{ORRERY_REPO:-.}}:/work
@@ -147,7 +154,7 @@ def _bird_service(v: Vehicle) -> str:
     image: orrery-bsk:dev
     container_name: orrery-truth-{v.name}
     network_mode: host
-    user: "${{ORRERY_UID:-0}}:${{ORRERY_GID:-0}}"
+    user: "{_HOST_IDS}"
     working_dir: /work
     volumes: *fleet-volumes
     environment:

@@ -1,8 +1,9 @@
 """The static compose.yml carries the fleet's service contract and is hand-editable.
 
 These tests pin what must survive any edit: the container naming the teardown
-matches, the root-only resolver chain, the sync dependency every engine service
-has, pinned volumes, host networking, and COSMOS staying out.
+matches, the root-only resolver chain and the host ids every other service must
+name rather than default, the sync dependency every engine service has, pinned
+volumes, host networking, and COSMOS staying out.
 """
 
 from __future__ import annotations
@@ -18,6 +19,15 @@ REPO = Path(__file__).resolve().parents[1]
 DOC = yaml.safe_load((REPO / "compose.yml").read_text())
 SERVICES = DOC["services"]
 ENGINE = {"sync", "truth-chief", "truth-deputy", "world"}
+# Compose requires the host ids rather than defaulting them, so every real-parser call
+# names them the way scripts/fleet.sh does.
+IDS = {**os.environ, "ORRERY_UID": str(os.getuid()), "ORRERY_GID": str(os.getgid())}
+NO_IDS = {k: v for k, v in os.environ.items() if k not in ("ORRERY_UID", "ORRERY_GID")}
+
+
+def requires_host_ids(user: str) -> bool:
+    """The service names the host ids and offers no root fallback."""
+    return ":?" in user and ":-0" not in user
 
 
 def test_the_shipped_services_are_the_twin_yard() -> None:
@@ -57,7 +67,7 @@ def test_the_cold_start_lives_in_this_document() -> None:
     for name in ("truth-chief", "truth-deputy", "world"):
         assert SERVICES[name]["depends_on"] == {"sync": done}, name
     # the mission builds INTO this checkout, so it writes the host's files
-    assert SERVICES["mission"]["user"] != "0:0"
+    assert requires_host_ids(SERVICES["mission"]["user"]), "a root mission build is root-owned"
 
 
 def test_container_names_follow_the_convention_the_yard_sweeps_on() -> None:
@@ -80,8 +90,9 @@ def test_the_resolver_is_the_only_root_and_its_chain_reaches_bash_whole() -> Non
     assert isinstance(cmd, list) and cmd[:2] == ["bash", "-c"] and len(cmd) == 3
     for step in ("uv sync --frozen", "edslink/build.sh", "chown -R"):
         assert step in cmd[2]
+    for name in set(SERVICES) - {"sync"}:
+        assert requires_host_ids(SERVICES[name]["user"]), name
     for name in ENGINE - {"sync"}:
-        assert SERVICES[name]["user"] != "0:0", name
         assert SERVICES[name]["depends_on"] == {
             "sync": {"condition": "service_completed_successfully"}
         }, name
@@ -227,13 +238,28 @@ def test_cosmos_is_absent_from_the_yard_document() -> None:
 
 
 def test_compose_itself_accepts_the_document() -> None:
-    """Parse and interpolate compose.yml with the real parser; requires docker."""
+    """Parse and interpolate compose.yml with the real parser; requires docker.
+
+    Both faces of the host-id rule: with the ids the document configures, and without
+    them it refuses, because a document that defaults them builds as root into the
+    checkout it is standing in.
+    """
     subprocess.run(
         ["docker", "compose", "-f", str(REPO / "compose.yml"), "config", "--quiet"],
         check=True,
         capture_output=True,
         timeout=60,
+        env=IDS,
     )
+    refused = subprocess.run(
+        ["docker", "compose", "-f", str(REPO / "compose.yml"), "config", "--quiet"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=NO_IDS,
+    )
+    assert refused.returncode != 0, "compose.yml defaulted the host ids"
+    assert "ORRERY_UID" in refused.stderr + refused.stdout
 
 
 def test_bash_actually_sees_the_loop_compose_does_not_eat_it() -> None:
@@ -249,7 +275,7 @@ def test_bash_actually_sees_the_loop_compose_does_not_eat_it() -> None:
         capture_output=True,
         text=True,
         timeout=60,
-        env={**os.environ, "ORRERY_FACTORY_VEHICLES": "sparrow"},
+        env={**IDS, "ORRERY_FACTORY_VEHICLES": "sparrow"},
     )
     assert 'The "v" variable is not set' not in out.stderr
     doc = json.loads(out.stdout)
