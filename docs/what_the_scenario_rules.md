@@ -159,5 +159,4 @@ hall of mirrors.
 `scripts/mission.sh` keeps the first half of that rule live: the same command
 sentence, read on a vehicle that declared a camera (`CAM_HK` arrives) while the
 beacon stays silent about organs it never declared. The station-side twin - the
-verdict read back from the station's own dictionary - is not checked today, and
-`docs/coverage.md` names that gap rather than leaving it implied.
+verdict read back from the station's own dictionary - is not checked today.

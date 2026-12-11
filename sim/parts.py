@@ -39,7 +39,7 @@ FIT_TYPE_CAPACITY = 64
 
 @dataclass(frozen=True)
 class Exhibit:
-    """The acceptance promise a part arrives with (the coverage rule's two sides)."""
+    """The acceptance promise a part arrives with: flight opinion versus truth."""
 
     kind: str  # "truth_pair" today; camera's truth-vs-image joins at CAM
     flight_packet: str

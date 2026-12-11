@@ -10,12 +10,13 @@
 # the Earth fills the narrow FOV as the measuring cloth.
 #
 # Pointing rules, measured:
-#   * The capture camera renders the OTHER spacecraft - the default
-#     model at TRUE physical size (~2 m across). At 100 m through a 0.2 rad
-#     FOV that is a legible ~40-140 px blob; at 5 km it would be sub-pixel.
-#   * Named model_dictionaryKey meshes are authored for the planet-view
-#     scene and render kilometers across at this scale - forbidden here;
-#     the deputy therefore ships unnamed, like every honest bird.
+#   * The capture camera renders the OTHER spacecraft. An unnamed craft takes
+#     the renderer's built-in model: a 2.6 m bus under a 5.0 x 5.7 m array, so
+#     at 100 m through this 0.2 rad FOV - a 20 m frame - the sister is a
+#     ~146 px slab, most of the picture rather than a bird in it.
+#   * A declared [spacecraft.viz] model_key draws the named mesh from the
+#     render image's assets, authored at 2.0 m across: ~51 px here, with sky
+#     around it. twin_ops.toml does this; this plant does not yet.
 #   * A circular deputy below the chief carries its own circular speed:
 #     the line of sight leads at |v_d| - |v_c| = 0.008 m/s -> 0.2 px/s
 #     across the frame (on its Y - this camera puts along-track on Y):
@@ -266,9 +267,9 @@ no_display = true
 
 # --- the formation camera ------------------------------------------------------
 # Narrow by design: at 100 m a 0.2 rad FOV puts the frame at 20 m wide, so
-# the true-size deputy is tens of pixels and its drift is a third of a pixel
-# per second - geometry written in pixels. Every capture is recorded: the
-# store outlet (record_rate) is the pixel record's ledger.
+# the built-in deputy covers about a third of it and its drift is a third of
+# a pixel per second - geometry written in pixels. Every capture is recorded:
+# the store outlet (record_rate) is the pixel record's ledger.
 [[camera]]
 parent = "chief"
 camera_id = 1

@@ -149,7 +149,6 @@ extension surface for exactly one kind of question:
 | `sim/scenarios/*.toml` | every day — this is the mission | one world, one vehicle, its mounts: the only file whose edit changes what flies |
 | `registry/parts.toml` | the fleet carries a device type it never carried | the part's byte contract: the `bskforge` type, the message id, which app a mount wakes, the acceptance check and its bounds — [adding a part](adding_a_sensor.md) walks it |
 | `registry/apps.toml` | a craft grows a new onboard organ | the boot record: plumbing or payload, the ground dictionaries the organ owns, what it entails — [what the scenario rules](what_the_scenario_rules.md) says when that belongs in a row instead |
-| `registry/coverage.toml` | classifying an asset `bskforge` exposes | landed, refused, or not wired yet, with a named first missing hop; a classification that disagrees with the parts registry fails the battery either way, and `docs/coverage.md` is this file rendered |
 
 The tail that is not TOML, so you know what you are not forgetting: a
 **new vehicle name** orrery has never launched now needs nothing beyond

@@ -192,7 +192,7 @@ def test_declared_orbits_orbit_and_do_not_fall() -> None:
 
     The fleet lived with velocity = [0, 7.5461, 0] for weeks: a km/s value
     in the m/s interface. BSK accepted it, gravity obeyed it, the vehicles
-    free-fell, and nothing checked it until the coverage rule met
+    free-fell, and nothing checked it until the acceptance check met
     a one-frame epoch skew (free-fall g x 1 s = 8.1 m/s dwarfs a 1 cm/s
     receiver). The schema cannot catch this - 7.5 m/s is a legal velocity -
     so the fleet file itself is checked against the orbit it claims.

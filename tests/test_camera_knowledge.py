@@ -400,8 +400,8 @@ def test_the_formation_eye_holds_its_sister_on_the_boresight() -> None:
     orbit of its own radius, so the only relative motion is the along-track lead
     |v_d| - |v_c|. The chief starts nadir-pointed (the camera_record MRP recipe) so
     the camera looks at the deputy from tick zero; a 0.2 rad FOV puts the 100 m
-    frame 20 m wide, keeping a ~2 m model resolvable. The deputy ships unnamed: a
-    dictionary mesh renders kilometers across at this range.
+    frame 20 m wide, so 25 px per metre and a body's pixel size is its physical
+    size times that scale.
     """
     import math
     import tomllib
@@ -428,7 +428,6 @@ def test_the_formation_eye_holds_its_sister_on_the_boresight() -> None:
     (cam,) = facts["camera"]
     assert cam["parent"] == "chief" and cam["camera_id"] == 1
     assert cam["field_of_view"] <= 0.3 and cam["record_rate"] == 1
-    assert "viz" not in deputy, "a named model mesh renders km-wide at this range"
 
     px_per_m = cam["resolution"][0] / (2 * math.tan(cam["field_of_view"] / 2) * (rc - rd))
     # Each craft carries its own circular speed; the lower one is faster, and

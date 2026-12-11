@@ -5,7 +5,7 @@ Two directions of trust:
 * the registry may not outrun the CATALOG - every bskforge_type it names
   must exist in bskforge's sensor union (the [custom]-ban rule, one level up);
 * landed rows may not LIE - every surface the row claims (topicid XML,
-  mirror headers, EVS header, ZMQ topic, EDS container size, coverage packets,
+  mirror headers, EVS header, ZMQ topic, EDS container size, acceptance packets,
   bus subscribers) must agree, so while a surface is still hand-maintained
   the registry audits it, and once generators own it the same tests keep
   the generators honest. The `landed` flag is the phase line: unregistered
@@ -22,7 +22,6 @@ from typing import get_args, get_origin
 
 import pytest
 
-from sim.coverage import schema_craft_hardware_blocks, schema_hardware_blocks
 from sim.parts import (
     Part,
     declared_id_masks,
@@ -31,6 +30,7 @@ from sim.parts import (
     mount_law_violations,
     mount_limits,
 )
+from sim.upstream_schema import schema_craft_hardware_blocks, schema_hardware_blocks
 
 REPO = Path(__file__).resolve().parent.parent
 MISSION_DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs"
@@ -65,7 +65,7 @@ def test_rig_topics_are_exactly_the_landed_rows() -> None:
 
 
 def test_every_landed_part_ships_its_exhibit() -> None:
-    """Every landed row that promises an check runs in the coverage check.
+    """Every landed row that promises a check runs in the acceptance check.
 
     The check's row list and its sigma map read the same registry and the
     same manifest the plants are built from; a landed row the check would
@@ -138,8 +138,8 @@ def test_bskforge_types_exist_in_the_catalog() -> None:
             catalog.add(name)  # list-Sections are module sections; spacecraft is not hardware
     # Nested hardware blocks ([spacecraft.effectors.fuel_tank]): the tank is
     # hardware the forge builds inside a thruster set, and the catalog needs
-    # to say so - same reasoning as the CAM line above, rule shared with the
-    # coverage ledger so the two schema readings cannot drift apart.
+    # to say so - same reasoning as the CAM line above, read from the schema in
+    # sim/upstream_schema.py so the two readings cannot drift apart.
     catalog |= schema_hardware_blocks()
     catalog |= schema_craft_hardware_blocks()  # [spacecraft.power]: a row IS the decision
     claimed = {t for p in PARTS for t in p.bskforge_types}
@@ -234,7 +234,8 @@ def test_exhibit_packets_are_what_the_ground_reads(part: Part) -> None:
     iface = part.exhibit.flight_packet.removeprefix("BSK_LINK_")
     assert f'Interface name="{iface}"' in interfaces, (
         f"{part.name}: {part.exhibit.flight_packet} has no EDS interface - "
-        "no COSMOS def, no beacon slot, coverage would sample a packet that cannot exist"
+        "no COSMOS def, no beacon slot, the acceptance check would sample a "
+        "packet that cannot exist"
     )
     assert part.exhibit.truth_packet == "TRUTH_STATE_TLM"
 

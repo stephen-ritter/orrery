@@ -162,7 +162,7 @@ epoch = "strict"                       # same TICK: at 0.08 rad/s one second is 
 # COSMOS defs and the fit mask learn this part only when a plant actually
 # streams the frame (the registry's landed-line rule - declared reality is
 # not landed reality). Landing adds: the TopicId/interface via codegen, and
-# the coverage rule demands of every landed part.
+# the acceptance exhibit every landed part promises.
 
 [[part]]
 name = "opnav"

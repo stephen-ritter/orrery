@@ -55,9 +55,9 @@ Two rules hold that table together, and a third governs how many:
 
 1. **The hardware has to be a named type in bskforge's schema.** A fleet file names
    hardware; it does not build it. Hardware that no schema type names is invisible
-   to the registry row, to the fit manifest the boot handshake compares, to the
-   coverage ledger, and to the acceptance check — its readings would be a wire
-   nothing grades. So a device bskforge cannot model yet is upstream work first,
+   to the registry row, to the fit manifest the boot handshake compares, and to
+   the acceptance check — its readings would be a wire nothing grades. So a
+   device bskforge cannot model yet is upstream work first,
    with its own tests, and a registry row here afterwards. Every fleet in this
    repository is read through bskforge's audited profile — `sim/fleet_policy.py`
    asks for it — so such a file is refused at load, before anything is built, and
@@ -89,8 +89,8 @@ from typing import get_args
 from bskforge.schema.sensors import SensorConfig
 print(sorted(v.model_fields['type'].default for v in get_args(get_args(SensorConfig)[0])))"
 
-# 2. Has this project already registered it (or refused it on purpose)?
-#    docs/coverage.md is the answer, generated from registry/coverage.toml.
+# 2. Has this project already registered it? registry/parts.toml is the list.
+grep -n 'bskforge_type.*altimeter' registry/parts.toml
 ```
 
 **The question: how would you know the part is lying?** That answer becomes the
@@ -102,7 +102,7 @@ part nobody can judge buys you a wire and no evidence.
 
 The order is not a preference: each step's output is the next step's input. The
 example part below, `altimeter`, is invented for this walkthrough — it is not in
-the catalog, and `docs/coverage.md` is the catalog.
+the catalog, and `registry/parts.toml` is the catalog.
 
 ### 1. Write the row — unlanded
 
@@ -263,19 +263,10 @@ no-op and will cost you an afternoon.
 
 ### 8. Land it, and prove the flight did not move
 
-Set `landed = true`. Then classify it in the ledger: the part *type* has an entry
-in `registry/coverage.toml` whose `status` becomes `"landed"` — and if bskforge's
-schema has a type that no ledger row classifies, the coverage check is already
-red, because completeness is checked against upstream rather than against a copy
-of upstream. Regenerate the generated half of `docs/coverage.md`:
-
-```bash
-uv run python -m sim.coverage --write
-```
-
-Both directions are cross-checked, so landing a row without the ledger entry — or
-announcing a part in the ledger whose row never landed — fails the offline check by
-name. Then:
+Set `landed = true`. The registry is read against bskforge's schema in both
+directions — a row naming a type upstream does not have fails the offline check
+by name, and so does a landed row whose exhibit the acceptance check would
+silently skip. Then:
 
 ```bash
 bash scripts/verify.sh                  # the whole ladder: mirrors, build, and the live fleet
@@ -403,9 +394,6 @@ carry no sigmas, so a row cannot go stale when a vehicle's hardware gets better.
 
 ## Related documents
 
-- [coverage.md](coverage.md) — what exists, what is refused, what is missing and
-  who owns each gap. Generated, and checked against bskforge's live schema, so a
-  part added upstream that nobody classified fails the build here.
 - [data_provenance.md](data_provenance.md) — how the telemetry wire, the truth
   wire and the command path are kept apart, and why truth never enters the
   flight software.

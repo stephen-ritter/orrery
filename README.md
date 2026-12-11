@@ -310,8 +310,8 @@ and the honest account of what remains hand-authored and why.
 | --- | --- |
 | `sim/` | the Basilisk plants and the shared lockstep loop: `forge_scenario.py` builds plants from `scenarios/*.toml` (`twin_ops.toml` the fleet, `chief.toml` the operations plant, `burn.toml` / `fuel.toml` / `hohmann.toml` the authority benches), `lockstep.py` the barrier/clock/link gate, `truth_gateway.py` the per-vehicle truth server |
 | `cfs_mission/` | cFS mission layer — our apps (`fcs`, `bsk_link`, `gs_tcp`, …), the mission-defs, and the config seams that let pristine upstream apps (`sc`, `cf`, `sch_lab`) fly unpatched; grafted onto the core at configure time, which is fetched to `cfs_mission/cfs.lock`'s pin, never vendored |
-| `registry/` | `parts.toml` — the component registry; `coverage.toml` — the ledger of what is supported, refused, and unwired |
-| `docs/` | `adding_a_scenario.md`, `adding_a_sensor.md`, `adding_a_spacecraft.md` — the three ways to extend; `data_provenance.md` — the truth/knowledge boundary; `coverage.md` — generated from the ledger; `ICD.xlsx` — the human-facing wire document (generated: commands, telemetry, enumerations, bit positions) |
+| `registry/` | `parts.toml` — the component registry: a part's byte contract, wire identity, the app its mount wakes, and the acceptance check it lands with |
+| `docs/` | `adding_a_scenario.md`, `adding_a_sensor.md`, `adding_a_spacecraft.md` — the three ways to extend; `data_provenance.md` — the truth/knowledge boundary; `ICD.xlsx` — the human-facing wire document (generated: commands, telemetry, enumerations, bit positions) |
 | `edslink/` + `codegen/` | the mission EDS compiled to a runtime schema, and the generators that derive COSMOS defs, the ICD workbook, bus tables, and every identity surface a registered part claims from it |
 | `cosmos_plugin/` | the OpenC3 plugin: `SAT_<vehicle>` and `TRUTH_<vehicle>` targets, screens, and interfaces |
 | `scripts/` | `fleet.sh` (the standard entry point), `cosmos_stack.sh`, `mission.sh` (the one live flight), `verify.sh` (the acceptance ladder) |

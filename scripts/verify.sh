@@ -63,7 +63,7 @@ PERPETUAL="${PERPETUAL_SCENARIO:-sim/scenarios/twin_ops.toml}"
 
 # tier | check | what it proves | command | tag
 GATES=(
-    "offline|pytest|mirrors, registry, coverage, policy, fit handshake|uv run pytest -q|"
+    "offline|pytest|mirrors, registry, policy, fit handshake|uv run pytest -q|"
     "offline|ruff|no lint debt|uv run ruff check .|"
     "offline|format|generated and hand-written surfaces are formatted|uv run ruff format --check .|"
     "offline|types|no untyped drift in the harness|uv run ty check .|"

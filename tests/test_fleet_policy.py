@@ -76,8 +76,8 @@ def test_the_fleets_we_fly_load_through_the_audited_door() -> None:
     """The rule describes the fleet, or the rule is decoration.
 
     Loading the real manifests is also the receipt that the audit objects to
-    nothing we fly: `docs/coverage.md`'s `banned` row is only honest while this
-    passes, which is why it reads the checked-in files rather than a fixture.
+    nothing we fly, which is why it reads the checked-in files rather than a
+    fixture.
     """
     assert FLEETS, "no fleet files found - this test would pass vacuously"
     for fleet in FLEETS:

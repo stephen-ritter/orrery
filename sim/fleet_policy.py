@@ -11,10 +11,9 @@ are the one door through which hardware reaches the plant that nothing grades.
 bskforge's loader enforces the rule (``profile="audited"`` — a profile exists
 precisely so the library keeps the hatch for everyone else); what this module adds
 is the half only we can say, because it is about *our* layers: a smuggled device
-gets no registry row, is never declared in the fit manifest, cannot be classified
-in the coverage ledger, earns no generated identity, and has no check the truth
-check could judge it by. The digest ledger would then pin a trajectory partly
-produced by Python no schema ever saw.
+gets no registry row, is never declared in the fit manifest, earns no generated
+identity, and has no check the truth check could judge it by. The digest ledger
+would then pin a trajectory partly produced by Python no schema ever saw.
 
 A check that only forbids gets routed around by someone with a good reason, and
 usually they have one: the device belongs in bskforge's schema. So the refusal
@@ -39,9 +38,8 @@ _COST = (
     "Why this is a law and not a style rule: a part that is not a named schema "
     "type is not a part, it is wiring, and nothing downstream can see it. No "
     "registry row names it; the fit manifest never declares it, so the boot "
-    "handshake cannot report a channel it was never told about; the coverage "
-    "ledger cannot classify it; no ground defs carry it; and the truth check has "
-    "no exhibit that could judge its numbers."
+    "handshake cannot report a channel it was never told about; no ground defs "
+    "carry it; and the truth check has no exhibit that could judge its numbers."
 )
 
 _ROUTE = (

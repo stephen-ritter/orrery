@@ -57,7 +57,7 @@ type = "rv"
 [spacecraft.orbit.rv]
 position = [7.0e6, 0.0, 0.0]
 # SI - circular speed at r=7000 km is sqrt(mu/r) = 7546 m/s. (A km/s
-# decimal here had the whole fleet in free-fall until the coverage check caught it;
+# decimal here had the whole fleet in free-fall until the acceptance check caught it;
 # tests/test_fleet.py now forbids falling fleets.)
 velocity = [0.0, 7546.1, 0.0]
 
