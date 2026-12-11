@@ -1,0 +1,534 @@
+# orrery bound-pair plant in an EPHEMERIS world: ONE world, TWO vehicles that
+# orbit each other, with the Moon and the Sun as gravitating bodies placed by
+# SPICE kernels rather than by a vector someone typed.
+#
+# Two claims live here and they are kept apart on purpose, because the second
+# one is easy to say falsely.
+#
+#   * THE PAIR IS BOUND. deputy rides the same semi-major axis as chief
+#     (7000 km) with eccentricity 4.0e-4 and a 1.0e-4 rad plane tilt, so her
+#     path relative to chief is a closed ellipse: separation 2.80 to 5.63 km
+#     over ten simulated days, never closing below 2.80 km. Nothing thrusts. The
+#     2700 s flight is 46% of the 5828 s orbit, so half the ellipse runs inside
+#     one flight: 2.89 km out to 5.6 km and back toward 3.3 km. This is a
+#     spacecraft orbiting another spacecraft, not a station kept - twin_ops
+#     holds 100 m apart on one circle by phase offset; here the distance is a
+#     constant of the motion in the same way Kepler means it.
+#   * THE MOON AND THE SUN ARE IN THE WORLD AND THEY PULL - but not on this
+#     pair. Across a km-scale formation third-body gravity is a TIDAL term: the
+#     two birds fall together and the difference is what is left. Measured over
+#     ten days by propagation, chief's path through inertial space against the
+#     same world with neither body: 151 m with the Moon declared, 828 m with the
+#     Sun declared beside it. The DISTANCE between the birds moves 0.35 m. Over
+#     five days the same ledger reads 82 m, 428 m and 0.19 m.
+#
+#     Which body moves which element is this date's geometry. The Sun rides in
+#     the plane this pair flies (declination +0.54 deg against an orbit inclined
+#     0.0000 deg) and takes the along-track account; the Moon sits 21.7 deg out
+#     of that plane and takes the tilt - a lone craft at the geostationary radius
+#     pumps 0.0152 deg of inclination in ten days from the Moon and 0.0010 deg
+#     from the Sun. By mu/d^3 the Moon's tide is 2.2 times the Sun's, so the
+#     along-track split is orientation, not strength. No frame from one flight
+#     demonstrates either body; tests/test_lunar_pair.py does, by propagation,
+#     and its names say so.
+#
+# WHY AN EPHEMERIS WORLD AT ALL: a gravity body that is not the centre is
+# placed by ephemerides and nothing else - bskforge refuses the row outright
+# without [world.spice] ("its position is NaN and every vehicle it pulls
+# inherits that"), which is the guard against the quiet failure of a body
+# parked at the origin making the planet 1.23 percent heavier. This plant is
+# the fleet's witness that the machinery works: every other plant flies a
+# point-mass analytic world with one gravitating body.
+#
+# THE SUN COMES FROM THE KERNELS. bskforge hands a live ephemeris to a world only
+# for a body [[world.gravities]] names, so an ephemeris sun is a pulling sun too:
+# this world carries Earth, the Moon and the Sun, and there is no way to ask for
+# the first without the second. [world.sun] stays declared and spelled with the
+# kernels' own answer at the declared epoch: it is what every sun sensor would read
+# with the Sun dropped from its gravitating bodies, so that edit changes the pull
+# and not the sensors' day, and tests/test_lunar_pair.py pins the declared vector
+# to the live one. Every sun consumer - the coarse sun sensors, the array, the
+# shadow module - reads that one message, which makes the DATE a power decision:
+# at the equinox the sun sits 1.35 deg off inertial -X, the world's eclipse module
+# reads shadowFactor 1.00 for the whole flight and both nodes report 756 W.
+# Declare 1 December and the same arc is dark from t=60 to t=600 s with both
+# arrays at 0 W; declare 20 March and it is dark from t=420 to t=2460 s - three
+# quarters of the flight.
+#
+# A SUN THAT PULLS IS A SUN THAT LIGHTS. build/viz.py never reads the sun message,
+# but it hands the interface every gravity body the world names: vizSupport reads
+# sc.gravField.gravBodies (Basilisk/utilities/vizSupport.py:1469), the interface
+# ships each one as a celestial body, and the renderer lights its scene from the
+# sun among them ("unit inertial direction toward the sun" is a shader uniform
+# there). So the kernels' Sun is in the rendered frame as well as in the dynamics,
+# and the store is evidence about the ephemeris: the contrast on chief's plate
+# follows which of her faces the sun is on, while her width follows her range.
+# The two witnesses are independent.
+#
+# POINTING IS FLOWN, NOT DECLARED. The bearing to chief turns 0.064 deg/s, so a
+# held attitude crosses the 0.286 deg half-field inside 5 s and ends 20 deg away:
+# the law in sim/gaze.py holds her inside 0.021 deg for the rest of the arc,
+# asking a twentieth of the 2 N m envelope. The yard raises this world with
+# --gaze deputy:chief:0 (scripts/fleet.sh names it by stem) because every second
+# of delay is sky until the law walks the error back. sigma_BN below is the gaze
+# frame at t=0 and deputy is born at zero rate, so her rate has to be built from
+# rest: the error peaks at 0.302 deg near t=12 s and is outside the field for 7 s,
+# once and never again. The store's first two captures are sky; every record after
+# them carries chief.
+#
+# OPTICS, AS MEASURED. chief draws docker/render-assets/chief.obj, a 2.0 m bus,
+# through field_of_view = 0.01 rad on 512 px, so her width on the plate is
+# 2.0 / range / 0.01 * 512. On one 2700 s flight, 1139 of 1350 captures resolve
+# her against their own local background: 37 px at 2.800 km against 36.6
+# predicted, 18 px at 5.644 km against 18.1, median error 0.6 px, 98.7% of frames
+# within 2 px, and width against range runs a log-log slope of -0.97 where angular
+# size says exactly -1.00. AREA is not the witness: chief holds one inertial
+# attitude while the bearing turns 20 deg, so she shows faces from broadside to
+# edge-on and a pixel count mixes range with aspect.
+#
+# Width is read against each frame's own median-filtered background, never against
+# a fixed level, because the level is not stable. Two captures hold no light at
+# all (t=12 and t=14 s, inside the rate build-up) and 209 hold no plate a
+# threshold can separate: from t=2150 s to the end, every frame carries a flat
+# field of level 20 to 90. Earth's limb stands 114 deg off this lens at 7000 km,
+# so that field is the scene generator's background and no fact about the world.
+#
+# THE LEVEL IS THE FACE AND THE DATE, NEVER THE RANGE. chief holds one attitude, so
+# her six face normals are inertial axes and the lens sees whichever of them the
+# line of sight uncovers; the sun decides which of those carries light. Identical
+# declared states under three epochs give three levels - 167 held across a whole
+# 300 s arc at 2026-12-01, 178 flipping once to 52 at this plant's 2026-09-22, and
+# 107 to 122 across 2026-06-21 - while her width stays inside 32 to 37 px in every
+# one of those frames. The one flip at this epoch is one face: the sun rides 1.35
+# deg off inertial -X, so chief's -X face is either in view (178) or turned away
+# (52), and the sign of the line of sight's X component decides which, once across
+# the arc at t=1300 s. Contrast against the cosine of the best lit-and-visible face
+# of a bus at identity attitude tracks that at r = +0.93 over the delivered arc. It
+# is not a clean phase meter: an out-of-plane sun (June, declination +23.4 deg)
+# leaves a face at contrast 107 where the cosine says dark, because the renderer
+# adds its own ambient term. Nothing here reads a level as evidence about distance.
+#
+# NO LIMB IN FRAME, AND THE LOG SAYS SO. The yard wires limbFinding ->
+# horizonOpNav onto every rendered camera (sim/forge_scenario.py), and that module
+# inverts a measurement matrix it can only build from planet limbs. This lens looks
+# radially outwards with Earth's limb 114.3 deg off its axis, so there is nothing
+# to find and Basilisk prints one "singular 3x3 matrix inverse" line per rendered
+# frame. Every other plant's world log that mounts a camera logs the same line -
+# ROADMAP OPNAV-NO-LIMB carries the receipts - so it is the yard's wiring, not this
+# plant's aim. It navigates nothing and disturbs nothing: the optics, the store and
+# the digests are unaffected. It is why this flight's log is not quiet.
+#
+# WHERE THE PAIR SITS. The pair rides inertial +Y at t=0 and the line of sight is
+# radial. It stays inside a 20 deg cone around +Y for the whole arc: for a
+# matched-axis pair the relative ellipse runs against the orbit's own rotation and
+# the two nearly cancel. That is what makes a 2 N m wheel enough to hold the stare
+# at 7000 km. Against this epoch's ephemeris sun the line of sight runs 71.8 deg
+# to 110.5 deg, mean 90.3 deg - the Sun is never in the lens and never behind the
+# planet.
+#
+# THE LENS AND THE RULE MUST AGREE. sim/gaze steers -Z_B at the sister; a
+# rendered camera looks down ITS OWN +Z, so sigma_CB below is the 180 deg about
+# +X that puts the two axes on the same line. That one line is the difference
+# between a store full of a pass and a store full of sky.
+#
+# LEO VISIBILITY, UNLIKE twin_ops: a site on the equator under this orbit is in
+# view for part of each pass and then the pair sets. The contact gate obeys
+# that; nothing here forces the link open.
+
+[simulation]
+name = "orrery bound pair (LEO relative orbit in a SPICE Earth-Moon-Sun world)"
+duration = 2700.0
+
+[simulation.dt]
+dynamics = 0.1
+fsw = 1.0
+
+[world]
+central_body = "earth"
+# The ephemeris epoch is a design choice, not a formality: the kernels place the
+# Moon and the Sun at this instant and at no other, and both pull. 22 September is
+# where the real sun crosses inertial -X - the axis both craft point their arrays
+# down - so this date is what makes the flight eclipse-free and the arrays earners.
+epoch = "2026-09-22 00:00:00.0 TDB"
+
+[world.spice]
+enabled = true
+
+[[world.gravities]]
+name = "earth"
+central = true
+
+[[world.gravities]]
+name = "moon"
+
+# Naming the Sun is the only way to have it come from the kernels: bskforge gives
+# a world a live SpicePlanetStateMsg for bodies this list names and for no others.
+# An ephemeris sun therefore pulls as well - the price of asking, and the reason
+# the plant states its third-body claims as differences between runs.
+[[world.gravities]]
+name = "sun"
+
+[world.sun]
+# The vector the world reads with the Sun absent from [[world.gravities]]; while
+# the row is there the kernels answer instead. Spelled with the kernels' own
+# answer at the declared epoch (1.35 deg off inertial -X), so dropping that row
+# changes this world's pull and not its light.
+position = [-1.501336e11, 3.251692e9, 1.410326e9]
+
+[environment]
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+# --- orrery's own site -----------------------------------------------------
+# The same hardware as the GEO twins' site (contact_door's budget, the 12.0 dB
+# floor the sky graded), placed on the equator under chief's start so the
+# flight opens in view and then sets, which is what a 7000 km equatorial orbit
+# does to a fixed antenna.
+[[ground_station]]
+name = "hq"
+lat = 0.0
+long = 0.0
+elevation = 0.0
+min_elevation = 5.0
+
+[ground_station.antenna]
+frequency = 8.4e9             # X-band
+directivity_db = 40.0
+tx_power = 20.0
+
+# --- vehicle 0: chief, the target (block 0 = the legacy port block) --------
+
+[[spacecraft]]
+name = "chief"
+ground_stations = ["hq"]
+
+[spacecraft.viz]
+model_key = "chief"         # draws docker/render-assets/chief.obj: 2.0 m across,
+#                              painted by the material that file names
+
+[spacecraft.hub]
+mass = 300.0
+
+[spacecraft.hub.inertia]
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+# Circular at 7000 km: |v| = sqrt(mu/r) = 7546.053 m/s, SI. The fleet's
+# falling-vehicle rule (tests/test_fleet.py) grades this against circular
+# speed at this radius, and it is the pair's REFERENCE circle: deputy's
+# bound orbit is defined as "the same a", so if this number moves, so does
+# the ellipse she traces. The pair rides inertial +Y: a rigid rotation of the
+# geometry that changes no relative motion, and it is here because of the sun. The
+# ephemeris sun stands 1.35 deg off inertial -X at this epoch, so it lights chief's
+# -X face while the lens looks along -Y: she is lit from the side, and the sign of
+# the line of sight's X component - which the bearing's own 20 deg swing turns
+# once, at t=1300 s - decides whether that lit face is in frame at all.
+position = [0.0, 7.0e6, 0.0]
+velocity = [-7546.053290, 0.0, 0.0]
+
+[spacecraft.attitude.initial]
+# Identity: body +X rides inertial +X. The ephemeris sun at this epoch sits 1.35
+# deg off inertial -X, which is css2's boresight, so css2 is the one cell that
+# sees the Sun. Its OutputData runs 0.9796 to 0.9994, mean 0.9890 - not the cosine
+# of that 1.35 deg, so the cell's own reading, not the triangle, is what to quote.
+# The three cells facing away mean 0.0007 and peak at 0.0073, the scale of their
+# declared 0.005 noise. Chief is the target: this fixed attitude decides which FACE
+# deputy's lens sees, and the Sun this world pulls on decides whether that face
+# carries light - the header's level paragraph carries the three measured levels.
+# Zero rate, nothing to detumble.
+sigma_BN = [0.0, 0.0, 0.0]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+[spacecraft.power]
+[spacecraft.power.battery]
+capacity_ws = 1800000.0
+initial_fraction = 0.6
+
+[spacecraft.power.array]
+nHat_B = [-1.0, 0.0, 0.0]   # body -X: 1.35 deg off the ephemeris sun at this
+                            # epoch and 1.32 deg at the end of the arc, so this
+                            # node reports 756.1 W with shadowFactor 1.00 from
+                            # the first tick to the last
+area_m2 = 2.0
+efficiency = 0.28
+
+[spacecraft.power.loads]
+housekeeping_w = 60.0
+wheels = true
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+
+[[spacecraft.link]]
+station = "hq"
+min_cnr_db = 12.0
+
+[spacecraft.link.antenna]
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# --- vehicle 1: deputy, the chaser (block 1) -------------------------------
+# BOUND, NOT CLOSING: same a as chief, eccentricity 4.0e-4, plane tilt
+# 1.0e-4 rad, phases matched at t=0 (both at the same point of their orbits'
+# geometry). Perigee sits at chief's radius, so she starts 2.8 km below the
+# reference circle and 3 m/s faster - the price of the eccentricity, and the
+# reason the pass is a swing rather than a rendezvous. Cross-track tilt is what
+# keeps the closest approach off zero: without it the two paths cross.
+
+[[spacecraft]]
+name = "deputy"
+ground_stations = ["hq"]
+
+[spacecraft.viz]
+model_key = "deputy"
+
+[spacecraft.hub]
+mass = 300.0
+
+[spacecraft.hub.inertia]
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+position = [0.0, 6997200.0, 0.0]
+velocity = [-7549.072278, 0.0, 0.754907]
+
+[spacecraft.attitude.initial]
+# The gaze frame at t=0: -Z_B along the line of sight to chief, roll keyed to
+# the orbit normal (sim/gaze.desired_q builds exactly this). It is a 90 deg
+# rotation about +X - an MRP's magnitude is tan(theta/4), so 0.41421356 is 90,
+# not 45 - which leaves body +X riding inertial +X: deputy's css2 reads sun-full
+# and her array earns while she films, the same as chief's. The stare turns her
+# about an axis near the sun line, so her -X_B runs 1.35 deg off that line at t=0
+# and 1.32 deg at t=2700 s and the array keeps its sun. Declaring it is not
+# holding it - the bearing turns 20 deg from here by the end of the flight, which
+# is why --gaze flies it.
+sigma_BN = [0.41421356, 0.00002071, -0.00002071]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+[spacecraft.power]
+[spacecraft.power.battery]
+capacity_ws = 1800000.0
+initial_fraction = 0.6
+
+[spacecraft.power.array]
+nHat_B = [-1.0, 0.0, 0.0]   # body -X: 1.35 deg off the ephemeris sun at this
+                            # epoch and 1.32 deg at the end of the arc, so this
+                            # node reports 756.1 W with shadowFactor 1.00 from
+                            # the first tick to the last
+area_m2 = 2.0
+efficiency = 0.28
+
+[spacecraft.power.loads]
+housekeeping_w = 60.0
+wheels = true
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+
+[[spacecraft.link]]
+station = "hq"
+min_cnr_db = 12.0
+
+[spacecraft.link.antenna]
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# --- the rendered camera (deputy films the sister she is falling past) -----
+[visualization]
+enabled = true
+live_stream = false
+broadcast_stream = false
+no_display = true
+
+# One camera, on the gazing vehicle: chief's own optics would see nothing of
+# this - she has no rule to point her, and --gaze is a pair (one boresight,
+# one target). record_rate stores unattended, so the arc needs no ground
+# command and survives the station setting.
+[[camera]]
+parent = "deputy"
+camera_id = 2                      # ids are unique across the WORLD
+render_rate = 2.0
+resolution = [512, 512]
+field_of_view = 0.01               # 0.57 deg FULL, so half a field is 0.286 deg:
+#                                    chief reads 37 px wide at the closest approach
+#                                    and 18 px at the far end of the arc
+sigma_CB = [1.0, 0.0, 0.0]         # 180 deg about body +X: a rendered camera looks
+#                                    down its OWN +Z while --gaze steers -Z_B, so
+#                                    the two share one line only with this mount.
+#                                    The identity default is a legal declaration
+#                                    that records sky 180 deg from the target.
+camera_pos_B = [0.0, 0.0, 0.0]     # hub-mounted: an aim point, not a parallax
+#                                    source at these ranges
+sky_box = "black"
+record_rate = 10                   # every 10th capture: 2700 s is 135 records,
+#                                    enough of the arc to fit her SIZE against
+#                                    range, which is the claim here
+
+# The recorder that outlet writes into, sized before flight. A record is the frame
+# file byte for byte - the outlet logs capture 10 [20.000000.png] at 2619 B and
+# that file on the recorder is 2619 B, and it holds again at t=100, 1300 and 2600 s
+# - so the ledger is readable off the frames themselves. Across the 2700 s arc: 135
+# records, one every 20 s, of 2012 B the smallest, 2308 B the median, 30084 B the
+# largest (a frame carrying the background field), 414 KiB together against a
+# declared 32 MiB - the whole arc stays provable out of the store and nothing has
+# to be overwritten to fit.
+[[store]]
+parent = "deputy"
+payload = "cam"
+capacity_bytes = 33554432    # 32 MiB
+capacity_files = 256
