@@ -92,6 +92,10 @@ name = "chief"
 ground_stations = ["hq"]    # the verdict rides this bus (infrastructure,
 #                              not hardware: no fit TYPE bit, subscribers [])
 
+[spacecraft.viz]
+model_key = "chief"         # draws docker/render-assets/chief.obj: 2.0 m across,
+#                              painted by the material that file names
+
 [spacecraft.hub]
 mass = 300.0
 
@@ -244,6 +248,10 @@ sample_time = 1.0
 [[spacecraft]]
 name = "deputy"
 ground_stations = ["hq"]
+
+[spacecraft.viz]
+model_key = "deputy"        # draws docker/render-assets/deputy.obj, so the two
+#                              bodies are told apart by paint, not by position
 
 [spacecraft.hub]
 mass = 300.0

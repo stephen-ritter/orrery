@@ -1,0 +1,7 @@
+# Paint for the orrery deputy: red, with a panel grid so one light
+# still separates the faces. scryer reads Kd and map_Kd, and resolves the
+# image beside this file, so the image needs no manifest entry.
+newmtl deputy_hull
+Kd 0.851 0.227 0.227
+d 1.0
+map_Kd deputy_kd.png

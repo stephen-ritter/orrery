@@ -98,6 +98,17 @@ COPY --from=build /src/scryer/assets /opt/scryer/assets
 COPY --from=build /src/scryer/LICENSES /opt/scryer/LICENSES
 COPY --from=build /opt/scryer-VERSION /opt/scryer/VERSION
 
+# Each vehicle draws from declared geometry. Without a model key the generator
+# draws its own stand-in, a 5.7 m solar array that fills a formation frame. An
+# assets directory is indexed through MANIFEST, so each obj is appended there by
+# hash; a material and its image are read beside the obj and need no entry.
+COPY render-assets/ /opt/scryer/assets/
+RUN for craft in chief deputy; do \
+    printf '%s\t%s.obj\t%s\tMIT\torrery\t-\n' \
+        "$craft" "$craft" "$(sha256sum "/opt/scryer/assets/$craft.obj" | cut -d' ' -f1)" \
+        >> /opt/scryer/assets/MANIFEST; \
+    done
+
 # Stamped from the build args, so the image names the commit it holds rather
 # than one written into this file.
 ARG SCRYER_URL

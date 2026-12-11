@@ -1,0 +1,7 @@
+# Paint for the orrery chief: light blue, with a panel grid so one light
+# still separates the faces. scryer reads Kd and map_Kd, and resolves the
+# image beside this file, so the image needs no manifest entry.
+newmtl chief_hull
+Kd 0.678 0.847 0.902
+d 1.0
+map_Kd chief_kd.png
