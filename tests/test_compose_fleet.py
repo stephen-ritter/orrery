@@ -75,6 +75,20 @@ def test_a_stranger_gains_exactly_chiefs_shape(tmp_path: Path) -> None:
         gen, ref = services[gen_name], hand["services"][ref_name]
         assert set(gen) == set(ref), f"{gen_name}: service keys diverged from {ref_name}"
         assert set(gen["environment"]) == set(ref["environment"]), f"{gen_name}: env law diverged"
+        for key in sorted(set(gen["environment"])):
+            # Literal values too, not just the key set: the overlay spells shapes
+            # compose owns (the kernel-cache path among them) because anchors do
+            # not cross a file boundary, and a spelled value that drifts is a
+            # silent second answer to "where does this container read from".
+            # Anything the yard exports through the environment is chief's own
+            # door - its defaults are not the overlay's business.
+            mine, theirs = str(gen["environment"][key]), str(ref["environment"][key])
+            if "RESOLVED" in mine or "${" in theirs:
+                continue
+            vehicle = gen_name.removeprefix("truth-")
+            assert mine.replace(vehicle, ref_name.removeprefix("truth-")) == theirs, (
+                f"{gen_name}.{key}: {mine!r} != {ref_name}'s {theirs!r}"
+            )
         for key in ("image", "container_name", "network_mode", "working_dir", "depends_on"):
             gen_v = str(gen[key]).replace("sparrow", "chief")
             assert gen_v == str(ref[key]), f"{gen_name}.{key} != {ref_name}'s"

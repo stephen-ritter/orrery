@@ -191,6 +191,11 @@ x-fleet-env: &fleet-env
   OMP_NUM_THREADS: "1" # BLAS threads change float summation; digests are float
   EDSLINK_DIST: /opt/edslink/dist # the binding THIS interpreter built
   PYTHONUNBUFFERED: "1" # an empty buffered log turns every failure into a bodyless autopsy
+  # compose.yml's x-kernel-cache path, spelled out because compose resolves
+  # anchors within one file: sync warms the SPICE kernels here and a stranger's
+  # truth gateway reads the same files, so an added bird builds a plant with a
+  # second gravitating body exactly as chief does.
+  BSK_SUPPORT_DATA_CACHE: /opt/engine/support_data
 
 services:
 """
