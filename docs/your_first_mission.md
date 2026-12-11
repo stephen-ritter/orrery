@@ -25,7 +25,10 @@ disagree, because they were all generated from the same sentences you wrote.
 Docker and [uv](https://docs.astral.sh/uv/). That's all — no cFS source, no
 simulator install, no ground-station setup. The first run downloads the pinned
 copies and builds them (a few minutes, once), and refuses to launch anything
-until those builds succeed.
+until those builds succeed. The same first run fetches the ephemeris kernels that
+`lunar_pair.toml` places its Moon and Sun with (about 114 MiB, into the engine
+volume); `uv run python -m sim.kernels --check` says where they live and what is
+missing.
 
 ```bash
 git clone https://github.com/stephen-ritter/orrery && cd orrery
@@ -54,6 +57,7 @@ example missions differ along exactly the axes a mission differs along:
 | `twin_ops.toml` | two spacecraft in one world, mounted differently |
 | `camera_ops.toml` | a spacecraft that declares a camera |
 | `camera_downlink.toml` | one spacecraft whose images reach the ground: the mission plant |
+| `lunar_pair.toml` | two spacecraft on one bound relative orbit, in a world the ephemerides place |
 
 ```bash
 cp sim/scenarios/chief.toml sim/scenarios/my_mission.toml

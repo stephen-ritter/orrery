@@ -23,6 +23,7 @@ differs in — copy the nearest and edit, don't write from scratch:
 | `twin_ops.toml` | two vehicles in one world, mounted differently — the heterogeneity record |
 | `camera_ops.toml` | the camera declared: a `[[camera]]` block and the part that brings it |
 | `camera_downlink.toml` | the camera with its file planes: a store the ground may request files from — the plant `scripts/mission.sh` flies |
+| `lunar_pair.toml` | two vehicles bound to each other in a SPICE world of Earth, Moon and Sun — the ephemeris record, and the only plant whose bodies are placed by kernels rather than by formula |
 
 Every plant opens with the same three sections — `[simulation]` (duration, the
 world tick), `[world]` (one sun), `[environment]` (one magnetic field) — and
