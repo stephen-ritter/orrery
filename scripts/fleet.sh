@@ -140,6 +140,17 @@ export_env() {
     elif [ "$PORT_BASE" != 0 ]; then
         extra="--port-base $PORT_BASE"
     fi
+    # A plant whose target MOVES has to have its boresight flown. The stare is a
+    # WORLD option (--gaze chaser:target:ENGAGE_S, sim/gaze.py) that no plant can
+    # declare: TOML names hardware and geometry, not harness switches. So the yard
+    # names the pair by stem. lunar_pair engages at 0 because the bearing turns
+    # 0.064 deg/s and the half-field is 0.286 deg: a held attitude is off the edge
+    # in 4.5 s and 20 deg away by the end of the arc, and a store full of sky
+    # witnesses nothing. The plant's sigma_BN is the t=0 gaze frame, so the law
+    # starts on the line of sight with no pointing to recover, only rate to build.
+    case "$STEM" in
+        lunar_pair) extra="$extra --gaze deputy:chief:0" ;;
+    esac
     export ORRERY_SIM_EXTRA="$extra"
 }
 
