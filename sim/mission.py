@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import struct
 import subprocess
@@ -71,6 +72,13 @@ from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd  # noqa:
 
 SEND_VCC_FC = 1  # gs_tcp.xml: FC 1 asks the craft for one fresh count row now
 CAM_SEND_HK_FC = 0  # cam_app.xml: FC 0 answers with instrument housekeeping
+#: The entity the ground CFDP engine receives as: it drops a PDU addressed to any other
+#: number, and says so only in its own log, so a wrong address is a silent no-file.
+GROUND_ENTITY = int(os.environ.get("ORRERY_CFDP_GROUND_ENTITY", "23"))
+#: CF's own class numbering, 0 = class 1, 1 = class 2. A class-1 file of more than 64
+#: segments (64 x 480 B) reaches the station's engine whole in byte count and never
+#: closes there, so the yard asks acknowledged.
+DOWNLINK_CLASS = int(os.environ.get("ORRERY_CFDP_CLASS", "1"))
 BUCKET = "cosmos-openc3-buckets-1"
 BUCKET_DIR = "/data/config/DEFAULT/targets_modified/CFDP/tmp"
 CF_ROOT = "/work/cfs_mission/mission/build/exe/cpu1/cf"  # the craft container's real /cf
@@ -305,14 +313,18 @@ class Mission:
         return sh(self.runtime, "exec", BUCKET, *args).stdout
 
     def request(self, src: str, dst: str) -> dict[str, object]:
-        """Ask the craft to send us a file, and take its word for what happened.
+        """Ask the craft to send us a file, then ask the ground what it made of it.
 
-        The request names the source by absolute path and the landing name; the
-        craft answers with CF's own end-of-transfer verdict (state, transaction
-        status, size), which is what "the file crossed" has to mean.
+        The craft's end-of-transfer verdict means "the bytes left". A class-1 file whose
+        close never reaches the engine, and a file addressed to an entity the engine is
+        not, both carry a status of no error and leave nothing on ground disk, so the
+        engine's own row rides beside the craft's.
         """
+        # FcsCfdpDown_Payload_t, packed: the entity, the class, three filler bytes, then
+        # the two paths. The function code and checksum are build_cmd's, not this body's,
+        # and the handler ignores a command whose length is not exactly this struct's.
         payload = (
-            struct.pack("<IB3x", 23, 1)
+            struct.pack("<IB3x", GROUND_ENTITY, DOWNLINK_CLASS)
             + src.encode().ljust(64, b"\0")
             + dst.encode().ljust(64, b"\0")
         )
@@ -327,8 +339,55 @@ class Mission:
             self.log.feed(mid, pkt)
             if mid == eot and len(pkt) > 52 and dst.encode() in pkt:
                 w = [int.from_bytes(pkt[16 + 4 * i : 20 + 4 * i], "little") for i in range(9)]
-                return {"state": w[3], "txn_stat": w[4], "fsize": w[7]}
-        return {"error": "no end-of-transfer verdict"}
+                return {
+                    "state": w[3],
+                    "txn_stat": w[4],
+                    "fsize": w[7],
+                    **self.ground_verdict(dst),
+                }
+        return {"error": "no end-of-transfer verdict", **self.ground_verdict(dst)}
+
+    def ground_verdict(self, dst: str, tries: int = 5, wait_s: float = 1.5) -> dict[str, object]:
+        """The station's engine row for one landing name, or why it cannot be had.
+
+        FINISHED means the file was written; ACTIVE means every byte arrived and no close
+        came; no row means the engine refused it, for want of an entity it owns or an id
+        it still remembers from a craft that has since restarted its sequence.
+        """
+        try:
+            from sim.cf_put import _cfdp_get
+            from sim.cosmos_api import login
+        except ImportError as exc:
+            return {"ground": f"station api unavailable ({exc})"}
+        try:
+            token = login()
+        except Exception as exc:
+            return {"ground": f"engine not asked ({exc})"}
+        found: dict[str, object] | None = None
+        for _ in range(tries):
+            try:
+                rows = _cfdp_get(token, "/cfdp/transactions")
+            except Exception as exc:
+                return {"ground": f"engine not asked ({exc})"}
+            if not isinstance(rows, list):
+                return {"ground": f"engine answered {rows!r}"}
+            matches = [
+                r for r in rows if isinstance(r, dict) and r.get("destination_file_name") == dst
+            ]
+            if matches:
+                found = matches[-1]
+                break
+            time.sleep(wait_s)
+        if found is None:
+            return {"ground": f"the engine has no row for {dst}"}
+        state, code = found.get("state"), found.get("condition_code")
+        # The engine's byte count is only news when the engine did not finish the file:
+        # "every byte arrived and nothing closed" is the failure this row exists to catch.
+        detail = "" if (state, code) == ("FINISHED", "NO_ERROR") else f" {found.get('progress')} B"
+        return {
+            "ground": f"engine {found.get('id')} {state}{detail} {code}",
+            "ground_state": state,
+        }
 
     def ensure_link(self) -> None:
         """Make sure the station's transfer interface is dialled, and say what we found."""
@@ -543,7 +602,11 @@ def f_file_downlink(m: Mission) -> None:
     """The ground names a file; it arrives, byte-identical, with the craft's word on it."""
     rows = m._manifest_rows
     if not rows:
-        m.record("file downlink", False, "no manifest rows to pick from", "inventory failed first")
+        # Rows come from the inventory feature, so empty here can mean it did not run at
+        # all: --only a subset is not the same claim as that feature having failed.
+        m.record(
+            "file downlink", False, "no manifest rows to pick from", "store inventory fills them"
+        )
         return
     # The NEWEST row, not the first: the store is a capacity ring, so the oldest
     # image can leave disk between the manifest read and the request.
@@ -559,13 +622,16 @@ def f_file_downlink(m: Mission) -> None:
         return
     landed = m.bucket("sha256sum", f"{BUCKET_DIR}/{dst}").split()
     ok = bool(landed) and bool(source_hash) and eot["txn_stat"] == 0 and landed[0] == source_hash
+    ground = str(eot.get("ground", "engine not asked"))
     m.record(
         "file downlink",
         ok,
-        f"{Path(src).name}: {eot['fsize']} B, txn_stat={eot['txn_stat']}, sha "
-        f"{'identical' if ok else 'DIFFERENT'} (craft {source_hash[:12] or 'unreadable'}"
-        f" / ground {(landed or ['none'])[0][:12]})",
-        "" if ok else f"verdict={eot}; the bytes that crossed are not the bytes on board",
+        f"{Path(src).name}: {eot['fsize']} B sha {'identical' if ok else 'DIFFERENT'}, "
+        f"{ground}, craft txn_stat={eot['txn_stat']}",
+        ""
+        if ok
+        else f"craft state={eot.get('state')}/{eot.get('txn_stat')}, "
+        f"craft {source_hash[:12] or 'unreadable'} / ground {(landed or ['none'])[0][:12]}",
     )
 
 

@@ -11,6 +11,9 @@
 #    bash scripts/mission.sh --only "command door"   a subset (debugging)
 #    bash scripts/mission.sh --keep-going        leave the plant up afterwards
 #
+# The downlink is addressed to the station's CFDP entity, read from the CFDP plugin's
+# instance file when it is readable from here; ORRERY_CFDP_GROUND_ENTITY overrides it.
+#
 # The orrery is raised through scripts/fleet.sh, not by hand: the scenario's world
 # needs its renderer peer, the store stage, and the per-vehicle link gate
 # files. A hand-rolled `docker run` + `python -m sim.forge_scenario` produces
@@ -46,6 +49,51 @@ while [ $# -gt 0 ]; do
 done
 
 mkdir -p "$OUT"
+
+# A downlink is addressed to the entity the station's CFDP engine receives as, and that
+# engine drops a PDU addressed to any other number in its own log only. The station's
+# plugin instance names the number, so it is read when it can be found; what is addressed
+# is printed either way, because a wrong one looks exactly like a lost file.
+CFDP_INSTANCE="${ORRERY_CFDP_INSTANCE:-}"
+ENTITY_FROM=""
+if [ -z "$CFDP_INSTANCE" ]; then
+    for guess in "$REPO/../cosmos/plugins/DEFAULT/openc3-cosmos-cfdp/plugin_instance.json" \
+        "$REPO/../../cosmos/plugins/DEFAULT/openc3-cosmos-cfdp/plugin_instance.json"; do
+        if [ -r "$guess" ]; then
+            CFDP_INSTANCE="$guess"
+            break
+        fi
+    done
+fi
+if [ -z "${ORRERY_CFDP_GROUND_ENTITY:-}" ] && [ -n "$CFDP_INSTANCE" ]; then
+    if [ -r "$CFDP_INSTANCE" ]; then
+        ORRERY_CFDP_GROUND_ENTITY="$(
+            awk -F'"' '/source_entity_id/{want=1} want && /"value"/{print $4; exit}' "$CFDP_INSTANCE"
+        )"
+        if [ -n "$ORRERY_CFDP_GROUND_ENTITY" ]; then
+            ENTITY_FROM="$CFDP_INSTANCE"
+        else
+            echo "mission.sh: $CFDP_INSTANCE names no source_entity_id value" >&2
+        fi
+    else
+        echo "mission.sh: ORRERY_CFDP_INSTANCE names $CFDP_INSTANCE, which cannot be read" >&2
+        exit 2
+    fi
+elif [ -n "${ORRERY_CFDP_GROUND_ENTITY:-}" ]; then
+    ENTITY_FROM="ORRERY_CFDP_GROUND_ENTITY"
+fi
+if [ -n "$ENTITY_FROM" ]; then
+    case "$ORRERY_CFDP_GROUND_ENTITY" in
+        '' | *[!0-9]*)
+            echo "mission.sh: the CFDP entity must be a number, got '$ORRERY_CFDP_GROUND_ENTITY'" >&2
+            exit 2
+            ;;
+    esac
+    export ORRERY_CFDP_GROUND_ENTITY
+    echo "ground CFDP entity ${ORRERY_CFDP_GROUND_ENTITY} (from ${ENTITY_FROM})"
+else
+    echo "ground CFDP entity: the sim/mission.py default"
+fi
 
 # The physics socket must be free. `pgrep -f forge_scenario` cannot answer this: the
 # orrery's own world is a host-visible process too. So the test is the port plus the
