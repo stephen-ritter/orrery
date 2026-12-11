@@ -97,8 +97,16 @@ def test_the_union_default_claims_no_recorder() -> None:
     assert "no vehicle claims a recorder" in header
 
 
-def test_the_yard_door_lands_and_sweeps_the_sizes() -> None:
-    """The sizes arrive with the scenario and leave when it does."""
+def test_the_yard_door_lands_the_sizes_and_restores_the_union() -> None:
+    """The sizes arrive with the scenario and go back to no-claimed-recorder with it.
+
+    `down` lands the union header rather than deleting the scenario's: a cmake
+    build that never passes through this door still has an `orrery_store.h` to
+    include, and the union face claims no hardware, so no dead plant's sizes
+    survive either way.
+    """
     door = FLEET.read_text()
     assert "codegen.emit_store --scenario" in door, "the door builds without the sizes"
-    assert "codegen.emit_store --sweep" in door, "a dead scenario's sizes survive"
+    down = door[door.index("fleet_down() {") : door.index("scenario_status() {")]
+    assert "codegen.emit_store --sweep" not in down, "a deleted header strands a hand-run cmake"
+    assert "codegen.emit_store >/dev/null" in down, "a dead scenario's sizes survive"

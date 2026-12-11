@@ -26,8 +26,9 @@ of cFS or Basilisk assumed.
 git clone https://github.com/stephen-ritter/orrery && cd orrery
 
 scripts/fleet.sh up sim/scenarios/twin_ops.toml # everything, then 2 vehicles, one world
-scripts/fleet.sh status                         # who is up, and the world's latest line
-scripts/fleet.sh down                           # stop politely (digest printed at the boundary)
+scripts/fleet.sh status                         # who is up, the world's latest line, the last receipt
+scripts/fleet.sh run sim/scenarios/twin_ops.toml # up, fly the duration, land the evidence, stop
+scripts/fleet.sh down                           # stop politely (the world prints its digest at its own end)
 ```
 
 One command, cold. `compose.yml` carries the whole bootstrap as two init services
@@ -40,6 +41,13 @@ the Basilisk engine and the EDS binding exist:
    content hash of the sources it was built from. Incremental on a warm tree.
 2. **`sync`** builds the Basilisk engine image, resolves `uv.lock` into the
    engine volume, and builds the EdsLib binding inside that same interpreter.
+
+A finished flight leaves a record. `run` waits for the world, lands its log and
+camera frames under `state/flights/<stem>-<utc>/`, and only then takes the fleet
+down — the frame store lives inside the world container, so a teardown that came
+first would delete the run's only evidence. `fleet.sh wait` does that half alone,
+after an `up` from another shell, and `status` names a plant's newest receipt:
+verdict, exit code, frames, and where the log is.
 
 A scenario carrying `[[camera]]` brings up one more service: **`render`** — scryer,
 built into `orrery-render:dev` at the commit `scryer.lock` pins. Not an init service:

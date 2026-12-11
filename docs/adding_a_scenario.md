@@ -96,9 +96,13 @@ quietly.
 
 ```bash
 scripts/fleet.sh up sim/scenarios/my_mission.toml   # derive, build, launch, wait
-scripts/fleet.sh status                             # who is up, and the world's latest line
-scripts/fleet.sh down                               # stop politely; digests print at the boundary
+scripts/fleet.sh status                             # who is up, the world's latest line, the last receipt
+scripts/fleet.sh down                               # stop politely; the world prints its digests as it ends
 ```
+
+`DURATION=300 scripts/fleet.sh run sim/scenarios/my_mission.toml` is the graded
+shape: it flies the 300 s, lands the log, the frames and a receipt under
+`state/flights/`, and stops the fleet with the evidence already outside.
 
 `up` is the documented door because it is the only path that refuses lies. In
 order, it: derives every vehicle's startup table from the file and lands it
@@ -111,7 +115,10 @@ fallback table is a refused boot, not a coincidence.
 
 `down` clears the scenario's build fragment and reinstalls the all-parts plane:
 a quiet orrery is a complete orrery, and the stamp always describes the tree it
-sits in.
+sits in. The reinstall is not politeness — the stamp gate counts the fragment as
+an input (`scripts/firmware.sh`, `provenance_inputs`), so a tree swept without a
+rebuild is a tree its own binary can no longer account for, and the next `up`
+refuses it.
 
 `ORRERY_FACTORY=1` flies the same document on **per-vehicle planes**: `up`
 lands one build fragment per craft, compose builds each bird's plane

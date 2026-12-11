@@ -2,8 +2,10 @@
 # Fleet launcher: the scenario file IS the fleet, compose.yml is its engine.
 #
 #   scripts/fleet.sh up <scenario.toml> [--port-base N]   launch (detached)
+#   scripts/fleet.sh run <scenario.toml>                  launch, fly, keep the evidence, stop
+#   scripts/fleet.sh wait [scenario.toml]                 block out the flying world, land its receipt
 #   scripts/fleet.sh down [scenario.toml]                 stop (default: all)
-#   scripts/fleet.sh status [scenario.toml]               containers + world
+#   scripts/fleet.sh status [scenario.toml]               containers + world + last receipt
 #
 # Ports come from sim/fleet.py (the single authority) and reach compose.yml
 # through the environment. A vehicle compose.yml does not name gets its service
@@ -11,7 +13,9 @@
 # walked in docs/adding_a_spacecraft.md.
 #
 # DURATION=inf runs the world until `down` ends it at a tick boundary and prints
-# the digest so far.
+# the digest so far. `wait` and `run` end a finite flight themselves: the world's
+# frames and logs land under state/flights/ BEFORE the teardown, because the
+# camera store lives inside the world container and `down` deletes it.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -154,7 +158,24 @@ export_env() {
     export ORRERY_SIM_EXTRA="$extra"
 }
 
+firmware_gate() {
+    # No image or mission builds happen here: compose.yml carries them (image
+    # `build:` and the mission init service). Orrery flies what this tree built
+    # (scripts/firmware.sh); `down` and `status` stay available for stale fleets
+    # without that check. A cold machine is the one tree with nothing to vouch for
+    # - nothing built and nothing flying - so the rule lives where it bites: the
+    # per-bird boot gate after the init, which refuses any binary that cannot
+    # account for this tree.
+    if [ -x "cfs_mission/mission/build/exe/cpu1/core-cpu1" ] ||
+            "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -q orrery-; then
+        bash "$REPO/scripts/firmware.sh" check
+    else
+        echo "[up] nothing built, nothing flying: a cold machine - the init builds, the boot gate vouches"
+    fi
+}
+
 scenario_up() {
+    firmware_gate
     scenario_facts
     export_env
 
@@ -443,24 +464,25 @@ fleet_down() {
         "$RUNTIME" rm -f "$name" >/dev/null 2>&1 || true
     done < <("$RUNTIME" ps -a --filter "name=orrery-" --format '{{.Names}}' 2>/dev/null || true)
     rm -f "$STATE_DIR"/fleet_*.compose.json 2>/dev/null || true
-    # The quiet fleet means the union: tear down the scenario's build
-    # fragments and reinstall the plane it cut, so the next door finds the
-    # all-parts image and the stamp moves with the tree it describes. A dead
-    # scenario's list or recorder sizes must never bias the next build.
-    if [ -f "cfs_mission/mission/orrery_defs/mission_applist.cmake" ] ||
-            [ -n "$(ls cfs_mission/mission/orrery_defs/mission_applist_*.cmake 2>/dev/null)" ] ||
-            [ -f "cfs_mission/mission/orrery_defs/inc/orrery_store.h" ]; then
+    # The quiet fleet means the union: sweep the scenario's fragments, land a
+    # header with no recorder claimed, and reinstall the plane that face builds.
+    # All three: the stamp gate counts the applist fragment as an input
+    # (scripts/firmware.sh, provenance_inputs), so a tree swept without a rebuild
+    # is a tree its own binary can no longer account for, and every later `up`
+    # refuses it. Fragments are the trigger because only a teardown removes them:
+    # a tree already at the union face has nothing left to restore here.
+    if [ -n "$(ls cfs_mission/mission/orrery_defs/mission_applist*.cmake 2>/dev/null)" ]; then
         uv run python -m codegen.emit_applist --sweep-all >/dev/null || true
-        uv run python -m codegen.emit_store --sweep || true
+        # Landed rather than deleted: a cmake build that never passes through this
+        # door still needs a header to include, and the union face claims no recorder.
+        uv run python -m codegen.emit_store >/dev/null || true
         if [ -f "cfs_mission/mission/build/CMakeCache.txt" ]; then
             bash "$REPO/scripts/mission_build.sh" install >/dev/null 2>&1 ||
                 echo "[down] union reinstall FAILED - the plane still carries a scenario's cuts" >&2
         else
-            # A factory-only cold clone never had the union as its face:
-            # there is no quiet image to restore here, and the cold-machine
-            # clause of the next `up` builds one the moment any orrery shape
-            # asks for it. Say what is absent instead of crying FAILED over
-            # an absence (first-bird run 6: the bench's one honest scar).
+            # A factory-only cold clone never had the union as its face: there is
+            # no quiet image to restore here, and the cold-machine clause of the
+            # next `up` builds one the moment any orrery shape asks for it.
             echo "[down] no union plane here to reinstall - this tree has only ever flown planes"
         fi
     fi
@@ -516,7 +538,78 @@ scenario_status() {
             "$($RUNTIME ps --filter "name=orrery-$name$" --format '{{.Status}}' 2>/dev/null || true)" \
             "$gate"
     done
-    $RUNTIME logs --tail 1 orrery-world 2>&1 | sed 's/^/    /' || true
+    if [ "$world" != "dead" ]; then
+        $RUNTIME logs --tail 1 orrery-world 2>&1 | sed 's/^/    /' || true
+    fi
+    flight_news
+}
+
+flight_news() {
+    # The newest receipt for this plant. Receipts are named by their finish stamp,
+    # so the newest name is the newest flight; it describes the last ENDED flight,
+    # which this command's own world line says whether it is or not.
+    local newest
+    newest="$(ls -1d "$STATE_DIR"/flights/"${STEM}"-*/ 2>/dev/null | tail -1 || true)"
+    [ -n "$newest" ] || { echo "    no receipt: this plant has never finished a flight here"; return 0; }
+    uv run python -m sim.flight_receipt --show "${newest%/}" 2>/dev/null ||
+        echo "    receipt unreadable: ${newest%/}"
+}
+
+scenario_from_world() {
+    # `wait` with no plant named asks the world that flew. Its ORRERY_SCENARIO is a
+    # container path; the yard's two roots are where the same file lives on the host.
+    local declared
+    declared="$($RUNTIME inspect orrery-world --format '{{range .Config.Env}}{{println .}}{{end}}' \
+        2>/dev/null | grep '^ORRERY_SCENARIO=' | head -1 || true)"
+    declared="${declared#ORRERY_SCENARIO=}"
+    case "$declared" in
+        /work/*) SCENARIO="$REPO/${declared#/work/}" ;;
+        /state/*) SCENARIO="$STATE_DIR/${declared#/state/}" ;;
+        *)
+            echo "fleet.sh wait: no flying world to name a plant - say which scenario ended" >&2
+            exit 2
+            ;;
+    esac
+    [ -f "$SCENARIO" ] || { echo "fleet.sh wait: $SCENARIO is gone; the world flew without it" >&2; exit 2; }
+}
+
+scenario_wait() {
+    # One finished flight, landed outside its containers: exit code, world log,
+    # frame store, receipt (sim/flight_receipt.py). The receipt's directory is the
+    # answer to "is it over", and `down` after it costs the flight nothing.
+    local rc _fact _craft=() flight_dir
+    "$RUNTIME" ps -a --filter "name=orrery-world$" --format '{{.Names}}' 2>/dev/null |
+        grep -qx orrery-world || {
+        echo "fleet.sh wait: no orrery-world container - nothing flew, so nothing to wait for" >&2
+        exit 2
+    }
+    echo "[${STEM}] waiting for the world (duration ${DURATION})"
+    rc="$($RUNTIME wait orrery-world 2>/dev/null | tail -1 || true)"
+    case "$rc" in
+        '' | *[!0-9]*) rc=1 ;;  # a codeless wait is a lost container, never a clean run
+    esac
+    flight_dir="$STATE_DIR/flights/${STEM}-$(date -u +%Y%m%dT%H%M%SZ)"
+    for _fact in "${FLEET[@]}"; do _craft+=(--craft "orrery-${_fact%% *}"); done
+    if ! uv run python -m sim.flight_receipt --runtime "$RUNTIME" --container orrery-world \
+            --scenario "$SCENARIO" --out "$flight_dir" "${_craft[@]}"; then
+        echo "[${STEM}] receipt FAILED - the frame store dies with the container; grab it by hand" >&2
+    fi
+    echo "[${STEM}] evidence: $flight_dir"
+    return "$rc"
+}
+
+scenario_run() {
+    # The unattended flight: up, the world's own duration, evidence, down. The
+    # teardown waits for the copy because the frames are the run's only evidence.
+    if [ "$DURATION" = inf ]; then
+        echo "fleet.sh run: DURATION=inf never ends; fly it with up and stop it with down" >&2
+        exit 2
+    fi
+    scenario_up
+    local rc=0
+    scenario_wait || rc=$?
+    fleet_down
+    return "$rc"
 }
 
 # The running plant's scenario stem, read off the world container itself -
@@ -614,25 +707,25 @@ command="${1:-}"; shift || true
 case "$command" in
     up)
         [ $# -ge 1 ] || { echo "usage: fleet.sh up <scenario.toml> [--port-base N]" >&2; exit 2; }
-        # No image or mission builds happen here: compose.yml carries them
-        # (image `build:` and the mission init service). Orrery flies what this
-        # tree built (scripts/firmware.sh); `down` and `status` stay available
-        # for stale fleets without that check. A cold machine is the one tree
-        # with nothing to vouch for - nothing built and nothing flying - so the
-        # rule lives where it bites: the per-bird boot gate after the init,
-        # which refuses any binary that cannot account for this tree.
-        if [ -x "cfs_mission/mission/build/exe/cpu1/core-cpu1" ] ||
-                "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -q orrery-; then
-            bash "$REPO/scripts/firmware.sh" check
-        else
-            echo "[up] nothing built, nothing flying: a cold machine - the init builds, the boot gate vouches"
-        fi
+        # The provenance gate lives in scenario_up, so every door that RAISES
+        # craft passes through it (`up` and `run` alike).
         parse_args "$@"
         scenario_up
         ;;
     down)
         parse_args "$@"
         fleet_down
+        ;;
+    run)
+        [ $# -ge 1 ] || { echo "usage: fleet.sh run <scenario.toml>" >&2; exit 2; }
+        parse_args "$@"
+        scenario_run
+        ;;
+    wait)
+        if [ $# -ge 1 ]; then parse_args "$@"; else SCENARIO=""; fi
+        [ -n "${SCENARIO:-}" ] || scenario_from_world
+        scenario_facts
+        scenario_wait
         ;;
     status)
         if [ $# -ge 1 ] && [ -n "${1:-}" ]; then
@@ -652,7 +745,8 @@ case "$command" in
         link_gate "$@"
         ;;
     *)
-        echo "usage: fleet.sh {up <scenario.toml> [--port-base N] | down [scenario.toml] | status [scenario.toml] | link-gate <vehicle|all> <enforce|force-link> [note]}" >&2
+        echo "usage: fleet.sh up|run <scenario.toml> [--port-base N] | wait|down|status [scenario.toml]" >&2
+        echo "       or: fleet.sh link-gate <vehicle|all> <enforce|force-link> [note]" >&2
         exit 2
         ;;
 esac

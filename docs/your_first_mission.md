@@ -38,8 +38,8 @@ git clone https://github.com/stephen-ritter/orrery && cd orrery
 
 ```bash
 scripts/fleet.sh up sim/scenarios/twin_ops.toml   # build, launch, wait until both craft report healthy
-scripts/fleet.sh status                           # who is up, and the world's latest line
-scripts/fleet.sh down                             # stop; prints the run's physics fingerprint
+scripts/fleet.sh status                           # who is up, the world's latest line, the last receipt
+scripts/fleet.sh down                             # stop; the world's own log carries its physics fingerprint
 ```
 
 Optional, to watch it from a ground control screen: `scripts/cosmos_stack.sh`
@@ -244,9 +244,18 @@ compiles, stamps the binary with what it built from, launches, and waits for
 booting the image's default list is a refused launch, not a lucky one.
 
 Then `scripts/fleet.sh status` while it flies and `scripts/fleet.sh down`
-when you are done. `down` prints the run's trajectory fingerprint: a hash of
-the physics it actually simulated. Against an unchanged world it is the same
-run after run — that is what makes a change to your file *prove* something.
+when you are done. The world prints its trajectory fingerprint — a hash of
+the physics it actually simulated — as it ends: at the stop boundary when
+`down` takes a perpetual run, before `FLEET RUN OK` when a finite duration
+runs out. Against an unchanged world it is the same run after run — that is
+what makes a change to your file *prove* something.
+
+`scripts/fleet.sh run` is the one-command form of the whole exchange: fly the
+duration, land the world's log, its frame store and a receipt under
+`state/flights/`, then stop the fleet. That order is the point — the frames
+live inside the world container, so a teardown that came first would delete the
+run's only evidence. `fleet.sh wait` is the same landing on its own, for a fleet
+another shell raised.
 
 ## If the door refuses you
 
