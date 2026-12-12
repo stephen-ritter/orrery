@@ -1,0 +1,383 @@
+# PACE BENCH: lunar_pair's physics with the imagery switched off, to answer one
+# question - how many simulated seconds per wall second does this machine manage?
+#
+# Two vehicles, Earth-Moon-Sun gravity from SPICE kernels, and every hardware
+# section copied unchanged from lunar_pair.toml: same orbits, attitudes,
+# wheels, sensors, power, link, ground station and 1 s state logging. Gone is
+# what costs a live tick its time: the scene generator, the lens, and the
+# onboard store that holds its frames. A render tick waits on the renderer,
+# which is why lunar_pair's lens declares render_rate = 2.0 s.
+#
+# Digests, measured: chief's cadence record is byte-identical to her
+# lunar_pair one, which is the invariance a bench like this exists to hold.
+# Deputy's is not - the yard raises the staring law by plant name, and this
+# world has no lens for her to point at, so she holds attitude rather than
+# slew. Neither equality says anything about orbital dynamics: the hash covers
+# sim time and wheel rate only (trajectory_sha256, sim/lockstep.py).
+#
+# THE NUMBER, and why this file asks for a declared rate rather than a
+# stopwatch: the pacer can only sleep, so a rate above what the host manages
+# degrades to flat out and the world prints the rate it ACTUALLY held.
+#
+#   ORRERY_PACE_ARG=--pace=1000 DURATION=900 \
+#     scripts/fleet.sh run sim/scenarios/lunar_speed.toml
+#     -> "pace: declared 1000x, achieved N sim-s per wall-s"   <- N is the ceiling
+#
+# Measured here at every flight shape tried - one craft or two, one body or
+# three, 300 s or 600 s, drawing frames or not: 28 sim-s per wall-s, with the
+# link's pipe poll at 5 ms (BSK_LINK_PIPE_POLL_MS). A tick costs one round trip
+# with the flight software and that round trip is the interval, not the
+# gravity - the same 300 s of world with no craft aboard runs in 1.8 s. The
+# interval belongs to the wire: set it from the control period instead and this
+# same bench measures 2.0.
+#
+# No test names this plant, so only the sweeps' general rules apply: a
+# recording camera needs a store (none here), a declared rv orbit stays
+# near-circular, and tests/test_store_capability.py greps this file for a
+# store header - removed sections are named in prose, never in brackets.
+[simulation]
+name = "pace bench: the lunar pair with no imagery (Earth-Moon-Sun)"
+duration = 600.0
+[simulation.dt]
+
+dynamics = 0.1
+fsw = 1.0
+[world]
+
+central_body = "earth"
+# The ephemeris epoch is a design choice, not a formality: the kernels place the
+# Moon and the Sun at this instant and at no other, and both pull. 22 September is
+# where the real sun crosses inertial -X - the axis both craft point their arrays
+# down - so this date is what makes the flight eclipse-free and the arrays earners.
+epoch = "2026-09-22 00:00:00.0 TDB"
+[world.spice]
+
+enabled = true
+[[world.gravities]]
+
+name = "earth"
+central = true
+[[world.gravities]]
+
+name = "moon"
+[[world.gravities]]
+
+# Naming the Sun is the only way to have it come from the kernels: bskforge gives
+# a world a live SpicePlanetStateMsg for bodies this list names and for no others.
+# An ephemeris sun therefore pulls as well - the price of asking, and the reason
+# the plant states its third-body claims as differences between runs.
+name = "sun"
+[world.sun]
+
+# The vector the world reads with the Sun absent from [[world.gravities]]; while
+# the row is there the kernels answer instead. Spelled with the kernels' own
+# answer at the declared epoch (1.35 deg off inertial -X), so dropping that row
+# changes this world's pull and not its light.
+position = [-1.501336e11, 3.251692e9, 1.410326e9]
+[environment]
+
+[environment.magnetic_field]
+
+type = "centered_dipole"
+[[ground_station]]
+
+# --- orrery's own site -----------------------------------------------------
+# The same hardware as the GEO twins' site (contact_door's budget, the 12.0 dB
+# floor the sky graded), placed on the equator under chief's start so the
+# flight opens in view and then sets, which is what a 7000 km equatorial orbit
+# does to a fixed antenna.
+name = "hq"
+lat = 0.0
+long = 0.0
+elevation = 0.0
+min_elevation = 5.0
+[ground_station.antenna]
+
+frequency = 8.4e9             # X-band
+directivity_db = 40.0
+tx_power = 20.0
+[[spacecraft]]
+
+# --- vehicle 0: chief, the target (block 0 = the legacy port block) --------
+
+name = "chief"
+ground_stations = ["hq"]
+[spacecraft.hub]
+#                              painted by the material that file names
+
+mass = 300.0
+[spacecraft.hub.inertia]
+
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+[spacecraft.orbit]
+
+type = "rv"
+[spacecraft.orbit.rv]
+
+# Circular at 7000 km: |v| = sqrt(mu/r) = 7546.053 m/s, SI. The fleet's
+# falling-vehicle rule (tests/test_fleet.py) grades this against circular
+# speed at this radius, and it is the pair's REFERENCE circle: deputy's
+# bound orbit is defined as "the same a", so if this number moves, so does
+# the ellipse she traces. The pair rides inertial +Y: a rigid rotation of the
+# geometry that changes no relative motion, and it is here because of the sun. The
+# ephemeris sun stands 1.35 deg off inertial -X at this epoch, so it lights chief's
+# -X face while the lens looks along -Y: she is lit from the side, and the sign of
+# the line of sight's X component - which the bearing's own 20 deg swing turns
+# once, at t=1300 s - decides whether that lit face is in frame at all.
+position = [0.0, 7.0e6, 0.0]
+velocity = [-7546.053290, 0.0, 0.0]
+[spacecraft.attitude.initial]
+
+# Identity: body +X rides inertial +X. The ephemeris sun at this epoch sits 1.35
+# deg off inertial -X, which is css2's boresight, so css2 is the one cell that
+# sees the Sun. Its OutputData runs 0.9796 to 0.9994, mean 0.9890 - not the cosine
+# of that 1.35 deg, so the cell's own reading, not the triangle, is what to quote.
+# The three cells facing away mean 0.0007 and peak at 0.0073, the scale of their
+# declared 0.005 noise. Chief is the target: this fixed attitude decides which FACE
+# deputy's lens sees, and the Sun this world pulls on decides whether that face
+# carries light - the header's level paragraph carries the three measured levels.
+# Zero rate, nothing to detumble.
+sigma_BN = [0.0, 0.0, 0.0]
+omega_BN_B = [0.0, 0.0, 0.0]
+[spacecraft.power]
+
+[spacecraft.power.battery]
+capacity_ws = 1800000.0
+initial_fraction = 0.6
+[spacecraft.power.array]
+
+nHat_B = [-1.0, 0.0, 0.0]   # body -X: 1.35 deg off the ephemeris sun at this
+                            # epoch and 1.32 deg at the end of the arc, so this
+                            # node reports 756.1 W with shadowFactor 1.00 from
+                            # the first tick to the last
+area_m2 = 2.0
+efficiency = 0.28
+[spacecraft.power.loads]
+
+housekeeping_w = 60.0
+wheels = true
+[[spacecraft.effectors]]
+
+type = "reactionWheels"
+inertia = 0.2
+[[spacecraft.effectors.wheels]]
+
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+[[spacecraft.effectors.wheels]]
+
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+[[spacecraft.effectors.wheels]]
+
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+[[spacecraft.sensors]]
+
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+[[spacecraft.sensors]]
+
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+[[spacecraft.sensors]]
+
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+[[spacecraft.sensors]]
+
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+[[spacecraft.sensors]]
+
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+[[spacecraft.sensors]]
+
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+[[spacecraft.sensors]]
+
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+[[spacecraft.sensors]]
+
+type = "gpsReceiver"
+name = "gnss"
+[[spacecraft.link]]
+
+station = "hq"
+min_cnr_db = 12.0
+[spacecraft.link.antenna]
+
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0
+[spacecraft.logging.state]
+
+sample_time = 1.0
+[[spacecraft]]
+
+# --- vehicle 1: deputy, the chaser (block 1) -------------------------------
+# BOUND, NOT CLOSING: same a as chief, eccentricity 4.0e-4, plane tilt
+# 1.0e-4 rad, phases matched at t=0 (both at the same point of their orbits'
+# geometry). Perigee sits at chief's radius, so she starts 2.8 km below the
+# reference circle and 3 m/s faster - the price of the eccentricity, and the
+# reason the pass is a swing rather than a rendezvous. Cross-track tilt is what
+# keeps the closest approach off zero: without it the two paths cross.
+
+name = "deputy"
+ground_stations = ["hq"]
+[spacecraft.hub]
+
+mass = 300.0
+[spacecraft.hub.inertia]
+
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+[spacecraft.orbit]
+
+type = "rv"
+[spacecraft.orbit.rv]
+
+position = [0.0, 6997200.0, 0.0]
+velocity = [-7549.072278, 0.0, 0.754907]
+[spacecraft.attitude.initial]
+
+# The gaze frame at t=0: -Z_B along the line of sight to chief, roll keyed to
+# the orbit normal (sim/gaze.desired_q builds exactly this). It is a 90 deg
+# rotation about +X - an MRP's magnitude is tan(theta/4), so 0.41421356 is 90,
+# not 45 - which leaves body +X riding inertial +X: deputy's css2 reads sun-full
+# and her array earns while she films, the same as chief's. The stare turns her
+# about an axis near the sun line, so her -X_B runs 1.35 deg off that line at t=0
+# and 1.32 deg at t=2700 s and the array keeps its sun. Declaring it is not
+# holding it - the bearing turns 20 deg from here by the end of the flight, which
+# is why --gaze flies it.
+sigma_BN = [0.41421356, 0.00002071, -0.00002071]
+omega_BN_B = [0.0, 0.0, 0.0]
+[spacecraft.power]
+
+[spacecraft.power.battery]
+capacity_ws = 1800000.0
+initial_fraction = 0.6
+[spacecraft.power.array]
+
+nHat_B = [-1.0, 0.0, 0.0]   # body -X: 1.35 deg off the ephemeris sun at this
+                            # epoch and 1.32 deg at the end of the arc, so this
+                            # node reports 756.1 W with shadowFactor 1.00 from
+                            # the first tick to the last
+area_m2 = 2.0
+efficiency = 0.28
+[spacecraft.power.loads]
+
+housekeeping_w = 60.0
+wheels = true
+[[spacecraft.effectors]]
+
+type = "reactionWheels"
+inertia = 0.2
+[[spacecraft.effectors.wheels]]
+
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+[[spacecraft.effectors.wheels]]
+
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+[[spacecraft.effectors.wheels]]
+
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+[[spacecraft.sensors]]
+
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+[[spacecraft.sensors]]
+
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+[[spacecraft.sensors]]
+
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+[[spacecraft.sensors]]
+
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+[[spacecraft.sensors]]
+
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+[[spacecraft.sensors]]
+
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+[[spacecraft.sensors]]
+
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+[[spacecraft.sensors]]
+
+type = "gpsReceiver"
+name = "gnss"
+[[spacecraft.link]]
+
+station = "hq"
+min_cnr_db = 12.0
+[spacecraft.link.antenna]
+
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0
+[spacecraft.logging.state]
+
+sample_time = 1.0
