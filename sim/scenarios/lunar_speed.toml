@@ -24,12 +24,13 @@
 #     -> "pace: declared 1000x, achieved N sim-s per wall-s"   <- N is the ceiling
 #
 # Measured here at every flight shape tried - one craft or two, one body or
-# three, 300 s or 600 s, drawing frames or not: 28 sim-s per wall-s, with the
-# link's pipe poll at 5 ms (BSK_LINK_PIPE_POLL_MS). A tick costs one round trip
-# with the flight software and that round trip is the interval, not the
-# gravity - the same 300 s of world with no craft aboard runs in 1.8 s. The
-# interval belongs to the wire: set it from the control period instead and this
-# same bench measures 2.0.
+# three, 300 s or 600 s, drawing frames or not: 48 sim-s per wall-s. Nothing
+# paces it: the link's reader task waits on the world's socket and takes a
+# frame the moment it lands (BSK_LINK_READER_WAIT_MS bounds only a wait for
+# traffic that never comes). What a tick costs is the world's own bookkeeping
+# - the same 300 s with no craft aboard runs in 1.8 s - plus one round trip
+# with the flight software. Read that socket on the scenario's control period
+# instead of when a frame lands, and this bench measures 2.0.
 #
 # No test names this plant, so only the sweeps' general rules apply: a
 # recording camera needs a store (none here), a declared rv orbit stays

@@ -51,6 +51,19 @@ static bool  BSK_LinkZmqConnected = false;
  * a condition worth counting. */
 static void *BSK_LinkZmqPushSocket = NULL;
 
+/* TWO TASKS, ONE APP. The main task waits on the bus pipe (torque and the ack
+ * out to the world); the reader waits on the world's socket (frames in), so a
+ * frame is read when it lands, not on the next beat of a timer. Both hold
+ * BSK_LinkDataMutex around app data - one lock is what keeps a frame, a torque
+ * command and a store write from interleaving - and never across a wait, so the
+ * lock cannot delay a frame. */
+static osal_id_t       BSK_LinkDataMutex;
+static CFE_ES_TaskId_t BSK_LinkReaderTaskID;
+static volatile bool   BSK_LinkReaderRun    = false;
+static volatile bool   BSK_LinkReaderActive = false;
+
+static void BSK_Link_ReaderTask(void);
+
 /*
  * Identity of BSK_LINK/SensorFrame inside the linked-in database. Resolved at
  * startup from its EDS name and cross-checked against the constant the
@@ -2774,6 +2787,26 @@ static int32 BSK_Link_AppInit(void)
     }
     zmq_connect(BSK_LinkZmqPushSocket, BSK_LinkCmdEndpoint);
 
+    /* The reader starts last: it touches app data, the EDS registry and the
+     * lock, so everything it reads must exist before it can run. The SUB socket
+     * is created on its side, in its own thread. */
+    if (OS_MutSemCreate(&BSK_LinkDataMutex, "BSK_LinkData", 0) != OS_SUCCESS)
+    {
+        CFE_EVS_SendEvent(BSK_LINK_INIT_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "could not create the lock that keeps the reader and the bus apart");
+        return CFE_STATUS_EXTERNAL_RESOURCE_FAIL;
+    }
+
+    BSK_LinkReaderRun = true;
+    if (CFE_ES_CreateChildTask(&BSK_LinkReaderTaskID, "BSK_LinkReader", BSK_Link_ReaderTask,
+                               CFE_ES_TASK_STACK_ALLOCATE, BSK_LINK_READER_STACK,
+                               BSK_LINK_READER_PRIORITY, 0) != CFE_SUCCESS)
+    {
+        BSK_LinkReaderRun = false;
+        CFE_EVS_SendEvent(BSK_LINK_INIT_ERR_EID, CFE_EVS_EventType_ERROR, "could not start the world's reader task");
+        return CFE_STATUS_EXTERNAL_RESOURCE_FAIL;
+    }
+
     CFE_EVS_SendEvent(BSK_LINK_INIT_INF_EID, CFE_EVS_EventType_INFORMATION,
                       "BSK_LINK initialized, basilisk feed %s -> tlm, %s <- commands, EDS decode %s",
                       BSK_LinkSensorEndpoint, BSK_LinkCmdEndpoint,
@@ -2860,6 +2893,39 @@ static void BSK_Link_DrainZmq(void)
     }
 }
 
+/* The reader. zmq_poll blocks, so this task costs nothing between frames and
+ * wakes the moment one lands; the timeout only bounds the connect retry and how
+ * long stopping waits for traffic that may never come. Connect retry and the fit
+ * report ride along here because a frame is this app's only cadence. */
+static void BSK_Link_ReaderTask(void)
+{
+    zmq_pollitem_t Item;
+
+    BSK_LinkReaderActive = true;
+    while (BSK_LinkReaderRun)
+    {
+        if (BSK_LinkZmqSocket != NULL)
+        {
+            memset(&Item, 0, sizeof(Item));
+            Item.socket = BSK_LinkZmqSocket;
+            Item.events = ZMQ_POLLIN;
+            (void)zmq_poll(&Item, 1, BSK_LINK_READER_WAIT_MS);
+        }
+        else
+        {
+            OS_TaskDelay(BSK_LINK_READER_WAIT_MS);
+        }
+
+        if (OS_MutSemTake(BSK_LinkDataMutex) == OS_SUCCESS)
+        {
+            BSK_Link_DrainZmq();
+            BSK_Link_AnnounceFitState();
+            OS_MutSemGive(BSK_LinkDataMutex);
+        }
+    }
+    BSK_LinkReaderActive = false;
+}
+
 /* --------------------------------------------------------------------------
  */
 
@@ -2874,60 +2940,79 @@ void BSK_LINK_AppMain(void)
     {
         while (CFE_ES_RunLoop(&RunStatus))
         {
-            /* Ground commands and fcs torque, both on one pipe. */
-            Status = CFE_SB_ReceiveBuffer(&BufPtr, BSK_LinkAppData.CmdPipe, BSK_LINK_PIPE_POLL_MS);
+            /* Ground commands and fcs torque, both on one pipe. The wait sits
+             * outside the lock: a frame must stay readable at any moment. */
+            Status = CFE_SB_ReceiveBuffer(&BufPtr, BSK_LinkAppData.CmdPipe, CFE_SB_PEND_FOREVER);
             if (Status == CFE_SUCCESS)
             {
-                CFE_SB_MsgId_t MsgId = CFE_SB_INVALID_MSG_ID;
-                CFE_SB_MsgId_Atom_t MsgIdValue;
-                size_t          MsgSize = 0;
+                if (OS_MutSemTake(BSK_LinkDataMutex) != OS_SUCCESS)
+                {
+                    CFE_ES_WriteToSysLog("BSK_LINK exit: data lock unavailable\n");
+                    RunStatus = CFE_ES_RunStatus_APP_ERROR;
+                }
+                else
+                {
+                    CFE_SB_MsgId_t MsgId = CFE_SB_INVALID_MSG_ID;
+                    CFE_SB_MsgId_Atom_t MsgIdValue;
+                    size_t          MsgSize = 0;
 
-                CFE_MSG_GetMsgId(&BufPtr->Msg, &MsgId);
-                CFE_MSG_GetSize(&BufPtr->Msg, &MsgSize);
-                MsgIdValue = CFE_SB_MsgIdToValue(MsgId);
-                if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TORQUE_COMMAND_TLM_MID)
-                {
-                    BSK_Link_ForwardTorque(BufPtr);
+                    CFE_MSG_GetMsgId(&BufPtr->Msg, &MsgId);
+                    CFE_MSG_GetSize(&BufPtr->Msg, &MsgSize);
+                    MsgIdValue = CFE_SB_MsgIdToValue(MsgId);
+                    if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TORQUE_COMMAND_TLM_MID)
+                    {
+                        BSK_Link_ForwardTorque(BufPtr);
+                    }
+                    else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_STEP_ACK_TLM_MID)
+                    {
+                        BSK_Link_ForwardStepAck(BufPtr);
+                    }
+                    else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_CAM_CONFIG_TLM_MID)
+                    {
+                        BSK_Link_ForwardCamConfig(BufPtr);
+                    }
+                    else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_BURN_COMMAND_TLM_MID)
+                    {
+                        BSK_Link_ForwardBurn(BufPtr);
+                    }
+                    else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TIME_SET_MID)
+                    {
+                        BSK_Link_HandleTimeSet(BufPtr, MsgSize);
+                    }
+                    else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TIME_SYNC_MID)
+                    {
+                        BSK_Link_HandleTimeSync(BufPtr, MsgSize);
+                    }
+                    else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)CF_CMD_MID)
+                    {
+                        BSK_Link_WitnessCfCommand(BufPtr, MsgSize);
+                    }
+                    else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)CF_EOT_TLM_MID)
+                    {
+                        BSK_Link_WitnessEot(BufPtr, MsgSize);
+                    }
+                    /* Any other MsgId (e.g. future ground commands) is accounted in
+                     * MsgRecvCount only; there is no second consumer to surprise. */
+
+                    OS_MutSemGive(BSK_LinkDataMutex);
                 }
-                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_STEP_ACK_TLM_MID)
-                {
-                    BSK_Link_ForwardStepAck(BufPtr);
-                }
-                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_CAM_CONFIG_TLM_MID)
-                {
-                    BSK_Link_ForwardCamConfig(BufPtr);
-                }
-                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_BURN_COMMAND_TLM_MID)
-                {
-                    BSK_Link_ForwardBurn(BufPtr);
-                }
-                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TIME_SET_MID)
-                {
-                    BSK_Link_HandleTimeSet(BufPtr, MsgSize);
-                }
-                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TIME_SYNC_MID)
-                {
-                    BSK_Link_HandleTimeSync(BufPtr, MsgSize);
-                }
-                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)CF_CMD_MID)
-                {
-                    BSK_Link_WitnessCfCommand(BufPtr, MsgSize);
-                }
-                else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)CF_EOT_TLM_MID)
-                {
-                    BSK_Link_WitnessEot(BufPtr, MsgSize);
-                }
-                /* Any other MsgId (e.g. future ground commands) is accounted in
-                 * MsgRecvCount only; there is no second consumer to surprise. */
             }
-
-            BSK_Link_DrainZmq();
-
-            /* The fit report crosses only when its knowledge changed - no
-             * cadence, no metronome, never the tick the physics rides
-             * (BSK_Link_AnnounceFitState carries the measurements). */
-            BSK_Link_AnnounceFitState();
+            else
+            {
+                /* A pipe that answers with an error will keep answering with it,
+                 * and nothing paces this loop: stop rather than spin. */
+                CFE_ES_WriteToSysLog("BSK_LINK exit: pipe read failed (%ld)\n", (long)Status);
+                RunStatus = CFE_ES_RunStatus_APP_ERROR;
+            }
         }
+    }
+
+    /* Stop the reader before its counters are read: it is the other writer of
+     * them, and a frame half-decoded is a store file half-written. */
+    BSK_LinkReaderRun = false;
+    for (uint32 Wait = 0; BSK_LinkReaderActive && Wait < BSK_LINK_READER_WAIT_MS; ++Wait)
+    {
+        OS_TaskDelay(1);
     }
 
     CFE_ES_WriteToSysLog("BSK_LINK exit: recv=%lu frames=%lu bad=%lu other_topic=%lu torque=%lu/%lu/%lu acks=%lu/%lu/%lu cam=%lu/%lu/%lu burn=%lu/%lu/%lu store=%llu files/%llu B drops=%lu\n",

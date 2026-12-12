@@ -111,16 +111,18 @@
  *  pairs, not frames. */
 #define BSK_LINK_PIPE_DEPTH 8
 
-/** Pipe poll interval, ms: how long the link waits on its bus pipe before it
- *  looks again at the world's socket. A sensor frame idles in that socket until
- *  this read returns, so this constant - never the scenario's control period -
- *  sets the floor of a lockstep tick. Deriving it from the tick makes every
- *  mission pay a tick's worth of latency for a frame that already arrived;
- *  5 ms sits under the world's own per-tick work, so shorter intervals buy
- *  nothing. Correctness never rides on it: the world gates each tick on the
- *  ack for that frame (sim/lockstep.py), and the drain takes every frame
- *  exactly once however often it runs. */
-#define BSK_LINK_PIPE_POLL_MS 5
+/** Reader wait, ms: how long the reader task sleeps when the world's socket has
+ *  nothing. A frame wakes it at once, so this is never a tick cost; it is the
+ *  connect-retry cadence and the latency of stopping, and it matches
+ *  ZMQ_RECONNECT_IVL so a sim that starts after cFS is picked up in one wait. */
+#define BSK_LINK_READER_WAIT_MS 250
+
+/** Reader task shape: it runs the frame decode path, so it carries the stack and
+ *  priority the boot record gives the app itself - the same standing as every
+ *  other organ of this craft. Both must track generate_startup.cmake's
+ *  bsk_link line. */
+#define BSK_LINK_READER_STACK    131072
+#define BSK_LINK_READER_PRIORITY 55
 
 /* TIME AUTHORITY: how far a ground TIME SET may sit from the last frame's
  * physics time before the craft calls it out (EVS INFORMATION shout, set obeyed
