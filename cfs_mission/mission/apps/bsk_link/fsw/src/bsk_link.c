@@ -205,27 +205,6 @@ static bool BSK_Link_DecodeSensorFrame(const void *Payload, size_t Size)
             return false;
         }
         BSK_LinkAppData.LastFrame = (uint64)FrameValue;
-
-        /* Learn the tick this craft rides, in sim time (frame-exact, no host
-         * clock), and derive the pipe dwell from it: ONE PERIOD, clamped.
-         * Fixed values were tried to separate value from learning - 50, 100
-         * and 250 ms all failed the same way while 500 ms passed - so the harm
-         * is a dwell SHORTER THAN THE TICK, not the learning: a pipe that
-         * times out two to ten times per frame puts the link's per-pass work
-         * at a phase unrelated to the frame it is supposed to be reading. One
-         * period still beats the old flat 500 ms wherever the tick is faster
-         * than 0.5 s: fsw 0.1 dwells 100 ms, not 500. See
-         * BSK_LINK_SB_DWELL_MIN_MS. */
-        if ((BSK_LinkAppData.DwellPrevSimTimeS > 0.0) &&
-            (BSK_LinkAppData.LastSimTimeS > BSK_LinkAppData.DwellPrevSimTimeS))
-        {
-            double PeriodMs = (BSK_LinkAppData.LastSimTimeS - BSK_LinkAppData.DwellPrevSimTimeS) * 1000.0;
-            double Dwell    = PeriodMs;
-            if (Dwell < (double)BSK_LINK_SB_DWELL_MIN_MS) Dwell = (double)BSK_LINK_SB_DWELL_MIN_MS;
-            if (Dwell > (double)BSK_LINK_SB_DWELL_MAX_MS) Dwell = (double)BSK_LINK_SB_DWELL_MAX_MS;
-            BSK_LinkAppData.SbDwellMs = (uint32)Dwell;
-        }
-        BSK_LinkAppData.DwellPrevSimTimeS = BSK_LinkAppData.LastSimTimeS;
     }
 
     if (EdsLib_DisplayDB_GetIndexByName(&ORRERY_DATABASE, Frame.EdsId, BSK_LINK_FIELD_OMEGA, &SubIndex) !=
@@ -2896,9 +2875,7 @@ void BSK_LINK_AppMain(void)
         while (CFE_ES_RunLoop(&RunStatus))
         {
             /* Ground commands and fcs torque, both on one pipe. */
-            Status = CFE_SB_ReceiveBuffer(&BufPtr, BSK_LinkAppData.CmdPipe,
-                                  (BSK_LinkAppData.SbDwellMs == 0 ? BSK_LINK_SB_DWELL_MAX_MS
-                                                        : (int)BSK_LinkAppData.SbDwellMs));
+            Status = CFE_SB_ReceiveBuffer(&BufPtr, BSK_LinkAppData.CmdPipe, BSK_LINK_PIPE_POLL_MS);
             if (Status == CFE_SUCCESS)
             {
                 CFE_SB_MsgId_t MsgId = CFE_SB_INVALID_MSG_ID;
