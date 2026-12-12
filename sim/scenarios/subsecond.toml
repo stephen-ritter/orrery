@@ -1,7 +1,8 @@
 # sub-second fire capability plant: the chief operations plant with the FSW
 # tick dropped from 1.0 s to 0.1 s, as a bskforge TOML. Pure plant on purpose -
 # NO [spacecraft.fsw]: the flight software lives in cFS and commands through the
-# lockstep link.
+# lockstep link. scripts/fleet.sh sends no commands, so this plant's tumble needs a
+# ground FCS ENABLE before fcs produces torque: tests/test_attitude_arming.py.
 #
 #   uv run python -m sim.forge_scenario --scenario sim/scenarios/subsecond.toml --duration 90
 #

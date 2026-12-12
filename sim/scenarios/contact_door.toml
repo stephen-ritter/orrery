@@ -13,6 +13,9 @@
 # claimed antenna pattern (there are no antennas on this door - the verdict
 # is still the bare horizon).
 #
+# scripts/fleet.sh sends no commands, so this plant's tumble needs a ground FCS
+# ENABLE before fcs produces torque: tests/test_attitude_arming.py.
+#
 [simulation]
 name = "chief operations plant"
 duration = 120.0
