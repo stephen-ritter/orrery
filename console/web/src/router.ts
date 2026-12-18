@@ -78,6 +78,12 @@ export const router = createRouter({
       meta: { title: 'Flight record', role: 'observer' },
     },
     {
+      path: '/ports',
+      name: 'ports',
+      component: () => import('./views/PortsView.vue'),
+      meta: { title: 'Ground ports', role: 'observer' },
+    },
+    {
       path: '/system',
       name: 'system',
       component: () => import('./views/SystemView.vue'),

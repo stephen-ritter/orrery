@@ -46,3 +46,15 @@ def test_without_truth_the_plugin_and_readme_carry_flight_targets_only() -> None
     gem = next(n for n in z.namelist() if n.endswith(".gem"))
     assert "TRUTH_CHIEF" not in _plugin_txt(z.read(gem))
     assert "TRUTH_" not in z.read("README.txt").decode()
+
+
+def test_a_run_at_a_slot_base_gets_that_blocks_ports() -> None:
+    """The plugin, the CFDP plugin.txt and the README follow the run's first slot."""
+    z = zipfile.ZipFile(io.BytesIO(cosmos_bundle.bundle(PAIR, slot_base=3)))
+    gem = next(n for n in z.namelist() if n.endswith(".gem"))
+    assert "<%= ground_host %> 5057 5056" in _plugin_txt(z.read(gem))
+    assert "host.docker.internal 5303 5303" in z.read("cfdp-plugin.txt").decode()
+    assert (
+        "SAT_CHIEF_INT            5057 (commands), 5056 (telemetry)"
+        in z.read("README.txt").decode()
+    )

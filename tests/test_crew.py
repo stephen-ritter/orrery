@@ -114,6 +114,13 @@ def test_without_sign_in_every_run_is_everyones() -> None:
     assert crew.assigned(record, "ada") is None
 
 
+def test_a_crew_view_lists_its_spacecrafts_ground_ports_without_truth() -> None:
+    """Ports follow the run's slots; the truth port stays out of a crew member's view."""
+    record = {"vehicles": ["chief", "deputy"], "slot_base": 3}
+    seen = crew.view(record, ["deputy"])
+    assert seen["ports"] == {"deputy": {"downlink": 5058, "uplink": 5059, "cfdp": 5304}}
+
+
 def test_the_briefing_keeps_objectives_for_the_crews_spacecraft_only() -> None:
     """Chief's crew gets chief's objectives; deputy's crew gets none of them."""
     chief = crew.briefing(RELAY, ["chief"])["objectives"]

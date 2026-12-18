@@ -68,8 +68,13 @@ works in every image. For a shell beside any service, run a Wolfi container as
 
 A slot hosts one spacecraft. `fsw-<i>` owns slots `i*K … i*K+K-1`, where `K` is
 its `ORRERY_FSW_SLOTS`; the default deployment offers 24 slots, 12 on each of
-`fsw-0` and `fsw-1`. Spacecraft *n* of a scenario flies in slot *n* and uses
-the ports `sim/fleet.py` assigns to instance *n*.
+`fsw-0` and `fsw-1`. A run flies in a block of consecutive slots: spacecraft *n*
+flies in slot `base + n` and uses the ports `sim/fleet.py` assigns to that slot.
+The world takes `base` as `--port-base`. The Fly dialog reserves the block
+(`POST /api/reservations`) before the run starts, so the COSMOS plugin it offers
+carries the run's ports; a launch without a reservation takes the first free block.
+A reservation lapses after 30 minutes, and a run holds its block until it ends.
+`GET /api/ports` lists every slot with its ports and what holds it.
 
 cFS cores share a container safely: OSAL names message queues by process id,
 the PSP keys shared memory off files in the core's working directory, and each

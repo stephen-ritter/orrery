@@ -162,7 +162,9 @@ flowchart TB
 | `link` | One space link per spacecraft between COSMOS and its flight computer |
 | `render` | scryer, for scenarios with `[[camera]]`; Mesa's software rasterizer, a host GPU through `/dev/dri` with `compose.gpu.yml`, or an NVIDIA GPU with `compose.nvidia.yml` |
 
-Spacecraft *n* in block order flies in slot *n*. `fsw-<i>` owns slots
+A run flies in consecutive free slots, and a slot fixes the ground ports COSMOS
+dials. The console's **Ports** page (`python -m control ports`) lists every slot
+with the spacecraft, COSMOS target and ports holding it. `fsw-<i>` owns slots
 `i*K … i*K+K-1`, where `K` is its `ORRERY_FSW_SLOTS`. Add flight computers or
 slots in `compose.yml` to fly larger scenarios.
 

@@ -33,7 +33,7 @@ describe('role-based console', () => {
     signedInAs(['observer'])
     const wrapper = await mountApp()
     const labels = wrapper.findAll('nav a.rail-link').map((a) => a.text())
-    expect(labels).toEqual(['Runs', 'System'])
+    expect(labels).toEqual(['Runs', 'Ports', 'System'])
     await router.push('/scenarios')
     expect(router.currentRoute.value.path).toBe('/runs')
   })

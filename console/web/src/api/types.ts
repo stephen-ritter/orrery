@@ -233,6 +233,48 @@ export interface FirmwareBuild {
   log: string[]
 }
 
+/** The ground ports COSMOS dials for one spacecraft. */
+export interface GroundPorts {
+  downlink: number
+  uplink: number
+  cfdp: number
+  truth: number
+}
+
+/** One spacecraft in its flight slot, with its COSMOS targets and ground ports. */
+export interface VehiclePorts {
+  name: string
+  slot: number
+  target: string
+  truth_target: string
+  ports: GroundPorts
+}
+
+/** Flight slots held for a scenario about to fly; its ports are the run's. */
+export interface Reservation {
+  id: string
+  stem: string
+  base: number
+  slots: [number, number]
+  owner: string | null
+  /** When the hold lapses, in seconds since the epoch. */
+  expires: number
+  vehicles: VehiclePorts[]
+}
+
+/** One flight slot: free, reserved for a scenario, or flying a run. */
+export interface SlotRow extends Partial<Omit<VehiclePorts, 'slot' | 'ports'>> {
+  slot: number
+  state: 'free' | 'reserved' | 'flying'
+  ports: GroundPorts
+  stem?: string
+  run?: string
+  status?: RunStatus
+  reservation?: string
+  owner?: string | null
+  expires?: number
+}
+
 export interface RunRecord {
   id: string
   scenario_id: string
@@ -260,6 +302,10 @@ export interface RunRecord {
   link_delays?: Record<string, number>
   /** Each crew member's spacecraft; an empty list is every spacecraft. */
   crew?: Record<string, string[]>
+  /** The first flight slot; spacecraft n flies in slot_base + n. */
+  slot_base?: number
+  /** Each spacecraft's slot, COSMOS targets and ground ports. */
+  ports?: VehiclePorts[]
 }
 
 /** A run as a crew member sees it: status and clock, no logs, faults or truth. */
@@ -277,6 +323,8 @@ export interface CrewRun {
   vehicles: string[]
   /** Each of those spacecraft's COSMOS target. */
   targets: Record<string, string>
+  /** Each of those spacecraft's ground ports, without truth. */
+  ports?: Record<string, Omit<GroundPorts, 'truth'>>
   graded: boolean
 }
 

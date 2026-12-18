@@ -27,6 +27,15 @@ from control.crew import CrewError
 from control.crew import check as check_crew
 from control.events import Channel
 from control.frames import dump_frames
+from control.slots import (
+    Block,
+    NoSlots,
+    Reservation,
+    SlotBook,
+    UnknownReservation,
+    slot_table,
+    vehicle_ports,
+)
 from sim.faults import Catalogue, catalogue, check_command
 from sim.grading import grade_summary
 from sim.payload import load as load_payloads
@@ -152,10 +161,17 @@ class RunRecord:
     link_delays: dict[str, float] = field(default_factory=dict)
     #: Each crew member's spacecraft; an empty list is every spacecraft (``control/crew.py``).
     crew: dict[str, list[str]] = field(default_factory=dict)
+    #: The first flight slot; spacecraft *n* flies in slot ``slot_base + n``.
+    slot_base: int = 0
+
+    @property
+    def block(self) -> Block:
+        """The run's flight slots, one per spacecraft."""
+        return Block(self.slot_base, tuple(self.vehicles))
 
     def to_json(self) -> dict[str, Any]:
-        """Return the record as JSON-ready data."""
-        return asdict(self)
+        """Return the record as JSON-ready data, with each spacecraft's slot and ground ports."""
+        return {**asdict(self), "ports": vehicle_ports(self.block)}
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> RunRecord:
@@ -280,6 +296,10 @@ class Backend(Protocol):
         """Report the backend's name, every service's health and every slot's state."""
         ...
 
+    async def slots(self) -> list[int]:
+        """Return the flight slots the flight computers offer."""
+        ...
+
     async def reset(self) -> tuple[int, str]:
         """Return every service to idle; return an exit code and what was stopped."""
         ...
@@ -293,6 +313,7 @@ class RunManager:
         self.settings = settings
         self.backend = backend
         self.updates = Channel(keep=200)
+        self.slots = SlotBook()
         self._records: dict[str, RunRecord] = {}
         self._channels: dict[str, Channel] = {}
         self._contexts: dict[str, RunContext] = {}
@@ -358,6 +379,28 @@ class RunManager:
         """Return the run in progress, if any."""
         return next((r for r in self._records.values() if r.active), None)
 
+    def flying(self) -> list[RunRecord]:
+        """Return every run in progress; each holds its flight slots until it ends."""
+        return [r for r in self._records.values() if r.active]
+
+    async def reserve(self, stem: str, vehicles: list[str]) -> Reservation:
+        """Hold consecutive free flight slots for a scenario about to fly."""
+        offered = await self.backend.slots()
+        try:
+            return self.slots.reserve(
+                stem, vehicles, offered, [r.block for r in self.flying()], current_actor()
+            )
+        except NoSlots as exc:
+            raise RunBusy(str(exc)) from exc
+
+    async def slot_table(self) -> list[dict[str, Any]]:
+        """Return every slot the services offer: free, reserved, or flying a run."""
+        return slot_table(
+            await self.backend.slots(),
+            self.slots.reservations(),
+            [(r.to_json(), r.block) for r in self.flying()],
+        )
+
     def channel(self, run_id: str) -> Channel:
         """Return the event channel for a run, replaying its log for finished runs."""
         self.get(run_id)
@@ -397,8 +440,12 @@ class RunManager:
         options: RunOptions,
         firmware: dict[str, Any] | None,
         crew: dict[str, list[str]] | None = None,
+        reservation: str | None = None,
     ) -> RunRecord:
-        """Snapshot ``text`` and fly it in the background; return the new record."""
+        """Snapshot ``text`` and fly it in the background; return the new record.
+
+        The run flies in ``reservation``'s slots, or in the first free block without one.
+        """
         try:
             crew = check_crew(crew or {}, list(summary.get("spacecraft", [])))
         except CrewError as exc:
@@ -407,6 +454,13 @@ class RunManager:
             if (running := self.active()) is not None:
                 raise RunBusy(f"run {running.id} ({running.stem}) is still {running.status}")
             await self.backend.preflight()
+            vehicles = list(summary.get("spacecraft", []))
+            if reservation is None:
+                reservation = (await self.reserve(stem, vehicles)).id
+            try:
+                block = self.slots.claim(reservation, stem, vehicles)
+            except UnknownReservation as exc:
+                raise RunBusy(str(exc)) from exc
             stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
             run_id = f"{stamp}-{secrets.token_hex(3)}"
             run_dir = self.run_dir(run_id)
@@ -420,7 +474,7 @@ class RunManager:
                 created=now_iso(),
                 status="preparing",
                 options=options,
-                vehicles=list(summary.get("spacecraft", [])),
+                vehicles=vehicles,
                 cameras=list(summary.get("cameras", [])),
                 firmware=firmware,
                 builds=dict.fromkeys(summary.get("spacecraft", []), "waiting"),
@@ -428,6 +482,7 @@ class RunManager:
                 clock=Clock(pace=options.pace),
                 started_by=current_actor(),
                 crew=crew,
+                slot_base=block.base,
             )
             self._records[run_id] = record
             self._save(record)

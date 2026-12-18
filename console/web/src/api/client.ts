@@ -4,6 +4,8 @@ import type {
   EditOp,
   FirmwareBuild,
   FirmwarePlan,
+  Reservation,
+  SlotRow,
   FlightGrade,
   FlightRecord,
   FlightTimeline,
@@ -149,11 +151,11 @@ export const api = {
   startBuild: (text: string, stem: string) => request<FirmwareBuild>('POST', '/api/builds', { text, stem }),
   build: (id: string) => request<FirmwareBuild>('GET', `/api/builds/${enc(id)}`),
   /** The scenario's COSMOS setup as a zip. */
-  cosmosPlugin: async (text: string, stem: string, truth: boolean): Promise<Blob> => {
+  cosmosPlugin: async (text: string, stem: string, truth: boolean, slotBase = 0): Promise<Blob> => {
     const response = await authFetch('/api/cosmos/plugin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, stem, truth }),
+      body: JSON.stringify({ text, stem, truth, slot_base: slotBase }),
     })
     if (!response.ok) throw await failure(response)
     return response.blob()
@@ -162,8 +164,19 @@ export const api = {
   runs: () => request<{ runs: RunRecord[] }>('GET', '/api/runs'),
   run: (id: string) => request<RunRecord>('GET', `/api/runs/${enc(id)}`),
   startRun: (
-    body: { scenario_id: string; etag?: string; run_until_stopped?: boolean; crew?: Crew } & Partial<RunOptions>,
+    body: {
+      scenario_id: string
+      etag?: string
+      run_until_stopped?: boolean
+      crew?: Crew
+      reservation?: string
+    } & Partial<RunOptions>,
   ) => request<RunRecord>('POST', '/api/runs', body),
+  /** Hold consecutive flight slots, and so ground ports, for the scenario text's spacecraft. */
+  reserve: (text: string, stem: string) => request<Reservation>('POST', '/api/reservations', { text, stem }),
+  release: (id: string) => request<void>('DELETE', `/api/reservations/${enc(id)}`),
+  /** Every flight slot with its ground ports and what holds it. */
+  ports: () => request<{ slots: SlotRow[] }>('GET', '/api/ports'),
   setCrew: (id: string, crew: Crew) => request<RunRecord>('PUT', `/api/runs/${enc(id)}/crew`, { crew }),
 
   /** The runs the signed-in user is crew on, as a crew member sees them. */

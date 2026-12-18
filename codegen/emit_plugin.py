@@ -219,15 +219,16 @@ def relay_block(tlm: str, source_target: str, target: str, relay: Relay) -> str:
 
 
 def write_plugin(
-    scenario: Path, out: Path, reference: Path = PLUGIN, truth: bool = True
+    scenario: Path, out: Path, reference: Path = PLUGIN, truth: bool = True, port_base: int = 0
 ) -> list[Vehicle]:
     """Write the scenario's plugin.txt and targets under ``out``; return its vehicles.
 
     Every target under ``out/targets`` is replaced, so ``out`` may be the reference plugin.
-    Without ``truth`` no TRUTH_<NAME> target is written.
+    Without ``truth`` no TRUTH_<NAME> target is written. Spacecraft *n* dials the ports of
+    slot ``port_base + n``.
     """
     defs = reference_defs(reference)
-    vehicles = scenario_vehicles(scenario)
+    vehicles = scenario_vehicles(scenario, port_base)
     if not vehicles:
         raise PluginError(f"{scenario.name} names no spacecraft")
     doc = tomllib.loads(scenario.read_text(encoding="utf-8"))

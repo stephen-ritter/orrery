@@ -498,14 +498,36 @@ def cmd_mine(client: Client, args: argparse.Namespace) -> int:
         return 0
     brief = client.call("GET", f"/api/me/runs/{args.run}/briefing")
     print(f"{brief.get('title') or brief['stem']}: {brief['status']}")
+    seen = client.call("GET", f"/api/me/runs/{args.run}")
     for name, target in brief["targets"].items():
-        print(f"  {name}: COSMOS target {target}")
+        p = (seen.get("ports") or {}).get(name)
+        where = f", downlink {p['downlink']} uplink {p['uplink']} CFDP {p['cfdp']}" if p else ""
+        print(f"  {name}: COSMOS target {target}{where}")
     for o in brief["objectives"]:
         flag = " (required)" if o["required"] else ""
         print(f"  - {o['id']} [{o['vehicle']}]{flag}: {o['description']}")
     if brief["status"] in TERMINAL:
         for line in format_grade(client.call("GET", f"/api/me/runs/{args.run}/result")):
             print(line)
+    return 0
+
+
+def cmd_ports(client: Client, _args: argparse.Namespace) -> int:
+    """List every flight slot: its ground ports, and the run or reservation holding it."""
+    rows = client.call("GET", "/api/ports")["slots"]
+    if not rows:
+        print("no flight computer answers")
+    print(f"{'slot':>4}  {'downlink':>8} {'uplink':>6} {'cfdp':>5} {'truth':>5}  holder")
+    for r in rows:
+        p = r["ports"]
+        holder = "free"
+        if r["state"] != "free":
+            what = f"run {r['run']}" if r["state"] == "flying" else f"reserved {r['reservation']}"
+            holder = f"{r['target']} ({r['stem']}, {what})"
+        print(
+            f"{r['slot']:>4}  {p['downlink']:>8} {p['uplink']:>6} {p['cfdp']:>5} {p['truth']:>5}"
+            f"  {holder}"
+        )
     return 0
 
 
@@ -660,6 +682,7 @@ def _parser() -> argparse.ArgumentParser:
         ("wait", cmd_wait),
         ("down", cmd_down),
         ("status", cmd_status),
+        ("ports", cmd_ports),
         ("flights", cmd_flights),
         ("reset", cmd_reset),
         ("pause", cmd_pause),

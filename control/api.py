@@ -72,6 +72,16 @@ class RunBody(BaseModel):
     crew: dict[str, list[str]] = Field(
         default_factory=dict, description="user name to spacecraft; [] is every spacecraft"
     )
+    reservation: str | None = Field(
+        default=None, description="fly in these reserved slots; the first free block if none"
+    )
+
+
+class ReserveBody(BaseModel):
+    """Hold flight slots for a scenario's spacecraft, in block order."""
+
+    stem: str
+    vehicles: list[str] = Field(min_length=1)
 
 
 class CrewBody(BaseModel):
@@ -313,8 +323,28 @@ def create_app(
             ),
             firmware=body.firmware,
             crew=body.crew,
+            reservation=body.reservation,
         )
         return record.to_json()
+
+    # ---- flight slots and ground ports ---------------------------------------------
+
+    @app.post("/api/reservations", status_code=201, dependencies=[INSTRUCTOR])
+    async def reserve(body: ReserveBody) -> dict[str, Any]:
+        """Hold consecutive flight slots, and so ground ports, for a scenario about to fly."""
+        if not STEM.match(body.stem):
+            raise HTTPException(422, f"{body.stem!r} is not a scenario stem")
+        return (await runs.reserve(body.stem, body.vehicles)).to_json()
+
+    @app.delete("/api/reservations/{reservation_id}", status_code=204, dependencies=[INSTRUCTOR])
+    def release(reservation_id: str) -> Response:
+        runs.slots.release(reservation_id)
+        return Response(status_code=204)
+
+    @app.get("/api/ports", dependencies=[OBSERVER])
+    async def ground_ports() -> dict[str, Any]:
+        """Every flight slot with its ground ports and what holds it."""
+        return {"slots": await runs.slot_table()}
 
     @app.get("/api/runs/{run_id}", dependencies=[OBSERVER])
     def get_run(run_id: str) -> dict[str, Any]:

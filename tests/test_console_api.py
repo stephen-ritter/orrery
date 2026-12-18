@@ -38,6 +38,7 @@ class FakeControl:
         self.down = down
         self.started: list[dict[str, Any]] = []
         self.seen: list[str] = []
+        self.reserved: list[dict[str, Any]] = []
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         """Record the request and answer it."""
@@ -48,6 +49,9 @@ class FakeControl:
             body = json.loads(request.content)
             self.started.append(body)
             return httpx.Response(201, json={"id": "r1", "status": "queued", "stem": body["stem"]})
+        if request.method == "POST" and request.url.path == "/api/reservations":
+            self.reserved.append(json.loads(request.content))
+            return httpx.Response(201, json={"id": "h1", "base": 3})
         if request.url.path == "/api/runs/r1/frames/001-cam1.png":
             return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
         return httpx.Response(
@@ -228,6 +232,23 @@ def test_a_launch_sends_control_the_saved_text_and_the_firmware_plan(
     assert sent["text"] == (REPO / "sim" / "scenarios" / "pair_cam.toml").read_text("utf-8")
     assert (sent["stem"], sent["duration"], sent["pace"]) == ("pair_cam", 5, None)
     assert sent["firmware"]["vehicles"] == []
+
+
+def test_a_reservation_sends_control_the_scenarios_spacecraft(
+    client: TestClient, control: FakeControl
+) -> None:
+    """The console reads the spacecraft from the text; the launch carries the reservation."""
+    text = (REPO / "sim" / "scenarios" / "pair_ops.toml").read_text("utf-8")
+    held = client.post("/api/reservations", json={"text": text, "stem": "pair_ops"})
+    assert held.status_code == 201 and held.json()["id"] == "h1", held.text
+    assert control.reserved == [{"stem": "pair_ops", "vehicles": ["chief", "deputy"]}]
+    assert client.post("/api/reservations", json={"text": "x = 1"}).status_code == 422
+    assert client.delete("/api/reservations/h1").status_code == 200
+    assert client.get("/api/ports").json()["path"] == "/api/ports"
+    client.post(
+        "/api/runs", json={"scenario_id": "examples/pair_cam", "duration": 5, "reservation": "h1"}
+    )
+    assert control.started[-1]["reservation"] == "h1"
 
 
 def test_the_cosmos_setup_downloads_as_a_zip(client: TestClient) -> None:

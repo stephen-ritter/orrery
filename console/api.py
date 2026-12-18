@@ -72,6 +72,7 @@ class PluginBody(TextBody):
     """Scenario text for a COSMOS setup."""
 
     truth: bool = Field(default=True, description="include the TRUTH_<NAME> targets")
+    slot_base: int = Field(default=0, ge=0, le=255, description="the run's first flight slot")
 
 
 class EditBody(BaseModel):
@@ -93,15 +94,28 @@ class RunBody(BaseModel):
     crew: dict[str, list[str]] = Field(
         default_factory=dict, description="user name to spacecraft; [] is every spacecraft"
     )
+    reservation: str | None = Field(default=None, description="the flight slots held for it")
 
 
-def _cosmos_zip(text: str, stem: str, truth: bool, scratch: Path) -> bytes:
+def _spacecraft(text: str) -> list[str]:
+    """Return the scenario text's spacecraft names in block order."""
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise HTTPException(422, f"the TOML does not parse: {exc}") from exc
+    names = [str(s.get("name")) for s in doc.get("spacecraft", []) if isinstance(s, dict)]
+    if not names:
+        raise HTTPException(422, "the scenario names no spacecraft")
+    return names
+
+
+def _cosmos_zip(text: str, stem: str, truth: bool, slot_base: int, scratch: Path) -> bytes:
     """Write ``text`` as ``<stem>.toml`` in a scratch directory and bundle its COSMOS setup."""
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="cosmos-", dir=scratch) as tmp:
         path = Path(tmp) / f"{stem}.toml"
         path.write_text(text, encoding="utf-8")
-        return cosmos_bundle.bundle(path, truth)
+        return cosmos_bundle.bundle(path, truth, slot_base)
 
 
 def _split_id(scenario_id: str) -> tuple[str, str]:
@@ -329,6 +343,7 @@ def create_app(
                     "pace": body.pace,
                     "firmware": plan.to_json(),
                     "crew": body.crew,
+                    "reservation": body.reservation,
                 },
             )
         except httpx.HTTPError as exc:
@@ -354,13 +369,35 @@ def create_app(
     async def follow_build(request: Request, rest: str) -> Response:
         return await forward(request, f"/api/builds/{rest}")
 
+    @app.post("/api/reservations", status_code=201, response_model=None, dependencies=[INSTRUCTOR])
+    async def reserve(body: TextBody, request: Request) -> Response:
+        """Hold flight slots, and so ground ports, for the scenario text's spacecraft."""
+        stem = body.stem if STEM.match(body.stem) else "scenario"
+        try:
+            answer = await upstream.post(
+                "/api/reservations",
+                headers={k: v for k, v in request.headers.items() if k.lower() == "authorization"},
+                json={"stem": stem, "vehicles": _spacecraft(body.text)},
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"control does not answer: {exc}") from exc
+        return JSONResponse(answer.json(), status_code=answer.status_code)
+
+    @app.api_route("/api/reservations/{rest:path}", methods=["DELETE"], dependencies=[INSTRUCTOR])
+    async def release(request: Request, rest: str) -> Response:
+        return await forward(request, f"/api/reservations/{rest}")
+
+    @app.api_route("/api/ports", methods=["GET"], dependencies=[SIGNED_IN])
+    async def ground_ports(request: Request) -> Response:
+        return await forward(request, "/api/ports")
+
     @app.post("/api/cosmos/plugin", dependencies=[AUTHOR])
     async def cosmos_plugin(body: PluginBody) -> Response:
         """Return the scenario's COSMOS setup: plugin gem, CFDP plugin.txt and README."""
         stem = body.stem if STEM.match(body.stem) else "scenario"
         try:
             data = await asyncio.to_thread(
-                _cosmos_zip, body.text, stem, body.truth, settings.scratch_dir
+                _cosmos_zip, body.text, stem, body.truth, body.slot_base, settings.scratch_dir
             )
         except (emit_plugin.PluginError, tomllib.TOMLDecodeError) as exc:
             raise HTTPException(422, str(exc)) from exc

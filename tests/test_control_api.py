@@ -117,6 +117,10 @@ class FakeBackend:
         """Name the backend."""
         return {"backend": self.name, "services": {}, "flight_computers": [], "slots": []}
 
+    async def slots(self) -> list[int]:
+        """Offer four flight slots."""
+        return list(range(4))
+
     async def reset(self) -> tuple[int, str]:
         """Succeed with nothing to stop."""
         return 0, "idle"

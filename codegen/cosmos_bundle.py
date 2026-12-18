@@ -4,7 +4,7 @@ The zip holds the orrery plugin gem, the plugin.txt for OpenC3's CFDP plugin (li
 separately, so not included) and a README with the steps and every port COSMOS dials.
 The installer sets the address COSMOS dials; nothing here talks to COSMOS.
 
-    python -m codegen.cosmos_bundle SCENARIO OUT.zip [--no-truth]
+    python -m codegen.cosmos_bundle SCENARIO OUT.zip [--slot-base N] [--no-truth]
 """
 
 from __future__ import annotations
@@ -67,11 +67,11 @@ at every boot. Restart the CFDP microservices before a flight that moves files.
 """
 
 
-def bundle(scenario: Path, truth: bool = True) -> bytes:
-    """Return the zip of ``scenario``'s COSMOS setup."""
+def bundle(scenario: Path, truth: bool = True, slot_base: int = 0) -> bytes:
+    """Return the zip of ``scenario``'s COSMOS setup for a run flying from ``slot_base``."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "plugin"
-        vehicles = emit_plugin.write_plugin(scenario, out, truth=truth)
+        vehicles = emit_plugin.write_plugin(scenario, out, truth=truth, port_base=slot_base)
         gem = emit_plugin.build_gem(out, Path(tmp))
         timers = emit_plugin.scenario_cfdp_timers(scenario)
         cfdp = emit_plugin.cfdp_plugin_lines(vehicles, timers=timers)
@@ -95,10 +95,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="cosmos_bundle", description=__doc__.splitlines()[0])
     ap.add_argument("scenario", type=Path)
     ap.add_argument("out", type=Path)
+    ap.add_argument("--slot-base", type=int, default=0, help="the run's first flight slot")
     ap.add_argument("--no-truth", action="store_true", help="SAT_ targets only")
     args = ap.parse_args(argv)
     try:
-        data = bundle(args.scenario, truth=not args.no_truth)
+        data = bundle(args.scenario, truth=not args.no_truth, slot_base=args.slot_base)
     except (emit_plugin.PluginError, FileNotFoundError) as exc:
         print(f"cosmos_bundle: {exc}", file=sys.stderr)
         return 1

@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sim.fleet import sat_target
+from sim.fleet import ports, sat_target
 from sim.grading import tally
 from sim.objectives import load as load_objectives
 from sim.objectives import vehicle_of
@@ -72,6 +72,11 @@ def view(record: dict[str, Any], vehicles: list[str]) -> dict[str, Any]:
     out["duration"] = (record.get("options") or {}).get("duration")
     out["vehicles"] = vehicles
     out["targets"] = {name: sat_target(name) for name in vehicles}
+    base = int(record.get("slot_base") or 0)
+    order = list(record.get("vehicles") or [])
+    out["ports"] = {
+        name: _flight_ports(base + order.index(name)) for name in vehicles if name in order
+    }
     out["graded"] = bool((record.get("flight") or {}).get("grade"))
     return out
 
@@ -103,3 +108,9 @@ def result(grade: dict[str, Any], vehicles: list[str]) -> dict[str, Any]:
     if grade.get("error"):
         out["error"] = grade["error"]
     return out
+
+
+def _flight_ports(slot: int) -> dict[str, int]:
+    """Return the ground ports of ``slot`` a crew member dials: flight and CFDP, not truth."""
+    p = ports(slot)
+    return {"downlink": p.downlink, "uplink": p.uplink, "cfdp": p.cfdp}

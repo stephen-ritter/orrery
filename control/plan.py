@@ -1,7 +1,7 @@
 """Plan a run: everything each service needs, derived from the scenario file alone.
 
-Spacecraft *n* (block order) flies in flight slot *n* with port block *n*
-(``sim/fleet.py``). Its build inputs are its app-list fragment, the scenario's
+Spacecraft *n* (block order) flies in flight slot ``port_base + n`` with that port
+block (``sim/fleet.py``). Its build inputs are its app-list fragment, the scenario's
 store header and its table defaults; its startup table boots exactly the apps its
 parts need.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +83,7 @@ class RunPlan:
     crosslinks: list[Link] = field(default_factory=list)
 
 
-def plan_scenario(path: Path) -> RunPlan:
+def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
     """Return the plan for the scenario at ``path``; raise :class:`PlanError` if it cannot fly."""
     doc = tomllib.loads(path.read_text(encoding="utf-8"))
     parts = load_registry()
@@ -94,7 +94,7 @@ def plan_scenario(path: Path) -> RunPlan:
         raise PlanError(f"store sizes: {exc}") from exc
     vehicles = [
         _vehicle(path, v.name, v.instance, v.ports, registry, parts)
-        for v in scenario_vehicles(path)
+        for v in scenario_vehicles(path, port_base)
     ]
     if not vehicles:
         raise PlanError(f"{path.name} has no [[spacecraft]] blocks")
@@ -108,15 +108,21 @@ def plan_scenario(path: Path) -> RunPlan:
     _check_events(doc, path)
     _check_telemetry(doc, path, [v.name for v in vehicles])
     try:
-        crosslinks = links(doc)
+        crosslinks = [
+            replace(x, tx_instance=port_base + x.tx_instance, rx_instance=port_base + x.rx_instance)
+            for x in links(doc)
+        ]
     except CrosslinkError as exc:
         raise PlanError(f"{path.name}: {exc}") from exc
+    options = dict(WORLD_OPTIONS.get(path.stem, {}))
+    if port_base:
+        options["port_base"] = str(port_base)
     return RunPlan(
         stem=path.stem,
         vehicles=vehicles,
         store_header=header,
         cameras=len(doc.get("camera", [])),
-        world_options=dict(WORLD_OPTIONS.get(path.stem, {})),
+        world_options=options,
         crosslinks=crosslinks,
     )
 

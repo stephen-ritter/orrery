@@ -15,6 +15,7 @@ import EventTimeline from '@/components/run/EventTimeline.vue'
 import InstructorPanel from '@/components/run/InstructorPanel.vue'
 import GradePanel from '@/components/run/GradePanel.vue'
 import CrewPanel from '@/components/run/CrewPanel.vue'
+import PortsTable from '@/components/run/PortsTable.vue'
 import { flightName } from '@/components/run/grade'
 import {
   currentPace,
@@ -358,6 +359,10 @@ async function showSnapshot(): Promise<void> {
             @open="openCamera"
           />
           <p v-else class="faint">This scenario has no <code>[[camera]]</code>, so scryer is not started.</p>
+          <div v-if="run.ports?.length" class="fw">
+            <div class="panel-title">Ground ports</div>
+            <PortsTable :rows="run.ports" truth />
+          </div>
           <div v-if="firmware" class="fw">
             <FirmwarePanel :plan="firmware" :builds="run.builds" compact launched />
           </div>

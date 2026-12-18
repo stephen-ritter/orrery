@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router'
 import { api } from '@/api/client'
 import type { Briefing, CrewRun } from '@/api/types'
 import GradePanel from '@/components/run/GradePanel.vue'
+import PortsTable, { type PortRow } from '@/components/run/PortsTable.vue'
 import { formatDuration, formatTime, statusLabel, statusTone } from '@/components/run/status'
 import { useEventStream } from '@/composables/useEventStream'
 import { isActive } from '@/stores/runs'
@@ -36,6 +37,15 @@ const clock = computed(() => {
   const pace = c.pace === null ? 'unpaced' : `${c.pace}×`
   return `${c.paused ? 'paused' : pace} at t = ${formatDuration(c.sim_time_s)}`
 })
+
+/** Each of the crew member's spacecraft with its target and ground ports. */
+function portRows(seen: CrewRun): PortRow[] {
+  return Object.entries(seen.targets).map(([name, target]) => ({
+    name,
+    target,
+    ports: seen.ports?.[name] ?? { downlink: NaN, uplink: NaN, cfdp: NaN },
+  }))
+}
 </script>
 
 <template>
@@ -59,22 +69,9 @@ const clock = computed(() => {
 
       <section class="card">
         <div class="panel-title"><Satellite />Your spacecraft</div>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Spacecraft</th>
-              <th>COSMOS target</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(target, name) in run.targets" :key="name">
-              <td class="mono">{{ name }}</td>
-              <td class="mono strong">{{ target }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <PortsTable :rows="portRows(run)" />
         <p class="faint hint">
-          Command and monitor these targets in COSMOS.
+          Command and monitor these targets in COSMOS; each interface dials orrery's address on the ports shown.
         </p>
       </section>
 

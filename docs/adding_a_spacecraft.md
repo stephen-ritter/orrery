@@ -35,7 +35,8 @@ sensor `5620` and command `5621`.
 
 ## 2. Flight slots
 
-Block N flies in slot N. `compose.yml` declares the flight computers: `fsw-<i>`
+A run flies in consecutive free slots: block N flies in slot `base + N`, where the
+Fly dialog's reservation (or the launch, without one) picks `base`. `compose.yml` declares the flight computers: `fsw-<i>`
 hosts slots `i*K … i*K+K-1` (`ORRERY_FSW_SLOTS=K`). `python -m control status`
 shows how many slots the services offer; a scenario with more spacecraft than
 slots is refused before anything builds. To fly more, raise `ORRERY_FSW_SLOTS`

@@ -113,6 +113,11 @@ class ServicesBackend:
                 "no flight computer answers: " + "; ".join(self.fleet.unreachable.values())
             )
 
+    async def slots(self) -> list[int]:
+        """Return the flight slots the reachable flight computers offer."""
+        await self.fleet.discover()
+        return [s for c in self.fleet.computers for s in range(c.first, c.last + 1)]
+
     async def describe(self) -> dict[str, Any]:
         """Report every service's health and every slot's state."""
 
@@ -297,7 +302,7 @@ class ServicesBackend:
             raise _Stopped
 
     def _plan(self, ctx: RunContext) -> RunPlan:
-        plan = plan_scenario(ctx.scenario_path)
+        plan = plan_scenario(ctx.scenario_path, ctx.record.slot_base)
         for v in plan.vehicles:
             ctx.log(
                 "control",
