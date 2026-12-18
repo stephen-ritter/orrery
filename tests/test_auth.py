@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import time
 from collections.abc import Iterator
@@ -13,6 +14,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from jwt.algorithms import RSAAlgorithm
 
 from auth.api import Auth, route_roles
 from auth.config import OidcSettings, parse_role_map
@@ -31,7 +33,7 @@ OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 
 def _jwks() -> dict[str, Any]:
-    entry = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key()))
+    entry = json.loads(RSAAlgorithm.to_jwk(KEY.public_key()))
     return {"keys": [entry | {"kid": "k1", "use": "sig", "alg": "RS256"}]}
 
 
@@ -101,7 +103,11 @@ def test_a_bad_token_is_refused_with_its_reason(bad: Any, reason: str) -> None: 
 
 def test_an_unsigned_token_is_refused() -> None:
     """``alg: none`` is never accepted, whatever its claims."""
-    unsigned = jwt.encode({"iss": ISSUER, "aud": "orrery-api"}, None, algorithm="none")
+
+    def part(data: dict[str, Any]) -> str:
+        return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
+
+    unsigned = f"{part({'alg': 'none', 'kid': 'k1'})}.{part({'iss': ISSUER, 'aud': 'orrery-api'})}."
     with pytest.raises(TokenError, match="not accepted"):
         _validator().validate(unsigned)
 
@@ -118,7 +124,7 @@ def test_a_rotated_key_is_fetched_once_its_kid_is_unknown(monkeypatch: pytest.Mo
     keys = KeySet(SETTINGS, fetch)
     validator = Validator(SETTINGS, keys)
     validator.validate(token())
-    entry = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(OTHER_KEY.public_key()))
+    entry = json.loads(RSAAlgorithm.to_jwk(OTHER_KEY.public_key()))
     rotated["keys"].append(entry | {"kid": "k2", "use": "sig"})
     monkeypatch.setattr("auth.tokens.REFETCH_MIN_S", 0.0)
     validator.validate(token(key=OTHER_KEY, kid="k2"))
@@ -351,3 +357,38 @@ def test_the_console_passes_the_token_to_control(tmp_path: Path) -> None:
         assert c.get("/api/runs", headers=headers).status_code == 200
         assert c.get("/api/runs").status_code == 401
     assert seen == [headers["Authorization"]]
+
+
+# ---- the realm's clients file ----------------------------------------------------------
+
+
+def test_the_clients_file_offers_no_password_grant_and_adds_the_audience() -> None:
+    """Every client refuses the password grant; each signing-in client adds orrery-api."""
+    doc = json.loads((Path(__file__).parent.parent / "auth" / "orrery-clients.json").read_text())
+    clients = {c["clientId"]: c for c in doc["clients"]}
+    assert set(clients) == {"orrery-api", "orrery-console", "orrery-cli"}
+    assert not any(c["directAccessGrantsEnabled"] for c in clients.values())
+    for name in ("orrery-console", "orrery-cli"):
+        mappers = clients[name]["protocolMappers"]
+        assert [m["config"]["included.client.audience"] for m in mappers] == ["orrery-api"], name
+    assert clients["orrery-console"]["attributes"]["pkce.code.challenge.method"] == "S256"
+    device = clients["orrery-cli"]["attributes"]["oauth2.device.authorization.grant.enabled"]
+    assert device == "true"
+
+
+def test_the_clients_file_composites_match_the_role_table() -> None:
+    """All five roles exist; instructor includes observer and author, admin includes instructor."""
+    doc = json.loads((Path(__file__).parent.parent / "auth" / "orrery-clients.json").read_text())
+    roles = {r["name"]: r for r in doc["roles"]["client"]["orrery-api"]}
+    assert set(roles) == set(ANY)
+    composites = {
+        name: sorted(r.get("composites", {}).get("client", {}).get("orrery-api", []))
+        for name, r in roles.items()
+    }
+    assert composites == {
+        "observer": [],
+        "trainee": [],
+        "author": [],
+        "instructor": ["author", "observer"],
+        "admin": ["instructor"],
+    }
