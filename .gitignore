@@ -23,6 +23,9 @@ cfs_mission/**/build*/
 edslink/build*/
 edslink/dist/
 
+# local compose environment (ORRERY_REGISTRY, ports, ids): per-machine, never shipped
+.env
+
 # OS/editor
 .DS_Store
 
