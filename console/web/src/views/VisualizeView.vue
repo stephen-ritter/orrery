@@ -931,8 +931,13 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
     />
 
     <footer v-if="track && hasSamples" class="timeline glass">
-      <div class="group view-group" role="group" :aria-label="live ? 'What the view shows' : 'Replay'">
-        <span v-if="live" class="group-label" title="Moves what this page shows; the run keeps its own time">View</span>
+      <div class="group view-group" role="group" aria-label="Playback">
+        <span
+          class="group-label"
+          :title="live ? 'Plays back the recorded track on this page; the run keeps flying' : 'Plays back the recorded track'"
+        >
+          Playback
+        </span>
         <button class="btn btn-ghost btn-icon" aria-label="Back to the start" title="Back to the start of the recording" @click="rewind">
           <SkipBack />
         </button>
@@ -971,7 +976,7 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
             <Radio />Following live<template v-if="runPaused"> · run paused</template>
           </span>
           <template v-else>
-            <span v-if="behind >= 1" class="mono faint behind">{{ formatDuration(behind) }} behind</span>
+            <span v-if="behind >= 1" class="mono faint behind">{{ formatDuration(behind) }} behind live</span>
             <button class="btn btn-sm live" title="Follow the newest recorded step" @click="goLive"><Radio />Back to live</button>
           </template>
         </template>
@@ -1403,11 +1408,13 @@ h1 {
   flex: 1;
 }
 .group-label {
-  font-size: 10px;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-right: 1px solid var(--border);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-muted);
   cursor: help;
 }
 .following {

@@ -147,8 +147,8 @@ with no end. It has three views, switched in the top bar or with keys 1 to 3:
   radial), I–C (in-track and cross-track) or R–C (cross-track and radial).
 
 During a live run the top bar shows the run's state and pace; instructors
-click it to pause, resume or pace the run, as on the run page. The bottom bar
-moves only what the page shows: pausing, replaying or scrubbing leaves the run
+click it to pause, resume or pace the run, as on the run page. The bottom bar,
+Playback, moves only what the page shows: pausing, replaying or scrubbing leaves the run
 flying, and Back to live returns to the newest recorded step.
 
 Visualize shows the recorded track and nothing else. Positions, attitude,
