@@ -553,6 +553,46 @@ the light time), and the console's link panel shows the delay in force. CF's
 and the COSMOS CFDP engine's timers grow by twice the longest round trip the
 scenario's orbits allow (`sim/light_time.py`), which makes it a firmware input.
 
+### Crosslinks
+
+A `[crosslink.<name>]` section names a bskforge `[[comm_links]]` crosslink and
+the transmitter telemetry it relays (`relay`, up to 16 packets per receiver),
+with `max_range_km` (default 2000). Both ends start NASA's SBN with two
+orrery modules, which SBN loads from its configuration table: `sbn_link`, a
+protocol module that listens on `5540+n` and takes its frames from the link
+service, and `sbn_f_xlink`, a filter that sends only the named packets. The
+transmitter subscribes to a relayed packet only when the receiver asks for
+its relay id, so no other topic crosses. The receiver republishes each packet
+under its relay id (`0x0860` onward, in `gs_tcp`'s table), and its downlink
+carries it to COSMOS as `RELAY_<TX>_<PACKET>` on the receiver's target. Each
+core boots with processor id slot + 1, which SBN uses to tell peers apart.
+
+```mermaid
+flowchart LR
+  D["deputy SB"] --> FS["sbn_f_xlink<br/>send rows"] --> L1["sbn_link"] --> R{"crosslink router<br/>up?"} --> F["in flight<br/>one-way light time"] --> L2["sbn_link"] --> FR["sbn_f_xlink<br/>relay id"] --> C["chief SB"] --> G["gs_tcp"]
+  W["world, every tick:<br/>range, occlusion, mode"] -.-> R
+```
+
+The link service runs `sim.crosslink_router`, which dials both ends and
+greets each with the processor id of the far end. Each tick the world puts an
+`XLINK_GEOMETRY` row on the transmitter's truth channel ahead of the link
+order: the range, the light time, whether the ends are within `max_range_km`,
+whether the central body (its equatorial radius plus 100 km) blocks the line
+between them, and the instructor's mode. A relayed packet read while the link
+is up is in flight for the light time and released on the first tick that
+reaches it; while the link is down it is dropped. SBN's protocol and
+subscription messages wait for the link instead, since SBN sends them once per
+connection. The router publishes `CrosslinkState` on `5593+20n` of the
+transmitter, which its truth gateway relays as `CROSSLINK_STATE_TLM`, and logs
+every relayed packet it delivers for the `relay` objective.
+
+`python -m control crosslink <name> <mode>` sets `enforce`, `force-link` or
+`outage` from the next tick, as the `crosslink` event action does. SBN polls
+its sockets on the host clock, so a relayed packet reaches the receiver's bus
+at a time the host decides; relayed telemetry feeds no control loop, so the
+trajectory does not depend on it. SBN publishes no EDS, so its housekeeping is
+not in COSMOS and it has no commands in `registry/commands.toml`.
+
 ## Ground tools
 
 `control` passes slot requests through to the flight computers

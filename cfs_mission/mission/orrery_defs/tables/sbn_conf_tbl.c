@@ -10,7 +10,7 @@
 #define ORRERY_SBN_PEER(Processor, Listen)                                                     \
     {                                                                                         \
         .ProcessorID = (Processor), .SpacecraftID = ORRERY_SBN_SPACECRAFT_ID, .NetNum = 0,    \
-        .ProtocolName = "LINK", .Filters = {"XLINK"}, .Address = (Listen),                    \
+        .ProtocolName = "LINK", .Filters = {"XLINK"}, .Address = Listen,                      \
         .TaskFlags = SBN_TASK_POLL                                                            \
     }
 

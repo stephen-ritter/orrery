@@ -186,6 +186,7 @@ controls.
 | `inject <vehicle> <component> <fault> [value]` | Apply a fault; `components` lists what takes which |
 | `clear <vehicle> <component> [fault]` | Clear one fault, or every fault on the component |
 | `contact <vehicle\|all> <mode>` | Link mode: `enforce`, `force-link`, `outage`, `uplink-loss`, `downlink-loss` |
+| `crosslink <name> <mode>` | Crosslink mode: `enforce`, `force-link`, `outage` |
 | `delay <vehicle> --fixed <s> \| --scale <k>` | Override the one-way link delay; neither option restores the light time |
 | `resync <vehicle>` | The ground station resyncs the vehicle's command count |
 | `note <text>` | Put a note on the timeline |
@@ -213,6 +214,7 @@ says what the trainee must achieve. Lessons in `sim/scenarios/`:
 | `lesson_health_safety` | HS restarting hung apps and resetting the processor when they stop responding |
 | `lesson_propulsion` | Arming propulsion before a burn |
 | `lesson_memory_upset` | A bit flip in a flight table: CS miscompares, MM inspection, table reload |
+| `lesson_crosslink_relay` | A spacecraft out of ground contact whose telemetry is relayed over a crosslink; a crosslink outage |
 | `fault_protection_overspeed`, `module_telemetry` | LC fault protection; telemetry from any Basilisk module |
 
 ### Grading and debrief
@@ -232,8 +234,8 @@ flowchart LR
   named event (`recover`), optionally counting only time in a pointing mode;
   safe-mode entries, rejected ground commands, brownouts and load sheds; files
   downlinked; switch duty; collection only while pointed; CS checksum failures
-  ended soon enough after an event. Quantities include
-  any value from module telemetry. Each has a weight or `required = true`
+  ended soon enough after an event; packets relayed over a crosslink in a
+  window. Quantities include any value from module telemetry. Each has a weight or `required = true`
   ([reference](docs/adding_a_scenario.md#lessons-events-and-objectives)).
 - **Grade.** Computed from the record alone and stored in `report.json`.
   `control grade [flight]` prints it, and `control grade --regrade` gives the
@@ -267,12 +269,13 @@ needs them (`registry/apps.toml`).
 | `ds`, `fm`, `hk` | NASA | Data storage, file manager, housekeeping packets |
 | `hs` | NASA | Health and safety: restarts a hung app or resets the processor, services the watchdog, reports CPU load |
 | `mm`, `md`, `cs` | NASA | Memory peek, poke, load and dump; memory dwell packets; background checksums of the cFE core and tables (`[memory.<vehicle>]`) |
+| `sbn` | NASA | Software bus network: relays named telemetry over a crosslink (`[crosslink.<name>]`), with orrery's `sbn_link` and `sbn_f_xlink` modules |
 
 FCS gains, limits and momentum settings, the downlink filter and the shed
 table are cFE tables with per-spacecraft defaults from the scenario. Operators
 load, validate, activate and dump them from COSMOS. They live in the critical
 data store, so a processor reset keeps the last loaded image and a power-on reset
-restores the defaults. Only `gs_tcp` and `cf_tcp`
+restores the defaults. Only `gs_tcp`, `cf_tcp` and SBN's `sbn_link`
 touch the network.
 
 Critical commands (`registry/commands.toml`) need confirmation in COSMOS: burns,
@@ -314,6 +317,11 @@ flowchart LR
 - **Delay.** Every frame is in flight for the one-way light time to the station,
   in simulated time, so pausing holds frames in flight. `control delay`
   overrides it. CFDP timers grow with the scenario's longest round trip.
+- **Crosslinks.** A `[crosslink.<name>]` section relays named telemetry from
+  one spacecraft to another over SBN. The link service carries it, up while the
+  ends are in range and the central body does not block them, for the light
+  time between them
+  ([details](docs/architecture.md#crosslinks)).
 - **Command count.** The link numbers every uplink frame with the vehicle's
   ground command count, and `gs_tcp` rejects a frame out of sequence until the
   ground resyncs.
