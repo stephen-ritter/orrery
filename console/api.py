@@ -7,9 +7,11 @@ system requests to the control service.
 from __future__ import annotations
 
 import asyncio
+import tempfile
 import tomllib
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -19,6 +21,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from auth.api import ANY_ROLE, Auth, install, loopback_or, require
+from codegen import cosmos_bundle, emit_plugin
 from codegen.emit_startup import load_apps
 from console.config import Settings
 from console.firmware import FirmwarePlanner
@@ -65,6 +68,13 @@ class TextBody(BaseModel):
     stem: str = "scenario"
 
 
+class PluginBody(TextBody):
+    """Scenario text for a COSMOS setup, and where that COSMOS reaches orrery."""
+
+    host: str = Field(default=emit_plugin.GROUND_HOST, max_length=253)
+    truth: bool = Field(default=True, description="include the TRUTH_<NAME> targets")
+
+
 class EditBody(BaseModel):
     """Structured edits to apply to scenario text."""
 
@@ -84,7 +94,15 @@ class RunBody(BaseModel):
     crew: dict[str, list[str]] = Field(
         default_factory=dict, description="user name to spacecraft; [] is every spacecraft"
     )
-    cosmos_truth: bool = True
+
+
+def _cosmos_zip(text: str, stem: str, host: str, truth: bool, scratch: Path) -> bytes:
+    """Write ``text`` as ``<stem>.toml`` in a scratch directory and bundle its COSMOS setup."""
+    scratch.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="cosmos-", dir=scratch) as tmp:
+        path = Path(tmp) / f"{stem}.toml"
+        path.write_text(text, encoding="utf-8")
+        return cosmos_bundle.bundle(path, host, truth)
 
 
 def _split_id(scenario_id: str) -> tuple[str, str]:
@@ -312,12 +330,46 @@ def create_app(
                     "pace": body.pace,
                     "firmware": plan.to_json(),
                     "crew": body.crew,
-                    "cosmos_truth": body.cosmos_truth,
                 },
             )
         except httpx.HTTPError as exc:
             raise HTTPException(502, f"control does not answer: {exc}") from exc
         return JSONResponse(answer.json(), status_code=answer.status_code)
+
+    # ---- ahead of a run: firmware builds and the COSMOS setup ------------------------
+
+    @app.post("/api/builds", status_code=202, response_model=None, dependencies=[INSTRUCTOR])
+    async def start_build(body: TextBody, request: Request) -> Response:
+        stem = body.stem if STEM.match(body.stem) else "scenario"
+        try:
+            answer = await upstream.post(
+                "/api/builds",
+                headers={k: v for k, v in request.headers.items() if k.lower() == "authorization"},
+                json={"scenario_id": stem, "stem": stem, "text": body.text},
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"control does not answer: {exc}") from exc
+        return JSONResponse(answer.json(), status_code=answer.status_code)
+
+    @app.api_route("/api/builds/{rest:path}", methods=["GET"], dependencies=[INSTRUCTOR])
+    async def follow_build(request: Request, rest: str) -> Response:
+        return await forward(request, f"/api/builds/{rest}")
+
+    @app.post("/api/cosmos/plugin", dependencies=[AUTHOR])
+    async def cosmos_plugin(body: PluginBody) -> Response:
+        """Return the scenario's COSMOS setup: plugin gem, CFDP plugin.txt and README."""
+        stem = body.stem if STEM.match(body.stem) else "scenario"
+        try:
+            data = await asyncio.to_thread(
+                _cosmos_zip, body.text, stem, body.host, body.truth, settings.scratch_dir
+            )
+        except (emit_plugin.PluginError, ValueError, tomllib.TOMLDecodeError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return Response(
+            data,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{stem}-cosmos.zip"'},
+        )
 
     @app.api_route("/api/runs", methods=["GET"], dependencies=[SIGNED_IN])
     async def list_runs(request: Request) -> Response:

@@ -41,8 +41,7 @@ CFDP_GEM = "openc3-cosmos-cfdp"
 CFDP_GEM_FILE = Path(
     os.environ.get("ORRERY_CFDP_GEM", emit_plugin.PLUGIN / "openc3-cosmos-cfdp-0.1.0.gem")
 )
-#: Bucket path the CFDP engines stage uploads in and write downlinked files to.
-CFDP_ROOT = "/DEFAULT/targets_modified/CFDP/tmp"
+CFDP_ROOT = emit_plugin.CFDP_ROOT
 INSTALL_TIMEOUT_S = 600.0
 
 

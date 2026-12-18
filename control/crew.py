@@ -72,8 +72,6 @@ def view(record: dict[str, Any], vehicles: list[str]) -> dict[str, Any]:
     out["duration"] = (record.get("options") or {}).get("duration")
     out["vehicles"] = vehicles
     out["targets"] = {name: sat_target(name) for name in vehicles}
-    cosmos = record.get("cosmos") or {}
-    out["cosmos"] = cosmos.get("state")
     out["graded"] = bool((record.get("flight") or {}).get("grade"))
     return out
 

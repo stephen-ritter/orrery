@@ -29,6 +29,10 @@ TERMINAL = {"succeeded", "failed", "stopped", "interrupted"}
 REOPEN_S = 0.5
 
 
+#: Seconds between looks at a firmware build in progress.
+BUILD_POLL_S = 2.0
+
+
 class CliError(Exception):
     """A request the client cannot carry out; the message is printed."""
 
@@ -138,7 +142,6 @@ def _body(args: argparse.Namespace) -> dict[str, Any]:
             "equipment_digest": args.equipment_digest,
         },
         "crew": _crew(args.crew),
-        "cosmos_truth": not args.no_cosmos_truth,
     }
 
 
@@ -250,10 +253,6 @@ def cmd_status(client: Client, _args: argparse.Namespace) -> int:
         override = (active.get("delays") or {}).get(vehicle)
         how = f" ({_delay_text(override)})" if override else ""
         print(f"  one-way delay {vehicle}: {delay:.3f} s{how}")
-    cosmos = active.get("cosmos") or {}
-    if cosmos:
-        detail = cosmos.get("plugin") or cosmos.get("detail") or ""
-        print(f"  cosmos: {cosmos.get('state')} {detail}".rstrip())
     return 0
 
 
@@ -286,7 +285,20 @@ def cmd_build(client: Client, args: argparse.Namespace) -> int:
         path = scenario_file(name)
         body = {"scenario_id": str(path), "stem": path.stem, "text": path.read_text("utf-8")}
         print(f"firmware for {path.stem} ...", flush=True)
-        built = client.call("POST", "/api/builds", body, timeout=None)
+        built = client.call("POST", "/api/builds", body)
+        shown: dict[str, str] = {}
+        while True:
+            for vehicle, now in built["vehicles"].items():
+                if shown.get(vehicle) != now["state"]:
+                    shown[vehicle] = now["state"]
+                    print(f"  {vehicle:<10} {now['state']}", flush=True)
+            if built["state"] != "building":
+                break
+            time.sleep(BUILD_POLL_S)
+            built = client.call("GET", f"/api/builds/{built['id']}")
+        if built["state"] == "failed":
+            tail = "\n".join(built["log"][-20:])
+            raise CliError(f"firmware for {path.stem} failed: {built['error']}\n{tail}")
         for vehicle, stamp in built["stamps"].items():
             print(f"  {vehicle:<10} {stamp}")
     return 0
@@ -642,9 +654,6 @@ def _parser() -> argparse.ArgumentParser:
             default=[],
             metavar="NAME[:VEHICLE,...]",
             help="a user who flies the run, optionally limited to spacecraft (repeatable)",
-        )
-        p.add_argument(
-            "--no-cosmos-truth", action="store_true", help="install SAT_ targets only in COSMOS"
         )
         p.set_defaults(func=func)
     for verb, func in (

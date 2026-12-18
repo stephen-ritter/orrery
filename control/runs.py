@@ -99,13 +99,11 @@ class RunOptions:
     ``duration`` is in simulated seconds (None runs until stopped); ``pace`` is simulated
     seconds per wall second (None runs as fast as the host allows). ``equipment`` holds
     the world's equipment-handshake test options (``EquipmentOptions`` in control/api.py).
-    ``cosmos_truth`` installs the TRUTH_<NAME> targets in COSMOS beside SAT_<NAME>.
     """
 
     duration: float | None
     pace: float | None = 1.0
     equipment: dict[str, Any] = field(default_factory=dict)
-    cosmos_truth: bool = True
 
 
 @dataclass
@@ -152,8 +150,6 @@ class RunRecord:
     delays: dict[str, dict[str, float]] = field(default_factory=dict)
     #: Each spacecraft's one-way link delay in force [s], as the world last reported it.
     link_delays: dict[str, float] = field(default_factory=dict)
-    #: Whether COSMOS serves this run's targets (``sim.cosmos_ground.Readiness``).
-    cosmos: dict[str, Any] | None = None
     #: Each crew member's spacecraft; an empty list is every spacecraft (``control/crew.py``).
     crew: dict[str, list[str]] = field(default_factory=dict)
 
@@ -169,7 +165,8 @@ class RunRecord:
         data["options"] = RunOptions(**{k: v for k, v in data["options"].items() if k in known})
         clock = {f.name for f in fields(Clock)}
         data["clock"] = Clock(**{k: v for k, v in (data.get("clock") or {}).items() if k in clock})
-        return cls(**data)
+        record = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in record})
 
     @property
     def active(self) -> bool:
@@ -240,11 +237,6 @@ class RunContext:
         if rounded != self.record.link_delays:
             self.record.link_delays = rounded
             self._changed()
-
-    def ground(self, readiness: dict[str, Any]) -> None:
-        """Record how far COSMOS is prepared for this run."""
-        self.record.cosmos = readiness
-        self._changed()
 
     def phase(self, status: Status) -> None:
         """Advance the run to ``status`` unless it is already past it."""

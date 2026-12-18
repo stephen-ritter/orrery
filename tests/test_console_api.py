@@ -5,7 +5,9 @@ A fake fleet backend stands in for Docker; it writes frames and log lines like a
 
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -226,6 +228,20 @@ def test_a_launch_sends_control_the_saved_text_and_the_firmware_plan(
     assert sent["text"] == (REPO / "sim" / "scenarios" / "pair_cam.toml").read_text("utf-8")
     assert (sent["stem"], sent["duration"], sent["pace"]) == ("pair_cam", 5, None)
     assert sent["firmware"]["vehicles"] == []
+
+
+def test_the_cosmos_setup_downloads_as_a_zip_for_the_host_given(client: TestClient) -> None:
+    """The plugin zip comes from the editor's text, named for the scenario."""
+    text = (REPO / "sim" / "scenarios" / "pair_ops.toml").read_text("utf-8")
+    got = client.post(
+        "/api/cosmos/plugin", json={"text": text, "stem": "pair_ops", "host": "10.1.2.3"}
+    )
+    assert got.status_code == 200, got.text
+    assert got.headers["content-disposition"] == 'attachment; filename="pair_ops-cosmos.zip"'
+    names = zipfile.ZipFile(io.BytesIO(got.content)).namelist()
+    assert "README.txt" in names and "cfdp-plugin.txt" in names, names
+    bad = client.post("/api/cosmos/plugin", json={"text": text, "host": "a b"})
+    assert bad.status_code == 422, bad.text
 
 
 def test_a_scenario_with_errors_does_not_fly(client: TestClient, control: FakeControl) -> None:

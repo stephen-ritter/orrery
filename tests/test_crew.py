@@ -213,10 +213,3 @@ def test_an_instructor_sets_the_crew_after_launch(secured: TestClient) -> None:
         f"/api/runs/{run['id']}/crew", json={"crew": {"bob": ["ghost"]}}, headers=INSTRUCTOR
     )
     assert bad.status_code == 400 and "ghost" in bad.json()["detail"]
-
-
-def test_a_launch_records_whether_cosmos_gets_truth(secured: TestClient) -> None:
-    """``cosmos_truth`` defaults on and is kept in the run's options."""
-    assert _fly(secured)["options"]["cosmos_truth"] is True
-    _ended(secured, secured.get("/api/runs", headers=INSTRUCTOR).json()["runs"][0]["id"])
-    assert _fly(secured, cosmos_truth=False)["options"]["cosmos_truth"] is False

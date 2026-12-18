@@ -26,7 +26,8 @@ from auth.api import ANY_ROLE, Auth, install, loopback_or, require
 from auth.tokens import Principal
 from control import crew as crews
 from control.agents import AgentError
-from control.backend import Failed, ServicesBackend
+from control.backend import ServicesBackend
+from control.builds import Builds
 from control.config import Settings
 from control.events import Channel, Event
 from control.frames import dump_frames, resolve_frame, store_frames
@@ -71,7 +72,6 @@ class RunBody(BaseModel):
     crew: dict[str, list[str]] = Field(
         default_factory=dict, description="user name to spacecraft; [] is every spacecraft"
     )
-    cosmos_truth: bool = Field(default=True, description="install TRUTH_ targets in COSMOS")
 
 
 class CrewBody(BaseModel):
@@ -263,6 +263,7 @@ def create_app(
     settings.ensure_dirs()
     services = backend if backend is not None else ServicesBackend(settings)
     runs = RunManager(settings, services)
+    builds = Builds(lambda plan, log, progress: services.build(plan, log, progress=progress))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
@@ -309,7 +310,6 @@ def create_app(
                 duration=float(duration) if duration is not None else None,
                 pace=body.pace,
                 equipment=_equipment(body.equipment),
-                cosmos_truth=body.cosmos_truth,
             ),
             firmware=body.firmware,
             crew=body.crew,
@@ -507,16 +507,19 @@ def create_app(
         """Return each spacecraft's slot, ports, apps and firmware stamp, without flying."""
         return await _plan_json(services, body.stem, body.text, settings)
 
-    @app.post("/api/builds", dependencies=[ADMIN])
+    @app.post("/api/builds", status_code=202, dependencies=[INSTRUCTOR])
     async def build(body: RunBody) -> dict[str, Any]:
-        """Build every spacecraft's firmware for scenario text and wait; return the stamps."""
+        """Start building every spacecraft's firmware for scenario text; follow it by id."""
         plan = await _plan(body.stem, body.text, settings)
-        lines: list[str] = []
-        try:
-            stamps = await services.build(plan, lines.append)
-        except (Failed, AgentError) as exc:
-            raise HTTPException(502, f"{exc}\n" + "\n".join(lines[-40:])) from exc
-        return {"stamps": stamps, "log": lines}
+        return builds.start(plan, body.text).to_json()
+
+    @app.get("/api/builds/{build_id}", dependencies=[INSTRUCTOR])
+    async def build_status(build_id: str) -> dict[str, Any]:
+        """Return a build's state, each spacecraft's progress and its last log lines."""
+        found = builds.get(build_id)
+        if found is None:
+            raise HTTPException(404, f"no build {build_id!r}")
+        return found.to_json()
 
     # ---- flight records ------------------------------------------------------------
 

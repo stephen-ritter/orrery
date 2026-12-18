@@ -396,6 +396,25 @@ def test_a_record_with_an_option_control_dropped_still_loads() -> None:
     assert record.options == RunOptions(duration=20.0, pace=1.0)
 
 
+def test_a_record_with_a_field_control_dropped_still_loads() -> None:
+    """A run record loads when it carries a field control no longer writes."""
+    record = RunRecord.from_json(
+        {
+            "id": "r1",
+            "scenario_id": "examples/pair_ops",
+            "stem": "pair_ops",
+            "title": None,
+            "vehicles": ["chief"],
+            "cameras": [],
+            "status": "succeeded",
+            "created": "2026-12-16T00:00:00+00:00",
+            "options": {"duration": 20.0, "pace": 1.0, "cosmos_truth": False},
+            "cosmos": {"state": "ready"},
+        }
+    )
+    assert record.id == "r1" and not hasattr(record, "cosmos")
+
+
 def test_a_run_serves_its_track_summary_rows_access_and_path(client: TestClient) -> None:
     """The summary states the span; rows come back exact; a path keeps few recorded steps."""
     run_id = client.post("/api/runs", json=_body()).json()["id"]

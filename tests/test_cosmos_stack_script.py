@@ -8,8 +8,8 @@ REPO = Path(__file__).resolve().parents[1]
 STACK = REPO / "scripts" / "cosmos_stack.sh"
 
 
-def test_the_stack_installs_the_default_plugin_the_way_a_run_does() -> None:
-    """The script installs pair_ops' plugin through sim.cosmos_ground, as control does."""
+def test_the_stack_installs_the_default_plugin() -> None:
+    """The script installs pair_ops' plugin through sim.cosmos_ground."""
     text = STACK.read_text(encoding="utf-8")
     assert "sim.cosmos_ground prepare sim/scenarios/pair_ops.toml" in text
     assert "GEM_VERSION" not in text, "the gem version comes from the generated files"

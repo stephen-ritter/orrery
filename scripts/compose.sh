@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # docker compose with the overlays a workstation needs: compose.auth.yml (sign-in through a
-# development Keycloak with one user per role) and, when COSMOS's network exists,
-# compose.cosmos.yml (control reaches the COSMOS that scripts/cosmos_stack.sh starts and
-# installs each run's targets). The services run the code built into their images.
+# development Keycloak with one user per role). The services run the code built into their
+# images.
 #
 #   scripts/compose.sh up -d          start or update the services
 #   scripts/compose.sh build          rebuild every image (EDS and flight-software changes)
@@ -31,10 +30,5 @@ if [[ "$(setting ORRERY_DEV 0)" != 0 ]]; then
 fi
 if [[ "$(setting ORRERY_AUTH 1)" != 0 && -z "$(setting ORRERY_OIDC_ISSUER)" ]]; then
     files+=(-f compose.auth.yml)
-fi
-if docker network inspect cosmos_default >/dev/null 2>&1; then
-    files+=(-f compose.cosmos.yml)
-else
-    echo "compose.sh: no cosmos_default network: runs fly without COSMOS" >&2
 fi
 exec docker compose "${files[@]}" "$@"

@@ -37,7 +37,6 @@ from control.config import Settings
 from control.plan import PlanError, RunPlan, VehiclePlan, plan_scenario
 from control.runs import BuildState, Outcome, RunBusy, RunContext, RunError, SlotMissing
 from control.track import TRACK_DIR
-from sim import cosmos_ground
 from sim.flight_report import (
     CROSSLINK_LOG,
     build_report,
@@ -55,8 +54,6 @@ from sim.track import ACCESS_FILE, HEADER_FILE, ROWS_FILE
 FOLLOW_SETTLE_S = 1.0
 #: How long a core may take to report its scenario startup table and ground ports.
 BOOT_TIMEOUT = 120
-#: How long boot waits for COSMOS to serve the run's targets before flying without them.
-GROUND_WAIT_S = 300.0
 _TABLE = re.compile(r"startup table: scenario table")
 #: cFE reset subtypes (cfe_psp_watchdog_api.h) by reset type, and for a watchdog's reset.
 RESET_SUBTYPES = {"power_on": 1, "processor": 5, "watchdog": 4}
@@ -176,11 +173,9 @@ class ServicesBackend:
             plan = self._plan(ctx)
             flight.plan = plan
             await self._place(ctx, plan, flight)
-            ground = asyncio.create_task(self._ground(ctx))
             ctx.phase("building")
             await self._build_all(ctx, plan, flight)
             self._check_stop(ctx)
-            await self._await_ground(ctx, ground)
             ctx.phase("booting")
             await self._boot(ctx, plan, flight)
             ctx.phase("flying")
@@ -300,41 +295,6 @@ class ServicesBackend:
     def _check_stop(ctx: RunContext) -> None:
         if ctx.stopping.is_set():
             raise _Stopped
-
-    async def _ground(self, ctx: RunContext) -> None:
-        """Make COSMOS serve the run's targets; a run without COSMOS flies all the same."""
-        if not self.settings.cosmos_url:
-            ctx.ground({"state": "off", "detail": "no COSMOS address configured"})
-            return
-        ctx.ground({"state": "preparing"})
-        ready = await asyncio.to_thread(
-            cosmos_ground.prepare,
-            ctx.scenario_path,
-            lambda line: ctx.log("cosmos", line),
-            ctx.run_dir,
-            truth=ctx.record.options.cosmos_truth,
-        )
-        ctx.ground(ready.to_json())
-        if ready.state == "ready":
-            done = "installed" if ready.installed else "already served"
-            ctx.log(
-                "cosmos",
-                f"COSMOS ready: {ready.plugin} {done} in {ready.seconds} s,"
-                f" {len(ready.targets)} targets, {ready.cleared} stale limits cleared,"
-                f" {ready.canceled} open CFDP transactions canceled",
-            )
-        else:
-            ctx.log("cosmos", f"COSMOS not prepared ({ready.state}): {ready.detail}")
-
-    async def _await_ground(self, ctx: RunContext, ground: asyncio.Task[None]) -> None:
-        """Wait a bounded time for COSMOS before boot; a slow install finishes in flight."""
-        done, _ = await asyncio.wait({ground}, timeout=GROUND_WAIT_S)
-        if ground in done:
-            if ground.exception() is not None:
-                ctx.log("cosmos", f"COSMOS preparation failed: {ground.exception()}")
-                ctx.ground({"state": "failed", "detail": str(ground.exception())})
-            return
-        ctx.log("cosmos", f"COSMOS not ready after {GROUND_WAIT_S:.0f} s; booting without it")
 
     def _plan(self, ctx: RunContext) -> RunPlan:
         plan = plan_scenario(ctx.scenario_path)

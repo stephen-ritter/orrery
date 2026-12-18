@@ -110,7 +110,6 @@ def test_compose_itself_accepts_the_documents() -> None:
     for files in (
         ["compose.yml"],
         ["compose.yml", "compose.dev.yml", "compose.gpu.yml"],
-        ["compose.yml", "compose.dev.yml", "compose.cosmos.yml"],
     ):
         args = [arg for f in files for arg in ("-f", f)]
         result = subprocess.run(
