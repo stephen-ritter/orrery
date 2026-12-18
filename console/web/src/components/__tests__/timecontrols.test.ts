@@ -67,6 +67,14 @@ describe('TimeControls', () => {
     expect(w.find('button').text()).toContain('Resume')
   })
 
+  it('names what it acts on when given a noun', async () => {
+    const w = mount(TimeControls, { props: { run: record(), noun: 'run' } })
+    expect(w.find('button').text()).toBe('Pause run')
+    expect(w.find('select').attributes('aria-label')).toBe('Pace of the run')
+    await w.setProps({ run: record({ clock: { paused: true, pace: 2, tick: 7, sim_time_s: 7, at: null } }) })
+    expect(w.find('button').text()).toBe('Resume run')
+  })
+
   it('sends null for the unpaced choice', async () => {
     const setPace = vi.spyOn(api, 'setPace').mockResolvedValue(record())
     const w = mount(TimeControls, { props: { run: record() } })

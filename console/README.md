@@ -146,6 +146,12 @@ with no end. It has three views, switched in the top bar or with keys 1 to 3:
 - **RIC-2D**: one plane full screen, picked from a list: I–R (in-track and
   radial), I–C (in-track and cross-track) or R–C (cross-track and radial).
 
+During a live run the bottom bar keeps the run apart from the view. Its Run
+group shows whether the run is flying or paused and at what pace; instructors
+pause, resume and pace the run there, as on the run page. Its View group moves
+only what the page shows: pausing, replaying or scrubbing leaves the run
+flying, and Back to live returns to the newest recorded step.
+
 Visualize shows the recorded track and nothing else. Positions, attitude,
 arrows and readouts come from the recorded rows around the time shown, filled
 in between two rows only within one dynamics step. Trails and plots are drawn

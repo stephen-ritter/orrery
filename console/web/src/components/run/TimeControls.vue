@@ -8,13 +8,19 @@ import { currentPace, PACE_CHOICES, paceLabel } from '@/components/run/status'
 import SelectBox from '@/components/ui/SelectBox.vue'
 import { useToasts } from '@/stores/toasts'
 
-const props = defineProps<{ run: RunRecord }>()
+const props = defineProps<{
+  run: RunRecord
+  /** Names what the buttons act on: `Pause run` rather than `Pause`. */
+  noun?: string
+  small?: boolean
+}>()
 const emit = defineEmits<{ updated: [run: RunRecord] }>()
 const toasts = useToasts()
 const busy = ref(false)
 
 const paused = computed(() => props.run.clock?.paused ?? false)
 const flying = computed(() => props.run.status === 'flying')
+const suffix = computed(() => (props.noun ? ` ${props.noun}` : ''))
 
 const paceOptions = computed(() => {
   const now = currentPace(props.run) ?? 0
@@ -53,15 +59,21 @@ function toggle(): void {
   <div class="time-controls">
     <button
       class="btn"
-      :class="{ 'btn-primary': paused }"
+      :class="{ 'btn-primary': paused, 'btn-sm': small }"
       :disabled="busy || !flying"
       :title="flying ? 'Applies at the next tick' : 'Time control is available while flying'"
       @click="toggle"
     >
-      <template v-if="paused"><Play />Resume</template>
-      <template v-else><Pause />Pause</template>
+      <template v-if="paused"><Play />Resume{{ suffix }}</template>
+      <template v-else><Pause />Pause{{ suffix }}</template>
     </button>
-    <SelectBox v-model="pace" :options="paceOptions" :disabled="busy || !flying" aria-label="Pace" title="Pace" />
+    <SelectBox
+      v-model="pace"
+      :options="paceOptions"
+      :disabled="busy || !flying"
+      :aria-label="noun ? `Pace of the ${noun}` : 'Pace'"
+      :title="`${noun ? `Pace of the ${noun}` : 'Pace'}: simulated seconds per wall second`"
+    />
   </div>
 </template>
 
