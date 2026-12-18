@@ -42,10 +42,11 @@ If you are new to scenarios, start with
 
 ```bash
 git clone https://github.com/stephen-ritter/orrery && cd orrery
-docker compose build        # once, and after flight-software or EDS changes
-docker compose up -d
-open http://localhost:8470  # the console: author, fly, instruct and debrief
+scripts/compose.sh build    # once, and after flight-software or EDS changes
+scripts/compose.sh up -d    # the services and a development Keycloak
+open http://localhost:8470  # the console; sign in as instructor, password instructor
 
+uv run python -m control login                              # the same, from the terminal
 uv run python -m control run lesson_wheel_failure_pyramid   # fly a lesson to the end
 uv run python -m control grade                              # grade of the last flight
 ```
@@ -58,7 +59,7 @@ console.
 
 ```bash
 scripts/cosmos_stack.sh     # fetch COSMOS at cosmos.lock's pin, start it on :2900
-docker compose -f compose.yml -f compose.cosmos.yml up -d   # let runs install their targets
+scripts/compose.sh up -d    # adds compose.cosmos.yml: runs install their targets
 ```
 
 Each run installs a COSMOS plugin generated for its scenario, with `SAT_<vehicle>`
@@ -75,7 +76,8 @@ runs fly with no CFDP from COSMOS, and lessons that grade a downlinked file fail
 
 `scripts/compose.sh` runs `docker compose` with the workstation overlays:
 `compose.dev.yml`, which runs this checkout's Python and `../bskforge` without a
-rebuild, and `compose.cosmos.yml` whenever COSMOS's network exists.
+rebuild, `compose.auth.yml` (see [sign-in](#sign-in)), and `compose.cosmos.yml`
+whenever COSMOS's network exists.
 
 ```bash
 scripts/compose.sh up -d
@@ -85,11 +87,22 @@ scripts/mission_build.sh      # compile the flight software with the firmware im
 
 ### Sign-in
 
-With `ORRERY_OIDC_ISSUER` unset the APIs are open: keep the ports on a trusted network.
-`compose.auth.yml` adds a development Keycloak and turns sign-in on; then the console
-signs people in through it, `python -m control login` signs in from the terminal, and
-automation sets `ORRERY_CLIENT_ID` and `ORRERY_CLIENT_SECRET`. A site's own Keycloak and
-realm work the same way ([sign-in and roles](docs/auth.md)).
+`scripts/compose.sh` starts a development Keycloak (`compose.auth.yml`) and turns sign-in
+on. The console signs people in through it, `python -m control login` signs in from the
+terminal, and automation sets `ORRERY_CLIENT_ID` and `ORRERY_CLIENT_SECRET`. It has one
+user per role, each with its name as password:
+
+| User | Role | Can |
+|---|---|---|
+| `observer` | observer | watch runs and read flight records |
+| `trainee` | trainee | sign in; trainees fly in COSMOS |
+| `author` | author | write, validate and plan scenarios |
+| `instructor` | instructor (with observer and author) | fly runs, inject faults, grade |
+| `admin` | admin (with instructor) | build firmware, reset flight computers |
+
+`ORRERY_AUTH=0 scripts/compose.sh up -d` leaves every API open; keep the ports on a
+trusted network then. Setting `ORRERY_OIDC_ISSUER` uses a site's own Keycloak and realm
+instead ([sign-in and roles](docs/auth.md)).
 
 ## Services
 

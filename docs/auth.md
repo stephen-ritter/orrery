@@ -87,14 +87,27 @@ action shown.
 ## A development Keycloak
 
 ```bash
-docker compose -f compose.yml -f compose.auth.yml up -d
+scripts/compose.sh up -d           # adds compose.auth.yml
 python -m control login            # observer, trainee, author, instructor or admin; password = name
 ORRERY_CLIENT_ID=orrery-automation ORRERY_CLIENT_SECRET=orrery-dev-secret python -m control auth check
 ```
 
-`compose.auth.yml` starts Keycloak on port 8180 and a one-shot `keycloak-setup` that
-creates the `orrery` realm, the demo users and the `orrery-automation` client. Every
-credential in it is public: development only. The console client accepts the console at
+`scripts/compose.sh` adds `compose.auth.yml` unless `ORRERY_AUTH=0` or
+`ORRERY_OIDC_ISSUER` is set. It starts Keycloak on port 8180 and a one-shot
+`keycloak-setup` that creates the `orrery` realm, one user per role and the
+`orrery-automation` client (admin, secret `orrery-dev-secret`):
+
+| User | Password | Roles in the token |
+|---|---|---|
+| `observer` | `observer` | observer |
+| `trainee` | `trainee` | trainee |
+| `author` | `author` | author |
+| `instructor` | `instructor` | instructor, observer, author |
+| `admin` | `admin` | admin, instructor, observer, author |
+
+Keycloak's admin console is `http://localhost:8180/admin`, as `admin`/`admin` in the
+master realm. Every credential here is public: development only. `scripts/smoke.sh`
+signs in as `orrery-automation` when the services use this Keycloak. The console client accepts the console at
 `http://localhost:8470` and the Vite dev server at `http://localhost:5173`.
 
 ## A site's Keycloak
@@ -103,6 +116,10 @@ credential in it is public: development only. The console client accepts the con
 KEYCLOAK_ADMIN_PASSWORD=... scripts/keycloak_setup.sh --url https://sso.example.org --realm space-ops \
     --console-url https://orrery.example.org --automation nightly-campaign:instructor
 ```
+
+For compose, set `ORRERY_OIDC_ISSUER` (and any other `ORRERY_OIDC_*` setting) in the
+environment or `.env`; `compose.yml` passes them to control and the console, and
+`scripts/compose.sh` then starts no development Keycloak.
 
 `--console-url`, once per address browsers open the console at, sets the console
 client's redirect URIs, post-sign-out URIs and web origins.

@@ -1,9 +1,10 @@
-# Sign-in with a development Keycloak: the APIs then need a token.
-#   docker compose -f compose.yml -f compose.auth.yml up -d
-# keycloak-setup creates the `orrery` realm from auth/orrery-clients.json, one demo user per
-# role (password = name) and the client-credentials client orrery-automation (admin role,
-# secret orrery-dev-secret). Development only: every credential here is public.
-# For a site's own Keycloak, run scripts/keycloak_setup.sh and set ORRERY_OIDC_* instead.
+# Sign-in with a development Keycloak on port 8180; scripts/compose.sh adds it unless
+# ORRERY_AUTH=0 or ORRERY_OIDC_ISSUER names a site's own issuer.
+# keycloak-setup creates the `orrery` realm from auth/orrery-clients.json, the users
+# observer, trainee, author, instructor and admin (password = user name, one role each)
+# and the client-credentials client orrery-automation (admin role, secret
+# orrery-dev-secret). Keycloak's own console signs in as admin/admin at
+# http://localhost:8180/admin. Development only: every credential here is public.
 
 x-oidc: &oidc
   ORRERY_OIDC_ISSUER: http://localhost:8180/realms/orrery
