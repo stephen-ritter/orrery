@@ -1,7 +1,7 @@
 // Relative motion in a reference spacecraft's RIC frame: values, history and chart scales.
 // A RIC vector is [radial, in-track, cross-track] in metres.
 import { dot, norm, ricBasis, sub, toRic, type Vec3 } from './math'
-import { covers, pointNear, pointsBetween, type PathSet } from './paths'
+import { drawable, pointNear, pointsBetween, type PathSet } from './paths'
 import type { Track } from './track'
 
 /** One spacecraft's RIC position relative to the reference at sim time `t`. */
@@ -43,7 +43,7 @@ export function relativeAtRow(track: Track, ref: number, k: number, i: number): 
  * held rows past its end, and the exact point now. Empty until a matching set arrives.
  */
 export function relativeHistory(track: Track, set: PathSet | null, ref: number, k: number, t0: number, t: number): RelPoint[] {
-  if (!set || set.query.frame !== 'ric' || set.query.ref !== ref || !covers(set, track, t0, t)) return []
+  if (!set || set.query.frame !== 'ric' || set.query.ref !== ref || !drawable(set, track, t0, t)) return []
   const exact = (at: number) => relativeNow(track, ref, k, at).ric
   const out: RelPoint[] = []
   const first = pointNear(set, track, k, t0, exact)

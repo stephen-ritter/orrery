@@ -62,10 +62,17 @@ describe('relative motion', () => {
     expect(path.map((p) => p.t)).toEqual([22, 30, 40, 50, 55, 60, 62])
   })
 
-  it('draws nothing from a set that does not cover the window', () => {
-    expect(relativeHistory(pair(), ricSet(20), 0, 1, 22, 62), 'ends 42 s short').toEqual([])
+  it('keeps drawing a set that ends short while held rows carry it on to now', () => {
+    const path = relativeHistory(pair(), ricSet(20), 0, 1, 22, 62)
+    expect(path[0].t, 'starts at the window').toBe(22)
+    expect(path[path.length - 1].t, 'ends now').toBe(62)
+    expect(path.every((p, i) => i === 0 || p.t > path[i - 1].t), 'times in order').toBe(true)
+  })
+
+  it('draws nothing from a set that starts late or that held rows cannot carry on to now', () => {
     const late = { ...ricSet(100), query: { ...ricSet(100).query, since: 40 } }
     expect(relativeHistory(pair(), late, 0, 1, 22, 62), 'starts after the window').toEqual([])
+    expect(relativeHistory(pair(), ricSet(20), 0, 1, 22, 120), 'now is past the held rows').toEqual([])
   })
 
   it('draws no history until a RIC set for the reference arrives', () => {

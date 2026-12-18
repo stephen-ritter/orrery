@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
 import type { PathQuery } from '@/api/types'
-import { PathFeed, type PathSet } from '../paths'
+import { covers, drawable, PathFeed, type PathSet } from '../paths'
+import { header, trackOf } from './fixtures'
 
 const query = (since: number): PathQuery => ({ frame: 'inertial', ref: 0, since, until: since + 100, tol: 1 })
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -35,5 +36,26 @@ describe('PathFeed', () => {
     finish(new Float64Array([0]))
     await settle()
     expect(poke, 'retries after the first finishes').toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('drawable', () => {
+  // Rows held every 5 s from 0 to 100 s.
+  const track = trackOf(header(['a'], 5), Array.from({ length: 21 }, (_, i) => i * 5), () => [7e6, 0, 0, 0, 7.5e3, 0])
+  const set = (since: number, dataEnd: number): PathSet => ({
+    query: query(since),
+    dataEnd,
+    craft: [{ t: Float64Array.of(since, dataEnd), p: new Float64Array(6) }],
+    id: 1,
+  })
+
+  it('keeps a set that ends short drawable while held rows reach the time asked', () => {
+    expect(covers(set(0, 40), track, 10, 90), 'covers 50 s past its end').toBe(false)
+    expect(drawable(set(0, 40), track, 10, 90), 'drawable while a covering set loads').toBe(true)
+  })
+
+  it('refuses a set that starts late or ends where no held row reaches', () => {
+    expect(drawable(set(20, 100), track, 10, 90), 'starts after the window').toBe(false)
+    expect(drawable(set(0, 40), track, 10, 130), 'held rows end at 100 s').toBe(false)
   })
 })

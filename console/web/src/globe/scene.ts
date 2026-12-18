@@ -13,7 +13,7 @@ import type { GeometryCollection, Topology } from 'topojson-specification'
 import countries from 'world-atlas/countries-50m.json'
 import { apply, applyT, cross, densify, dot, fromRic, splitAtSeams, norm, normalize, ricBasis, scale, sub, toRic, type Mat3, type Vec3 } from './math'
 import { BODY_ARROWS, cameraArrow, MOON_ARROW, RIC_ARROWS, SUN_ARROW, type ArrowSpec } from './arrows'
-import { covers, pointNear, pointsBetween, type PathFeed, type PathSet } from './paths'
+import { covers, drawable, pointNear, pointsBetween, type PathFeed, type PathSet } from './paths'
 import { relativeAtRow, relativeNow } from './relative'
 import { epochDate } from './time'
 import type { PathQuery } from '@/api/types'
@@ -380,8 +380,8 @@ export class GlobeScene {
     const [first, last] = track.span
     const needStart = Math.max(first, t - o.trailSeconds)
     const needEnd = Math.min(last, t + o.trailSeconds / 2)
-    const usable = (s: PathSet): boolean =>
-      s.query.frame === frame && (frame !== 'ric' || s.query.ref === ref) && covers(s, track, needStart, needEnd)
+    const sameFrame = (s: PathSet): boolean => s.query.frame === frame && (frame !== 'ric' || s.query.ref === ref)
+    const usable = (s: PathSet): boolean => sameFrame(s) && covers(s, track, needStart, needEnd)
     const follow = this.following(t, eye, frame, fixed)
     // A set made for a following camera fits while the camera keeps its offset, for a while yet.
     const fits = (s: PathSet): boolean => {
@@ -402,9 +402,10 @@ export class GlobeScene {
       fits,
       Math.min(until, last),
     )
-    // A set that does not cover the trail's time draws nothing rather than a wrong line.
+    // A set in another frame or that starts too late draws nothing rather than a wrong line;
+    // the lead stops at the last held row until a set reaches further.
     const current = feed.current
-    return current && usable(current) ? current : null
+    return current && sameFrame(current) && drawable(current, track, needStart, t) ? current : null
   }
 
   /**
@@ -451,7 +452,8 @@ export class GlobeScene {
     const now = exact(t)
     const tail = pointNear(set, track, k, from, exact)
     this.trails[k].positions = [...(tail ? [tail] : []), ...past.map((q) => q.p), now].map(toWorld)
-    const end = leadEnd > t ? pointNear(set, track, k, leadEnd, exact) : null
+    const known = track.holds(leadEnd) || leadEnd <= set.dataEnd
+    const end = leadEnd > t && known ? pointNear(set, track, k, leadEnd, exact) : null
     this.leads[k].show = leadEnd > t
     if (leadEnd > t) this.leads[k].positions = [now, ...future.map((q) => q.p), ...(end ? [end] : [])].map(toWorld)
   }

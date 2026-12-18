@@ -133,6 +133,15 @@ export function pointNear(set: PathSet | null, track: Track, k: number, t: numbe
 }
 
 /**
+ * Whether `set` can draw `(t0, t1)` until one that `covers` it arrives: held rows carry its
+ * line past its end, more coarsely beyond FILL_S, so a live view keeps its trails between sets.
+ */
+export function drawable(set: PathSet, track: Track, t0: number, t1: number): boolean {
+  if (set.query.since > t0 + 1e-6) return false
+  return t1 <= set.dataEnd + 1e-6 || (track.holds(set.dataEnd) && track.holds(t1))
+}
+
+/**
  * Fetch path sets as a view asks for them, one request at a time and no more often than
  * `minMs`. `onLoad` runs when a set arrives.
  */
