@@ -12,7 +12,7 @@ import { formatElapsed } from '@/globe/time'
 
 echarts.use([LinesChart, ScatterChart, GridComponent, DataZoomComponent, CanvasRenderer])
 
-/** One plane of relative motion with in-track across, drawn by ECharts; hovering a point reads its values. */
+/** One plane of relative motion, drawn by ECharts; hovering a point reads its values. */
 const props = withDefaults(
   defineProps<{
     series: Relative[]
@@ -95,7 +95,7 @@ function nowSeries(): Record<string, unknown> {
 
 /** Axes and every series; zoom state lives in ECharts and is left alone. */
 function dataOption(): echarts.EChartsCoreOption {
-  const { x: ix, y: iy, yName, yLetter } = axes.value
+  const { x: ix, y: iy, xName, xLetter, yName, yLetter } = axes.value
   const dot = props.compact ? 7 : 10
   // One series per colour, each trail a polyline in it: series count stays flat as fleets grow.
   const byColor = new Map<string, number[][][]>()
@@ -107,7 +107,7 @@ function dataOption(): echarts.EChartsCoreOption {
     else byColor.set(s.color, [coords])
   }
   return {
-    xAxis: axis('In-track (I)', limits.value.x, true),
+    xAxis: axis(`${xName} (${xLetter})`, limits.value.x, true),
     yAxis: axis(`${yName} (${yLetter})`, limits.value.y, false),
     series: [
       ...[...byColor].map(([color, paths]) => ({
@@ -259,7 +259,7 @@ const tipStyle = computed(() => {
       ref="host"
       class="host"
       role="img"
-      :aria-label="`${axes.yName} against in-track relative to ${reference}`"
+      :aria-label="`${axes.yName} against ${axes.xName.toLowerCase()} relative to ${reference}`"
       @mousemove="onMove"
       @mouseleave="leave"
     />
@@ -282,7 +282,7 @@ const tipStyle = computed(() => {
         </dl>
       </div>
     </template>
-    <span v-if="compact" class="axis-label i">I</span>
+    <span v-if="compact" class="axis-label i">{{ axes.xLetter }}</span>
     <span v-if="compact" class="axis-label y">{{ axes.yLetter }}</span>
     <div class="buttons">
       <button v-if="zoomed" class="icon-btn" aria-label="Reset zoom" title="Reset zoom" @click="resetZoom"><ZoomOut /></button>

@@ -1,11 +1,39 @@
 // Scales and hit-testing for the RIC plane charts; no drawing library involved.
 import { roundLimit, type RelPoint, type Relative } from './relative'
 
-export type Plane = 'ir' | 'ic'
+export type Plane = 'ir' | 'ic' | 'rc'
 
-/** RIC components on each axis: in-track across, radial or cross-track up. */
-export function planeAxes(plane: Plane): { x: number; y: number; yName: string; yLetter: string } {
-  return plane === 'ir' ? { x: 1, y: 0, yName: 'Radial', yLetter: 'R' } : { x: 1, y: 2, yName: 'Cross-track', yLetter: 'C' }
+/** The RIC planes, in the order the views list them. */
+export const PLANES: { value: Plane; label: string; title: string }[] = [
+  { value: 'ir', label: 'I–R', title: 'In-track · radial' },
+  { value: 'ic', label: 'I–C', title: 'In-track · cross-track' },
+  { value: 'rc', label: 'R–C', title: 'Cross-track · radial' },
+]
+
+export interface PlaneAxes {
+  /** RIC component index (0 radial, 1 in-track, 2 cross-track) across and up. */
+  x: number
+  y: number
+  xName: string
+  xLetter: string
+  yName: string
+  yLetter: string
+}
+
+const RADIAL = { name: 'Radial', letter: 'R' }
+const IN_TRACK = { name: 'In-track', letter: 'I' }
+const CROSS_TRACK = { name: 'Cross-track', letter: 'C' }
+
+/** RIC components on each axis: in-track across for I–R and I–C; cross-track across, radial up for R–C. */
+export function planeAxes(plane: Plane): PlaneAxes {
+  const [x, y, ix, iy] =
+    plane === 'ir' ? [IN_TRACK, RADIAL, 1, 0] : plane === 'ic' ? [IN_TRACK, CROSS_TRACK, 1, 2] : [CROSS_TRACK, RADIAL, 2, 0]
+  return { x: ix, y: iy, xName: x.name, xLetter: x.letter, yName: y.name, yLetter: y.letter }
+}
+
+/** The plane a query value names, or undefined. */
+export function asPlane(value: unknown): Plane | undefined {
+  return PLANES.find((p) => p.value === value)?.value
 }
 
 /** Symmetric axis limits in metres; `equal` gives both axes the same metres per pixel. */

@@ -25,6 +25,7 @@ import SelectBox from '@/components/ui/SelectBox.vue'
 import RicReadout from '@/components/globe/RicReadout.vue'
 import { useWindowed } from '@/components/ui/windowed'
 import { arrowsFor } from '@/globe/arrows'
+import { asPlane, PLANES, type Plane } from '@/globe/chart'
 import { apply, geodetic, norm } from '@/globe/math'
 import { covers, PathFeed, type PathSet } from '@/globe/paths'
 import { formatDistance, relativeTo } from '@/globe/relative'
@@ -75,7 +76,7 @@ const SPEEDS = [1, 10, 60, 300, 1000, 5000]
 const saved = (() => {
   try {
     return JSON.parse(localStorage.getItem(STORAGE) ?? '{}') as Partial<
-      SceneOptions & { ric: boolean; ricGrid: boolean; equal: boolean; legend: boolean }
+      SceneOptions & { ric: boolean; ricCollapsed: boolean; ricGrid: boolean; equal: boolean; legend: boolean }
     >
   } catch {
     return {}
@@ -92,19 +93,21 @@ const options = reactive<SceneOptions>({
   trailSeconds: saved.trailSeconds ?? 5400,
 })
 const showRic = ref(saved.ric ?? true)
+const ricCollapsed = ref(saved.ricCollapsed ?? false)
 const showLegend = ref(saved.legend ?? true)
-/** Options of the RIC 3D view and the full-screen plots. */
+/** Options of the RIC 3D and RIC-2D views. */
 const ricOptions = reactive({ grid: saved.ricGrid ?? true, equal: saved.equal ?? false })
 /** Spacecraft left out of the RIC panel, plots and frames. */
 const ricHidden = ref<number[]>([])
 watch(
-  [options, showRic, ricOptions, showLegend],
+  [options, showRic, ricCollapsed, ricOptions, showLegend],
   () =>
     localStorage.setItem(
       STORAGE,
       JSON.stringify({
         ...options,
         ric: showRic.value,
+        ricCollapsed: ricCollapsed.value,
         ricGrid: ricOptions.grid,
         equal: ricOptions.equal,
         legend: showLegend.value,
@@ -115,26 +118,35 @@ watch(
 
 // ---- views ----------------------------------------------------------------------------
 
-type View = 'globe' | 'space' | 'ir' | 'ic'
+type View = 'globe' | 'space' | 'ric2d'
 const VIEWS: { value: View; label: string; title: string }[] = [
   { value: 'globe', label: 'Globe', title: 'The Earth and every spacecraft (1)' },
   { value: 'space', label: 'RIC 3D', title: 'The formation in 3D around the selected spacecraft, without the Earth (2)' },
-  { value: 'ir', label: 'I–R', title: 'In-track against radial, full screen (3)' },
-  { value: 'ic', label: 'I–C', title: 'In-track against cross-track, full screen (4)' },
+  { value: 'ric2d', label: 'RIC-2D', title: 'One RIC plane full screen: I–R, I–C or R–C (3)' },
 ]
 const route = useRoute()
 const router = useRouter()
 const view = computed<View>(() => {
   const asked = route.query.view
+  // `?view=ir` and `?view=ic` name a plane of the RIC-2D view.
+  if (asPlane(asked)) return 'ric2d'
   return VIEWS.find((v) => v.value === asked)?.value ?? 'globe'
+})
+/** The plane the RIC-2D view shows. */
+const plane = computed<Plane>(() => asPlane(route.query.plane) ?? asPlane(route.query.view) ?? 'ir')
+const planeChoice = computed({
+  get: () => plane.value,
+  set: (next: Plane) => setView('ric2d', next),
 })
 const multi = computed(() => (track.value?.header.spacecraft.length ?? 0) > 1)
 /** The view on screen: the RIC views need a second spacecraft. */
 const activeView = computed<View>(() => (multi.value ? view.value : 'globe'))
-const planeView = computed(() => (activeView.value === 'ir' || activeView.value === 'ic' ? activeView.value : null))
+const planeView = computed(() => (activeView.value === 'ric2d' ? plane.value : null))
 
-function setView(next: View): void {
-  void router.replace({ query: { ...route.query, view: next === 'globe' ? undefined : next } })
+/** Show a view; RIC-2D keeps its plane unless given one. */
+function setView(next: View, nextPlane?: Plane): void {
+  const kept = next === 'ric2d' ? (nextPlane ?? plane.value) : undefined
+  void router.replace({ query: { ...route.query, view: next === 'globe' ? undefined : next, plane: kept } })
 }
 
 const styles: { value: EarthStyle; label: string }[] = [
@@ -276,6 +288,7 @@ const t = ref(0)
 const scrubber = ref<HTMLInputElement | null>(null)
 const speedOptions = SPEEDS.map((s) => ({ value: s, label: `${s}×` }))
 const trailOptions = TRAILS.map((tr) => ({ value: tr.seconds, label: tr.label }))
+const planeOptions = PLANES.map((p) => ({ value: p.value, label: `${p.label} · ${p.title}` }))
 /** `t` at a few updates a second, for the panels that need not move every frame. */
 const slowT = ref(0)
 const playing = ref(false)
@@ -476,7 +489,7 @@ function onKey(event: KeyboardEvent): void {
     togglePlay()
   } else if (event.key === 'Escape') release()
   else if (event.key === 'c') recenter()
-  else if (multi.value && /^[1-4]$/.test(event.key)) setView(VIEWS[Number(event.key) - 1].value)
+  else if (multi.value && /^[1-3]$/.test(event.key)) setView(VIEWS[Number(event.key) - 1].value)
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
@@ -585,7 +598,7 @@ const resolution = computed(() => {
 })
 
 const fmt = (n: number, digits = 1) => n.toFixed(digits)
-const planeTitle = computed(() => (planeView.value === 'ir' ? 'In-track · radial' : 'In-track · cross-track'))
+const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value)?.title ?? '')
 </script>
 
 <template>
@@ -625,7 +638,11 @@ const planeTitle = computed(() => (planeView.value === 'ir' ? 'In-track · radia
       :aria-label="`${planeTitle} relative to ${referenceName}`"
     >
       <div class="stage-head">
-        <span>{{ planeTitle }} · relative to <strong>{{ referenceName }}</strong></span>
+        <span class="stage-title">
+          RIC-2D
+          <SelectBox v-model="planeChoice" class="plane-select" :options="planeOptions" aria-label="RIC plane" />
+          relative to <strong>{{ referenceName }}</strong>
+        </span>
         <span class="faint">{{ relativeShown.length }} of {{ relative.length }} shown · hover a point for its values</span>
       </div>
       <div class="stage-chart">
@@ -874,10 +891,11 @@ const planeTitle = computed(() => (planeView.value === 'ir' ? 'In-track · radia
     <RicPlot
       v-if="track && hasSamples && multi && showRic && activeView === 'globe' && !debriefOpen"
       v-model:hidden="ricHidden"
+      v-model:collapsed="ricCollapsed"
       class="ric-panel"
       :rows="relative"
       :reference="referenceName"
-      @expand="setView"
+      @expand="(p) => setView('ric2d', p)"
       @scale="onScale"
     />
 
@@ -951,6 +969,14 @@ const planeTitle = computed(() => (planeView.value === 'ir' ? 'In-track · radia
 }
 .stage-head strong {
   font-weight: 600;
+}
+.stage-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.plane-select {
+  width: auto;
 }
 .stage-head .faint {
   font-size: 12px;

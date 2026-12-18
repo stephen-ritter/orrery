@@ -20,6 +20,7 @@ vi.mock('echarts/components', () => ({ GridComponent: {}, DataZoomComponent: {} 
 vi.mock('echarts/renderers', () => ({ CanvasRenderer: {} }))
 
 const { default: RicChart } = await import('@/components/globe/RicChart.vue')
+const { default: RicPlot } = await import('@/components/globe/RicPlot.vue')
 
 const series: Relative[] = [
   {
@@ -103,5 +104,35 @@ describe('RicChart', () => {
     const w = mount(RicChart, { props: { series, plane: 'ir', reference: 'chief', compact: true, expandable: true } })
     await w.find('button.expand').trigger('click')
     expect(w.emitted('expand')).toHaveLength(1)
+  })
+})
+
+describe('RicPlot', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        disconnect(): void {}
+      },
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('draws the I–R, I–C and R–C planes and opens the one asked for', async () => {
+    const w = mount(RicPlot, { props: { rows: series, reference: 'chief', hidden: [] } })
+    expect(w.findAll('figcaption').map((c) => c.text())).toEqual(['I–R', 'I–C', 'R–C'])
+    await w.findAll('button.expand')[2].trigger('click')
+    expect(w.emitted('expand')?.[0], 'the plane opened').toEqual(['rc'])
+  })
+
+  it('collapses to its header and asks to expand again', async () => {
+    const w = mount(RicPlot, { props: { rows: series, reference: 'chief', hidden: [], collapsed: true } })
+    expect(w.find('.planes').exists(), 'charts while collapsed').toBe(false)
+    expect(w.text()).toContain('relative to chief')
+    const toggle = w.find('header button')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(w.emitted('update:collapsed')?.[0]).toEqual([false])
   })
 })

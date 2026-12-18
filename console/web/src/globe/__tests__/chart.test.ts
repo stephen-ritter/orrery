@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nearestPoint, planeLimits } from '../chart'
+import { asPlane, nearestPoint, planeAxes, planeLimits } from '../chart'
 import type { Relative } from '../relative'
 
 const craft = (index: number, points: [number, number, number][]): Relative => ({
@@ -12,11 +12,32 @@ const craft = (index: number, points: [number, number, number][]): Relative => (
   path: points.map((ric, i) => ({ t: i * 10, ric })),
 })
 
+describe('planeAxes', () => {
+  it('puts in-track across I–R and I–C, and cross-track across radial for R–C', () => {
+    expect(planeAxes('ir')).toMatchObject({ x: 1, y: 0, xLetter: 'I', yLetter: 'R' })
+    expect(planeAxes('ic')).toMatchObject({ x: 1, y: 2, xLetter: 'I', yLetter: 'C' })
+    expect(planeAxes('rc')).toMatchObject({ x: 2, y: 0, xName: 'Cross-track', yName: 'Radial' })
+  })
+
+  it('reads a plane from a query value and nothing else', () => {
+    expect(asPlane('rc')).toBe('rc')
+    expect(asPlane('globe')).toBeUndefined()
+    expect(asPlane(['ir'])).toBeUndefined()
+  })
+})
+
 describe('planeLimits', () => {
   it('covers each axis of the plane separately', () => {
     const lim = planeLimits([craft(1, [[30, -900, 5]])], 'ir', false, 400, 400)
     expect(lim.x, 'in-track limit').toBeGreaterThanOrEqual(900)
     expect(lim.y, 'radial limit').toBeGreaterThanOrEqual(30)
+    expect(lim.y, 'radial limit').toBeLessThan(100)
+  })
+
+  it('covers cross-track across and radial up on R–C', () => {
+    const lim = planeLimits([craft(1, [[30, -900, 400]])], 'rc', false, 400, 400)
+    expect(lim.x, 'cross-track limit').toBeGreaterThanOrEqual(400)
+    expect(lim.x, 'cross-track limit').toBeLessThan(900)
     expect(lim.y, 'radial limit').toBeLessThan(100)
   })
 

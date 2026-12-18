@@ -130,7 +130,7 @@ follows the current entry.
 
 Every run and every flight record with a track opens Visualize, played back
 from the recorded track or followed live while the run flies, including runs
-with no end. It has four views, switched in the top bar or with keys 1 to 4:
+with no end. It has three views, switched in the top bar or with keys 1 to 3:
 
 - **Globe**: the Earth, each spacecraft, its trail and ground-station access,
   in the Earth-fixed, inertial or RIC frame of the selected spacecraft, over a
@@ -139,11 +139,12 @@ with no end. It has four views, switched in the top bar or with keys 1 to 4:
   spacecraft and switches it on or off: its body X, Y and Z, its radial,
   in-track and cross-track directions, and the directions to the Sun, the
   Moon and along each of its cameras' boresights. The natural Earth is lit
-  from the simulation's Sun at the sim time shown.
+  from the simulation's Sun at the sim time shown. A collapsible panel draws
+  the I–R, I–C and R–C planes small; each opens in RIC-2D.
 - **RIC 3D**: the formation around the selected spacecraft with no Earth, its
   radial, in-track and cross-track axes and an in-track/cross-track grid.
-- **I–R** and **I–C**: the in-track/radial and in-track/cross-track planes,
-  full screen.
+- **RIC-2D**: one plane full screen, picked from a list: I–R (in-track and
+  radial), I–C (in-track and cross-track) or R–C (cross-track and radial).
 
 Visualize shows the recorded track and nothing else. Positions, attitude,
 arrows and readouts come from the recorded rows around the time shown, filled
