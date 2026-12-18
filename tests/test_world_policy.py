@@ -58,6 +58,7 @@ KERNELS_BODIES = {
     "lesson_lunar_delay.toml": ["earth", "sun"],
     "lesson_health_safety.toml": ["earth", "sun"],
     "lesson_propulsion.toml": ["earth", "sun"],
+    "lesson_memory_upset.toml": ["earth", "sun"],
 }
 
 

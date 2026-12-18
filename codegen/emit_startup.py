@@ -29,6 +29,7 @@ from typing import Any
 
 from sim.fault_protection import declared as fault_protection_declared
 from sim.fleet import scenario_vehicles
+from sim.memory import MemorySectionError, vehicle_memory
 from sim.parts import REPO, Part, load_registry, vehicle_mounted_types
 from sim.payload import PayloadError, vehicle_payload
 from sim.pdu import PduError, vehicle_pdu
@@ -42,7 +43,16 @@ _ES_CLASSES = ("CFE_APP", "CFE_TASK", "CFE_LIB", "CFE_DRIVER")
 
 
 #: The registry's ``when`` values.
-WHEN = ("baseline", "declared", "fault_protection", "pdu", "heaters", "recorder", "payload")
+WHEN = (
+    "baseline",
+    "declared",
+    "fault_protection",
+    "pdu",
+    "heaters",
+    "recorder",
+    "payload",
+    "memory",
+)
 #: The registry's ``health`` values: what HS does when the app stops running.
 HEALTH = ("none", "event", "restart", "processor_reset")
 
@@ -189,7 +199,8 @@ def select_apps(
             pdu = vehicle_pdu(doc, vehicle)
             recorder = vehicle_recorder(doc, vehicle)
             payload = vehicle_payload(doc, vehicle)
-        except (PduError, RecorderError, PayloadError) as exc:
+            memory = vehicle_memory(doc, vehicle)
+        except (PduError, RecorderError, PayloadError, MemorySectionError) as exc:
             raise StartupTableError(str(exc)) from exc
         conditions = {
             "fault_protection": protected,
@@ -197,6 +208,7 @@ def select_apps(
             "heaters": pdu is not None and bool(pdu.heaters),
             "recorder": recorder is not None,
             "payload": payload is not None,
+            "memory": memory is not None,
         }
         selected = [
             row

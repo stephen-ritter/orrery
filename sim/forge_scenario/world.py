@@ -27,6 +27,8 @@ from sim.lockstep import (
     Truth,
     truth_bytes,
 )
+from sim.memory import MemorySectionError
+from sim.memory import load as load_memory
 from sim.module_telemetry import TelemetryError
 from sim.module_telemetry import load as load_telemetry
 from sim.payload import PayloadError
@@ -150,7 +152,8 @@ class _ForgeWorld:
             self.pdus: dict[str, Pdu] = load_pdus(scenario_path)
             self.payloads = load_payloads(scenario_path)
             self.telemetry = load_telemetry(scenario_path)
-        except (PduError, PayloadError, TelemetryError) as exc:
+            load_memory(scenario_path)
+        except (PduError, PayloadError, TelemetryError, MemorySectionError) as exc:
             raise ForgeError(f"{scenario_path}: {exc}") from exc
         check_count(config)
         for sc_cfg in config.spacecraft:

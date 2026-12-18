@@ -274,24 +274,25 @@ def test_hs_reaches_the_ground_dictionary(packets: list[Packet]) -> None:
     assert "HS_CMD" in cmd_text
 
 
+def test_memory_management_reaches_the_ground_dictionary(packets: list[Packet]) -> None:
+    """MM, MD and CS run where a scenario declares memory, so their packets are in the defs."""
+    cmd_text, tlm_text = emit_cosmos(mission_packets(packets))
+    for name in ("MM_HK_TLM", "MD_HK_TLM", "MD_DWELL_TLM", "CS_HK_TLM"):
+        assert f"TELEMETRY SAT_CHIEF {name} " in tlm_text, name
+    for name in ("MM_PEEK", "MM_POKE", "MD_START_DWELL", "CS_CMD", "CS_BACKGROUND_CYCLE"):
+        assert f"COMMAND SAT_CHIEF {name} " in cmd_text, name
+
+
 def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
     """Packets of excluded cFS bundle apps appear nowhere in the model, defs or command dictionary.
 
-    Excluded: mm md cs ci_lab to_lab sample_app sample_lib (see registry/apps.toml).
+    Excluded: ci_lab to_lab sample_app sample_lib (see registry/apps.toml).
     """
-    retired = ("MM_", "MD_", "CS_", "CI_LAB_")
-    assert not [p.name for p in packets if p.name.startswith(retired)]
+    assert not [p.name for p in packets if p.name.startswith("CI_LAB_")]
     assert not [p.name for p in packets if p.name.startswith(("TO_LAB_", "SAMPLE_"))]
     cmd_text, tlm_text = emit_cosmos(mission_packets(packets))
     names = {name for name, _ in command_dictionary(packets).values()}
-    for name in (
-        "MM_MM_TLM",
-        "MD_DWELL_TLM",
-        "CS_CS_TLM",
-        "CI_LAB_HK_TLM",
-        "TO_LAB_HK_TLM",
-        "SAMPLE_APP_TLM",
-    ):
+    for name in ("CI_LAB_HK_TLM", "TO_LAB_HK_TLM", "SAMPLE_APP_TLM"):
         assert name not in cmd_text, name
         assert name not in tlm_text, name
         assert name not in names, name

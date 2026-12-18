@@ -3,11 +3,14 @@
 #   uv run python -m codegen.eds_sources --write
 set(ORRERY_EDS_DIRS
     "${ORRERY_REPO}/cfs_mission/cFS/apps/cf"
+    "${ORRERY_REPO}/cfs_mission/cFS/apps/cs"
     "${ORRERY_REPO}/cfs_mission/cFS/apps/ds"
     "${ORRERY_REPO}/cfs_mission/cFS/apps/fm"
     "${ORRERY_REPO}/cfs_mission/cFS/apps/hk"
     "${ORRERY_REPO}/cfs_mission/cFS/apps/hs"
     "${ORRERY_REPO}/cfs_mission/cFS/apps/lc"
+    "${ORRERY_REPO}/cfs_mission/cFS/apps/md"
+    "${ORRERY_REPO}/cfs_mission/cFS/apps/mm"
     "${ORRERY_REPO}/cfs_mission/cFS/cfe/modules/cfe_testcase"
     "${ORRERY_REPO}/cfs_mission/cFS/cfe/modules/config"
     "${ORRERY_REPO}/cfs_mission/cFS/cfe/modules/core_api"

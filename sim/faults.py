@@ -17,6 +17,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from sim.memory import TABLE_NAME
+
 if TYPE_CHECKING:
     from sim.payload import Payload
     from sim.pdu import Pdu
@@ -57,7 +59,12 @@ FAULTS: dict[str, dict[str, str | None]] = {
     "switch": {"stuck": None, "stuck_on": None},
     "instrument": {"stuck_off": None},
     "storage": {"partition_fail": "partition"},
-    "fsw": {"app_kill": None, "processor_reset": None, "power_on_reset": None},
+    "fsw": {
+        "app_kill": None,
+        "processor_reset": None,
+        "power_on_reset": None,
+        "memory_upset": None,
+    },
 }
 
 #: The flight computer resets control carries out, by fault: the reset type it asks for.
@@ -78,6 +85,7 @@ FAULT_HELP = {
     "app_kill": "deletes one cFS app; HS or the ground restarts it with ES START_APP",
     "processor_reset": "the core restarts and keeps its critical data store and files",
     "power_on_reset": "the core restarts with its critical data store cleared; files stay",
+    "memory_upset": "flips one bit of a table in memory; CS reports the miscompare",
     "partition_fail": "the storage partition (1-based) loses its data and keeps none",
 }
 
@@ -90,6 +98,9 @@ KIND_FAULT_HELP = {
     ("instrument", "stuck_off"): "the instrument produces no data when commanded to collect",
     ("switch", "stuck_on"): "the switch closes and stays closed (a heater stuck on)",
 }
+
+#: The table a ``memory_upset`` flips a bit of when the command names none.
+UPSET_TABLE = "FCS.Limits"
 
 #: Apps whose loss stalls the lockstep barrier, which ends the run instead of the lesson.
 BARRIER_APPS = frozenset({"fcs", "bsk_link"})
@@ -314,7 +325,22 @@ def check_fault(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
                 "ends. Kill another app, or use processor_reset"
             )
         out["app"] = app
+    if fault == "memory_upset":
+        out.update(_upset(command))
     return out
+
+
+def _upset(command: Mapping[str, Any]) -> dict[str, Any]:
+    """The table, byte and bit a ``memory_upset`` flips; a bit of FCS.Limits by default."""
+    table = command.get("table", UPSET_TABLE)
+    if not isinstance(table, str) or re.match(TABLE_NAME, table) is None:
+        raise ValueError(f'memory_upset names a table as APP.Name, e.g. table = "{UPSET_TABLE}"')
+    offset, bit = command.get("offset", 0), command.get("bit", 0)
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError(f"memory_upset offset is a byte offset, 0 or more, not {offset!r}")
+    if isinstance(bit, bool) or not isinstance(bit, int) or not 0 <= bit <= 7:
+        raise ValueError(f"memory_upset bit is 0 to 7, not {bit!r}")
+    return {"table": table, "offset": offset, "bit": bit}
 
 
 def check_clear(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
@@ -324,7 +350,8 @@ def check_clear(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
     if component.kind == "fsw":
         raise ValueError(
             f"flight software faults on {vehicle} do not clear: HS or the ground restarts a killed "
-            f"app with ES START_APP, or send `inject {vehicle} fsw processor_reset`"
+            f"app with ES START_APP, the ground reloads an upset table, or send "
+            f"`inject {vehicle} fsw processor_reset`"
         )
     fault = command.get("fault")
     out: dict[str, Any] = {"kind": "clear", "vehicle": vehicle, "component": component.name}

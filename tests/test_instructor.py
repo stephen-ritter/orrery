@@ -17,13 +17,14 @@ from codegen.eds_sources import CFS
 from sim import forge_scenario as fz
 from sim.eds_link import available
 from sim.faults import catalogue, check_command
-from sim.instructor import Instructor
+from sim.instructor import SIM_UPSET, TOPIC_SIM_UPSET, Instructor
 from sim.run_control import RunControl, send_command
 from sim.scenario_events import Timeline, check, parse, split
 
 CHIEF = fz.DEFAULT_SCENARIO.parent / "chief.toml"
 LESSON = fz.DEFAULT_SCENARIO.parent / "lesson_wheel_failure.toml"
 PYRAMID = fz.DEFAULT_SCENARIO.parent / "lesson_wheel_failure_pyramid.toml"
+REPO = Path(__file__).resolve().parents[1]
 
 needs_world = pytest.mark.skipif(
     not CFS.is_dir() or not available(), reason="needs fetched cFS and the built EDS database"
@@ -137,7 +138,9 @@ def test_a_delay_override_is_fixed_scaled_or_back_to_the_light_time() -> None:
     assert event.command() == {"kind": "delay", "vehicle": "chief", "scale": 0.0}
 
 
-@pytest.mark.parametrize("fault", [None, "processor_reset", "power_on_reset", "app_kill"])
+@pytest.mark.parametrize(
+    "fault", [None, "processor_reset", "power_on_reset", "app_kill", "memory_upset"]
+)
 def test_a_flight_software_clear_is_refused_naming_the_reset_command(fault: str | None) -> None:
     """Clearing an fsw fault is refused before the world, naming the processor reset inject."""
     command = {"kind": "clear", "vehicle": "chief", "component": "fsw"}
@@ -146,6 +149,29 @@ def test_a_flight_software_clear_is_refused_naming_the_reset_command(fault: str 
     with pytest.raises(ValueError, match=r"`inject chief fsw processor_reset`") as refused:
         check_command(command, catalogue(_CHIEF_DOC["spacecraft"]))
     assert "ES START_APP" in str(refused.value)
+
+
+def test_a_memory_upset_names_a_table_byte_and_bit() -> None:
+    """A memory upset defaults to bit 0 of byte 0 of FCS.Limits; refuses a bad table, byte, bit."""
+    found = catalogue(_CHIEF_DOC["spacecraft"])
+    base = {"kind": "fault", "vehicle": "chief", "component": "fsw", "fault": "memory_upset"}
+    assert check_command(base, found) == {**base, "table": "FCS.Limits", "offset": 0, "bit": 0}
+    upset = {**base, "table": "TICK_SCH.Schedule", "offset": 12, "bit": 7}
+    assert check_command(upset, found) == upset
+    for bad in ({"table": "limits"}, {"offset": -1}, {"bit": 8}, {"bit": True}, {"value": 1.0}):
+        with pytest.raises(ValueError, match=r"memory_upset|takes no value"):
+            check_command({**base, **bad}, found)
+    (event,) = parse([{"at": 5.0, "action": {**base, "table": "FCS.Gains", "bit": 3}}])
+    assert check_command(event.command(), found)["bit"] == 3
+
+
+def test_the_memory_upset_frame_matches_bsk_link() -> None:
+    """SIM_UPSET packs a 40-byte table name, a little-endian byte offset and the bit."""
+    frame = SIM_UPSET.pack(b"FCS.Limits", 5, 1)
+    assert len(frame) == 48
+    assert frame[:10] == b"FCS.Limits" and frame[40:45] == bytes([5, 0, 0, 0, 1])
+    header = (REPO / "cfs_mission/mission/apps/bsk_link/fsw/src/bsk_link_app.h").read_text()
+    assert f'BSK_LINK_SIM_UPSET_TOPIC      "{TOPIC_SIM_UPSET.decode()}"' in header
 
 
 def test_an_event_needs_exactly_one_trigger_and_a_known_action() -> None:

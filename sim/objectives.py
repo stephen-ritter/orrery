@@ -292,6 +292,23 @@ class PointedCollectionObjective(_Objective):
     at_least_s: float = Field(default=0.0, ge=0.0)
 
 
+class ChecksumObjective(_Objective):
+    """CS reports no checksum failure past a deadline after an event: ``kind = "checksum"``.
+
+    Met when the last CS checksum failure the onboard log holds comes no later than
+    ``within_s`` after ``after_event`` fires; a run whose memory never fails its checksum
+    meets it too.
+
+    Attributes:
+        after_event: The ``[[events]]`` id the clock starts from, usually the upset.
+        within_s: Simulated seconds allowed to restore the memory CS checksums.
+    """
+
+    kind: Literal["checksum"] = "checksum"
+    after_event: str = Field(pattern=ID_PATTERN)
+    within_s: float = Field(gt=0)
+
+
 Objective = Annotated[
     LimitObjective
     | HoldObjective
@@ -302,7 +319,8 @@ Objective = Annotated[
     | BrownoutObjective
     | LoadShedObjective
     | DutyObjective
-    | PointedCollectionObjective,
+    | PointedCollectionObjective
+    | ChecksumObjective,
     Field(discriminator="kind"),
 ]
 

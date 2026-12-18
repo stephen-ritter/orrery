@@ -373,6 +373,9 @@ def cmd_inject(client: Client, args: argparse.Namespace) -> int:
         command["value"] = values[0] if len(values) == 1 else values
     if args.app:
         command["app"] = args.app
+    for field in ("table", "offset", "bit"):
+        if getattr(args, field) is not None:
+            command[field] = getattr(args, field)
     return _inject(client, "inject", command)
 
 
@@ -536,10 +539,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("vehicle")
     p.add_argument("component", help="as the scenario names it: rw1, imu, battery, fsw, ...")
     p.add_argument(
-        "fault", help="fail, friction, bias, noise, dropout, app_kill, processor_reset, ..."
+        "fault",
+        help="fail, friction, bias, noise, dropout, app_kill, processor_reset, memory_upset, ...",
     )
     p.add_argument("value", nargs="*", help="the fault's size: one number, or three")
     p.add_argument("--app", help="the cFS app for app_kill")
+    p.add_argument("--table", help="the table memory_upset flips a bit of, e.g. FCS.Limits")
+    p.add_argument("--offset", type=int, help="the byte of the table memory_upset flips")
+    p.add_argument("--bit", type=int, help="the bit of that byte, 0 to 7")
     p.set_defaults(func=cmd_inject)
     p = sub.add_parser("clear", help=cmd_clear.__doc__)
     p.add_argument("vehicle")

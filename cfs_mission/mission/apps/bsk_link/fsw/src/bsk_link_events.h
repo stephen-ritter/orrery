@@ -57,5 +57,6 @@
 #define BSK_LINK_PAYLOAD_STATE_INF_EID   52 /* basilisk payload and storage state   */
 #define BSK_LINK_PAYLOAD_COMMAND_INF_EID 53 /* payload command forwarded            */
 #define BSK_LINK_MODULE_TELEMETRY_INF_EID 54 /* basilisk [[modules]] output values */
+#define BSK_LINK_SIM_UPSET_EID           55 /* instructor memory upset in a table    */
 
 #endif /* BSK_LINK_EVENTS_H */

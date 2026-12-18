@@ -5910,7 +5910,7 @@
     },
     "FaultAction": {
       "additionalProperties": false,
-      "description": "Inject a fault: ``kind = \"fault\"``.\n\nAttributes:\n    vehicle: Spacecraft name.\n    component: Component as the scenario names it (``rw1``, ``imu``, ``battery``, ``fsw``).\n    fault: Fault the component takes (``fail``, ``bias``, ``dropout``, ...).\n    value: Fault size in the fault's unit: one number, or three for a vector reading.\n    app: cFS app for ``app_kill``.",
+      "description": "Inject a fault: ``kind = \"fault\"``.\n\nAttributes:\n    vehicle: Spacecraft name.\n    component: Component as the scenario names it (``rw1``, ``imu``, ``battery``, ``fsw``).\n    fault: Fault the component takes (``fail``, ``bias``, ``dropout``, ...).\n    value: Fault size in the fault's unit: one number, or three for a vector reading.\n    app: cFS app for ``app_kill``.\n    table: Table a ``memory_upset`` flips a bit of, as ``APP.Name``.\n    offset: Byte of the table a ``memory_upset`` flips.\n    bit: Bit of that byte, 0 to 7.",
       "properties": {
         "kind": {
           "const": "fault",
@@ -5964,6 +5964,45 @@
           "default": null,
           "title": "App",
           "x-doc": "cFS app for ``app_kill``."
+        },
+        "table": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table",
+          "x-doc": "Table a ``memory_upset`` flips a bit of, as ``APP.Name``."
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Offset",
+          "x-doc": "Byte of the table a ``memory_upset`` flips."
+        },
+        "bit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bit",
+          "x-doc": "Bit of that byte, 0 to 7."
         }
       },
       "required": [
@@ -6394,6 +6433,72 @@
       "title": "BrownoutObjective",
       "type": "object",
       "x-summary": "The PDU's undervoltage cutoff trips no more often than allowed: ``kind = \"brownout\"``."
+    },
+    "ChecksumObjective": {
+      "additionalProperties": false,
+      "description": "CS reports no checksum failure past a deadline after an event: ``kind = \"checksum\"``.\n\nMet when the last CS checksum failure the onboard log holds comes no later than\n``within_s`` after ``after_event`` fires; a run whose memory never fails its checksum\nmeets it too.\n\nAttributes:\n    after_event: The ``[[events]]`` id the clock starts from, usually the upset.\n    within_s: Simulated seconds allowed to restore the memory CS checksums.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "vehicle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vehicle"
+        },
+        "weight": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "checksum",
+          "default": "checksum",
+          "title": "Kind",
+          "type": "string"
+        },
+        "after_event": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "After Event",
+          "type": "string",
+          "x-doc": "The ``[[events]]`` id the clock starts from, usually the upset."
+        },
+        "within_s": {
+          "exclusiveMinimum": 0,
+          "title": "Within S",
+          "type": "number",
+          "x-doc": "Simulated seconds allowed to restore the memory CS checksums."
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "after_event",
+        "within_s"
+      ],
+      "title": "ChecksumObjective",
+      "type": "object",
+      "x-summary": "CS reports no checksum failure past a deadline after an event: ``kind = \"checksum\"``."
     },
     "CommandsObjective": {
       "additionalProperties": false,
@@ -7507,6 +7612,7 @@
         "discriminator": {
           "mapping": {
             "brownout": "#/$defs/BrownoutObjective",
+            "checksum": "#/$defs/ChecksumObjective",
             "commands": "#/$defs/CommandsObjective",
             "downlink": "#/$defs/DownlinkObjective",
             "duty": "#/$defs/DutyObjective",
@@ -7549,6 +7655,9 @@
           },
           {
             "$ref": "#/$defs/PointedCollectionObjective"
+          },
+          {
+            "$ref": "#/$defs/ChecksumObjective"
           }
         ]
       },

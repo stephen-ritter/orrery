@@ -35,6 +35,12 @@ own target name. Each target's limits (`cmd_tlm/<target>_tlm_limits.txt`, from
 a Ruby twin for COSMOS's Ruby parser), from `registry/commands.toml` and
 `codegen/emit_commands.py`. The same registry marks commands `HAZARDOUS`.
 
+The reference defs carry every app a scenario can start, MM, MD and CS among them; a
+run's defs keep the apps its vehicle runs. `procedures/memory_inspect.py` reads a table
+through MM on a vehicle with `[memory.<vehicle>]`: it takes the table's address from
+`CFE_TBL_REG_TLM`, peeks it a word at a time and names the bits that differ from the
+build default.
+
 The Python interface constructor takes `(hostname, write_port, read_port,
 write_timeout, read_timeout, ...)`, not the Ruby order; an extra positional
 argument lands on `protocol_type` and the interface crash-loops.

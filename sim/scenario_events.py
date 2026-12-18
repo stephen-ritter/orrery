@@ -49,6 +49,9 @@ class FaultAction(_Strict):
         fault: Fault the component takes (``fail``, ``bias``, ``dropout``, ...).
         value: Fault size in the fault's unit: one number, or three for a vector reading.
         app: cFS app for ``app_kill``.
+        table: Table a ``memory_upset`` flips a bit of, as ``APP.Name``.
+        offset: Byte of the table a ``memory_upset`` flips.
+        bit: Bit of that byte, 0 to 7.
     """
 
     kind: Literal["fault"] = "fault"
@@ -57,6 +60,9 @@ class FaultAction(_Strict):
     fault: str
     value: float | list[float] | None = None
     app: str | None = None
+    table: str | None = None
+    offset: int | None = None
+    bit: int | None = None
 
 
 class ClearAction(_Strict):

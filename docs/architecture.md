@@ -148,14 +148,14 @@ target is refused naming the valid ones.
 | PDU switch | `stuck`, `stuck_on` |
 | payload instrument | `stuck_off` |
 | payload storage | `partition_fail` |
-| fsw | `app_kill`, `processor_reset`, `power_on_reset` |
+| fsw | `app_kill`, `processor_reset`, `power_on_reset`, `memory_upset` |
 
 Wheel, sun sensor, magnetometer and battery faults use Basilisk's own fault
 states; sensor bias, noise and dropout apply where orrery packs the sensor
 frame; a stuck thruster overrides the burn the flight software commands.
-`fsw app_kill` has `bsk_link` delete the app through cFE ES; `fsw
-processor_reset` and `fsw power_on_reset` make `control` restart the slot with
-that cFE reset type.
+`fsw app_kill` has `bsk_link` delete the app through cFE ES; `fsw memory_upset`
+has it flip one bit of a table's active buffer; `fsw processor_reset` and `fsw
+power_on_reset` make `control` restart the slot with that cFE reset type.
 
 A scenario's `[[events]]` (`sim/scenario_events.py`) schedule the same commands
 at a simulated time or on a condition, plus `uplink` (a command packet with its
@@ -360,6 +360,43 @@ reboots on the same workspace, started by its flight computer.
 processor_reset` and `fsw power_on_reset` reset the core, keeping or clearing
 the CDS. `lesson_health_safety` kills obc_hk, eps, HS itself and gs_tcp in turn.
 
+### Memory management
+
+A vehicle with `[memory.<vehicle>]` (`sim/memory.py`) runs NASA MM, MD and CS.
+MM peeks, pokes, loads, fills and dumps memory for the ground; MD samples up to
+four dwell tables of addresses into `MD_DWELL_TLM`, which the ground loads at run
+time. CS checksums the cFE core's code and each table the section names
+(`tables`, the FCS, tick_sch and gs_tcp tables by default; `core = false` drops the
+core), finding each table by name every pass. tick_sch sends CS a background cycle
+once a simulated second, and each cycle checksums 256 KiB. CS compares every
+checksum with the first it computed: a change sends `Checksum Failure` (error
+event) and counts in `CS_HK_TLM` `TABLES_CSERR_COUNTER` or `CFE_CORE_CSERR_COUNTER`,
+at every pass until the memory matches again. Loading a table with new contents
+is a miscompare too, until the ground sends `CS_RECOMPUTE_BASELINE_TABLE`, so the
+apps run only where a scenario asks for them. CS's events can feed LC
+watchpoints like any other telemetry.
+
+pc-linux bounds what CS covers. The PSP has no kernel text segment, so the OS
+code checksum is off; OSAL's loader reports no module addresses, so CS's app
+table is empty; and the PSP maps EEPROM where it likes, so CS's EEPROM and
+memory tables are empty and the ground fills them with addresses it reads from
+the running core. The PSP's `ram_direct` module gives MM its RAM access
+(`default_pspconfig.cmake`). MM checks addresses against the PSP's RAM range, which on
+pc-linux is the whole address space, so it refuses none: the ground takes addresses
+from telemetry such as the table registry (`CFE_TBL_SEND_REGISTRY`).
+
+`inject <vehicle> fsw memory_upset --table FCS.Limits --offset 5 --bit 0` flips
+one bit of the table's active buffer through bsk_link, as a single-event upset
+in the memory that holds it. Table services and the owning app do not notice;
+the app reads the changed value at once, and CS reports the table at its next
+pass. A reload from the table's file (`CFE_TBL_CMD` `LoadCmd`, `ValidateCmd`,
+`ActivateCmd`) restores the contents CS took at boot, and so does a processor
+reset, which restores a critical table from the copy cFE wrote to the CDS at its
+last activation. The upset models a bit flip in table memory, not
+in code, registers or the EDAC that would correct it on hardware.
+`lesson_memory_upset` flips a bit of FCS.Limits and grades the reload with a
+`checksum` objective.
+
 ### Power and thermal
 
 A scenario's `[pdu.<vehicle>]` puts the vehicle's loads on named switches of a
@@ -552,6 +589,7 @@ runs one without the browser.
 | `load_shed`, `power_up`, `heater_control` | power and heater operations | |
 | `playback` | closes recorder files and plays them back over CFDP | |
 | `collect`, `downlink_products` | payload collection and product downlink | |
+| `memory_inspect` | reads a table with `MM_PEEK`, names bits that differ from the build default, optionally reloads it | `MEM_TABLE`, `MEM_REPAIR=1` |
 
 ### Critical commands
 
@@ -571,6 +609,8 @@ to do, until telemetry shows the needed state.
 | `EPS_SWITCH` `ACTION` `OFF` on an essential switch | | `EPS_HK_TLM` `ARMED_SWITCH` names it |
 | `CFE_ES_RESTART`, `CFE_ES_RESTART_APP`, `CFE_ES_STOP_APP` | yes | |
 | `CFE_ES_DELETE_CDS`, `CFE_TBL_DELETE_CDS`, `CFE_TBL_ACTIVATE`, `LC_SET_LC_STATE` | yes | |
+| `MM_POKE`, `MM_LOAD_MEM_WID`, `MM_LOAD_MEM_FROM_FILE`, `MM_FILL_MEM` | yes | |
+| `CS_CMD` `DisableAllCSCmd`, `DisableCfeCoreCmd`, `RecomputeBaselineCfeCoreCmd`; `CS_RECOMPUTE_BASELINE_TABLE` | yes | |
 
 Two inhibits are onboard as well, so a stored sequence or an `[[events]]` uplink
 meets them too. `fcs` accepts `FCS_BURN` only after `FCS_CMD` `PropArmCmd`, and

@@ -58,6 +58,19 @@
 #define BSK_LINK_SIM_FAULT_TOPIC      "SIM_FAULT"
 #define BSK_LINK_SIM_FAULT_NAME_BYTES 20
 
+/** Instructor memory upset (ingress): flips one bit of a table's active buffer. */
+#define BSK_LINK_SIM_UPSET_TOPIC      "SIM_UPSET"
+#define BSK_LINK_SIM_UPSET_NAME_BYTES 40
+
+/** SIM_UPSET payload, little-endian: the table's full name, NUL-padded, the byte and the bit. */
+typedef struct
+{
+    char   Table[BSK_LINK_SIM_UPSET_NAME_BYTES];
+    uint32 Offset;
+    uint8  Bit;
+    uint8  Spare[3];
+} BSK_Link_SimUpset_t;
+
 /* Image bytes arrive on their own sensor-feed topic, sliced into chunks. */
 #define BSK_LINK_IMG_TOPIC      "IMG"
 #define BSK_LINK_IMG_SLICE_MAX  16384

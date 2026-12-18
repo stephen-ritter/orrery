@@ -28,6 +28,7 @@ from sim.module_telemetry import sampled_value
 from sim.objectives import (
     UNITS,
     BrownoutObjective,
+    ChecksumObjective,
     CommandsObjective,
     DownlinkObjective,
     DutyObjective,
@@ -54,6 +55,10 @@ _REJECT = re.compile(r"/GS_TCP \d+: (CMD REJECTED|uplink frame carried no ground
 _SAFE = re.compile(r"/FCS \d+: .*ENABLED->SAFE")
 #: The EPS event of one load shed (eps_events.h EPS_SHED_INF_EID).
 _SHED = re.compile(r"/EPS 11: (LOAD SHED: .*)$")
+#: A CS checksum failure (cs_utils.c, every ``*_MISCOMPARE_ERR_EID``) and what failed.
+_MISCOMPARE = re.compile(r"/CS \d+: Checksum Failure: (.+?), Expected")
+#: Any CS event: the vehicle runs CS.
+_CS = re.compile(r"/CS \d+: ")
 _EVS_TIME = re.compile(r"EVS Port\d+ \d{4}-(\d{3})-(\d\d):(\d\d):(\d\d(?:\.\d+)?) ")
 _DELIVERED = re.compile(
     r"CFDP file delivered to the ground: transaction (\d+:\d+) \(sim ([0-9.]+) s\)"
@@ -660,6 +665,38 @@ def _pointed_collection(
     )
 
 
+def _checksum(objective: ChecksumObjective, vehicle: str, evidence: Evidence) -> dict[str, Any]:
+    target = f"clean within {_fmt(objective.within_s)} s of {objective.after_event}"
+    lines = evidence.onboard.get(vehicle) or []
+    if not any(_CS.search(line) for line in lines):
+        why = f"{vehicle} logged no CS events: the scenario declares no [memory.{vehicle}]"
+        return _result(objective, vehicle, "no data", target=target, evidence=[why])
+    fired = evidence.fired_s(objective.after_event)
+    if fired is None:
+        why = f"event {objective.after_event!r} never fired"
+        return _result(objective, vehicle, "no data", target=target, evidence=[why])
+    deadline = fired + objective.within_s
+    failures = [
+        (t, match.group(1))
+        for line in lines
+        if (match := _MISCOMPARE.search(line)) is not None
+        and (t := _onboard_time(line, evidence.time_origin_s)) is not None
+    ]
+    late = [(t, what) for t, what in failures if t > deadline]
+    last = max((t for t, _ in failures), default=None)
+    return _result(
+        objective,
+        vehicle,
+        "missed" if late else "met",
+        measured=None if last is None else last - fired,
+        unit="s",
+        target=target,
+        decided_s=late[0][0] if late else (last if last is not None else evidence.end_s),
+        evidence=[f"{len(failures)} checksum failures, {len(late)} after t={_fmt(deadline)} s"]
+        + [f"t={_fmt(t)} s: checksum failure in {what}" for t, what in (late or failures)[-4:]],
+    )
+
+
 _JUDGES: dict[type, Callable[[Any, str, Evidence], dict[str, Any]]] = {
     LimitObjective: _limit,
     HoldObjective: _hold,
@@ -671,6 +708,7 @@ _JUDGES: dict[type, Callable[[Any, str, Evidence], dict[str, Any]]] = {
     LoadShedObjective: _load_shed,
     DutyObjective: _duty,
     PointedCollectionObjective: _pointed_collection,
+    ChecksumObjective: _checksum,
 }
 
 

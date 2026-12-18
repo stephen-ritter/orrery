@@ -212,6 +212,7 @@ says what the trainee must achieve. Lessons in `sim/scenarios/`:
 | `lesson_lunar_delay` | Commanding across the light-time delay at lunar distance |
 | `lesson_health_safety` | HS restarting hung apps and resetting the processor when they stop responding |
 | `lesson_propulsion` | Arming propulsion before a burn |
+| `lesson_memory_upset` | A bit flip in a flight table: CS miscompares, MM inspection, table reload |
 | `fault_protection_overspeed`, `module_telemetry` | LC fault protection; telemetry from any Basilisk module |
 
 ### Grading and debrief
@@ -230,7 +231,8 @@ flowchart LR
   threshold for long enough (`hold`), or back under it soon enough after a
   named event (`recover`), optionally counting only time in a pointing mode;
   safe-mode entries, rejected ground commands, brownouts and load sheds; files
-  downlinked; switch duty; collection only while pointed. Quantities include
+  downlinked; switch duty; collection only while pointed; CS checksum failures
+  ended soon enough after an event. Quantities include
   any value from module telemetry. Each has a weight or `required = true`
   ([reference](docs/adding_a_scenario.md#lessons-events-and-objectives)).
 - **Grade.** Computed from the record alone and stored in `report.json`.
@@ -264,6 +266,7 @@ needs them (`registry/apps.toml`).
 | `cf` | NASA | CFDP file transfer |
 | `ds`, `fm`, `hk` | NASA | Data storage, file manager, housekeeping packets |
 | `hs` | NASA | Health and safety: restarts a hung app or resets the processor, services the watchdog, reports CPU load |
+| `mm`, `md`, `cs` | NASA | Memory peek, poke, load and dump; memory dwell packets; background checksums of the cFE core and tables (`[memory.<vehicle>]`) |
 
 FCS gains, limits and momentum settings, the downlink filter and the shed
 table are cFE tables with per-spacecraft defaults from the scenario. Operators
@@ -274,7 +277,8 @@ touch the network.
 
 Critical commands (`registry/commands.toml`) need confirmation in COSMOS: burns,
 the propulsion arm, safe mode, resets, app stops and restarts, fault-protection
-changes, table activation and deleting stored data. Two carry an onboard inhibit
+changes, table activation, deleting stored data, memory writes and turning
+off or rebaselining checksums. Two carry an onboard inhibit
 as well. A burn needs `FCS_CMD PropArmCmd` first, and opening an essential power
 switch needs `EPS_SWITCH ACTION ARM` first. Each arm lasts a table-set time in
 simulated seconds and covers one command. COSMOS holds `FCS_BURN`, and the

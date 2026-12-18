@@ -49,3 +49,6 @@ set(PSP_CONFIG_DEBUG_LEVEL 1)
 #
 set(PSP_CONFIG_CF_VIRTUAL_MAPPING "./cf")
 
+
+# MM reads and writes RAM by direct access; the default module refuses every access.
+set(PSP_CONFIG_RAM_DIRECT_MODE TRUE)

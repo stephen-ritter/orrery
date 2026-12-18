@@ -106,3 +106,48 @@ reason = "Deletes a table kept across resets"
 packet = "CFE_TBL_ACTIVATE"
 hazardous = true
 reason = "Puts a loaded table in force"
+
+# --- memory --------------------------------------------------------------------------------
+
+[[command]]
+packet = "MM_POKE"
+hazardous = true
+reason = "Writes flight computer memory"
+
+[[command]]
+packet = "MM_LOAD_MEM_WID"
+hazardous = true
+reason = "Writes flight computer memory"
+
+[[command]]
+packet = "MM_LOAD_MEM_FROM_FILE"
+hazardous = true
+reason = "Writes flight computer memory from a file"
+
+[[command]]
+packet = "MM_FILL_MEM"
+hazardous = true
+reason = "Overwrites a block of flight computer memory"
+
+[[command]]
+packet = "CS_CMD"
+function = "DisableAllCSCmd"
+hazardous = true
+reason = "Stops every onboard checksum, so memory upsets go unreported"
+
+[[command]]
+packet = "CS_CMD"
+function = "DisableCfeCoreCmd"
+hazardous = true
+reason = "Stops checksumming the cFE core, so upsets in it go unreported"
+
+[[command]]
+packet = "CS_CMD"
+function = "RecomputeBaselineCfeCoreCmd"
+hazardous = true
+reason = "Accepts the cFE core as it is now, upsets included"
+
+[[command]]
+packet = "CS_RECOMPUTE_BASELINE_TABLE"
+hazardous = true
+reason = "Accepts a table as it is now, upsets included"
