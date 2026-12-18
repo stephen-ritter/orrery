@@ -7,6 +7,7 @@ import type { SlotRow } from '@/api/types'
 import { useToasts } from '@/stores/toasts'
 
 const REFRESH_MS = 5000
+const host = window.location.hostname
 
 const toasts = useToasts()
 const rows = ref<SlotRow[] | null>(null)
@@ -109,8 +110,9 @@ onBeforeUnmount(() => window.clearInterval(timer))
         </tbody>
       </table>
       <p class="small faint">
-        Ports are on the host that runs orrery's link and world services. A run keeps its slots until it ends; a
-        reservation from the Fly dialog lapses after 30 minutes unless the run starts.
+        Ports are on the host that runs orrery's link and world services, usually the one this page came from:
+        <code>{{ host }}</code>. A run keeps its slots until it ends, and a scenario gets the same slots next time
+        when they are free. A Fly dialog holds its slots while it is open.
       </p>
     </section>
   </div>

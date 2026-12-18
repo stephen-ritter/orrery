@@ -72,8 +72,10 @@ its `ORRERY_FSW_SLOTS`; the default deployment offers 24 slots, 12 on each of
 flies in slot `base + n` and uses the ports `sim/fleet.py` assigns to that slot.
 The world takes `base` as `--port-base`. The Fly dialog reserves the block
 (`POST /api/reservations`) before the run starts, so the COSMOS plugin it offers
-carries the run's ports; a launch without a reservation takes the first free block.
-A reservation lapses after 30 minutes, and a run holds its block until it ends.
+carries the run's ports; a launch without a reservation takes a free block too. A
+scenario gets the block it had last when that block is free, so a COSMOS set up for
+it keeps its ports. A reservation lapses 30 minutes after it was made or last renewed
+(the open Fly dialog renews it), and a run holds its block until it ends.
 `GET /api/ports` lists every slot with its ports and what holds it.
 
 cFS cores share a container safely: OSAL names message queues by process id,

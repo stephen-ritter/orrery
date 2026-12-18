@@ -32,6 +32,20 @@ const downloading = ref(false)
 /** The flight slots held for this flight; their ports are the ones COSMOS dials. */
 const reservation = ref<Reservation | null>(null)
 const reserving = ref(false)
+/** Renew the hold well inside its 30 minutes while the dialog stays open. */
+const RENEW_MS = 5 * 60 * 1000
+let renewing = 0
+watch(reservation, (held) => {
+  window.clearInterval(renewing)
+  if (!held) return
+  renewing = window.setInterval(async () => {
+    try {
+      if (reservation.value?.id === held.id) reservation.value = await api.renew(held.id)
+    } catch {
+      if (reservation.value?.id === held.id) reservation.value = null
+    }
+  }, RENEW_MS)
+})
 
 /** A firmware build started from this dialog, and the text it builds. */
 const build = ref<FirmwareBuild | null>(null)
@@ -100,15 +114,6 @@ const buildBlocked = computed(() => editor.plan?.vehicles.some((v) => v.status =
 /** Every spacecraft has firmware for this text: the plan says so, or this dialog just built it. */
 /** Slots held and firmware built: the plugin can be downloaded and the run can fly. */
 const prepared = computed(() => !!reservation.value && firmwareReady.value)
-const heldUntil = computed(() =>
-  reservation.value
-    ? new Date(reservation.value.expires * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : '',
-)
-const slotRange = computed(() => {
-  const [first, last] = reservation.value?.slots ?? [0, 0]
-  return first === last ? `Slot ${first}` : `Slots ${first}–${last}`
-})
 
 /** Hold slots for the scenario, then build any firmware it lacks. */
 async function prepare(): Promise<void> {
@@ -126,6 +131,7 @@ async function prepare(): Promise<void> {
 }
 
 function releaseSlots(): void {
+  window.clearInterval(renewing)
   const held = reservation.value
   reservation.value = null
   if (held) void api.release(held.id).catch(() => undefined)
@@ -329,8 +335,8 @@ async function launch(): Promise<void> {
       <section class="step">
         <h3><span class="num">1</span>Prepare the flight</h3>
         <p class="hint faint">
-          Holds flight slots, which fix the ground ports COSMOS dials, and builds any flight software the scenario
-          lacks.
+          Sets aside the ground ports this flight uses, and builds any flight software the scenario lacks. A
+          scenario gets the ports it had last time when they are free.
         </p>
         <FirmwarePanel
           :plan="editor.plan"
@@ -343,7 +349,7 @@ async function launch(): Promise<void> {
         />
         <div class="step-action">
           <p v-if="prepared" class="done">
-            <CircleCheck />Ready. {{ slotRange }} held until {{ heldUntil }}.
+            <CircleCheck />Ready. The ports below are held for this flight while this dialog is open.
           </p>
           <template v-else-if="building">
             <p class="faint"><LoaderCircle class="spin" />Building: a first build takes a few minutes.</p>
@@ -354,9 +360,7 @@ async function launch(): Promise<void> {
               :disabled="reserving || buildBlocked || blocked || !editor.plan || editor.planStale"
               @click="prepare"
             >
-              <LoaderCircle v-if="reserving" class="spin" /><Hammer v-else />{{
-                needsBuild ? 'Reserve slots and build' : 'Reserve slots'
-              }}
+              <LoaderCircle v-if="reserving" class="spin" /><Hammer v-else />Prepare
             </button>
             <p v-if="buildBlocked" class="faint">A spacecraft is blocked: fix the scenario first.</p>
           </template>
@@ -366,7 +370,7 @@ async function launch(): Promise<void> {
 
       <section class="step" :class="{ waiting: !prepared }">
         <h3><span class="num">2</span>Install the COSMOS plugin</h3>
-        <PortsTable v-if="reservation" :rows="reservation.vehicles" :truth="cosmosTruth" />
+        <PortsTable v-if="reservation" :rows="reservation.vehicles" :truth="cosmosTruth" hide-slot />
         <p class="hint faint">
           The zip holds the plugin, the CFDP setup and a README with the install steps and the ports COSMOS dials.
           Set the plugin's <code>ground_host</code> to where your COSMOS reaches orrery when you install it. Skip this

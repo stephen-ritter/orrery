@@ -57,6 +57,33 @@ def test_a_reservation_lapses_and_a_claim_must_match_it() -> None:
         book.claim(late.id, "pair_ops", PAIR)
 
 
+def test_a_scenario_gets_its_last_block_back_when_it_is_free() -> None:
+    """Ports stay the same from one flight to the next unless another run holds them."""
+    book = SlotBook()
+    first = book.reserve("pair_ops", PAIR, range(8), [Block(0, ("x",))])
+    assert first.block.base == 1
+    book.claim(first.id, "pair_ops", PAIR)
+    again = book.reserve("pair_ops", PAIR, range(8), [], prefer=book.recent["pair_ops"])
+    assert again.block.base == 1, "slot 0 is free but the scenario flew in 1-2"
+    book.release(again.id)
+    taken = book.reserve("pair_ops", PAIR, range(8), [Block(2, ("y",))], prefer=1)
+    assert taken.block.base == 0, "slot 2 is taken, so the lowest free block fits"
+
+
+def test_renewing_keeps_a_reservation_past_its_first_half_hour() -> None:
+    """An open Fly dialog renews its hold; a lapsed one cannot be renewed."""
+    clock = Clock()
+    book = SlotBook(clock)
+    held = book.reserve("pair_ops", PAIR, range(4), [])
+    clock.now += 1700
+    book.renew(held.id)
+    clock.now += 1700
+    assert [r.id for r in book.reservations()] == [held.id]
+    clock.now += 1900
+    with pytest.raises(UnknownReservation):
+        book.renew(held.id)
+
+
 def test_the_slot_table_names_what_holds_each_slot() -> None:
     """Free, reserved and flying slots each carry their ground ports."""
     book = SlotBook()
@@ -103,6 +130,21 @@ def test_a_run_flies_in_its_reserved_slots(tmp_path: Path) -> None:
         assert client.delete(f"/api/reservations/{first.json()['id']}").status_code == 204
         states = [r["state"] for r in client.get("/api/ports").json()["slots"]]
         assert states == ["free"] * 4, states
+
+
+def test_a_scenario_flies_again_in_the_slots_it_last_flew_in(tmp_path: Path) -> None:
+    """The second flight of a scenario reserves its first flight's block, even after release."""
+    with _app(tmp_path, FakeBackend()) as client:
+        other = client.post("/api/reservations", json={"stem": "other", "vehicles": ["solo"]})
+        run = client.post("/api/runs", json=_body()).json()
+        _wait_status(client, run["id"], {"succeeded"})
+        client.delete(f"/api/reservations/{other.json()['id']}")
+        pair = {"stem": "pair_cam", "vehicles": ["chief", "deputy"]}
+        held = client.post("/api/reservations", json=pair).json()
+        assert held["base"] == run["slot_base"] == 1, (held, run["slot_base"])
+        renewed = client.put(f"/api/reservations/{held['id']}")
+        assert renewed.status_code == 200 and renewed.json()["expires"] >= held["expires"]
+        assert client.put("/api/reservations/nope").status_code == 404
 
 
 def test_a_run_without_a_reservation_takes_the_first_free_block(tmp_path: Path) -> None:

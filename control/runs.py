@@ -386,9 +386,12 @@ class RunManager:
     async def reserve(self, stem: str, vehicles: list[str]) -> Reservation:
         """Hold consecutive free flight slots for a scenario about to fly."""
         offered = await self.backend.slots()
+        prefer = self.slots.recent.get(stem)
+        if prefer is None:
+            prefer = next((r.slot_base for r in self.records() if r.stem == stem), None)
         try:
             return self.slots.reserve(
-                stem, vehicles, offered, [r.block for r in self.flying()], current_actor()
+                stem, vehicles, offered, [r.block for r in self.flying()], current_actor(), prefer
             )
         except NoSlots as exc:
             raise RunBusy(str(exc)) from exc

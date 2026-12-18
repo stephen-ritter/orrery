@@ -383,7 +383,9 @@ def create_app(
             raise HTTPException(502, f"control does not answer: {exc}") from exc
         return JSONResponse(answer.json(), status_code=answer.status_code)
 
-    @app.api_route("/api/reservations/{rest:path}", methods=["DELETE"], dependencies=[INSTRUCTOR])
+    @app.api_route(
+        "/api/reservations/{rest:path}", methods=["PUT", "DELETE"], dependencies=[INSTRUCTOR]
+    )
     async def release(request: Request, rest: str) -> Response:
         return await forward(request, f"/api/reservations/{rest}")
 

@@ -2,8 +2,10 @@
 
 A spacecraft's ports follow its slot (``sim/fleet.py``), so a run's block fixes the
 ground ports COSMOS dials. The Fly dialog reserves a block before the run starts, so the
-COSMOS plugin it offers carries the ports the run will use. Active runs hold their block
-until they end; a reservation nobody flies lapses after ``RESERVE_S``.
+COSMOS plugin it offers carries the ports the run will use. A scenario gets the block it
+had last when that block is free, so a COSMOS set up for it keeps working. Active runs
+hold their block until they end; a reservation nobody flies or renews lapses after
+``RESERVE_S``.
 """
 
 from __future__ import annotations
@@ -95,6 +97,8 @@ class SlotBook:
         """Start with no reservations; ``clock`` gives the time in seconds."""
         self.clock = clock
         self._held: dict[str, Reservation] = {}
+        #: Each scenario's most recent block base, preferred when it reserves again.
+        self.recent: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def reservations(self) -> list[Reservation]:
@@ -110,8 +114,12 @@ class SlotBook:
         offered: Iterable[int],
         flying: Iterable[Block],
         owner: str | None = None,
+        prefer: int | None = None,
     ) -> Reservation:
-        """Hold the lowest free block for ``vehicles`` among the ``offered`` slots."""
+        """Hold a free block for ``vehicles`` among the ``offered`` slots.
+
+        The block at ``prefer`` when it is free, else the lowest free block that fits.
+        """
         names = tuple(vehicles)
         if not names:
             raise NoSlots(f"{stem} names no spacecraft")
@@ -120,8 +128,11 @@ class SlotBook:
             taken = {s for b in flying for s in b.slots}
             taken |= {s for r in self._held.values() for s in r.block.slots}
             free = set(offered) - taken
+            starts = sorted(free)
+            if prefer is not None:
+                starts.insert(0, prefer)
             base = next(
-                (b for b in sorted(free) if all(b + i in free for i in range(len(names)))),
+                (b for b in starts if all(b + i in free for i in range(len(names)))),
                 None,
             )
             if base is None:
@@ -138,6 +149,19 @@ class SlotBook:
                 expires=self.clock() + RESERVE_S,
             )
             self._held[held.id] = held
+            self.recent[stem] = base
+            return held
+
+    def renew(self, reservation_id: str) -> Reservation:
+        """Hold a reservation's block for another ``RESERVE_S`` from now."""
+        with self._lock:
+            self._lapse()
+            held = self._held.get(reservation_id)
+            if held is None:
+                raise UnknownReservation(
+                    f"reservation {reservation_id} has lapsed or was released: prepare again"
+                )
+            held.expires = self.clock() + RESERVE_S
             return held
 
     def claim(self, reservation_id: str, stem: str, vehicles: Iterable[str]) -> Block:

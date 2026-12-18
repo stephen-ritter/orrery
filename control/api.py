@@ -33,6 +33,7 @@ from control.events import Channel, Event
 from control.frames import dump_frames, resolve_frame, store_frames
 from control.plan import PlanError, RunPlan, plan_scenario, summarize
 from control.runs import RunError, RunManager, RunOptions, read_flight_summary, strip_ansi
+from control.slots import UnknownReservation
 from control.track import (
     Follow,
     TrackData,
@@ -335,6 +336,14 @@ def create_app(
         if not STEM.match(body.stem):
             raise HTTPException(422, f"{body.stem!r} is not a scenario stem")
         return (await runs.reserve(body.stem, body.vehicles)).to_json()
+
+    @app.put("/api/reservations/{reservation_id}", dependencies=[INSTRUCTOR])
+    def renew(reservation_id: str) -> dict[str, Any]:
+        """Hold a reservation's slots for another 30 minutes."""
+        try:
+            return runs.slots.renew(reservation_id).to_json()
+        except UnknownReservation as exc:
+            raise HTTPException(404, str(exc)) from exc
 
     @app.delete("/api/reservations/{reservation_id}", status_code=204, dependencies=[INSTRUCTOR])
     def release(reservation_id: str) -> Response:

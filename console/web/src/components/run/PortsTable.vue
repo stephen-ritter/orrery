@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { GroundPorts } from '@/api/types'
 
 /** One spacecraft's row: its COSMOS target and the ground ports COSMOS dials. */
@@ -9,7 +10,8 @@ export interface PortRow {
   ports: Omit<GroundPorts, 'truth'> & { truth?: number }
 }
 
-defineProps<{ rows: PortRow[]; truth?: boolean }>()
+const props = defineProps<{ rows: PortRow[]; truth?: boolean; hideSlot?: boolean }>()
+const showSlot = computed(() => !props.hideSlot && props.rows.some((r) => r.slot !== undefined))
 </script>
 
 <template>
@@ -18,7 +20,7 @@ defineProps<{ rows: PortRow[]; truth?: boolean }>()
       <tr>
         <th>Spacecraft</th>
         <th>COSMOS target</th>
-        <th v-if="rows.some((r) => r.slot !== undefined)" class="num">Slot</th>
+        <th v-if="showSlot" class="num">Slot</th>
         <th class="num" title="COSMOS reads telemetry here">Downlink</th>
         <th class="num" title="COSMOS sends commands here">Uplink</th>
         <th class="num" title="COSMOS's CFDP engine for this spacecraft">CFDP</th>
@@ -29,7 +31,7 @@ defineProps<{ rows: PortRow[]; truth?: boolean }>()
       <tr v-for="r in rows" :key="r.name">
         <td class="mono">{{ r.name }}</td>
         <td class="mono strong">{{ r.target }}</td>
-        <td v-if="r.slot !== undefined" class="num mono faint">{{ r.slot }}</td>
+        <td v-if="showSlot" class="num mono faint">{{ r.slot }}</td>
         <td class="num mono">{{ r.ports.downlink }}</td>
         <td class="num mono">{{ r.ports.uplink }}</td>
         <td class="num mono">{{ r.ports.cfdp }}</td>

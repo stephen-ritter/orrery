@@ -174,6 +174,7 @@ export const api = {
   ) => request<RunRecord>('POST', '/api/runs', body),
   /** Hold consecutive flight slots, and so ground ports, for the scenario text's spacecraft. */
   reserve: (text: string, stem: string) => request<Reservation>('POST', '/api/reservations', { text, stem }),
+  renew: (id: string) => request<Reservation>('PUT', `/api/reservations/${enc(id)}`),
   release: (id: string) => request<void>('DELETE', `/api/reservations/${enc(id)}`),
   /** Every flight slot with its ground ports and what holds it. */
   ports: () => request<{ slots: SlotRow[] }>('GET', '/api/ports'),
