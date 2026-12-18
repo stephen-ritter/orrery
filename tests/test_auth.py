@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
 
 from auth.api import Auth, route_roles
-from auth.config import OidcSettings, parse_role_map
+from auth.config import ROLES, OidcSettings, parse_role_map
 from auth.tokens import KeySet, TokenError, Validator
 from control.api import create_app as control_app
 from control.backend import ServicesBackend
@@ -217,6 +217,7 @@ CONTROL = {
     ("GET", "/api/flights/{key}/track/path"): OBS,
     ("GET", "/api/system"): OBS,
     ("POST", "/api/system/reset"): ADM,
+    ("GET", "/api/auth/me"): ANY,
 }
 
 CONSOLE = {
@@ -241,6 +242,7 @@ CONSOLE = {
     ("GET", "/api/flights/{rest}"): ANY,
     ("GET", "/api/system"): ANY,
     ("POST", "/api/system/{rest}"): ADM,
+    ("GET", "/api/auth/me"): ANY,
 }
 
 ANONYMOUS = {("GET", "/api/auth/config")}
@@ -332,6 +334,21 @@ def test_the_auth_config_is_public(secured: TestClient) -> None:
     }
 
 
+def test_me_names_the_caller_and_the_roles_the_server_grants(secured: TestClient) -> None:
+    """The console reads its user's roles from the server, not from the token."""
+    me = secured.get("/api/auth/me", headers=_bearer(OBS)).json()
+    assert me == {"enabled": True, "actor": "ada via orrery-cli", "roles": ["observer"]}, me
+    assert secured.get("/api/auth/me").status_code == 401
+
+
+def test_me_with_sign_in_off_grants_every_role(tmp_path: Path) -> None:
+    """With no issuer, the console shows every action, as the APIs allow them all."""
+    with TestClient(_control(tmp_path, Auth(OidcSettings()))) as c:
+        me = c.get("/api/auth/me").json()
+    assert me["enabled"] is False and me["actor"] is None, me
+    assert set(me["roles"]) == set(ROLES), me
+
+
 def test_sign_in_off_leaves_every_route_open(tmp_path: Path) -> None:
     """With no issuer, the APIs answer without a token."""
     with TestClient(_control(tmp_path, Auth(OidcSettings()))) as c:
@@ -392,3 +409,18 @@ def test_the_clients_file_composites_match_the_role_table() -> None:
         "instructor": ["author", "observer"],
         "admin": ["instructor"],
     }
+
+
+def test_the_console_url_sets_its_redirects_and_keeps_other_fields() -> None:
+    """--console-url points sign-in and sign-out back at where browsers open the console."""
+    from auth.setup import console_urls
+
+    client = {"clientId": "orrery-console", "attributes": {"pkce.code.challenge.method": "S256"}}
+    updated = console_urls(client, ["https://orrery.example.org/", "http://localhost:5173"])
+    assert updated["redirectUris"] == ["https://orrery.example.org/*", "http://localhost:5173/*"]
+    assert updated["webOrigins"] == ["https://orrery.example.org", "http://localhost:5173"]
+    attributes = updated["attributes"]
+    assert attributes["pkce.code.challenge.method"] == "S256", attributes
+    assert attributes["post.logout.redirect.uris"] == (
+        "https://orrery.example.org/*##http://localhost:5173/*"
+    ), attributes

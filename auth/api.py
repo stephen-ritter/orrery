@@ -80,6 +80,14 @@ def install(app: FastAPI, settings: OidcSettings | None = None, auth: Auth | Non
             "cli_client": s.cli_client,
         }
 
+    @app.get("/api/auth/me", dependencies=[require(*ANY_ROLE)])
+    async def auth_me(request: Request) -> dict[str, Any]:
+        """The caller and the orrery roles the server grants it; every role with sign-in off."""
+        principal = await request.app.state.auth.principal(request)
+        if principal is None:
+            return {"enabled": False, "actor": None, "roles": list(ROLES)}
+        return {"enabled": True, "actor": principal.actor, "roles": sorted(principal.roles)}
+
     app.state.anonymous_routes = {("GET", "/api/auth/config")}
     return guard
 

@@ -163,6 +163,19 @@ def automation_client(admin: Admin, spec: str) -> str:
     return str(answer.get("value", ""))
 
 
+def console_urls(client: dict[str, Any], urls: list[str]) -> dict[str, Any]:
+    """Return the console client with its sign-in and sign-out redirects set to ``urls``."""
+    bases = [u.rstrip("/") for u in urls]
+    attributes = dict(client.get("attributes") or {})
+    attributes["post.logout.redirect.uris"] = "##".join(f"{b}/*" for b in bases)
+    return {
+        **client,
+        "redirectUris": [f"{b}/*" for b in bases],
+        "webOrigins": bases,
+        "attributes": attributes,
+    }
+
+
 def demo_users(admin: Admin) -> None:
     """Create one user per role, named for the role, with the role name as password."""
     for name, roles in DEMO_USERS.items():
@@ -195,6 +208,13 @@ def main(argv: list[str] | None = None) -> int:
         metavar="NAME:ROLE+ROLE[:SECRET]",
         help="a client-credentials client with these roles",
     )
+    ap.add_argument(
+        "--console-url",
+        action="append",
+        default=[],
+        metavar="URL",
+        help="where browsers open the console (repeatable); sets its redirect URIs",
+    )
     ap.add_argument("--demo-users", action="store_true", help="one user per role (development)")
     ap.add_argument("--wait", type=float, default=0, help="seconds to wait for Keycloak")
     args = ap.parse_args(argv)
@@ -213,6 +233,13 @@ def main(argv: list[str] | None = None) -> int:
             f"realm {args.realm}: {result.get('added', 0)} added,"
             f" {result.get('skipped', 0)} already there"
         )
+        if args.console_url:
+            console = admin.client("orrery-console")
+            if console is None:
+                raise SetupError("no orrery-console client after the import")
+            path = admin.realm_path(f"/clients/{console['id']}")
+            admin.call("PUT", path, console_urls(console, args.console_url))
+            print(f"client orrery-console: redirects to {', '.join(args.console_url)}")
         for spec in args.automation:
             secret = automation_client(admin, spec)
             print(f"client {spec.split(':')[0]}: secret {secret}")
