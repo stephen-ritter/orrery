@@ -163,69 +163,69 @@ def test_a_malformed_role_map_is_refused() -> None:
 
 # ---- every route's guard ---------------------------------------------------------------
 
-O, A, I, D = ("observer",), ("author",), ("instructor",), ("admin",)
+OBS, AUT, INS, ADM = ("observer",), ("author",), ("instructor",), ("admin",)
 ANY = ("observer", "trainee", "author", "instructor", "admin")
 
 CONTROL = {
     ("GET", "/api/health"): ANY,
-    ("GET", "/api/runs"): O,
-    ("POST", "/api/runs"): I,
-    ("GET", "/api/runs/{run_id}"): O,
-    ("POST", "/api/runs/{run_id}/stop"): I,
-    ("POST", "/api/runs/{run_id}/contact"): I,
-    ("POST", "/api/runs/{run_id}/crosslink"): I,
-    ("POST", "/api/runs/{run_id}/delay"): I,
-    ("POST", "/api/runs/{run_id}/inject"): I,
-    ("GET", "/api/runs/{run_id}/timeline"): O,
-    ("GET", "/api/runs/{run_id}/components"): O,
-    ("POST", "/api/runs/{run_id}/pause"): I,
-    ("POST", "/api/runs/{run_id}/resume"): I,
-    ("POST", "/api/runs/{run_id}/pace"): I,
-    ("DELETE", "/api/runs/{run_id}"): I,
-    ("GET", "/api/runs/{run_id}/events"): O,
-    ("GET", "/api/runs/{run_id}/scenario"): O,
-    ("GET", "/api/runs/{run_id}/frames"): O,
-    ("GET", "/api/runs/{run_id}/frames/{name}"): O,
-    ("GET", "/api/runs/{key}/track"): O,
-    ("GET", "/api/runs/{key}/track/rows"): O,
-    ("GET", "/api/runs/{key}/track/access"): O,
-    ("GET", "/api/runs/{key}/track/path"): O,
-    ("GET", "/api/slots/{slot}/log"): D,
-    ("GET", "/api/slots/{slot}/sha256"): D,
-    ("GET", "/api/slots/{slot}"): D,
-    ("POST", "/api/slots/{slot}/restart"): D,
-    ("GET", "/api/events"): O,
-    ("POST", "/api/plan"): A,
-    ("POST", "/api/builds"): D,
-    ("GET", "/api/flights"): O,
-    ("GET", "/api/flights/{name}/frames"): O,
-    ("GET", "/api/flights/{name}/frames/{frame}"): O,
-    ("GET", "/api/flights/{name}/log"): O,
-    ("GET", "/api/flights/{name}/report"): O,
-    ("GET", "/api/flights/{name}/grade"): I,
-    ("GET", "/api/flights/{name}/timeline"): O,
-    ("GET", "/api/flights/{name}/recorded"): O,
-    ("GET", "/api/flights/{key}/track"): O,
-    ("GET", "/api/flights/{key}/track/rows"): O,
-    ("GET", "/api/flights/{key}/track/access"): O,
-    ("GET", "/api/flights/{key}/track/path"): O,
-    ("GET", "/api/system"): D,
-    ("POST", "/api/system/reset"): D,
+    ("GET", "/api/runs"): OBS,
+    ("POST", "/api/runs"): INS,
+    ("GET", "/api/runs/{run_id}"): OBS,
+    ("POST", "/api/runs/{run_id}/stop"): INS,
+    ("POST", "/api/runs/{run_id}/contact"): INS,
+    ("POST", "/api/runs/{run_id}/crosslink"): INS,
+    ("POST", "/api/runs/{run_id}/delay"): INS,
+    ("POST", "/api/runs/{run_id}/inject"): INS,
+    ("GET", "/api/runs/{run_id}/timeline"): OBS,
+    ("GET", "/api/runs/{run_id}/components"): OBS,
+    ("POST", "/api/runs/{run_id}/pause"): INS,
+    ("POST", "/api/runs/{run_id}/resume"): INS,
+    ("POST", "/api/runs/{run_id}/pace"): INS,
+    ("DELETE", "/api/runs/{run_id}"): INS,
+    ("GET", "/api/runs/{run_id}/events"): OBS,
+    ("GET", "/api/runs/{run_id}/scenario"): OBS,
+    ("GET", "/api/runs/{run_id}/frames"): OBS,
+    ("GET", "/api/runs/{run_id}/frames/{name}"): OBS,
+    ("GET", "/api/runs/{key}/track"): OBS,
+    ("GET", "/api/runs/{key}/track/rows"): OBS,
+    ("GET", "/api/runs/{key}/track/access"): OBS,
+    ("GET", "/api/runs/{key}/track/path"): OBS,
+    ("GET", "/api/slots/{slot}/log"): ADM,
+    ("GET", "/api/slots/{slot}/sha256"): ADM,
+    ("GET", "/api/slots/{slot}"): ADM,
+    ("POST", "/api/slots/{slot}/restart"): ADM,
+    ("GET", "/api/events"): OBS,
+    ("POST", "/api/plan"): AUT,
+    ("POST", "/api/builds"): ADM,
+    ("GET", "/api/flights"): OBS,
+    ("GET", "/api/flights/{name}/frames"): OBS,
+    ("GET", "/api/flights/{name}/frames/{frame}"): OBS,
+    ("GET", "/api/flights/{name}/log"): OBS,
+    ("GET", "/api/flights/{name}/report"): OBS,
+    ("GET", "/api/flights/{name}/grade"): INS,
+    ("GET", "/api/flights/{name}/timeline"): OBS,
+    ("GET", "/api/flights/{name}/recorded"): OBS,
+    ("GET", "/api/flights/{key}/track"): OBS,
+    ("GET", "/api/flights/{key}/track/rows"): OBS,
+    ("GET", "/api/flights/{key}/track/access"): OBS,
+    ("GET", "/api/flights/{key}/track/path"): OBS,
+    ("GET", "/api/system"): OBS,
+    ("POST", "/api/system/reset"): ADM,
 }
 
 CONSOLE = {
     ("GET", "/api/health"): ANY,
     ("GET", "/api/schema"): ("observer", "author"),
     ("GET", "/api/registry"): ("observer", "author"),
-    ("GET", "/api/scenarios"): A,
-    ("GET", "/api/scenarios/{library}/{stem}"): A,
-    ("PUT", "/api/scenarios/{library}/{stem}"): A,
-    ("POST", "/api/scenarios"): A,
-    ("DELETE", "/api/scenarios/{library}/{stem}"): A,
-    ("POST", "/api/validate"): A,
-    ("POST", "/api/edit"): A,
-    ("POST", "/api/firmware/plan"): A,
-    ("POST", "/api/runs"): I,
+    ("GET", "/api/scenarios"): AUT,
+    ("GET", "/api/scenarios/{library}/{stem}"): AUT,
+    ("PUT", "/api/scenarios/{library}/{stem}"): AUT,
+    ("POST", "/api/scenarios"): AUT,
+    ("DELETE", "/api/scenarios/{library}/{stem}"): AUT,
+    ("POST", "/api/validate"): AUT,
+    ("POST", "/api/edit"): AUT,
+    ("POST", "/api/firmware/plan"): AUT,
+    ("POST", "/api/runs"): INS,
     ("GET", "/api/runs"): ANY,
     ("GET", "/api/runs/{rest}"): ANY,
     ("POST", "/api/runs/{rest}"): ANY,
@@ -233,8 +233,8 @@ CONSOLE = {
     ("GET", "/api/events"): ANY,
     ("GET", "/api/flights"): ANY,
     ("GET", "/api/flights/{rest}"): ANY,
-    ("GET", "/api/system"): D,
-    ("POST", "/api/system/{rest}"): D,
+    ("GET", "/api/system"): ANY,
+    ("POST", "/api/system/{rest}"): ADM,
 }
 
 ANONYMOUS = {("GET", "/api/auth/config")}
@@ -297,11 +297,11 @@ def test_a_request_without_a_token_is_401(secured: TestClient) -> None:
 
 def test_a_role_too_low_is_403_and_enough_is_admitted(secured: TestClient) -> None:
     """An observer reads runs but cannot inject; the refusal names the caller."""
-    assert secured.get("/api/runs", headers=_bearer(O)).status_code == 200
-    refused = secured.post("/api/runs/x/inject", json={}, headers=_bearer(O))
+    assert secured.get("/api/runs", headers=_bearer(OBS)).status_code == 200
+    refused = secured.post("/api/runs/x/inject", json={}, headers=_bearer(OBS))
     assert refused.status_code == 403, refused.text
     assert "ada via orrery-cli" in refused.json()["detail"]
-    assert secured.post("/api/system/reset", headers=_bearer(I)).status_code == 403
+    assert secured.post("/api/system/reset", headers=_bearer(INS)).status_code == 403
 
 
 def test_health_is_anonymous_only_from_loopback(tmp_path: Path) -> None:
@@ -311,7 +311,7 @@ def test_health_is_anonymous_only_from_loopback(tmp_path: Path) -> None:
         assert local.get("/api/health").status_code == 200
     with TestClient(app, client=("10.1.2.3", 50000)) as remote:
         assert remote.get("/api/health").status_code == 401
-        assert remote.get("/api/health", headers=_bearer(O)).status_code == 200
+        assert remote.get("/api/health", headers=_bearer(OBS)).status_code == 200
 
 
 def test_the_auth_config_is_public(secured: TestClient) -> None:
@@ -344,9 +344,10 @@ def test_the_console_passes_the_token_to_control(tmp_path: Path) -> None:
     from console.api import create_app
 
     upstream = httpx.AsyncClient(transport=httpx.MockTransport(handle), base_url="http://c")
-    app = create_app(console_settings(tmp_path), upstream, NoFirmware(), Auth(SETTINGS, _validator()))
+    guard = Auth(SETTINGS, _validator())
+    app = create_app(console_settings(tmp_path), upstream, NoFirmware(), guard)
     with TestClient(app) as c:
-        headers = _bearer(O)
+        headers = _bearer(OBS)
         assert c.get("/api/runs", headers=headers).status_code == 200
         assert c.get("/api/runs").status_code == 401
     assert seen == [headers["Authorization"]]

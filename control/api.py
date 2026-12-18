@@ -493,7 +493,7 @@ def create_app(
 
     # ---- system --------------------------------------------------------------------
 
-    @app.get("/api/system", dependencies=[ADMIN])
+    @app.get("/api/system", dependencies=[OBSERVER])
     async def system() -> dict[str, Any]:
         facts = await services.describe()
         active = runs.active()

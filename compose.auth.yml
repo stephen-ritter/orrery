@@ -1,0 +1,60 @@
+# Sign-in with a development Keycloak: the APIs then need a token.
+#   docker compose -f compose.yml -f compose.auth.yml up -d
+# keycloak-setup creates the `orrery` realm from auth/orrery-clients.json, one demo user per
+# role (password = name) and the client-credentials client orrery-automation (admin role,
+# secret orrery-dev-secret). Development only: every credential here is public.
+# For a site's own Keycloak, run scripts/keycloak_setup.sh and set ORRERY_OIDC_* instead.
+
+x-oidc: &oidc
+  ORRERY_OIDC_ISSUER: http://localhost:8180/realms/orrery
+  ORRERY_OIDC_INTERNAL_URL: http://keycloak:8080/realms/orrery
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    command:
+      - start-dev
+      - --hostname=http://localhost:8180
+      - --hostname-backchannel-dynamic=true
+      - --health-enabled=true
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8180:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  keycloak-setup:
+    image: orrery-app:dev
+    restart: "no"
+    command:
+      - python
+      - -m
+      - auth.setup
+      - --url=http://keycloak:8080
+      - --public-url=http://localhost:8180
+      - --realm=orrery
+      - --create-realm
+      - --demo-users
+      - --automation=orrery-automation:admin:orrery-dev-secret
+    environment:
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  control:
+    environment: *oidc
+    depends_on:
+      keycloak-setup:
+        condition: service_completed_successfully
+
+  console:
+    environment: *oidc
+    depends_on:
+      keycloak-setup:
+        condition: service_completed_successfully

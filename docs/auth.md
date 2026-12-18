@@ -1,0 +1,99 @@
+# Sign-in and roles
+
+orrery's control and console APIs accept OIDC bearer tokens from one issuer and admit
+each request by role. Keycloak is the reference provider; any OIDC provider that puts
+roles in the access token works. Sign-in protects orrery's own APIs and the CLI. COSMOS
+keeps its own sign-in, and the world's ZMQ ports and the link service's TCP ports are
+internal transports outside it.
+
+With `ORRERY_OIDC_ISSUER` unset, sign-in is off and every route is open; the services log
+a warning at start. Run with sign-in on wherever the ports are reachable by others.
+
+## Settings
+
+One set for every service, in the environment:
+
+| Setting | Default | Use |
+|---|---|---|
+| `ORRERY_OIDC_ISSUER` | none (sign-in off) | Issuer URL, realm included, e.g. `https://sso.example.org/realms/space-ops`. Tokens must carry exactly this `iss`. |
+| `ORRERY_OIDC_INTERNAL_URL` | the issuer | Where the services fetch discovery and keys when they cannot reach the issuer's public URL. |
+| `ORRERY_OIDC_AUDIENCE` | `orrery-api` | Audience every token must carry. |
+| `ORRERY_OIDC_ROLE_CLAIM` | `resource_access.orrery-api.roles` | Dotted path to the token's role list. |
+| `ORRERY_OIDC_ROLE_MAP` | none | `role=site-role,...`: read an orrery role from a site's own role name. |
+| `ORRERY_OIDC_CONSOLE_CLIENT` | `orrery-console` | Client id the web console signs in with. |
+| `ORRERY_OIDC_CLI_CLIENT` | `orrery-cli` | Client id `control login` uses. |
+
+`GET /api/auth/config` answers these, without a token, so clients find the issuer.
+`GET /api/health` answers without a token from loopback only, for Docker's health check.
+
+## Roles
+
+Client roles on the `orrery-api` client. Composites carry the inclusions, so a token
+lists every role it holds and each route checks one name.
+
+| Role | Includes | Can |
+|---|---|---|
+| `observer` | | Read runs, events, timelines, frames, flight records and system status. |
+| `trainee` | | Nothing in these APIs: trainees work in COSMOS. Assigned runs with truth filtered come with visibility control. |
+| `author` | | Read the registry and schema; list, edit, validate, plan and delete scenarios. |
+| `instructor` | `observer`, `author` | Start, stop and delete runs; pause, resume, pace; faults, notes, link and crosslink modes, delay, resync; grades. |
+| `admin` | `instructor` | Firmware builds, flight-computer slots and their logs, system reset. |
+
+Each route's role is in `tests/test_auth.py`; a route without a guard fails that test.
+The console checks the role for its own routes and passes the caller's token on to
+control, which checks again.
+
+## Grants
+
+- **People, command line:** device authorization grant on `orrery-cli` (public client).
+  `python -m control login` prints a URL and code to confirm in any browser, then keeps
+  the token in `~/.cache/orrery/tokens.json` (mode 600) and refreshes it;
+  `python -m control logout` forgets it.
+- **People, browser:** authorization code with PKCE on `orrery-console` (public client).
+- **Machines:** client credentials, one confidential client per automation, holding only
+  the roles it needs. The CLI and scripts read `ORRERY_CLIENT_ID` with either
+  `ORRERY_CLIENT_SECRET` or `ORRERY_CLIENT_KEY` (a PEM RSA key for `private_key_jwt`).
+- The password grant is not offered.
+
+Every client carries an audience mapper adding `orrery-api`; Keycloak does not add a
+resource server's audience on its own.
+
+The audit trail names the caller: instructor commands, pace changes and stops log
+`by <user> via <client>`, and a run's record keeps `started_by`.
+
+## A development Keycloak
+
+```bash
+docker compose -f compose.yml -f compose.auth.yml up -d
+python -m control login            # observer, trainee, author, instructor or admin; password = name
+ORRERY_CLIENT_ID=orrery-automation ORRERY_CLIENT_SECRET=orrery-dev-secret python -m control auth check
+```
+
+`compose.auth.yml` starts Keycloak on port 8180 and a one-shot `keycloak-setup` that
+creates the `orrery` realm, the demo users and the `orrery-automation` client. Every
+credential in it is public: development only.
+
+## A site's Keycloak
+
+```bash
+KEYCLOAK_ADMIN_PASSWORD=... scripts/keycloak_setup.sh --url https://sso.example.org --realm space-ops \
+    --automation nightly-campaign:instructor
+```
+
+The script imports `auth/orrery-clients.json` into the realm, skipping clients and roles
+that exist, creates any `--automation` client and prints its secret, then prints the
+`ORRERY_OIDC_*` settings. It signs in to Keycloak's master realm with an admin user
+(`KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD`) or an admin client
+(`KEYCLOAK_ADMIN_CLIENT`, `KEYCLOAK_ADMIN_SECRET`). Grant users the `orrery-api` roles
+directly or through the site's groups.
+
+To configure by hand, or for another provider, create:
+
+- a client `orrery-api` with the five roles above and their composites;
+- a public client `orrery-console` with the standard flow, PKCE `S256` and the console's
+  redirect URI;
+- a public client `orrery-cli` with the device grant;
+- an audience mapper adding `orrery-api` on each client that signs people or machines in.
+
+`python -m control auth check` reports the issuer, the device endpoint, the token's
+audience and roles, and whether a read succeeds.

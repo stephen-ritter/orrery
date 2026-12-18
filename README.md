@@ -83,6 +83,14 @@ scripts/compose.sh build      # after flight-software or EDS changes
 scripts/mission_build.sh      # compile the flight software with the firmware image's toolchain
 ```
 
+### Sign-in
+
+With `ORRERY_OIDC_ISSUER` unset the APIs are open: keep the ports on a trusted network.
+`compose.auth.yml` adds a development Keycloak and turns sign-in on; then
+`python -m control login` signs in from the terminal, and automation sets
+`ORRERY_CLIENT_ID` and `ORRERY_CLIENT_SECRET`. A site's own Keycloak and realm work
+the same way ([sign-in and roles](docs/auth.md)).
+
 ## Services
 
 `compose.yml` declares a fixed set of long-running services. Nothing in it
@@ -422,9 +430,10 @@ console's web checks. The live tiers need the Docker services.
 | `edslink/` | The mission EDS compiled to an EdsLib database and Python binding |
 | `cosmos_plugin/` | The reference COSMOS plugin; runs install one generated for their scenario |
 | `control/` | The control service and its terminal client |
+| `auth/` | Sign-in: token checks, route roles, CLI tokens, Keycloak realm setup and its clients file |
 | `console/` | The web console: FastAPI backend, Vue app in `console/web` |
 | `services/` | Agents inside the firmware, flight-computer, world, link and render services |
 | `scripts/` | Stack, build and check scripts |
-| `docs/` | [Architecture](docs/architecture.md), [your first mission](docs/your_first_mission.md), [adding a scenario](docs/adding_a_scenario.md), [adding a sensor](docs/adding_a_sensor.md), [adding a spacecraft](docs/adding_a_spacecraft.md), [what the scenario decides](docs/what_the_scenario_rules.md), [data provenance](docs/data_provenance.md), and the generated `ICD.xlsx` |
+| `docs/` | [Architecture](docs/architecture.md), [your first mission](docs/your_first_mission.md), [adding a scenario](docs/adding_a_scenario.md), [adding a sensor](docs/adding_a_sensor.md), [adding a spacecraft](docs/adding_a_spacecraft.md), [what the scenario decides](docs/what_the_scenario_rules.md), [data provenance](docs/data_provenance.md), [sign-in and roles](docs/auth.md), and the generated `ICD.xlsx` |
 | `tests/` | Offline tests |
 | `docker/` | Image recipes |

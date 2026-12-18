@@ -335,7 +335,7 @@ def create_app(
     async def flight_routes(request: Request, rest: str) -> Response:
         return await forward(request, f"/api/flights/{rest}")
 
-    @app.api_route("/api/system", methods=["GET"], dependencies=[ADMIN])
+    @app.api_route("/api/system", methods=["GET"], dependencies=[SIGNED_IN])
     async def system(request: Request) -> Response:
         return await forward(request, "/api/system")
 
