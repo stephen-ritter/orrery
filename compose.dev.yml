@@ -1,9 +1,9 @@
 # Run this checkout's Python code in the services without rebuilding their images:
-#   docker compose -f compose.yml -f compose.dev.yml up -d   (scripts/compose.sh adds COSMOS)
+#   docker compose -f compose.yml -f compose.dev.yml up -d   (or ORRERY_DEV=1 scripts/compose.sh)
 # Flight-software source changes need `docker compose build firmware`; EDS changes need
 # `docker compose build`, since every service image carries the EDS library.
 # The sibling ../bskforge checkout replaces the image's pinned bskforge for the
-# services that import it.
+# services that import it, so it must exist.
 x-dev-env: &dev-env
   PYTHONDONTWRITEBYTECODE: "1"
 

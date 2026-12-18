@@ -74,13 +74,14 @@ runs fly with no CFDP from COSMOS, and lessons that grade a downlinked file fail
 
 ### Development
 
-`scripts/compose.sh` runs `docker compose` with the workstation overlays:
-`compose.dev.yml`, which runs this checkout's Python and `../bskforge` without a
-rebuild, `compose.auth.yml` (see [sign-in](#sign-in)), and `compose.cosmos.yml`
-whenever COSMOS's network exists.
+`scripts/compose.sh` runs `docker compose` with `compose.auth.yml` (see
+[sign-in](#sign-in)) and, whenever COSMOS's network exists, `compose.cosmos.yml`.
+The services run the code built into their images. `ORRERY_DEV=1` adds
+`compose.dev.yml`, which runs this checkout's Python and a bskforge checkout at
+`../bskforge` without a rebuild.
 
 ```bash
-scripts/compose.sh up -d
+ORRERY_DEV=1 scripts/compose.sh up -d
 scripts/compose.sh build      # after flight-software or EDS changes
 scripts/mission_build.sh      # compile the flight software with the firmware image's toolchain
 ```
