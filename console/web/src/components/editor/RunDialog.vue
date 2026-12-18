@@ -126,21 +126,26 @@ async function launch(): Promise<void> {
       </div>
 
       <div class="row">
-        <div class="col">
+        <div class="col" :class="{ off: untilStopped }">
           <label class="label" for="run-duration">Duration</label>
           <div class="with-unit">
             <input
               id="run-duration"
-              v-model="duration"
+              :value="untilStopped ? '' : duration"
               class="input mono"
               :class="{ invalid: durationError }"
               :disabled="untilStopped"
+              :placeholder="untilStopped ? 'no end' : ''"
               inputmode="decimal"
+              @input="duration = ($event.target as HTMLInputElement).value"
             />
             <span class="unit">s sim</span>
           </div>
           <p class="hint faint">
-            {{ declared !== null ? `The scenario declares ${declared} s.` : 'The scenario declares no duration.' }}
+            <template v-if="untilStopped">The run flies until someone stops it.</template>
+            <template v-else>
+              {{ declared !== null ? `The scenario declares ${declared} s.` : 'The scenario declares no duration.' }}
+            </template>
           </p>
         </div>
         <label class="toggle">
@@ -240,6 +245,14 @@ async function launch(): Promise<void> {
 </template>
 
 <style scoped>
+.col.off .label,
+.col.off .unit {
+  color: var(--text-faint);
+}
+.col.off .input {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .form {
   display: flex;
   flex-direction: column;
