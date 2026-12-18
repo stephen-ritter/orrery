@@ -247,6 +247,9 @@ def test_control_restarts_the_core_with_the_reset_cfe_reports(
     }
 
     class World:
+        def of(self, _run_id: str) -> World:
+            return self
+
         async def events(self) -> bytes:
             return (json.dumps(record) + "\n").encode()
 
@@ -254,7 +257,7 @@ def test_control_restarts_the_core_with_the_reset_cfe_reports(
     backend.world = World()
     plan: Any = SimpleNamespace(vehicles=[SimpleNamespace(name="chief", slot=3)])
     flight: Any = SimpleNamespace(events_seen=0, computers={"chief": Computer()})
-    ctx: Any = SimpleNamespace(log=lambda *_args: None)
+    ctx: Any = SimpleNamespace(log=lambda *_args: None, record=SimpleNamespace(id="r1"))
     asyncio.run(backend._act_on_events(ctx, plan, flight))
     assert calls == [(3, *expected)], calls
 

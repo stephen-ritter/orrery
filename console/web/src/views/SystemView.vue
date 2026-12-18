@@ -104,15 +104,18 @@ onMounted(refresh)
         <div class="head">
           <h2>Flight slots</h2>
           <button
-            v-if="busySlots.length && !facts.active_run && session.can('admin')"
+            v-if="busySlots.length && !facts.active_runs.length && session.can('admin')"
             class="btn btn-danger btn-sm"
             @click="confirmReset = true"
           >
             <RotateCcw />Reset
           </button>
         </div>
-        <p v-if="facts.active_run" class="small">
-          Flying <RouterLink :to="`/runs/${facts.active_run.id}`">{{ facts.active_run.stem }}</RouterLink>.
+        <p v-if="facts.active_runs.length" class="small">
+          Flying
+          <template v-for="(r, i) in facts.active_runs" :key="r.id"
+            >{{ i ? ', ' : '' }}<RouterLink :to="`/runs/${r.id}`">{{ r.stem }}</RouterLink></template
+          >.
         </p>
         <table class="table">
           <tbody>
@@ -125,14 +128,14 @@ onMounted(refresh)
             </tr>
           </tbody>
         </table>
-        <p v-if="busySlots.length && !facts.active_run" class="faint small">
-          These cores belong to no active run. Reset stops them, the world and the renderer.
+        <p v-if="busySlots.length && !facts.active_runs.length" class="faint small">
+          These cores belong to no active run. Reset stops them, every world and every renderer.
         </p>
       </section>
     </div>
 
     <Modal :open="confirmReset" title="Reset the services" @close="confirmReset = false">
-      <p>Stop every core, the world and the renderer? The services keep running and flight records are kept.</p>
+      <p>Stop every core, world and renderer? The services keep running and flight records are kept.</p>
       <template #footer>
         <button class="btn" @click="confirmReset = false">Cancel</button>
         <button class="btn btn-danger" :disabled="resetting" @click="reset"><RotateCcw />Reset</button>

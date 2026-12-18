@@ -58,13 +58,22 @@ const who = computed(() => `${sessionState.actor ?? 'signed in'}: ${sessionState
       </RouterLink>
       <div class="rail-spacer" />
       <RouterLink
-        v-if="runs.active"
-        :to="`/runs/${runs.active.id}`"
+        v-if="runs.live.length === 1"
+        :to="`/runs/${runs.live[0].id}`"
         class="rail-live"
-        :title="`${runs.active.stem}: ${statusLabel(runs.active.status)}`"
+        :title="`${runs.live[0].stem}: ${statusLabel(runs.live[0].status)}`"
       >
         <span class="dot pulse" />
-        <span>{{ statusLabel(runs.active.status) }}</span>
+        <span>{{ statusLabel(runs.live[0].status) }}</span>
+      </RouterLink>
+      <RouterLink
+        v-else-if="runs.live.length > 1"
+        to="/runs"
+        class="rail-live"
+        :title="runs.live.map((r) => `${r.stem}: ${statusLabel(r.status)}`).join('\n')"
+      >
+        <span class="dot pulse" />
+        <span>{{ runs.live.length }} live</span>
       </RouterLink>
       <div v-if="sessionState.enabled" class="rail-link rail-user" :title="who" tabindex="0" :aria-label="who">
         <UserRound />

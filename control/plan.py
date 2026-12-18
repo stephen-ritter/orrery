@@ -116,7 +116,8 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
         raise PlanError(f"{path.name}: {exc}") from exc
     options = dict(WORLD_OPTIONS.get(path.stem, {}))
     if port_base:
-        options["port_base"] = str(port_base)
+        # The world places a lone spacecraft with --instance and a fleet with --port-base.
+        options["port_base" if len(vehicles) > 1 else "instance"] = str(port_base)
     return RunPlan(
         stem=path.stem,
         vehicles=vehicles,

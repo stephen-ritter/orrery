@@ -104,9 +104,9 @@ def test_control_is_refused_without_a_flying_world(tmp_path: Path) -> None:
 
     world = World(Settings(work=tmp_path, host="127.0.0.1", port=0))
     with pytest.raises(HttpError) as missing:
-        world.control({"kind": "pause"})
+        world.control("r1", {"kind": "pause"})
     assert missing.value.status == 404
-    world.run = Run(tmp_path, "pair_ops", [("chief", 0)])
+    world.runs["r1"] = Run(tmp_path, "pair_ops", [("chief", 0)])
     with pytest.raises(HttpError) as idle:
-        world.control({"kind": "pause"})
+        world.control("r1", {"kind": "pause"})
     assert idle.value.status == 409

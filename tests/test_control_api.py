@@ -1,4 +1,4 @@
-"""The control service's run lifecycle: start, events, frames, stop, one run at a time."""
+"""The control service's run lifecycle: start, events, frames, stop, runs side by side."""
 
 from __future__ import annotations
 
@@ -225,16 +225,25 @@ def test_a_run_until_stopped_has_no_duration(client: TestClient) -> None:
     assert started.json()["options"]["duration"] is None
 
 
-def test_one_run_at_a_time_and_stop_ends_it(tmp_path: Path) -> None:
-    """A second launch while one flies is refused; stop ends the first as stopped."""
+def test_runs_fly_side_by_side_until_the_slots_run_out(tmp_path: Path) -> None:
+    """Each run takes its own slots; a launch with no free block is refused; stop ends one."""
     with _app(tmp_path, FakeBackend(hold=True)) as client:
         first = client.post("/api/runs", json=_body()).json()
         _wait_status(client, first["id"], {"flying"})
         second = client.post("/api/runs", json=_body())
-        assert second.status_code == 409, second.text
+        assert second.status_code == 201, second.text
+        assert (first["slot_base"], second.json()["slot_base"]) == (0, 2)
+        _wait_status(client, second.json()["id"], {"flying"})
+        third = client.post("/api/runs", json=_body())
+        assert third.status_code == 409 and "consecutive free" in third.text, third.text
+        active = client.get("/api/system").json()["active_runs"]
+        assert {r["id"] for r in active} == {first["id"], second.json()["id"]}
         assert client.post("/api/system/reset").status_code == 409, "reset under a live run"
         client.post(f"/api/runs/{first['id']}/stop")
         assert _wait_status(client, first["id"], {"stopped"})["status"] == "stopped"
+        assert client.get(f"/api/runs/{second.json()['id']}").json()["status"] == "flying"
+        client.post(f"/api/runs/{second.json()['id']}/stop")
+        _wait_status(client, second.json()["id"], {"stopped"})
 
 
 def test_a_flying_world_blocks_a_launch(tmp_path: Path) -> None:

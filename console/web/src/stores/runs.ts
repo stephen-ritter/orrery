@@ -16,7 +16,8 @@ export const useRunsStore = defineStore('runs', () => {
   const loaded = ref(false)
   let source: Stream | null = null
 
-  const active = computed(() => runs.value.find((r) => isActive(r.status)) ?? null)
+  /** The runs in progress, newest first; several may fly at once. */
+  const live = computed(() => runs.value.filter((r) => isActive(r.status)))
 
   function upsert(record: RunRecord): void {
     const index = runs.value.findIndex((r) => r.id === record.id)
@@ -45,5 +46,5 @@ export const useRunsStore = defineStore('runs', () => {
     })
   }
 
-  return { runs, loaded, active, upsert, refresh, follow }
+  return { runs, loaded, live, upsert, refresh, follow }
 })

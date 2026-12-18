@@ -106,8 +106,12 @@ class ServicesBackend:
             health = await self.world.health()
         except AgentError as exc:
             raise RunError(f"the world service does not answer: {exc}") from exc
-        if health.get("flying"):
-            raise RunBusy("the world is flying a run control did not start; reset the services")
+        strays = [run_id for run_id in health.get("flying") or [] if run_id not in self._flights]
+        if strays:
+            raise RunBusy(
+                f"the world is flying runs control did not start ({', '.join(strays)});"
+                " reset the services"
+            )
         if not await self.fleet.discover():
             raise RunError(
                 "no flight computer answers: " + "; ".join(self.fleet.unreachable.values())
@@ -150,13 +154,13 @@ class ServicesBackend:
         }
 
     async def reset(self) -> tuple[int, str]:
-        """Return every service to idle: stop the world, every core and the renderer."""
+        """Return every service to idle: stop every world, link, core and renderer."""
         notes: list[str] = []
         with contextlib.suppress(AgentError):
-            await self.world.stop()
-            notes.append("world stopped")
+            await self.world.reset()
+            notes.append("worlds stopped")
         with contextlib.suppress(AgentError):
-            await self.link.stop()
+            await self.link.reset()
             notes.append("links stopped")
         for computer in await self.fleet.discover():
             for slot in range(computer.first, computer.last + 1):
@@ -164,11 +168,20 @@ class ServicesBackend:
                     await computer.stop(slot)
             notes.append(f"slots {computer.first}-{computer.last} stopped")
         with contextlib.suppress(AgentError):
-            await self.render.stop()
-            notes.append("renderer stopped")
+            await self.render.reset()
+            notes.append("renderers stopped")
         return 0, "\n".join(notes)
 
     # ---- one run ---------------------------------------------------------------------
+
+    def _world(self, ctx: RunContext) -> World:
+        return self.world.of(ctx.record.id)
+
+    def _link(self, ctx: RunContext) -> Link:
+        return self.link.of(ctx.record.id)
+
+    def _render(self, ctx: RunContext) -> Render:
+        return self.render.of(ctx.record.id)
 
     async def fly(self, ctx: RunContext) -> Outcome:
         """Plan, build, boot, fly and collect one run; always leave the services idle."""
@@ -215,7 +228,7 @@ class ServicesBackend:
         flight = self._flights.get(ctx.record.id)
         if flight is not None and flight.world_started:
             try:
-                await self.world.stop()
+                await self._world(ctx).stop()
             except AgentError as exc:
                 ctx.log("control", f"world stop: {exc}")
 
@@ -235,7 +248,7 @@ class ServicesBackend:
         if flight is None or not flight.world_started:
             raise RunError(f"run {ctx.record.id} is not flying")
         try:
-            return await self.world.control(command)
+            return await self._world(ctx).control(command)
         except AgentError as exc:
             raise RunError(f"the world refused {command.get('kind')}: {exc}") from exc
 
@@ -252,7 +265,7 @@ class ServicesBackend:
         if flight is None or not flight.world_started:
             return b""
         try:
-            return await self.world.events()
+            return await self._world(ctx).events()
         except AgentError:
             return b""
 
@@ -263,7 +276,7 @@ class ServicesBackend:
         watchdog's reset is a processor reset with subtype HW_WATCHDOG.
         """
         try:
-            raw = await self.world.events()
+            raw = await self._world(ctx).events()
         except AgentError:
             return
         lines = raw.decode("utf-8", errors="replace").split("\n")[:-1]
@@ -404,13 +417,16 @@ class ServicesBackend:
     async def _boot(self, ctx: RunContext, plan: RunPlan, flight: _Flight) -> None:
         renderer: dict[str, Any] | None = None
         if plan.cameras:
-            state = await self.render.start()
+            state = await self._render(ctx).start()
             flight.render_started = True
             renderer = state.get("record") or {}
-            self._follow(ctx, flight, self.render.log_url(), "render")
-            ctx.log("control", f"renderer up ({renderer.get('version', '?')})")
+            self._follow(ctx, flight, self._render(ctx).log_url(), "render")
+            ctx.log(
+                "control",
+                f"renderer up ({renderer.get('version', '?')}) on tcp/{renderer.get('port', '?')}",
+            )
         self._check_stop(ctx)
-        await self.link.start(
+        await self._link(ctx).start(
             {
                 "stem": plan.stem,
                 "world_host": self.settings.world_host,
@@ -430,11 +446,11 @@ class ServicesBackend:
         )
         flight.link_started = True
         for v in plan.vehicles:
-            self._follow(ctx, flight, self.link.log_url(v.name), f"link-{v.name}")
+            self._follow(ctx, flight, self._link(ctx).log_url(v.name), f"link-{v.name}")
         if plan.crosslinks:
-            self._follow(ctx, flight, self.link.crosslink_log_url(), CROSSLINK_LOG)
+            self._follow(ctx, flight, self._link(ctx).crosslink_log_url(), CROSSLINK_LOG)
         options = ctx.record.options
-        await self.world.start(
+        await self._world(ctx).start(
             {
                 "stem": plan.stem,
                 "scenario": ctx.scenario_path.read_text(encoding="utf-8"),
@@ -443,13 +459,14 @@ class ServicesBackend:
                 "pace": options.pace,
                 "renderer": renderer,
                 "render_host": self.settings.render_host if plan.cameras else "",
+                "render_port": (renderer or {}).get("port"),
                 "link_host": self.settings.link_host,
                 **plan.world_options,
                 **options.equipment,
             }
         )
         flight.world_started = True
-        self._follow(ctx, flight, self.world.log_url(), "world")
+        self._follow(ctx, flight, self._world(ctx).log_url(), "world")
         for v in plan.vehicles:
             self._check_stop(ctx)
             computer = flight.computers[v.name]
@@ -499,7 +516,7 @@ class ServicesBackend:
         """Watch the run until the world exits; fail it when a core dies first."""
         ticks = 0
         while True:
-            state = await self.world.state()
+            state = await self._world(ctx).state()
             world = state.get("world") or {}
             if not world.get("running"):
                 return world.get("exit_code"), None
@@ -516,8 +533,8 @@ class ServicesBackend:
                         code = (slot.get("process") or {}).get("exit_code")
                         ctx.log("control", f"{v.name}'s core exited mid-flight ({code})")
                         with contextlib.suppress(AgentError):
-                            await self.world.stop()
-                        final = await self.world.state()
+                            await self._world(ctx).stop()
+                        final = await self._world(ctx).state()
                         return (final.get("world") or {}).get("exit_code"), (
                             f"{v.name}'s flight software exited mid-flight ({code})"
                         )
@@ -528,7 +545,7 @@ class ServicesBackend:
         target = ctx.frames_dir
         target.mkdir(parents=True, exist_ok=True)
         try:
-            names = await self.render.frames()
+            names = await self._render(ctx).frames()
         except AgentError:
             return
         for name in names:
@@ -536,7 +553,7 @@ class ServicesBackend:
             if path.exists():
                 continue
             try:
-                data = await self.render.frame(name)
+                data = await self._render(ctx).frame(name)
             except AgentError:
                 continue
             partial = path.with_name(f".{name}")
@@ -552,7 +569,7 @@ class ServicesBackend:
             while True:
                 offset = path.stat().st_size if path.is_file() else 0
                 try:
-                    data = await self.world.track(name, offset)
+                    data = await self._world(ctx).track(name, offset)
                 except AgentError:
                     return
                 if not data:
@@ -570,12 +587,12 @@ class ServicesBackend:
         await self._mirror_track(ctx)
         if (ctx.run_dir / TRACK_DIR).is_dir():
             shutil.copytree(ctx.run_dir / TRACK_DIR, out / TRACK_DIR, dirs_exist_ok=True)
-        log = await self.world.full_log()
+        log = await self._world(ctx).full_log()
         (out / "world.log").write_text(log, encoding="utf-8")
         with contextlib.suppress(AgentError):
-            (out / EVENTS_FILE).write_bytes(await self.world.events())
+            (out / EVENTS_FILE).write_bytes(await self._world(ctx).events())
         with contextlib.suppress(AgentError):
-            (out / SAMPLES_FILE).write_bytes(await self.world.samples())
+            (out / SAMPLES_FILE).write_bytes(await self._world(ctx).samples())
         await asyncio.sleep(FOLLOW_SETTLE_S)
         split_run_log(ctx.run_dir / "run.log", out, [v.name for v in plan.vehicles])
         scenario = out / f"{plan.stem}.toml"
@@ -584,7 +601,7 @@ class ServicesBackend:
         for store in parse_closing(log)["stores"]:
             name = Path(store["source"]).name
             try:
-                data = await self.world.store(name)
+                data = await self._world(ctx).store(name)
             except AgentError as exc:
                 stores.append({**store, "error": str(exc)})
                 continue
@@ -601,10 +618,10 @@ class ServicesBackend:
             )
         for v in plan.vehicles:
             with contextlib.suppress(AgentError, tarfile.TarError):
-                data = await self.link.files(v.name)
+                data = await self._link(ctx).files(v.name)
                 with tarfile.open(fileobj=io.BytesIO(data)) as tar:
                     tar.extractall(out / DOWNLINK_DIR / v.name, filter="data")
-        world_state = await self.world.state()
+        world_state = await self._world(ctx).state()
         spacecraft = []
         for v in plan.vehicles:
             try:
@@ -638,9 +655,9 @@ class ServicesBackend:
     async def _teardown(self, ctx: RunContext, flight: _Flight) -> None:
         if flight.world_started:
             with contextlib.suppress(AgentError):
-                state = await self.world.state()
+                state = await self._world(ctx).state()
                 if (state.get("world") or {}).get("running"):
-                    await self.world.stop()
+                    await self._world(ctx).stop()
         if flight.plan is not None:
             for v in flight.plan.vehicles:
                 computer = flight.computers.get(v.name)
@@ -649,14 +666,22 @@ class ServicesBackend:
                         await computer.stop(v.slot)
         if flight.link_started:
             with contextlib.suppress(AgentError):
-                await self.link.stop()
+                await self._link(ctx).stop()
         if flight.render_started:
             with contextlib.suppress(AgentError):
                 await self._mirror_frames(ctx)
-                await self.render.stop()
+                await self._render(ctx).stop()
         await asyncio.sleep(1)  # let the followers read the last lines
         for task in flight.followers:
             task.cancel()
         for task in flight.followers:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        for started, agent in (
+            (flight.world_started, self._world(ctx)),
+            (flight.link_started, self._link(ctx)),
+            (flight.render_started, self._render(ctx)),
+        ):
+            if started:
+                with contextlib.suppress(AgentError):
+                    await agent.remove()

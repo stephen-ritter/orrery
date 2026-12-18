@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { CircleCheck, Download, Hammer, LoaderCircle, PlaneTakeoff } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
 import { api, ApiError } from '@/api/client'
 import type { FirmwareBuild, Reservation, RunRecord } from '@/api/types'
 import Modal from '@/components/ui/Modal.vue'
@@ -238,10 +237,6 @@ async function launch(): Promise<void> {
 <template>
   <Modal :open="open" title="Fly scenario" width="600px" @close="emit('close')">
     <div class="form">
-      <div v-if="runs.active" class="notice warn">
-        One scenario flies at a time, and
-        <RouterLink :to="`/runs/${runs.active.id}`">{{ runs.active.stem }}</RouterLink> is {{ runs.active.status }}.
-      </div>
       <div v-if="blocked" class="notice error">
         The scenario has {{ editor.errors.length }} error{{ editor.errors.length > 1 ? 's' : '' }}: fix them first.
       </div>
@@ -405,7 +400,7 @@ async function launch(): Promise<void> {
       <button class="btn" @click="emit('close')">Cancel</button>
       <button
         class="btn btn-primary"
-        :disabled="busy || !!durationError || !!paceError || !!crew.error || blocked || !!runs.active || !prepared"
+        :disabled="busy || !!durationError || !!paceError || !!crew.error || blocked || !prepared"
         @click="launch"
       >
         <PlaneTakeoff />{{ editor.dirty ? 'Save and fly' : 'Fly' }}

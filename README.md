@@ -163,7 +163,7 @@ flowchart TB
 | `render` | scryer, for scenarios with `[[camera]]`; Mesa's software rasterizer, a host GPU through `/dev/dri` with `compose.gpu.yml`, or an NVIDIA GPU with `compose.nvidia.yml` |
 
 A run flies in consecutive free slots, and a slot fixes the ground ports COSMOS
-dials. The console's **Ports** page (`python -m control ports`) lists every slot
+dials. Runs fly side by side, as many as the free slots allow. The console's **Ports** page (`python -m control ports`) lists every slot
 with the spacecraft, COSMOS target and ports holding it. `fsw-<i>` owns slots
 `i*K … i*K+K-1`, where `K` is its `ORRERY_FSW_SLOTS`. Add flight computers or
 slots in `compose.yml` to fly larger scenarios.
@@ -402,7 +402,7 @@ published on the host; the rest stay on the services' network.
 | `5591` | ZMQ PUB, world | Echo of the applied torque, frame-matched |
 | `5592` | ZMQ PUB, link → gateway | Link state |
 | `5150` | TCP, gateway → ground | Truth, contact and link state; inbound refused |
-| `5556` | TCP, world ↔ scryer | Scene state and rendered camera views |
+| `5556`+ | TCP, world ↔ scryer | Scene state and rendered camera views, one port per rendering run (`ORRERY_RENDER_SCENES`, default 4) |
 | `8400` / `8470` | HTTP | control API / console |
 | `2900` | HTTP | COSMOS |
 

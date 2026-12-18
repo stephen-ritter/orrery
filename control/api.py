@@ -646,15 +646,14 @@ def create_app(
     @app.get("/api/system", dependencies=[OBSERVER])
     async def system() -> dict[str, Any]:
         facts = await services.describe()
-        active = runs.active()
-        facts["active_run"] = active.to_json() if active else None
+        facts["active_runs"] = [r.to_json() for r in runs.flying()]
         facts["paths"] = {"state": str(settings.state_dir)}
         return facts
 
     @app.post("/api/system/reset", dependencies=[ADMIN])
     async def reset() -> dict[str, Any]:
-        if runs.active() is not None:
-            raise HTTPException(409, "a run is active: stop it first")
+        if runs.flying():
+            raise HTTPException(409, "a run is active: stop every run first")
         rc, out = await services.reset()
         return {"exit_code": rc, "output": out[-4000:]}
 

@@ -419,7 +419,8 @@ export interface SystemFacts {
   flight_computers: { url: string; slots?: [number, number]; error?: string }[]
   slots: FlightSlot[]
   slot_count: number
-  active_run: RunRecord | null
+  /** Every run in progress. */
+  active_runs: RunRecord[]
   paths: { state: string }
 }
 

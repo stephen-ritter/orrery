@@ -49,7 +49,7 @@ terminal:
 
 ```bash
 uv run python -m control up pair_ops --until-stopped   # build, boot both spacecraft, fly
-uv run python -m control status                        # services, flight slots, the active run
+uv run python -m control status                        # services, flight slots, every active run
 uv run python -m control down                          # stop; the world logs its trajectory digest
 ```
 

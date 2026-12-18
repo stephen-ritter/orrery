@@ -1,8 +1,8 @@
 """Run scenarios: snapshot the text, hand it to a backend, record what happened.
 
 A run flies an immutable snapshot (``runs/<id>/<stem>.toml``), so editing the scenario
-during a flight changes nothing in the air. One run is active at a time: the services
-host one world, one renderer and a fixed set of flight slots.
+during a flight changes nothing in the air. Runs fly side by side, each in its own block
+of flight slots (``control/slots.py``) with its own world, links and renderer.
 """
 
 from __future__ import annotations
@@ -375,10 +375,6 @@ class RunManager:
         """Return every run, newest first."""
         return sorted(self._records.values(), key=lambda r: r.id, reverse=True)
 
-    def active(self) -> RunRecord | None:
-        """Return the run in progress, if any."""
-        return next((r for r in self._records.values() if r.active), None)
-
     def flying(self) -> list[RunRecord]:
         """Return every run in progress; each holds its flight slots until it ends."""
         return [r for r in self._records.values() if r.active]
@@ -454,8 +450,6 @@ class RunManager:
         except CrewError as exc:
             raise RunError(str(exc)) from exc
         async with self._lock:
-            if (running := self.active()) is not None:
-                raise RunBusy(f"run {running.id} ({running.stem}) is still {running.status}")
             await self.backend.preflight()
             vehicles = list(summary.get("spacecraft", []))
             if reservation is None:

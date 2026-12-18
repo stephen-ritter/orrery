@@ -29,9 +29,9 @@ flowchart TB
 | `console` | `orrery-app` | Web UI and scenario editing; calls `control` for everything that flies ([console](../console/README.md)). |
 | `firmware` | `orrery-firmware` | Builds a spacecraft's flight software from generated inputs and serves it by provenance stamp. |
 | `fsw-<i>` | `orrery-fsw` | A flight computer: up to `ORRERY_FSW_SLOTS` cFS cores, each in its own workspace. |
-| `world` | `orrery-app` | The Basilisk world for a run, and one truth gateway per spacecraft. |
+| `world` | `orrery-app` | The Basilisk world of each run, and one truth gateway per spacecraft. |
 | `link` | `orrery-app` | One link emulator per spacecraft (`sim/link_emulator.py`): the space link between COSMOS and the spacecraft's `gs_tcp` and `cf_tcp`. |
-| `render` | `orrery-render` | scryer, for runs with cameras; restarted per run. |
+| `render` | `orrery-render` | One scryer per run with cameras, each on its own scene port. |
 
 Every service except `console` and `control` runs an agent (`services/`): a
 small stdlib HTTP server that starts, supervises and stops that service's
@@ -70,7 +70,7 @@ A slot hosts one spacecraft. `fsw-<i>` owns slots `i*K … i*K+K-1`, where `K` i
 its `ORRERY_FSW_SLOTS`; the default deployment offers 24 slots, 12 on each of
 `fsw-0` and `fsw-1`. A run flies in a block of consecutive slots: spacecraft *n*
 flies in slot `base + n` and uses the ports `sim/fleet.py` assigns to that slot.
-The world takes `base` as `--port-base`. The Fly dialog reserves the block
+The world takes `base` as `--port-base`, or as `--instance` for a lone spacecraft. The Fly dialog reserves the block
 (`POST /api/reservations`) before the run starts, so the COSMOS plugin it offers
 carries the run's ports; a launch without a reservation takes a free block too. A
 scenario gets the block it had last when that block is free, so a COSMOS set up for
@@ -81,7 +81,14 @@ it keeps its ports. A reservation lapses 30 minutes after it was made or last re
 cFS cores share a container safely: OSAL names message queues by process id,
 the PSP keys shared memory off files in the core's working directory, and each
 core's ports are its own. A scenario with more spacecraft than slots is refused
-before anything starts. One run flies at a time per deployment.
+before anything starts.
+
+Runs fly side by side, each in its own block. The `world`, `link` and `render`
+agents keep each run under `/runs/<run id>` with its own workspace, and `control`
+removes it once the run's record is collected; `POST /reset` stops them all. The
+renderer gives each run a scene port from `ORRERY_SCENE_PORT` (5556) up,
+`ORRERY_RENDER_SCENES` of them, and the world dials that port. The CLI's verbs on
+the active run need `--run ID` (or `ORRERY_RUN`) when more than one is active.
 
 ## A run
 

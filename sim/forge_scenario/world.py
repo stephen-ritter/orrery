@@ -124,11 +124,14 @@ def _resolve_control_period(
 
 
 def _aim_renderer(ctx: Any) -> None:  # noqa: ANN401 - a bskforge build context
-    """Point the viz interface at ``ORRERY_RENDER_HOST``, the renderer's network name."""
+    """Point the viz interface at ``ORRERY_RENDER_HOST`` and ``ORRERY_RENDER_PORT``."""
     host = os.environ.get("ORRERY_RENDER_HOST", "")
+    port = os.environ.get("ORRERY_RENDER_PORT", "")
     viz = getattr(ctx, "viz", None)
     if host and viz is not None:
         viz.reqComAddress = host
+    if port and viz is not None:
+        viz.reqPortNumber = port
 
 
 class _ForgeWorld:

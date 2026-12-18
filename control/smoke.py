@@ -114,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     wanted = set(args.only.split(",")) if args.only else {f.key for f in FLIGHTS}
     client = Client(args.url)
-    if client.call("GET", "/api/system").get("active_run"):
+    if client.call("GET", "/api/system").get("active_runs"):
         print("control.smoke: a run is active; stop it first (python -m control down)")
         return 1
     failed = 0

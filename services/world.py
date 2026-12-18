@@ -1,7 +1,7 @@
-"""The world agent: run one scenario's Basilisk world and its truth gateways on request.
+"""The world agent: run each scenario's Basilisk world and its truth gateways on request.
 
-A run gets a fresh workspace holding the scenario, the renderer record and the
-camera stores (the world's ``TMPDIR``). The world
+Runs fly side by side, each under ``/runs/<id>`` with its own workspace holding the
+scenario, the renderer record and the camera stores (the world's ``TMPDIR``). The world
 ends at its duration or at its next tick after SIGTERM; the truth gateways are
 stopped with it. Logs, facts, stores and the flight track (``sim/track.py``) are served
 to the control service. Run-control commands (pause, resume, pace) go to the world's
@@ -46,11 +46,16 @@ from sim.track import ACCESS_FILE, HEADER_FILE, ROWS_FILE
 log = logging.getLogger("orrery.world")
 
 STEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+#: A run id, as control names runs.
+RUN_ID = r"(?P<run>[A-Za-z0-9][A-Za-z0-9_-]{0,63})"
+#: Finished runs kept for collection; older ones are removed when a run starts.
+KEEP_FINISHED = 4
 VEHICLE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 STORE = re.compile(r"^cam_store_\w+$")
 #: World options a run may pass through, by flag; values are checked by the world itself.
 WORLD_FLAGS = {
     "port_base": "--port-base",
+    "instance": "--instance",
     "pointing": "--pointing",
     "equipment_digest": "--equipment-digest",
 }
@@ -176,22 +181,27 @@ class Run:
 
 
 class World:
-    """The single run this agent hosts at a time."""
+    """The runs this agent hosts, flying or finished and not yet removed."""
 
     def __init__(self, settings: Settings) -> None:
         """Start idle."""
         self.settings = settings
-        self.run: Run | None = None
+        self.runs: dict[str, Run] = {}
         self.lock = threading.Lock()
 
-    def current(self) -> Run:
-        """Return the hosted run, refusing with 404 when there is none."""
-        if self.run is None:
-            raise HttpError(HTTPStatus.NOT_FOUND, "no run on this world")
-        return self.run
+    def get(self, run_id: str) -> Run:
+        """Return a hosted run, refusing with 404 when there is none by that id."""
+        run = self.runs.get(run_id)
+        if run is None:
+            raise HttpError(HTTPStatus.NOT_FOUND, f"no run {run_id} on this world")
+        return run
 
-    def start(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Start a world for the scenario in ``body``, replacing any finished run."""
+    def flying(self) -> list[str]:
+        """Return the ids of the runs whose world is running."""
+        return [k for k, r in self.runs.items() if r.world is not None and r.world.running]
+
+    def start(self, run_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Start a world for the scenario in ``body`` as run ``run_id``."""
         stem = require(body, "stem", str)
         text = require(body, "scenario", str)
         raw_vehicles = require(body, "vehicles", list)
@@ -203,11 +213,11 @@ class World:
                 raise HttpError(HTTPStatus.BAD_REQUEST, "each vehicle needs a name and instance")
             vehicles.append((str(item["name"]), int(item.get("instance", 0))))
         with self.lock:
-            if self.run is not None and self.run.world and self.run.world.running:
-                raise HttpError(HTTPStatus.CONFLICT, f"the world is flying {self.run.stem}")
-            if self.run is not None:
-                stop_all(self.run.truth.values(), 5)
-            root = self.settings.work / "run"
+            if run_id in self.flying():
+                raise HttpError(HTTPStatus.CONFLICT, f"run {run_id} is already flying")
+            self._remove(run_id)
+            self._prune()
+            root = self.settings.work / "runs" / run_id
             shutil.rmtree(root, ignore_errors=True)
             run = Run(root, stem, vehicles)
             run.stores.mkdir(parents=True)
@@ -225,6 +235,9 @@ class World:
             render_host = body.get("render_host")
             if isinstance(render_host, str) and render_host:
                 env["ORRERY_RENDER_HOST"] = render_host
+            render_port = body.get("render_port")
+            if isinstance(render_port, int) and render_port > 0:
+                env["ORRERY_RENDER_PORT"] = str(render_port)
             link_host = body.get("link_host")
             relay = ["--link-host", link_host] if isinstance(link_host, str) and link_host else []
             run.argv = [*self._argv(run, body), *relay]
@@ -245,7 +258,7 @@ class World:
             )
             run.world.start()
             threading.Thread(target=self._reap, args=(run,), daemon=True).start()
-            self.run = run
+            self.runs[run_id] = run
             log.info("world: %s with %d spacecraft", stem, len(vehicles))
             return run.describe()
 
@@ -279,17 +292,49 @@ class World:
         run.finished = time.time()
         stop_all(run.truth.values(), 5)
 
-    def stop(self) -> dict[str, Any]:
+    def _remove(self, run_id: str) -> None:
+        run = self.runs.pop(run_id, None)
+        if run is not None:
+            stop_all(run.truth.values(), 5)
+            shutil.rmtree(run.root, ignore_errors=True)
+
+    def _prune(self) -> None:
+        """Drop the oldest finished runs beyond ``KEEP_FINISHED``."""
+        done = sorted(
+            (r.started, k) for k, r in self.runs.items() if r.world is None or not r.world.running
+        )
+        for _started, run_id in done[: max(0, len(done) - KEEP_FINISHED)]:
+            self._remove(run_id)
+
+    def remove(self, run_id: str) -> None:
+        """Remove a finished run and its workspace once control has collected it."""
+        with self.lock:
+            if run_id in self.flying():
+                raise HttpError(HTTPStatus.CONFLICT, f"run {run_id} is flying")
+            self.get(run_id)
+            self._remove(run_id)
+
+    def reset(self) -> list[str]:
+        """Stop every world and remove every run; return the ids stopped."""
+        stopped = self.flying()
+        for run_id in stopped:
+            self.stop(run_id)
+        with self.lock:
+            for run_id in list(self.runs):
+                self._remove(run_id)
+        return stopped
+
+    def stop(self, run_id: str) -> dict[str, Any]:
         """Ask the world to finish at its next tick; it writes its record on the way out."""
-        run = self.current()
+        run = self.get(run_id)
         if run.world is not None and run.world.running:
             run.world.stop(grace=STOP_GRACE)
         stop_all(run.truth.values(), 5)
         return run.describe()
 
-    def control(self, command: dict[str, Any]) -> dict[str, Any]:
+    def control(self, run_id: str, command: dict[str, Any]) -> dict[str, Any]:
         """Send a run-control command to the flying world; reply once it is applied."""
-        run = self.current()
+        run = self.get(run_id)
         if run.world is None or not run.world.running:
             raise HttpError(HTTPStatus.CONFLICT, f"the world is not flying {run.stem}")
         require(command, "kind", str)
@@ -304,9 +349,9 @@ class World:
         log.info("world: %s at tick %s", command["kind"], reply.get("tick"))
         return reply
 
-    def store_archive(self, name: str) -> bytes:
+    def store_archive(self, run_id: str, name: str) -> bytes:
         """Return one camera store as an uncompressed tar."""
-        run = self.current()
+        run = self.get(run_id)
         source = run.stores / name
         if not STORE.match(name) or not source.is_dir():
             raise HttpError(HTTPStatus.NOT_FOUND, f"no camera store {name}")
@@ -317,70 +362,87 @@ class World:
 
 
 def build_server(world: World) -> Server:
-    """Return the HTTP API over ``world``."""
+    """Return the HTTP API over ``world``: one set of routes per run id."""
     server = Server("world")
+    base = f"/runs/{RUN_ID}"
 
     @server.route("GET", "/health")
     def health(_: Request) -> Reply:
-        flying = world.run is not None and world.run.world is not None and world.run.world.running
-        return Reply(json={"service": "world", "ok": True, "flying": flying})
+        return Reply(json={"service": "world", "ok": True, "flying": world.flying()})
 
-    @server.route("PUT", "/run")
+    @server.route("GET", "/runs")
+    def runs(_: Request) -> Reply:
+        return Reply(json={"runs": {k: r.describe() for k, r in world.runs.items()}})
+
+    @server.route("POST", "/reset")
+    def reset(_: Request) -> Reply:
+        return Reply(json={"stopped": world.reset()})
+
+    @server.route("PUT", base)
     def start(request: Request) -> Reply:
-        return Reply(json=world.start(request.json()))
+        return Reply(json=world.start(request.params["run"], request.json()))
 
-    @server.route("GET", "/run")
-    def show(_: Request) -> Reply:
-        return Reply(json=world.current().describe())
+    @server.route("GET", base)
+    def show(request: Request) -> Reply:
+        return Reply(json=world.get(request.params["run"]).describe())
 
-    @server.route("POST", "/run/stop")
-    def stop(_: Request) -> Reply:
-        return Reply(json=world.stop())
+    @server.route("DELETE", base)
+    def remove(request: Request) -> Reply:
+        world.remove(request.params["run"])
+        return Reply(json={"removed": request.params["run"]})
 
-    @server.route("POST", "/run/control")
+    @server.route("POST", f"{base}/stop")
+    def stop(request: Request) -> Reply:
+        return Reply(json=world.stop(request.params["run"]))
+
+    @server.route("POST", f"{base}/control")
     def control(request: Request) -> Reply:
-        return Reply(json=world.control(request.json()))
+        return Reply(json=world.control(request.params["run"], request.json()))
 
-    @server.route("GET", "/run/events.jsonl")
-    def events(_: Request) -> Reply:
-        path = world.current().events
+    @server.route("GET", f"{base}/events\\.jsonl")
+    def events(request: Request) -> Reply:
+        path = world.get(request.params["run"]).events
         return Reply(body=path.read_bytes() if path.is_file() else b"", content_type="text/plain")
 
-    @server.route("GET", "/run/samples.jsonl")
-    def samples(_: Request) -> Reply:
-        path = world.current().samples
+    @server.route("GET", f"{base}/samples\\.jsonl")
+    def samples(request: Request) -> Reply:
+        path = world.get(request.params["run"]).samples
         if not path.is_file():
             raise HttpError(HTTPStatus.NOT_FOUND, "the run wrote no samples")
         return Reply(file=path, content_type="text/plain")
 
-    @server.route("GET", "/run/log")
+    @server.route("GET", f"{base}/log")
     def world_log(request: Request) -> Reply:
-        return lines_reply(world.current().world, request.query.get("since"))
+        return lines_reply(world.get(request.params["run"]).world, request.query.get("since"))
 
-    @server.route("GET", "/run/world.log")
-    def world_log_file(_: Request) -> Reply:
-        return Reply(file=world.current().root / "world.log", content_type="text/plain")
-
-    @server.route("GET", "/run/truth/(?P<vehicle>[a-z0-9][a-z0-9_-]*)/log")
-    def truth_log(request: Request) -> Reply:
-        return lines_reply(
-            world.current().truth.get(request.params["vehicle"]), request.query.get("since")
+    @server.route("GET", f"{base}/world\\.log")
+    def world_log_file(request: Request) -> Reply:
+        return Reply(
+            file=world.get(request.params["run"]).root / "world.log", content_type="text/plain"
         )
 
-    @server.route("GET", "/run/track/(?P<name>[a-z0-9.]+)")
+    @server.route("GET", f"{base}/truth/(?P<vehicle>[a-z0-9][a-z0-9_-]*)/log")
+    def truth_log(request: Request) -> Reply:
+        run = world.get(request.params["run"])
+        return lines_reply(run.truth.get(request.params["vehicle"]), request.query.get("since"))
+
+    @server.route("GET", f"{base}/track/(?P<name>[a-z0-9.]+)")
     def track(request: Request) -> Reply:
         raw = request.query.get("offset", "0")
         if not raw.isdigit():
             raise HttpError(HTTPStatus.BAD_REQUEST, "offset must be a byte count")
         return Reply(
-            body=track_file(world.current().track, request.params["name"], int(raw)),
+            body=track_file(
+                world.get(request.params["run"]).track, request.params["name"], int(raw)
+            ),
             content_type="application/octet-stream",
         )
 
-    @server.route("GET", "/run/stores/(?P<name>cam_store_\\w+)\\.tar")
+    @server.route("GET", f"{base}/stores/(?P<name>cam_store_\\w+)\\.tar")
     def store(request: Request) -> Reply:
         return Reply(
-            body=world.store_archive(request.params["name"]), content_type="application/x-tar"
+            body=world.store_archive(request.params["run"], request.params["name"]),
+            content_type="application/x-tar",
         )
 
     return server

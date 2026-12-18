@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -205,129 +205,181 @@ class Fleet:
 
 @dataclass
 class World:
-    """The world service."""
+    """The world service, or one run on it once bound with :meth:`of`."""
 
     client: httpx.AsyncClient
     url: str
+    run_id: str = ""
+
+    def of(self, run_id: str) -> World:
+        """Return this service bound to run ``run_id``."""
+        return replace(self, run_id=run_id)
+
+    @property
+    def base(self) -> str:
+        """The bound run's address on the service."""
+        return f"{self.url}/runs/{self.run_id}"
 
     async def health(self) -> dict[str, Any]:
         """Return the service's health answer."""
         return await _call(self.client, "GET", f"{self.url}/health", timeout=5)
 
+    async def reset(self) -> dict[str, Any]:
+        """Stop every world and remove every run."""
+        return await _call(self.client, "POST", f"{self.url}/reset", timeout=120)
+
     async def start(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Start a world for a run."""
-        return await _call(self.client, "PUT", f"{self.url}/run", json=body, timeout=60)
+        """Start a world for the bound run."""
+        return await _call(self.client, "PUT", self.base, json=body, timeout=60)
 
     async def state(self) -> dict[str, Any]:
-        """Return the hosted run's state."""
-        return await _call(self.client, "GET", f"{self.url}/run", timeout=10)
+        """Return the bound run's state."""
+        return await _call(self.client, "GET", self.base, timeout=10)
 
     async def stop(self) -> dict[str, Any]:
         """Ask the world to finish at its next tick; returns once it has exited."""
-        return await _call(self.client, "POST", f"{self.url}/run/stop", timeout=90)
+        return await _call(self.client, "POST", f"{self.base}/stop", timeout=90)
+
+    async def remove(self) -> dict[str, Any]:
+        """Remove the bound run's workspace once its record is collected."""
+        return await _call(self.client, "DELETE", self.base, timeout=30)
 
     async def control(self, command: dict[str, Any]) -> dict[str, Any]:
         """Send a run-control command; returns once the world applied it at a tick boundary."""
-        return await _call(self.client, "POST", f"{self.url}/run/control", json=command, timeout=45)
+        return await _call(self.client, "POST", f"{self.base}/control", json=command, timeout=45)
 
     async def events(self) -> bytes:
         """Return the applied run-control commands as JSON lines."""
-        raw = await _call(self.client, "GET", f"{self.url}/run/events.jsonl", timeout=30)
+        raw = await _call(self.client, "GET", f"{self.base}/events.jsonl", timeout=30)
         return raw if isinstance(raw, bytes) else b""
 
     async def samples(self) -> bytes:
         """Return each spacecraft's per-tick samples (``sim/samples.py``)."""
-        raw = await _call(self.client, "GET", f"{self.url}/run/samples.jsonl", timeout=120)
+        raw = await _call(self.client, "GET", f"{self.base}/samples.jsonl", timeout=120)
         return raw if isinstance(raw, bytes) else b""
 
     def log_url(self) -> str:
         """Return the world log endpoint."""
-        return f"{self.url}/run/log"
+        return f"{self.base}/log"
 
     async def full_log(self) -> str:
         """Return the world's whole log."""
-        raw = await _call(self.client, "GET", f"{self.url}/run/world.log", timeout=60)
+        raw = await _call(self.client, "GET", f"{self.base}/world.log", timeout=60)
         return raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
 
     async def track(self, name: str, offset: int) -> bytes:
         """Return whole records of the track file ``name`` from byte ``offset``."""
         raw = await _call(
-            self.client,
-            "GET",
-            f"{self.url}/run/track/{name}",
-            params={"offset": offset},
-            timeout=60,
+            self.client, "GET", f"{self.base}/track/{name}", params={"offset": offset}, timeout=60
         )
         return raw if isinstance(raw, bytes) else b""
 
     async def store(self, name: str) -> bytes:
         """Return one camera store as a tar archive."""
-        return await _call(self.client, "GET", f"{self.url}/run/stores/{name}.tar", timeout=300)
+        return await _call(self.client, "GET", f"{self.base}/stores/{name}.tar", timeout=300)
 
 
 @dataclass
 class Link:
-    """The link service: one ground link emulator per spacecraft."""
+    """The link service, or one run on it once bound with :meth:`of`."""
 
     client: httpx.AsyncClient
     url: str
+    run_id: str = ""
+
+    def of(self, run_id: str) -> Link:
+        """Return this service bound to run ``run_id``."""
+        return replace(self, run_id=run_id)
+
+    @property
+    def base(self) -> str:
+        """The bound run's address on the service."""
+        return f"{self.url}/runs/{self.run_id}"
 
     async def health(self) -> dict[str, Any]:
         """Return the service's health answer."""
         return await _call(self.client, "GET", f"{self.url}/health", timeout=5)
 
+    async def reset(self) -> dict[str, Any]:
+        """Stop every run's emulators."""
+        return await _call(self.client, "POST", f"{self.url}/reset", timeout=60)
+
     async def start(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Start the run's emulators."""
-        return await _call(self.client, "PUT", f"{self.url}/run", json=body, timeout=30)
+        """Start the bound run's emulators."""
+        return await _call(self.client, "PUT", self.base, json=body, timeout=30)
 
     async def stop(self) -> dict[str, Any]:
-        """Stop every emulator."""
-        return await _call(self.client, "POST", f"{self.url}/run/stop", timeout=30)
+        """Stop the bound run's emulators."""
+        return await _call(self.client, "POST", f"{self.base}/stop", timeout=30)
+
+    async def remove(self) -> dict[str, Any]:
+        """Remove the bound run's workspace once its record is collected."""
+        return await _call(self.client, "DELETE", self.base, timeout=30)
 
     def log_url(self, vehicle: str) -> str:
         """Return one emulator's log endpoint."""
-        return f"{self.url}/run/{vehicle}/log"
+        return f"{self.base}/links/{vehicle}/log"
 
     def crosslink_log_url(self) -> str:
         """Return the crosslink router's log endpoint."""
-        return f"{self.url}/crosslinks/log"
+        return f"{self.base}/crosslinks/log"
 
     async def files(self, vehicle: str) -> bytes:
         """Return the files the ground received from ``vehicle`` as a tar archive."""
-        return await _call(self.client, "GET", f"{self.url}/run/{vehicle}/files.tar", timeout=300)
+        return await _call(
+            self.client, "GET", f"{self.base}/links/{vehicle}/files.tar", timeout=300
+        )
 
 
 @dataclass
 class Render:
-    """The render service."""
+    """The render service, or one run on it once bound with :meth:`of`."""
 
     client: httpx.AsyncClient
     url: str
+    run_id: str = ""
+
+    def of(self, run_id: str) -> Render:
+        """Return this service bound to run ``run_id``."""
+        return replace(self, run_id=run_id)
+
+    @property
+    def base(self) -> str:
+        """The bound run's address on the service."""
+        return f"{self.url}/runs/{self.run_id}"
 
     async def health(self) -> dict[str, Any]:
         """Return the service's health answer."""
         return await _call(self.client, "GET", f"{self.url}/health", timeout=5)
 
+    async def reset(self) -> dict[str, Any]:
+        """Stop every scryer."""
+        return await _call(self.client, "POST", f"{self.url}/reset", timeout=60)
+
     async def start(self) -> dict[str, Any]:
-        """Start a fresh scryer; returns once it listens."""
-        return await _call(self.client, "PUT", f"{self.url}/run", timeout=60)
+        """Start a fresh scryer for the bound run; returns once it listens."""
+        return await _call(self.client, "PUT", self.base, timeout=60)
 
     async def stop(self) -> dict[str, Any]:
-        """Stop scryer."""
-        return await _call(self.client, "POST", f"{self.url}/run/stop", timeout=30)
+        """Stop the bound run's scryer."""
+        return await _call(self.client, "POST", f"{self.base}/stop", timeout=30)
+
+    async def remove(self) -> dict[str, Any]:
+        """Remove the bound run's frames once they are collected."""
+        return await _call(self.client, "DELETE", self.base, timeout=30)
 
     async def state(self) -> dict[str, Any]:
-        """Return scryer's state."""
-        return await _call(self.client, "GET", f"{self.url}/run", timeout=10)
+        """Return the bound run's scryer state."""
+        return await _call(self.client, "GET", self.base, timeout=10)
 
     async def frames(self) -> list[str]:
         """Return the frame file names dumped so far."""
-        return (await _call(self.client, "GET", f"{self.url}/frames", timeout=10))["frames"]
+        return (await _call(self.client, "GET", f"{self.base}/frames", timeout=10))["frames"]
 
     async def frame(self, name: str) -> bytes:
         """Return one frame."""
-        return await _call(self.client, "GET", f"{self.url}/frames/{name}", timeout=30)
+        return await _call(self.client, "GET", f"{self.base}/frames/{name}", timeout=30)
 
     def log_url(self) -> str:
         """Return scryer's log endpoint."""
-        return f"{self.url}/run/log"
+        return f"{self.base}/log"

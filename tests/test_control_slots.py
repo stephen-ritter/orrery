@@ -107,6 +107,15 @@ def test_a_plan_at_a_slot_base_moves_every_port_and_crosslink_end() -> None:
     assert plan.crosslinks, "the lesson declares a crosslink"
 
 
+def test_a_lone_spacecraft_at_a_slot_base_is_placed_by_instance() -> None:
+    """A single-spacecraft world takes the slot as its instance, not as a fleet base."""
+    plan = plan_scenario(REPO / "sim" / "scenarios" / "camera_snap.toml", 3)
+    assert [v.slot for v in plan.vehicles] == [3]
+    assert plan.vehicles[0].ports == ports(3)
+    assert plan.world_options.get("instance") == "3", plan.world_options
+    assert "port_base" not in plan.world_options, plan.world_options
+
+
 def test_a_run_flies_in_its_reserved_slots(tmp_path: Path) -> None:
     """Reserve, see the ports, fly in them; a reservation is used once."""
     with _app(tmp_path, FakeBackend(hold=True)) as client:

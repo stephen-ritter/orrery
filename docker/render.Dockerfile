@@ -89,5 +89,5 @@ WORKDIR /opt/orrery
 COPY --chown=orrery services/ services/
 ENV PYTHONUNBUFFERED=1 \
     HOME=/home/orrery
-EXPOSE 8492 5556
+EXPOSE 8492 5556-5559
 CMD ["python3", "-m", "services.render"]

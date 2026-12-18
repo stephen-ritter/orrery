@@ -1,4 +1,7 @@
-"""The link agent: run one ground link emulator per spacecraft of a run (``sim/link_emulator.py``).
+"""The link agent: one ground link emulator per spacecraft of each run (``sim/link_emulator.py``).
+
+Runs fly side by side, each under ``/runs/<id>`` with its own workspace; a spacecraft's
+ports follow its flight slot, so runs never share one.
 
 Each emulator owns its spacecraft's published ground ports and dials that spacecraft's
 gs_tcp on its flight computer. Each emulator takes its link mode and the run's pause
@@ -17,6 +20,7 @@ import shutil
 import sys
 import tarfile
 import threading
+import time
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -39,6 +43,10 @@ log = logging.getLogger("orrery.link")
 
 VEHICLE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 HOST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*$")
+#: A run id, as control names runs.
+RUN_ID = r"(?P<run>[A-Za-z0-9][A-Za-z0-9_-]{0,63})"
+#: Finished runs kept for collection; older ones are removed when a run starts.
+KEEP_FINISHED = 4
 EMULATOR = (sys.executable, "-m", "sim.link_emulator")
 ROUTER = (sys.executable, "-m", "sim.crosslink_router")
 
@@ -75,16 +83,22 @@ def _crosslink(item: object, hosts: dict[int, str]) -> str:
 
 
 class Links:
-    """The emulators of the current run."""
+    """The emulators of one run."""
 
-    def __init__(self, settings: Settings) -> None:
-        """Start idle."""
-        self.settings = settings
-        self.root = settings.work / "run"
+    def __init__(self, root: Path) -> None:
+        """Keep the run's logs and received files under ``root``."""
+        self.root = root
+        self.started = time.time()
         self.stem = ""
         self.emulators: dict[str, Process] = {}
         self.router: Process | None = None
         self.lock = threading.Lock()
+
+    @property
+    def running(self) -> bool:
+        """Whether any emulator or the crosslink router is running."""
+        procs = [*self.emulators.values(), *([self.router] if self.router else [])]
+        return any(p.running for p in procs)
 
     def describe(self) -> dict[str, Any]:
         """Return every emulator's state."""
@@ -102,7 +116,7 @@ class Links:
         stop_all(procs, 5)
 
     def start(self, body: dict[str, Any]) -> dict[str, Any]:
-        """Start one emulator per spacecraft in ``body``, replacing any earlier run."""
+        """Start one emulator per spacecraft in ``body``."""
         stem = require(body, "stem", str)
         world_host = require(body, "world_host", str)
         raw = require(body, "vehicles", list)
@@ -184,39 +198,105 @@ class Links:
         return self.describe()
 
 
-def build_server(links: Links) -> Server:
-    """Return the HTTP API over ``links``."""
+class LinkService:
+    """Every run's emulators, flying or finished and not yet removed."""
+
+    def __init__(self, settings: Settings) -> None:
+        """Start idle."""
+        self.settings = settings
+        self.runs: dict[str, Links] = {}
+        self.lock = threading.Lock()
+
+    def get(self, run_id: str) -> Links:
+        """Return a run's emulators, refusing with 404 when there is no run by that id."""
+        links = self.runs.get(run_id)
+        if links is None:
+            raise HttpError(HTTPStatus.NOT_FOUND, f"no run {run_id} on this link service")
+        return links
+
+    def running(self) -> list[str]:
+        """Return the ids of the runs with emulators running."""
+        return [k for k, links in self.runs.items() if links.running]
+
+    def start(self, run_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Start a run's emulators; a finished run by the same id is replaced."""
+        with self.lock:
+            if run_id in self.running():
+                raise HttpError(HTTPStatus.CONFLICT, f"run {run_id} already has links running")
+            self._remove(run_id)
+            done = sorted((r.started, k) for k, r in self.runs.items() if not r.running)
+            for _started, old in done[: max(0, len(done) - KEEP_FINISHED)]:
+                self._remove(old)
+            links = Links(self.settings.work / "runs" / run_id)
+            self.runs[run_id] = links
+        return links.start(body)
+
+    def _remove(self, run_id: str) -> None:
+        links = self.runs.pop(run_id, None)
+        if links is not None:
+            links.stop()
+            shutil.rmtree(links.root, ignore_errors=True)
+
+    def remove(self, run_id: str) -> None:
+        """Stop a run's emulators and remove its workspace once control has collected it."""
+        with self.lock:
+            self.get(run_id)
+            self._remove(run_id)
+
+    def reset(self) -> list[str]:
+        """Stop every run's emulators and remove every run; return the ids that ran."""
+        with self.lock:
+            stopped = self.running()
+            for run_id in list(self.runs):
+                self._remove(run_id)
+        return stopped
+
+
+def build_server(service: LinkService) -> Server:
+    """Return the HTTP API over ``service``: one set of routes per run id."""
     server = Server("link")
+    base = f"/runs/{RUN_ID}"
+    vehicle = "(?P<vehicle>[a-z0-9][a-z0-9_-]*)"
 
     @server.route("GET", "/health")
     def health(_: Request) -> Reply:
-        running = any(p.running for p in links.emulators.values())
-        return Reply(json={"service": "link", "ok": True, "running": running})
+        return Reply(json={"service": "link", "ok": True, "running": service.running()})
 
-    @server.route("PUT", "/run")
+    @server.route("POST", "/reset")
+    def reset(_: Request) -> Reply:
+        return Reply(json={"stopped": service.reset()})
+
+    @server.route("PUT", base)
     def start(request: Request) -> Reply:
-        return Reply(json=links.start(request.json()))
+        return Reply(json=service.start(request.params["run"], request.json()))
 
-    @server.route("GET", "/run")
-    def show(_: Request) -> Reply:
-        return Reply(json=links.describe())
+    @server.route("GET", base)
+    def show(request: Request) -> Reply:
+        return Reply(json=service.get(request.params["run"]).describe())
 
-    @server.route("POST", "/run/stop")
-    def stop(_: Request) -> Reply:
-        return Reply(json=links.stop())
+    @server.route("DELETE", base)
+    def remove(request: Request) -> Reply:
+        service.remove(request.params["run"])
+        return Reply(json={"removed": request.params["run"]})
 
-    @server.route("GET", "/crosslinks/log")
+    @server.route("POST", f"{base}/stop")
+    def stop(request: Request) -> Reply:
+        return Reply(json=service.get(request.params["run"]).stop())
+
+    @server.route("GET", f"{base}/crosslinks/log")
     def crosslink_log(request: Request) -> Reply:
-        return lines_reply(links.router, request.query.get("since"))
+        return lines_reply(service.get(request.params["run"]).router, request.query.get("since"))
 
-    @server.route("GET", "/run/(?P<vehicle>[a-z0-9][a-z0-9_-]*)/log")
+    @server.route("GET", f"{base}/links/{vehicle}/log")
     def link_log(request: Request) -> Reply:
+        links = service.get(request.params["run"])
         return lines_reply(
             links.emulators.get(request.params["vehicle"]), request.query.get("since")
         )
 
-    @server.route("GET", "/run/(?P<vehicle>[a-z0-9][a-z0-9_-]*)/files\\.tar")
+    @server.route("GET", f"{base}/links/{vehicle}/files\\.tar")
     def files(request: Request) -> Reply:
+        links = service.get(request.params["run"])
         return Reply(
             body=links.files_tar(request.params["vehicle"]), content_type="application/x-tar"
         )
@@ -228,7 +308,7 @@ def main() -> None:
     """Serve the link API."""
     configure_logging()
     settings = Settings.from_env()
-    build_server(Links(settings)).serve(settings.host, settings.port)
+    build_server(LinkService(settings)).serve(settings.host, settings.port)
 
 
 if __name__ == "__main__":

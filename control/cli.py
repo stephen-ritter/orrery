@@ -44,6 +44,8 @@ class Client:
         """Talk to the service at ``url``."""
         self.url = url.rstrip("/")
         self.tokens = TokenSource(self.url)
+        #: The run that verbs acting on "the active run" address, when several are active.
+        self.run_id: str | None = None
 
     def _headers(self, data: bytes | None) -> dict[str, str]:
         headers = {"Content-Type": "application/json"} if data is not None else {}
@@ -146,7 +148,14 @@ def _body(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _active(client: Client) -> dict[str, Any] | None:
-    return client.call("GET", "/api/system").get("active_run")
+    """Return the run chosen with --run, else the only active run; refuse when several are."""
+    if client.run_id:
+        return client.call("GET", f"/api/runs/{client.run_id}")
+    active = client.call("GET", "/api/system").get("active_runs") or []
+    if len(active) > 1:
+        ids = ", ".join(f"{r['id']} ({r['stem']})" for r in active)
+        raise CliError(f"{len(active)} runs are active: {ids}; choose one with --run ID")
+    return active[0] if active else None
 
 
 def _print_event(kind: str, data: dict[str, Any]) -> None:
@@ -230,7 +239,7 @@ def cmd_down(client: Client, _args: argparse.Namespace) -> int:
 
 
 def cmd_status(client: Client, _args: argparse.Namespace) -> int:
-    """Show every service, every slot and the active run."""
+    """Show every service, every slot and every active run."""
     facts = client.call("GET", "/api/system")
     for name, health in facts["services"].items():
         state = "ok" if health.get("ok") else f"DOWN ({health.get('error', '?')})"
@@ -240,19 +249,19 @@ def cmd_status(client: Client, _args: argparse.Namespace) -> int:
         print(f"{'fsw':<10} {computer['url']} slots {where}")
     for slot in facts["slots"]:
         print(f"  slot {slot['slot']:<3} {slot['state']:<8} {slot.get('vehicle') or ''}")
-    active = facts.get("active_run")
-    if active is None:
+    active = facts.get("active_runs") or []
+    if not active:
         print("no run")
-        return 0
-    print(f"active run: {active['id']} {active['stem']} {active['status']}")
-    if active["status"] == "flying":
-        print(f"  clock: {_clock(active)}")
-    for vehicle, mode in sorted((active.get("links") or {}).items()):
-        print(f"  link {vehicle}: {mode}")
-    for vehicle, delay in sorted((active.get("link_delays") or {}).items()):
-        override = (active.get("delays") or {}).get(vehicle)
-        how = f" ({_delay_text(override)})" if override else ""
-        print(f"  one-way delay {vehicle}: {delay:.3f} s{how}")
+    for run in active:
+        print(f"active run: {run['id']} {run['stem']} {run['status']}")
+        if run["status"] == "flying":
+            print(f"  clock: {_clock(run)}")
+        for vehicle, mode in sorted((run.get("links") or {}).items()):
+            print(f"  link {vehicle}: {mode}")
+        for vehicle, delay in sorted((run.get("link_delays") or {}).items()):
+            override = (run.get("delays") or {}).get(vehicle)
+            how = f" ({_delay_text(override)})" if override else ""
+            print(f"  one-way delay {vehicle}: {delay:.3f} s{how}")
     return 0
 
 
@@ -655,6 +664,13 @@ def cmd_auth_check(client: Client, _args: argparse.Namespace) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m control", description=__doc__)
+    ap.add_argument(
+        "--run",
+        dest="chosen_run",
+        default=os.environ.get("ORRERY_RUN") or None,
+        help="the run that verbs on the active run address when several are active"
+        " (default $ORRERY_RUN)",
+    )
     sub = ap.add_subparsers(dest="verb", required=True)
     for verb, func in (("run", cmd_run), ("up", cmd_up)):
         p = sub.add_parser(verb, help=func.__doc__)
@@ -772,6 +788,7 @@ def main(argv: list[str]) -> int:
     """Run one client verb."""
     args = _parser().parse_args(argv)
     client = Client(os.environ.get("ORRERY_CONTROL_URL", "http://localhost:8400"))
+    client.run_id = args.chosen_run
     try:
         return int(args.func(client, args))
     except CliError as exc:
