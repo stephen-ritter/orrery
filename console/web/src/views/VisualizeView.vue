@@ -23,8 +23,8 @@ import DebriefPanel from '@/components/debrief/DebriefPanel.vue'
 import AxesLegend from '@/components/globe/AxesLegend.vue'
 import RicChart from '@/components/globe/RicChart.vue'
 import RicPlot from '@/components/globe/RicPlot.vue'
-import { currentPace, formatDuration, paceLabel, statusLabel } from '@/components/run/status'
-import TimeControls from '@/components/run/TimeControls.vue'
+import RunChip from '@/components/run/RunChip.vue'
+import { formatDuration } from '@/components/run/status'
 import SelectBox from '@/components/ui/SelectBox.vue'
 import RicReadout from '@/components/globe/RicReadout.vue'
 import { useWindowed } from '@/components/ui/windowed'
@@ -56,13 +56,9 @@ watch(
   },
   { immediate: true },
 )
-/** The run while it flies or prepares: the bottom bar shows its controls apart from the view's. */
+/** The run while it flies or prepares: the top bar shows its state, apart from the view's playback. */
 const activeRun = computed(() => (run.value && isActive(run.value.status) ? run.value : null))
 const runPaused = computed(() => activeRun.value?.clock?.paused === true)
-const runStatus = computed(() => {
-  const label = activeRun.value ? statusLabel(activeRun.value.status) : ''
-  return label.charAt(0).toUpperCase() + label.slice(1)
-})
 const craftCount = () => track.value?.header.spacecraft.length ?? 0
 /** Trail paths for the globe, in its frame and at half a pixel from its camera. */
 const globeFeed = new PathFeed(() => base.value, craftCount, () => (dirty = true), () => (dirty = true))
@@ -694,7 +690,8 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
       <RouterLink :to="back" class="btn btn-ghost btn-icon" aria-label="Back"><ArrowLeft /></RouterLink>
       <div class="heading">
         <h1 class="mono">{{ title }}</h1>
-        <span v-if="live" class="badge badge-success"><span class="dot pulse" />live</span>
+        <RunChip v-if="activeRun" :run="activeRun" :can-control="session.can('instructor')" @updated="runs.upsert" />
+        <span v-else-if="live" class="badge badge-success"><span class="dot pulse" />live</span>
         <span v-else-if="hasSamples" class="badge">recorded</span>
       </div>
       <div v-if="multi" class="segmented views" role="tablist" aria-label="View">
@@ -934,23 +931,8 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
     />
 
     <footer v-if="track && hasSamples" class="timeline glass">
-      <div v-if="activeRun" class="group run-group" :class="{ paused: runPaused }" role="group" aria-label="The run">
-        <span class="group-label" title="Controls of the simulation itself">Run</span>
-        <span class="run-state">
-          <span class="dot" :class="{ pulse: !runPaused }" />{{ runPaused ? 'Paused' : runStatus }}
-        </span>
-        <TimeControls v-if="session.can('instructor')" :run="activeRun" noun="run" small @updated="runs.upsert" />
-        <span v-else class="mono faint" title="The run's pace: simulated seconds per wall second">
-          {{ paceLabel(currentPace(activeRun)) }}
-        </span>
-      </div>
       <div class="group view-group" role="group" :aria-label="live ? 'What the view shows' : 'Replay'">
-        <span
-          class="group-label"
-          :title="live ? 'Moves what this page shows; the run keeps its own time' : 'Replay of the recorded track'"
-        >
-          {{ live ? 'View' : 'Replay' }}
-        </span>
+        <span v-if="live" class="group-label" title="Moves what this page shows; the run keeps its own time">View</span>
         <button class="btn btn-ghost btn-icon" aria-label="Back to the start" title="Back to the start of the recording" @click="rewind">
           <SkipBack />
         </button>
@@ -986,7 +968,7 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
         <span v-else-if="!live" class="faint resolution" :title="`The view shows the recorded track: ${resolution}`">{{ resolution }}</span>
         <template v-if="live">
           <span v-if="following" class="following" title="The view keeps up with the newest recorded step">
-            <Radio />Following live
+            <Radio />Following live<template v-if="runPaused"> · run paused</template>
           </span>
           <template v-else>
             <span v-if="behind >= 1" class="mono faint behind">{{ formatDuration(behind) }} behind</span>
@@ -1427,33 +1409,6 @@ h1 {
   text-transform: uppercase;
   color: var(--text-faint);
   cursor: help;
-}
-.run-group {
-  flex: none;
-  padding: 2px var(--space-2);
-  margin-right: var(--space-1);
-  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--success) 8%, transparent);
-}
-.run-group.paused {
-  border-color: color-mix(in srgb, var(--warning) 45%, transparent);
-  background: color-mix(in srgb, var(--warning) 10%, transparent);
-}
-.run-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--success);
-}
-.run-group :deep(select) {
-  width: 84px;
-}
-.run-group.paused .run-state {
-  color: var(--warning);
 }
 .following {
   display: inline-flex;
