@@ -130,7 +130,7 @@ flowchart TB
 | `fsw-<i>` | A flight computer: one cFS core per flight slot it owns |
 | `world` | The Basilisk world for every spacecraft, and the truth gateways |
 | `link` | One space link per spacecraft between COSMOS and its flight computer |
-| `render` | scryer, for scenarios with `[[camera]]`; Mesa's software rasterizer, or a host GPU with `compose.gpu.yml` |
+| `render` | scryer, for scenarios with `[[camera]]`; Mesa's software rasterizer, a host GPU through `/dev/dri` with `compose.gpu.yml`, or an NVIDIA GPU with `compose.nvidia.yml` |
 
 Spacecraft *n* in block order flies in slot *n*. `fsw-<i>` owns slots
 `i*K … i*K+K-1`, where `K` is its `ORRERY_FSW_SLOTS`. Add flight computers or

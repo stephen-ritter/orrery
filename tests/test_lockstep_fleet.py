@@ -134,8 +134,9 @@ class _Acker:
             if self._services is not None:
                 report = struct.pack(WATCHDOG_FMT, 1, 3000, self._services(frame))
                 self._push.send_multipart([TOPIC_WATCHDOG, report])
-            self._push.send_multipart([TOPIC_ACK, bytes(encode_step_ack(0.0, frame, 1, 0))])
+            # Recorded before the ack, so a step that returns sees its frame here.
             self.frames_acked.append(frame)
+            self._push.send_multipart([TOPIC_ACK, bytes(encode_step_ack(0.0, frame, 1, 0))])
 
     def close(self) -> None:
         self._stop.set()

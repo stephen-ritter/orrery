@@ -6,7 +6,7 @@
 #
 # Normal entry point is ./build.sh - it resolves the Python headers for the project
 # venv first. Requirements: cmake, a C compiler, make, and Lua >= 5.3 development
-# headers (liblua5.4-dev), which is what the cFS build image already installs.
+# headers (liblua5.4-dev on Ubuntu, lua5.4-dev in the firmware image).
 cmake_minimum_required(VERSION 3.12)
 project(ORRERY_EDSLINK C)
 

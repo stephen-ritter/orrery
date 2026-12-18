@@ -7,7 +7,7 @@ dependencies = [
     "bsk[all]~=2.12",
     "pyzmq",
     "bskforge",
-    "xlsxwriter>=3.3.5",
+    "xlsxwriter>=3.3.6",
 ]
 
 [tool.uv.sources]
@@ -30,7 +30,7 @@ dev = [
     "openc3>=7.6.0",
     "pytest",
     "pytest-cov",
-    "pyyaml>=6.0.3",
+    "pyyaml>=6.0.5",
     "ruff",
     "ty",
 ]

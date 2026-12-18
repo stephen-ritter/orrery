@@ -42,8 +42,22 @@ All images build from `docker/` with `docker compose build`. Every image
 carries the EdsLib library compiled from the mission EDS, so an EDS change
 needs the full `docker compose build`, not only the firmware image. Every image
 carries orrery's code and bskforge at its pinned tag; `compose.dev.yml` mounts
-this checkout and `../bskforge` over them, and `compose.gpu.yml` gives `render`
-the host GPU.
+this checkout and `../bskforge` over them, and `compose.gpu.yml` (through
+`/dev/dri`) or `compose.nvidia.yml` (through the NVIDIA Container Toolkit) gives
+`render` the host GPU. Wolfi's Mesa carries the lavapipe and radeon Vulkan
+drivers, so `compose.gpu.yml` serves AMD GPUs; Intel GPUs fall back to lavapipe.
+
+Every image builds from Chainguard's Wolfi base (`cgr.dev/chainguard/wolfi-base`),
+pinned by digest. `orrery-app`, `orrery-fsw` and `orrery-render` are `FROM scratch`
+with only the Wolfi packages they run: none has a package manager, and only
+`orrery-fsw` has a shell (bash and busybox, for `container-start`).
+`orrery-firmware` is the full build toolchain. `docker exec <container> python`
+works in every image. For a shell beside any service, run a Wolfi container as
+`orrery` in its namespaces; the service's filesystem is at `/proc/1/root`:
+
+    docker run --rm -it --user 10001:10001 --pid container:orrery-world-1 \
+        --network container:orrery-world-1 --volumes-from orrery-world-1 \
+        cgr.dev/chainguard/wolfi-base sh
 
 ## Flight slots
 
@@ -184,7 +198,8 @@ services share a volume.
 The `firmware` service owns the cFS source, the pinned cFS core and every build
 tree. A request names a spacecraft and carries its generated inputs: app list,
 store sizes and table defaults from the scenario. The service computes the
-provenance stamp (`scripts/firmware.sh`), builds only when its store has no
+provenance stamp (`scripts/firmware.sh`) over those inputs, the cFS source and pin,
+and the compiler's target and version, builds only when its store has no
 build with that stamp, and answers with the stamp. Builds run one at a time.
 
 The store holds installed flight software only (`exe/`), never a tree that has

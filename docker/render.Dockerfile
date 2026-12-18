@@ -4,18 +4,16 @@
 # Two stages keep the Rust toolchain out of the runtime image. The runtime stage
 # carries Mesa's lavapipe so rendering works without a GPU; compose.gpu.yml passes
 # a host GPU. Built from the repository root by compose.yml. Pinned by digest.
+# The runtime image is FROM scratch with only the Wolfi packages it runs: no shell
+# and no package manager (docs/architecture.md).
 
-FROM ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90 AS build
+ARG WOLFI=cgr.dev/chainguard/wolfi-base:latest@sha256:349d1adbd25aa286f696c7b98fecf82e61949dffb6bc10f408958125ef678464
 
-# libvulkan-dev provides the Vulkan loader headers.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    ca-certificates \
-    curl \
-    git \
-    libvulkan-dev \
-    pkg-config \
-    && rm -rf /var/lib/apt/lists/*
+FROM ${WOLFI} AS build
+
+# vulkan-loader-dev provides the Vulkan loader headers.
+RUN apk add --no-cache bash build-base ca-certificates-bundle curl git pkgconf \
+    vulkan-loader-dev
 
 # A pinned Rust version so rebuilds are reproducible. CARGO_HOME/RUSTUP_HOME are
 # set before rustup runs so later steps find cargo.
@@ -53,23 +51,9 @@ RUN printf 'version=%s\ncommit=%s\nrepository=%s\n' \
         "$(sed -n 's/^version = "\([^"]*\)".*/\1/p' /src/scryer/Cargo.toml | head -1)" \
         "$(cat /tmp/scryer.rev)" "$(cat /tmp/scryer.url)" > /opt/scryer-VERSION
 
-FROM ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
-
-# libvulkan1 is the loader; mesa-vulkan-drivers provides the lavapipe software ICD.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    libvulkan1 \
-    mesa-vulkan-drivers \
-    python3 \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=build /usr/local/bin/scryer /usr/local/bin/scryer
-COPY --from=build /src/scryer/assets /opt/scryer/assets
-COPY --from=build /src/scryer/LICENSES /opt/scryer/LICENSES
-COPY --from=build /opt/scryer-VERSION /opt/scryer/VERSION
-
 # Spacecraft models; without one scryer draws a 5.7 m placeholder. Each obj is
 # registered in MANIFEST by hash; its material and texture need no entry.
+RUN install -d /opt/scryer && cp -r /src/scryer/assets /opt/scryer/assets
 COPY docker/render-assets/ /opt/scryer/assets/
 RUN for spacecraft in chief deputy; do \
     printf '%s\t%s.obj\t%s\tMIT\torrery\t-\n' \
@@ -77,15 +61,33 @@ RUN for spacecraft in chief deputy; do \
         >> /opt/scryer/assets/MANIFEST; \
     done
 
+# vulkan-loader-libs is the loader; mesa provides the lavapipe software ICD; libxext and
+# libx11 are what NVIDIA's injected Vulkan driver links against.
+FROM ${WOLFI} AS rootfs
+RUN apk add --no-cache --initdb --root /rootfs --keys-dir /etc/apk/keys \
+        --repositories-file /etc/apk/repositories \
+        wolfi-baselayout ca-certificates-bundle libgcc libx11 libxext mesa python-3.12 vulkan-loader-libs \
+    && echo 'orrery:x:10001:10001::/home/orrery:/sbin/nologin' >> /rootfs/etc/passwd \
+    && echo 'orrery:x:10001:' >> /rootfs/etc/group \
+    && install -d -m 1777 /rootfs/tmp \
+    && install -d -o 10001 -g 10001 /rootfs/home/orrery /rootfs/opt/orrery \
+        /rootfs/var/lib/orrery/render
+
+FROM scratch
+COPY --from=rootfs /rootfs/ /
+COPY --from=build /usr/local/bin/scryer /usr/local/bin/scryer
+COPY --from=build /opt/scryer/assets /opt/scryer/assets
+COPY --from=build /src/scryer/LICENSES /opt/scryer/LICENSES
+COPY --from=build /opt/scryer-VERSION /opt/scryer/VERSION
+
 LABEL org.opencontainers.image.title="orrery-render" \
       org.opencontainers.image.description="scryer, the headless scene generator behind orrery's cameras, and its render agent" \
       org.opencontainers.image.licenses="MIT"
 
-RUN useradd --uid 10001 --create-home --shell /bin/bash orrery \
-    && install -d -o orrery -g orrery /opt/orrery /var/lib/orrery/render
 USER orrery
 WORKDIR /opt/orrery
 COPY --chown=orrery services/ services/
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    HOME=/home/orrery
 EXPOSE 8492 5556
 CMD ["python3", "-m", "services.render"]

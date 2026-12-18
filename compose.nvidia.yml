@@ -1,0 +1,10 @@
+# Render on an NVIDIA GPU through the NVIDIA Container Toolkit:
+#   docker compose -f compose.yml -f compose.nvidia.yml up -d
+# The toolkit injects the host driver; `graphics` adds its Vulkan ICD.
+services:
+  render:
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: graphics,utility
+      ORRERY_RENDER_DEVICE: host NVIDIA GPU

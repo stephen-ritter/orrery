@@ -41,6 +41,15 @@ cfs_pin() {
     printf '%s\n' "$pin"
 }
 
+# The compiler the build uses, as target triple and version, or "none" without gcc.
+toolchain() {
+    if command -v gcc >/dev/null 2>&1; then
+        printf '%s %s\n' "$(gcc -dumpmachine)" "$(gcc -dumpfullversion)"
+    else
+        echo none
+    fi
+}
+
 # The cFS commit checked out on disk, or empty.
 cfs_checkout() {
     local dir
@@ -87,7 +96,7 @@ provenance_inputs() {
     )
 }
 
-# sha256 over "hash  path" lines in a fixed order, plus the cFS pin line.
+# sha256 over "hash  path" lines in a fixed order, plus the cFS pin and toolchain lines.
 provenance() {
     # Run from the repo root: input paths are root-relative.
     (
@@ -103,6 +112,7 @@ provenance() {
         {
             printf '%s\n' "$sums"
             echo "cfs-pin $(cfs_pin)"
+            echo "toolchain $(toolchain)"
         } | sha256sum | awk '{print $1}'
     )
 }

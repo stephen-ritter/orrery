@@ -1,6 +1,6 @@
 # Render on the host GPU through Mesa (/dev/dri):
 #   docker compose -f compose.yml -f compose.gpu.yml up -d
-# For an NVIDIA GPU with the NVIDIA Container Toolkit, add `runtime: nvidia` to render.
+# For an NVIDIA GPU use compose.nvidia.yml instead.
 services:
   render:
     devices:

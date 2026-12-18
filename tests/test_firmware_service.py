@@ -20,6 +20,7 @@ import pytest
 from codegen.emit_applist import render as render_applist
 from codegen.emit_store import render as render_store
 from codegen.emit_tables import default_header
+from services import firmware
 from services.agent import Request
 from services.firmware import (
     Builder,
@@ -120,6 +121,15 @@ def test_the_stamp_follows_a_source_edit(tmp_path: Path) -> None:
     assert source.stamp(_inputs(["fcs"])) == before
     (repo / "cfs_mission" / "mission" / "apps" / "fcs" / "fcs.c").write_text("int x;\n", "utf-8")
     assert source.stamp(_inputs(["fcs"])) != before
+
+
+def test_the_compiler_moves_the_stamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same sources built by a different compiler get a different stamp."""
+    repo = _scratch_tree(tmp_path, git=False)
+    before = Source(repo).stamp(_inputs(["fcs"]))
+    monkeypatch.setattr(firmware, "toolchain", lambda: "x86_64-other-linux-gnu 99.1.0")
+    after = Source(repo).stamp(_inputs(["fcs"]))
+    assert after != before, f"stamp {after[:12]} ignores the compiler"
 
 
 def test_the_table_defaults_move_the_stamp(tmp_path: Path) -> None:

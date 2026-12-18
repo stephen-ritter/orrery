@@ -5,21 +5,47 @@
 #   fsw        a flight computer: the cFS runtime libraries and the slot agent
 #   app        control, console and the world: Basilisk, the Python environment and the code
 #
-# Every image runs as the unprivileged user `orrery` and carries the code it runs. Volume
-# mount points exist in the image, owned by orrery, so named volumes inherit that owner.
+# Every image runs as the unprivileged user `orrery` (uid and gid 10001) and carries the code
+# it runs. Volume mount points exist in the image, owned by orrery, so named volumes inherit
+# that owner. Every stage starts from Wolfi; fsw and app are FROM scratch with only the Wolfi
+# packages they run: no package manager, and app has no shell (docs/architecture.md).
 
-ARG UBUNTU=ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
+ARG WOLFI=cgr.dev/chainguard/wolfi-base:latest@sha256:349d1adbd25aa286f696c7b98fecf82e61949dffb6bc10f408958125ef678464
+# The interpreter every stage uses; bsk publishes wheels for 3.12 to 3.14 only.
+ARG PYTHON=python-3.12
 
 # ---- the toolchain the cFS build and EdsLib need ----------------------------------------
-FROM ${UBUNTU} AS toolchain
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential ca-certificates cmake git libexpat1-dev liblua5.4-dev libzmq3-dev \
-        pkg-config python3 python3-dev \
-    && rm -rf /var/lib/apt/lists/*
-RUN useradd --uid 10001 --create-home --shell /bin/bash orrery \
+FROM ${WOLFI} AS toolchain
+ARG PYTHON
+# cmake-3: the cFS tree declares cmake_minimum_required(VERSION 2.6.4), which CMake 4 rejects.
+# gcc-13-default: the GCC major Ubuntu 24.04 ships; the flight apps build with -Werror.
+# GNU coreutils, findutils, grep and sed: scripts/firmware.sh hashes with GNU options (grep -z).
+RUN apk add --no-cache \
+        bash build-base ca-certificates-bundle cmake-3 coreutils expat-dev findutils \
+        gcc-13-default git gnutar grep lua5.4-dev pkgconf ${PYTHON} ${PYTHON}-dev sed \
+        zeromq-dev
+# Wolfi's GCC adds its openssf.spec (-O2, _FORTIFY_SOURCE, zeroed locals) to every call;
+# without it and with Ubuntu's two hardening defaults, cFS builds with Ubuntu's flags.
+# cFS's sedstool builds with -Werror and calls expat's deprecated XML_GetCurrentLineNumber.
+ENV GCC_SPEC_FILE=/dev/null \
+    CFLAGS="-fstack-clash-protection -fcf-protection -Wno-error=deprecated-declarations"
+RUN addgroup -g 10001 orrery \
+    && adduser -D -u 10001 -G orrery -s /bin/bash orrery \
     && install -d -o orrery -g orrery /opt/orrery /var/lib/orrery/control \
         /var/lib/orrery/console /var/lib/orrery/world /var/lib/orrery/firmware \
         /var/lib/orrery/fsw /var/lib/orrery/link
+
+# ---- a runtime root filesystem: Wolfi packages and the orrery user ----------------------
+FROM ${WOLFI} AS rootfs
+ENV APK_ROOT="--root /rootfs --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories"
+RUN apk add --no-cache --initdb ${APK_ROOT} wolfi-baselayout ca-certificates-bundle \
+    && echo 'orrery:x:10001:10001::/home/orrery:/sbin/nologin' >> /rootfs/etc/passwd \
+    && echo 'orrery:x:10001:' >> /rootfs/etc/group \
+    && install -d -m 1777 /rootfs/tmp \
+    && install -d -o 10001 -g 10001 /rootfs/home/orrery /rootfs/opt/orrery \
+        /rootfs/var/lib/orrery/control /rootfs/var/lib/orrery/console \
+        /rootfs/var/lib/orrery/world /rootfs/var/lib/orrery/firmware \
+        /rootfs/var/lib/orrery/fsw /rootfs/var/lib/orrery/link
 
 # ---- the pinned cFS core and the flight-software source ---------------------------------
 FROM toolchain AS source
@@ -56,31 +82,32 @@ EXPOSE 8480
 CMD ["python3", "-m", "services.firmware"]
 
 # ---- a flight computer --------------------------------------------------------------------
-FROM ${UBUNTU} AS fsw
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates libzmq5 python3 \
-    && rm -rf /var/lib/apt/lists/*
-RUN useradd --uid 10001 --create-home --shell /bin/bash orrery \
-    && install -d -o orrery -g orrery /opt/orrery /var/lib/orrery/control \
-        /var/lib/orrery/console /var/lib/orrery/world /var/lib/orrery/firmware \
-        /var/lib/orrery/fsw /var/lib/orrery/link
+# bash runs container-start, busybox gives it cp, zeromq is bsk_link's libzmq.
+FROM rootfs AS fsw-rootfs
+ARG PYTHON
+RUN apk add --no-cache ${APK_ROOT} bash busybox libstdc++ ${PYTHON} zeromq
+
+FROM scratch AS fsw
+COPY --from=fsw-rootfs /rootfs/ /
 USER orrery
 WORKDIR /opt/orrery
 COPY --chown=orrery services/ services/
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    HOME=/home/orrery
 EXPOSE 8490
 CMD ["python3", "-m", "services.fsw"]
 
 # ---- the console's web app ----------------------------------------------------------------
-FROM node:22-bookworm-slim AS web
+FROM ${WOLFI} AS web
+RUN apk add --no-cache nodejs-22 npm
 WORKDIR /web
 COPY console/web/package.json console/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY console/web/ ./
 RUN npm run build
 
-# ---- control, console and the world -------------------------------------------------------
-FROM toolchain AS app
+# ---- the Python environment and the code, assembled with the toolchain ------------------
+FROM toolchain AS app-build
 COPY --from=ghcr.io/astral-sh/uv:0.12.0 /uv /usr/local/bin/uv
 RUN install -d -o orrery -g orrery /opt/venv /opt/support_data /opt/edslink
 USER orrery
@@ -92,9 +119,6 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_CACHE_DIR=/tmp/uv-cache \
     PATH=/opt/venv/bin:$PATH \
     BSK_SUPPORT_DATA_CACHE=/opt/support_data \
-    EDSLINK_DIST=/opt/edslink/dist \
-    OMP_NUM_THREADS=1 \
-    PYTHONUNBUFFERED=1 \
     HOME=/tmp
 COPY --chown=orrery pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev --group console && rm -rf /tmp/uv-cache
@@ -107,5 +131,25 @@ COPY --from=web --chown=orrery /web/dist console/web/dist
 # Uplink encoding, the [[events]] uplink check and generated definitions read these.
 COPY --from=cfs-eds --chown=orrery /tmp/cfs-eds.tar /tmp/cfs-eds.tar
 RUN tar -xf /tmp/cfs-eds.tar && rm /tmp/cfs-eds.tar
+
+FROM rootfs AS app-rootfs
+ARG PYTHON
+RUN apk add --no-cache ${APK_ROOT} libgomp libstdc++ ${PYTHON}
+
+# ---- control, console and the world -------------------------------------------------------
+FROM scratch AS app
+COPY --from=app-rootfs /rootfs/ /
+COPY --from=app-build --chown=orrery /opt/venv /opt/venv
+COPY --from=app-build --chown=orrery /opt/support_data /opt/support_data
+COPY --from=app-build --chown=orrery /opt/edslink /opt/edslink
+COPY --from=app-build --chown=orrery /opt/orrery /opt/orrery
+USER orrery
+WORKDIR /opt/orrery
+ENV PATH=/opt/venv/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    BSK_SUPPORT_DATA_CACHE=/opt/support_data \
+    EDSLINK_DIST=/opt/edslink/dist \
+    OMP_NUM_THREADS=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/tmp
 EXPOSE 8400 8470 8491
 CMD ["python", "-m", "control", "serve"]

@@ -2,7 +2,7 @@
 
 A request carries the spacecraft name and its generated inputs (app-list fragment,
 store header and table defaults header). The stamp is ``scripts/firmware.sh``'s
-provenance hash over the tracked ``cfs_mission/`` sources plus those inputs, so a
+provenance hash over the tracked ``cfs_mission/`` sources, those inputs and the compiler, so a
 request whose stamp is in the store builds nothing. Builds run one at a time in a
 per-spacecraft tree, and the store keeps a clean install of each (``exe/``) plus a
 tarball the flight slots fetch.
@@ -12,6 +12,7 @@ tarball the flight slots fetch.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -173,8 +174,22 @@ class Source:
         for rel, text in generated.items():
             digests[rel] = hashlib.sha256(text.encode("utf-8")).hexdigest()
         lines = [f"{digests[rel]}  {rel}" for rel in sorted(digests)]
-        payload = "\n".join(lines) + "\n" + f"cfs-pin {self.cfs_pin()}\n"
+        payload = (
+            "\n".join(lines) + "\n" + f"cfs-pin {self.cfs_pin()}\n" + f"toolchain {toolchain()}\n"
+        )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+@functools.cache
+def toolchain() -> str:
+    """Return the compiler's target triple and version, as ``firmware.sh`` hashes them."""
+    if shutil.which("gcc") is None:
+        return "none"
+    machine, version = (
+        subprocess.run(["gcc", flag], capture_output=True, text=True, check=True).stdout.strip()
+        for flag in ("-dumpmachine", "-dumpfullversion")
+    )
+    return f"{machine} {version}"
 
 
 class Store:

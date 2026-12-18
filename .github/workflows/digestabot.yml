@@ -1,6 +1,8 @@
 # Weekly pull request moving every `image:tag@sha256:…` pin to the tag's current digest.
 # Needs Settings → Actions → General → "Allow GitHub Actions to create and approve pull
-# requests".
+# requests". With the DIGESTABOT_TOKEN secret (a fine-grained token with contents and
+# pull-request write) CI runs on the pull request; GITHUB_TOKEN pull requests start no
+# workflows.
 name: digestabot
 
 on:
@@ -22,7 +24,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: chainguard-dev/digestabot@d59cd9eb405aa2cc96fe1f91cd7244600cb601e5 # v1.3.4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.DIGESTABOT_TOKEN || secrets.GITHUB_TOKEN }}
           include-files: "*.yml,*.yaml,*Dockerfile*,*.sh"
           labels-for-pr: dependencies
           title-for-pr: Update image digests
