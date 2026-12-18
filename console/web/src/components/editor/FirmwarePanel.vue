@@ -12,6 +12,8 @@ const props = defineProps<{
   stale?: boolean
   /** A launched run's build state per spacecraft, while and after it builds. */
   builds?: Record<string, BuildState> | null
+  /** A build started ahead of a run: each spacecraft's state and progress from 0 to 1. */
+  progress?: Record<string, { state: BuildState; progress: number }> | null
 }>()
 const emit = defineEmits<{ refresh: [] }>()
 
@@ -42,21 +44,26 @@ const live: Record<BuildState, { label: string; tone: string; icon: unknown; spi
 }
 
 const meta = computed(() => (props.launched ? done : ahead))
-const tracked = computed(() => props.launched && !!props.builds && Object.keys(props.builds).length > 0)
+/** Each spacecraft's live build state: a launched run's, or a build started ahead of one. */
+const states = computed<Record<string, BuildState> | null>(() => {
+  if (props.progress) return Object.fromEntries(Object.entries(props.progress).map(([v, p]) => [v, p.state]))
+  return props.launched ? (props.builds ?? null) : null
+})
+const tracked = computed(() => !!states.value && Object.keys(states.value).length > 0)
 
 /** The badge for one spacecraft: its live build state when the run reports one. */
 function badge(v: VehiclePlan): { label: string; tone: string; icon: unknown; spin?: boolean } {
-  const state = tracked.value ? props.builds?.[v.vehicle] : undefined
+  const state = tracked.value ? states.value?.[v.vehicle] : undefined
   return state ? live[state] : meta.value[v.status]
 }
 
 const tally = computed(() => {
   const c: Record<BuildState, number> = { waiting: 0, queued: 0, building: 0, built: 0, stored: 0, failed: 0 }
-  for (const state of Object.values(props.builds ?? {})) c[state] += 1
+  for (const state of Object.values(states.value ?? {})) c[state] += 1
   return c
 })
 const nowBuilding = computed(() =>
-  Object.entries(props.builds ?? {})
+  Object.entries(states.value ?? {})
     .filter(([, s]) => s === 'building')
     .map(([v]) => v),
 )
@@ -92,8 +99,8 @@ function short(hash: string | null): string {
       <p v-if="tracked" class="lead" :class="tally.failed ? 'bad' : tally.built + tally.stored === plan.vehicles.length ? 'ok' : 'warn'">
         <template v-if="tally.failed">{{ tally.failed }} of {{ plan.vehicles.length }} builds failed.</template>
         <template v-else-if="tally.built + tally.stored === plan.vehicles.length">
-          All {{ plan.vehicles.length }} builds ready: {{ tally.built }} built for this run, {{ tally.stored }} already
-          in the store.
+          All {{ plan.vehicles.length }} builds ready: {{ tally.built }} just built, {{ tally.stored }} already in the
+          store.
         </template>
         <template v-else>
           <template v-if="nowBuilding.length">Building {{ nowBuilding.join(', ') }}. </template>
@@ -106,7 +113,7 @@ function short(hash: string | null): string {
           The firmware service compiled {{ building }} of {{ plan.vehicles.length }} builds before boot.
         </template>
         <template v-else-if="plan.needs_build">
-          Launching has the firmware service compile {{ building }} of {{ plan.vehicles.length }} builds first.
+          {{ building }} of {{ plan.vehicles.length }} builds to compile before flight.
         </template>
         <template v-else>
           Every spacecraft {{ launched ? 'booted' : 'boots' }} a build the firmware service already holds.
@@ -118,6 +125,17 @@ function short(hash: string | null): string {
             <component :is="badge(v).icon" class="icon" :class="[badge(v).tone, { spin: badge(v).spin }]" />
             <span class="mono name">{{ v.vehicle }}</span>
             <span class="badge" :class="badge(v).tone === 'muted' ? '' : `badge-${badge(v).tone}`">{{ badge(v).label }}</span>
+          </div>
+          <div
+            v-if="progress?.[v.vehicle]?.state === 'building'"
+            class="bar"
+            role="progressbar"
+            :aria-label="`${v.vehicle} firmware build`"
+            :aria-valuenow="Math.round(progress[v.vehicle].progress * 100)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <span :style="{ width: `${Math.max(3, progress[v.vehicle].progress * 100)}%` }" />
           </div>
           <p v-for="r in v.reasons" :key="r" class="reason">{{ r }}</p>
           <div v-if="!compact" class="apps">
@@ -174,6 +192,19 @@ ul {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+}
+.bar {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--warning);
+  transition: width 0.8s ease;
 }
 .row {
   display: flex;

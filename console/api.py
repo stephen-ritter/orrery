@@ -69,9 +69,8 @@ class TextBody(BaseModel):
 
 
 class PluginBody(TextBody):
-    """Scenario text for a COSMOS setup, and where that COSMOS reaches orrery."""
+    """Scenario text for a COSMOS setup."""
 
-    host: str = Field(default=emit_plugin.GROUND_HOST, max_length=253)
     truth: bool = Field(default=True, description="include the TRUTH_<NAME> targets")
 
 
@@ -96,13 +95,13 @@ class RunBody(BaseModel):
     )
 
 
-def _cosmos_zip(text: str, stem: str, host: str, truth: bool, scratch: Path) -> bytes:
+def _cosmos_zip(text: str, stem: str, truth: bool, scratch: Path) -> bytes:
     """Write ``text`` as ``<stem>.toml`` in a scratch directory and bundle its COSMOS setup."""
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="cosmos-", dir=scratch) as tmp:
         path = Path(tmp) / f"{stem}.toml"
         path.write_text(text, encoding="utf-8")
-        return cosmos_bundle.bundle(path, host, truth)
+        return cosmos_bundle.bundle(path, truth)
 
 
 def _split_id(scenario_id: str) -> tuple[str, str]:
@@ -361,9 +360,9 @@ def create_app(
         stem = body.stem if STEM.match(body.stem) else "scenario"
         try:
             data = await asyncio.to_thread(
-                _cosmos_zip, body.text, stem, body.host, body.truth, settings.scratch_dir
+                _cosmos_zip, body.text, stem, body.truth, settings.scratch_dir
             )
-        except (emit_plugin.PluginError, ValueError, tomllib.TOMLDecodeError) as exc:
+        except (emit_plugin.PluginError, tomllib.TOMLDecodeError) as exc:
             raise HTTPException(422, str(exc)) from exc
         return Response(
             data,

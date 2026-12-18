@@ -104,8 +104,8 @@ sequenceDiagram
 1. **Plan.** `control` validates the scenario, refuses it if it needs more
    slots than exist or if an `[[events]]` uplink names a command, function code
    or field the mission EDS lacks, and derives each spacecraft's app list,
-   store sizes, firmware tables, startup table and ports. It generates the
-   scenario's COSMOS plugin while the firmware builds
+   store sizes, firmware tables, startup table and ports. The Fly dialog builds
+   the firmware first and offers the scenario's COSMOS plugin
    ([COSMOS follows the scenario](#cosmos-follows-the-scenario)).
 2. **Firmware.** `control` requests each spacecraft's build from `firmware`.
 3. **Boot.** `control` starts `render` (cameras only), the link emulators, the
@@ -616,7 +616,7 @@ enumerated items (FCS `MODE` `SAFE` is red) and bounds
 counters go yellow at their first count. On a vehicle with fault protection, LC
 housekeeping gains `AP<n>_<RULE>_STATE` and `_RESULT` items per rule; send
 `LC_SEND_HK` to refresh them. To change a limit, edit the registry row (or the
-scenario) and fly: the run installs the changed plugin.
+scenario), then download and install the plugin again before you fly.
 
 Each vehicle's Script Runner procedures are generated from
 `codegen/procedures/`; `python -m sim.run_procedure SAT_CHIEF contact_pass`
@@ -667,30 +667,28 @@ arms each burn at the burn's own tag; entries with equal tags run in order.
 
 ### COSMOS follows the scenario
 
-COSMOS serves the targets of the scenario that flies. While the firmware
-builds, `control` generates the scenario's plugin (`sim/cosmos_ground.py`,
-`codegen/emit_plugin.py`): `SAT_<NAME>` and `TRUTH_<NAME>` per spacecraft with
-its limits, procedures and screens, and one `CFDP_<NAME>` engine per spacecraft
-in OpenC3's CFDP plugin, dialling the vehicle's CFDP ground port on `link`. A
-trainee reads `SAT_SPARROW`, not `SLOT_3`, and procedures, screens and table
-layouts differ per vehicle, so plugins are generated rather than shared.
+COSMOS serves the targets of the scenario that flies, and orrery never talks to
+it: COSMOS may run anywhere that reaches the ground and truth ports. The Fly dialog
+downloads the scenario's setup (`codegen/cosmos_bundle.py`, `POST
+/api/cosmos/plugin`): the plugin
+(`codegen/emit_plugin.py`) with `SAT_<NAME>` and `TRUTH_<NAME>` per spacecraft, its
+limits, procedures and screens; the `plugin.txt` for OpenC3's CFDP plugin, one
+`CFDP_<NAME>` engine per spacecraft dialling the vehicle's CFDP ground port on
+`link`; and a README listing every port. A trainee reads `SAT_SPARROW`, not
+`SLOT_3`, and procedures, screens and table layouts differ per vehicle, so plugins
+are generated rather than shared. The installer sets the plugin's `ground_host`
+variable to the address COSMOS reaches orrery at, and puts the same address in the
+CFDP `plugin.txt`'s interfaces, since COSMOS reads variables only from a gem's own
+`plugin.txt`.
 
-The gem version ends in a digest of the generated files. If COSMOS already
-serves that gem, the step only lists plugins; otherwise it replaces the orrery
-and CFDP plugins, which empties their targets' current values. When a plugin is
-reused, items still out of limits from an earlier flight are reset. CF numbers
-its transactions from 1 at every boot, so each engine accepts a reused
-transaction id, and the step cancels every transaction left open by an earlier
-flight. The run record's `cosmos` field (`ready`, `failed`, `absent` or `off`)
-reports the result.
-
-COSMOS is never required: when it does not answer, the run flies without it;
-boot waits for it at most 300 s. `control` finds COSMOS at `OPENC3_URL`, which
-`compose.cosmos.yml` points at the COSMOS `scripts/cosmos_stack.sh` starts. The
-CFDP plugin gem is OpenC3's (`ORRERY_CFDP_GEM`, default
-`cosmos_plugin/openc3-cosmos-cfdp-0.1.0.gem`); no image carries it, and
-`compose.cosmos.yml` mounts the directory that holds it (`ORRERY_CFDP_GEM_DIR`)
-into `control`. Without it COSMOS has no CFDP route.
+The gem version ends in a digest of the generated files. CF numbers its
+transactions from 1 at every boot, so each engine accepts a reused transaction id;
+restarting the CFDP microservices between flights clears transactions an earlier
+flight left open. `python -m sim.cosmos_ground prepare SCENARIO` installs a
+scenario's setup in a COSMOS at `OPENC3_URL`, clears stale limits and cancels those
+transactions; `scripts/cosmos_stack.sh` uses it for the COSMOS it starts. The CFDP
+plugin gem is OpenC3's (`ORRERY_CFDP_GEM`, default
+`cosmos_plugin/openc3-cosmos-cfdp-0.1.0.gem`); orrery does not carry it.
 
 ## Kubernetes
 

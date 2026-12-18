@@ -54,8 +54,9 @@ uv run python -m control down                          # stop; the world logs it
 ```
 
 To watch from a ground station, run `scripts/cosmos_stack.sh`. COSMOS starts
-at http://localhost:2900 with targets `SAT_CHIEF` and `SAT_DEPUTY`; each run then
-installs the targets of the scenario it flies.
+at http://localhost:2900 with targets `SAT_CHIEF` and `SAT_DEPUTY`. For another
+scenario, download its COSMOS plugin from the Fly dialog and install it in COSMOS
+before you fly.
 
 ## Copy the nearest example
 
@@ -161,8 +162,8 @@ The launch output shows each step:
   link service carries it to the ground ports.
 
 Use `python -m control status` while it flies and `python -m control down` when done.
-With COSMOS up, the run installs `SAT_WREN` and `TRUTH_WREN` with wren's screens,
-limits and procedures (`cosmos: COSMOS ready` in the run log).
+To fly it from COSMOS, download its plugin from the Fly dialog: it carries `SAT_WREN`
+and `TRUTH_WREN` with wren's screens, limits and procedures.
 
 ## The file, block by block
 

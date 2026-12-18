@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { PlaneTakeoff } from 'lucide-vue-next'
-import { computed, ref, watch } from 'vue'
+import { CircleCheck, Download, Hammer, LoaderCircle, PlaneTakeoff } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api, ApiError } from '@/api/client'
-import type { RunRecord } from '@/api/types'
+import type { FirmwareBuild, RunRecord } from '@/api/types'
 import Modal from '@/components/ui/Modal.vue'
 import { useEditorStore } from '@/stores/editor'
 import { useRunsStore } from '@/stores/runs'
@@ -24,7 +24,15 @@ const paceText = ref('1')
 const error = ref<string | null>(null)
 const busy = ref(false)
 const crewText = ref('')
+
 const cosmosTruth = ref(true)
+const downloading = ref(false)
+
+/** A firmware build started from this dialog, and the text it builds. */
+const build = ref<FirmwareBuild | null>(null)
+const buildText = ref('')
+const buildError = ref<string | null>(null)
+let poll = 0
 
 const doc = computed(() => (editor.doc ?? {}) as Record<string, unknown>)
 const declared = computed(() => {
@@ -41,6 +49,7 @@ watch(
     untilStopped.value = false
     crewText.value = ''
     cosmosTruth.value = true
+    buildError.value = null
     setPace(1)
     void editor.refreshPlan()
   },
@@ -75,6 +84,66 @@ const paceError = computed(() =>
     : 'Pace is a rate from above 0 to 1000',
 )
 
+/** The build under way or finished for the text in the editor, if any. */
+const currentBuild = computed(() => (build.value && buildText.value === editor.text ? build.value : null))
+const building = computed(() => currentBuild.value?.state === 'building')
+const needsBuild = computed(() => !!editor.plan?.needs_build && !editor.planStale)
+const buildBlocked = computed(() => editor.plan?.vehicles.some((v) => v.status === 'blocked') ?? false)
+/** Every spacecraft has firmware for this text: the plan says so, or this dialog just built it. */
+const firmwareReady = computed(
+  () =>
+    currentBuild.value?.state === 'built' ||
+    (!!editor.plan && !editor.plan.needs_build && !editor.planStale && !buildBlocked.value),
+)
+
+async function startBuild(): Promise<void> {
+  buildError.value = null
+  buildText.value = editor.text
+  try {
+    build.value = await api.startBuild(editor.text, editor.stem)
+    follow()
+  } catch (err) {
+    buildError.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+function follow(): void {
+  window.clearTimeout(poll)
+  if (!build.value || build.value.state !== 'building') return
+  const id = build.value.id
+  poll = window.setTimeout(async () => {
+    try {
+      const next = await api.build(id)
+      if (build.value?.id !== id) return
+      build.value = next
+      if (next.state === 'built') void editor.refreshPlan()
+      if (next.state === 'failed') buildError.value = next.error ?? 'the build failed'
+      follow()
+    } catch (err) {
+      buildError.value = err instanceof Error ? err.message : String(err)
+    }
+  }, 1000)
+}
+onBeforeUnmount(() => window.clearTimeout(poll))
+
+async function downloadPlugin(): Promise<void> {
+  downloading.value = true
+  error.value = null
+  try {
+    const blob = await api.cosmosPlugin(editor.text, editor.stem, cosmosTruth.value)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${editor.stem}-cosmos.zip`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    downloading.value = false
+  }
+}
+
 const wallEstimate = computed(() => {
   if (untilStopped.value || durationError.value) return null
   if (pace.value === null) return 'as fast as the host allows'
@@ -102,7 +171,6 @@ async function launch(): Promise<void> {
       run_until_stopped: untilStopped.value,
       pace: pace.value,
       crew: crew.value.crew,
-      cosmos_truth: cosmosTruth.value,
     })
     runs.upsert(record)
     emit('started', record)
@@ -211,31 +279,69 @@ async function launch(): Promise<void> {
         </p>
       </div>
 
-      <label class="toggle plain">
-        <button class="switch" role="switch" :aria-checked="cosmosTruth" @click="cosmosTruth = !cosmosTruth" />
-        Install truth targets in COSMOS
-      </label>
-      <p class="hint faint truth-hint">
-        COSMOS shows every installed target to everyone who uses it. Turn this off when trainees fly from COSMOS and
-        must not see <code>TRUTH_</code> telemetry.
-      </p>
+      <section class="step">
+        <h3><span class="num">1</span>Build the flight software</h3>
+        <FirmwarePanel
+          :plan="editor.plan"
+          :loading="editor.planning"
+          :error="editor.planError"
+          :stale="editor.planStale"
+          :progress="currentBuild?.vehicles ?? null"
+          compact
+          @refresh="editor.refreshPlan()"
+        />
+        <div class="step-action">
+          <p v-if="firmwareReady" class="done"><CircleCheck />Flight software ready.</p>
+          <template v-else-if="building">
+            <p class="faint"><LoaderCircle class="spin" />Building: a first build takes a few minutes.</p>
+          </template>
+          <template v-else>
+            <button class="btn btn-primary" :disabled="!needsBuild || buildBlocked || blocked" @click="startBuild">
+              <Hammer />Build flight software
+            </button>
+            <p v-if="buildBlocked" class="faint">A spacecraft is blocked: fix the scenario first.</p>
+          </template>
+          <p v-if="buildError" class="notice error">{{ buildError }}</p>
+        </div>
+      </section>
 
-      <FirmwarePanel
-        :plan="editor.plan"
-        :loading="editor.planning"
-        :error="editor.planError"
-        :stale="editor.planStale"
-        compact
-      />
+      <section class="step" :class="{ waiting: !firmwareReady }">
+        <h3><span class="num">2</span>Install the COSMOS plugin</h3>
+        <p class="hint faint">
+          The zip holds the plugin, the CFDP setup and a README with the install steps and the ports COSMOS dials.
+          Set the plugin's <code>ground_host</code> to where your COSMOS reaches orrery when you install it. Skip this
+          step to fly without COSMOS.
+        </p>
+        <div class="step-action">
+          <button class="btn" :disabled="!firmwareReady || downloading" @click="downloadPlugin">
+            <LoaderCircle v-if="downloading" class="spin" /><Download v-else />Download COSMOS plugin
+          </button>
+          <label class="toggle plain">
+            <button
+              class="switch"
+              role="switch"
+              :aria-checked="cosmosTruth"
+              :disabled="!firmwareReady"
+              @click="cosmosTruth = !cosmosTruth"
+            />
+            Include truth targets
+          </label>
+        </div>
+        <p class="hint faint">
+          COSMOS shows every target to everyone who uses it: leave truth out when trainees must not see
+          <code>TRUTH_</code> telemetry.
+        </p>
+      </section>
 
       <p v-if="error" class="notice error">{{ error }}</p>
     </div>
     <template #footer>
-      <span v-if="editor.dirty" class="faint save-note">Unsaved changes are saved first.</span>
+      <span v-if="!firmwareReady" class="faint save-note">Build the flight software first.</span>
+      <span v-else-if="editor.dirty" class="faint save-note">Unsaved changes are saved first.</span>
       <button class="btn" @click="emit('close')">Cancel</button>
       <button
         class="btn btn-primary"
-        :disabled="busy || !!durationError || !!paceError || !!crew.error || blocked || !!runs.active"
+        :disabled="busy || !!durationError || !!paceError || !!crew.error || blocked || !!runs.active || !firmwareReady"
         @click="launch"
       >
         <PlaneTakeoff />{{ editor.dirty ? 'Save and fly' : 'Fly' }}
@@ -319,9 +425,55 @@ async function launch(): Promise<void> {
 }
 .toggle.plain {
   margin-top: 0;
+  margin-left: var(--space-2);
 }
-.truth-hint {
-  margin-top: calc(-1 * var(--space-3));
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.step h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.num {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-soft, rgba(124, 140, 255, 0.18));
+  color: var(--accent);
+  font-size: 11.5px;
+}
+.step.waiting > :not(h3) {
+  opacity: 0.55;
+}
+.step-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.step-action p {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.step-action svg {
+  width: 15px;
+  height: 15px;
+}
+.done {
+  color: var(--success);
 }
 .inline {
   width: 13px;

@@ -57,26 +57,28 @@ console.
 
 ### Ground station (optional)
 
-```bash
-scripts/cosmos_stack.sh     # fetch COSMOS at cosmos.lock's pin, start it on :2900
-scripts/compose.sh up -d    # adds compose.cosmos.yml: runs install their targets
-```
-
-Each run installs a COSMOS plugin generated for its scenario, with `SAT_<vehicle>`
-and `TRUTH_<vehicle>` targets, limits and procedures.
+orrery does not install anything in COSMOS. The Fly dialog builds the flight
+software, then downloads the scenario's COSMOS setup as a zip: a plugin with
+`SAT_<vehicle>` and `TRUTH_<vehicle>` targets, limits and procedures, the
+`plugin.txt` for OpenC3's CFDP plugin, and a README with the install steps and
+every port COSMOS dials. Install it in your COSMOS, setting the plugin's
+`ground_host` variable to the address your COSMOS reaches orrery at, then fly.
+`python -m codegen.cosmos_bundle SCENARIO OUT.zip` writes the same zip.
 
 COSMOS's CFDP route (file uplink and playback) needs OpenC3's
 `openc3-cosmos-cfdp` 0.1.0 gem. It is under OpenC3's Evaluation and Educational
-licence, so orrery neither commits it nor puts it in an image. Put
-`openc3-cosmos-cfdp-0.1.0.gem` in `cosmos_plugin/`, or set `ORRERY_CFDP_GEM_DIR`
-to its directory; `compose.cosmos.yml` mounts it into `control`. Without the gem,
-runs fly with no CFDP from COSMOS, and lessons that grade a downlinked file fail.
+licence, so orrery neither commits it nor puts it in the zip. Without it, runs fly
+with no CFDP from COSMOS, and lessons that grade a downlinked file fail.
+
+For a local COSMOS, `scripts/cosmos_stack.sh` fetches COSMOS at `cosmos.lock`'s pin,
+starts it on :2900 and installs `pair_ops`' setup (`python -m sim.cosmos_ground
+prepare SCENARIO` installs another scenario's, CFDP gem in `cosmos_plugin/` or at
+`ORRERY_CFDP_GEM`).
 
 ### Development
 
 `scripts/compose.sh` runs `docker compose` with `compose.auth.yml` (see
-[sign-in](#sign-in)) and, whenever COSMOS's network exists, `compose.cosmos.yml`.
-The services run the code built into their images. `ORRERY_DEV=1` adds
+[sign-in](#sign-in)). The services run the code built into their images. `ORRERY_DEV=1` adds
 `compose.dev.yml`, which runs this checkout's Python and a bskforge checkout at
 `../bskforge` without a rebuild.
 

@@ -237,8 +237,8 @@ bash scripts/mission_build.sh                              # firmware and its pr
 bash scripts/regen_defs.sh                                 # COSMOS reference defs and default plugin
 ```
 
-The next run installs the changed plugin in COSMOS; its gem version follows the
-generated files.
+Download the scenario's COSMOS plugin again from the Fly dialog and install it; its
+gem version follows the generated files.
 
 ### 8. Set `implemented = true` and verify
 

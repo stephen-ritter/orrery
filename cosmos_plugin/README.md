@@ -22,8 +22,8 @@ Targets, per spacecraft:
 - `CFDP_<NAME>`: installed with OpenC3's CFDP plugin, one engine per spacecraft
   (`DEFAULT__USER__CFDP_<NAME>`, route `/cfdp-<name>`), on `CFDP_<NAME>_INT`.
   The CFDP plugin gem is under OpenC3's Evaluation and Educational licence and is
-  not in this directory's history; put `openc3-cosmos-cfdp-0.1.0.gem` here or set
-  `ORRERY_CFDP_GEM_DIR` ([README](../README.md#ground-station-optional)).
+  not in this directory's history; the Fly dialog's download carries the
+  `plugin.txt` to install it with ([README](../README.md#ground-station-optional)).
 
 The `SAT_CHIEF` and `TRUTH_CHIEF` cmd/tlm defs are the reference: `codegen/eds2cosmos`
 writes them from the EDS and every other vehicle's defs are the same text under its

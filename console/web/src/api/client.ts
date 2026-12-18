@@ -2,6 +2,7 @@ import type {
   Briefing,
   CrewRun,
   EditOp,
+  FirmwareBuild,
   FirmwarePlan,
   FlightGrade,
   FlightRecord,
@@ -144,6 +145,19 @@ export const api = {
     request<{ text: string; report: Report }>('POST', '/api/edit', { text, stem, ops }),
   firmwarePlan: (text: string, stem: string) =>
     request<FirmwarePlan>('POST', '/api/firmware/plan', { text, stem }),
+  /** Start building the scenario text's firmware, or follow the build already under way. */
+  startBuild: (text: string, stem: string) => request<FirmwareBuild>('POST', '/api/builds', { text, stem }),
+  build: (id: string) => request<FirmwareBuild>('GET', `/api/builds/${enc(id)}`),
+  /** The scenario's COSMOS setup as a zip. */
+  cosmosPlugin: async (text: string, stem: string, truth: boolean): Promise<Blob> => {
+    const response = await authFetch('/api/cosmos/plugin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, stem, truth }),
+    })
+    if (!response.ok) throw await failure(response)
+    return response.blob()
+  },
 
   runs: () => request<{ runs: RunRecord[] }>('GET', '/api/runs'),
   run: (id: string) => request<RunRecord>('GET', `/api/runs/${enc(id)}`),

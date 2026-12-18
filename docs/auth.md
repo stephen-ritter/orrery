@@ -71,9 +71,9 @@ trainee lands on **My runs**. `python -m control mine` lists the same from the
 terminal, and `python -m control mine RUN` shows one.
 
 COSMOS has no per-user permissions, so orrery cannot hide targets inside it. To keep
-truth from trainees who fly from COSMOS, launch with COSMOS truth off (the Fly dialog's
-switch, or `--no-cosmos-truth`): the run's plugin then carries `SAT_<NAME>` targets
-only. Grading reads orrery's own flight record, so it does not need the `TRUTH_`
+truth from trainees who fly from COSMOS, download the plugin with truth targets off
+(the Fly dialog's switch, or `python -m codegen.cosmos_bundle --no-truth`): it then
+carries `SAT_<NAME>` targets only. Grading reads orrery's own flight record, so it does not need the `TRUTH_`
 targets. The world still serves truth on its truth ports; keep those off networks
 that trainees reach.
 

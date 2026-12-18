@@ -101,8 +101,6 @@ export interface RunOptions {
   duration: number | null
   /** Simulated seconds per wall second; null runs as fast as the host allows. */
   pace?: number | null
-  /** Whether COSMOS gets the TRUTH_<NAME> targets beside SAT_<NAME>. */
-  cosmos_truth?: boolean
 }
 
 /** The flying world's time control; `tick` and `sim_time_s` are where the last command applied. */
@@ -224,6 +222,17 @@ export interface FlightSummary {
 /** One spacecraft's firmware during a run, as control reports it. */
 export type BuildState = 'waiting' | 'queued' | 'building' | 'built' | 'stored' | 'failed'
 
+/** A firmware build started ahead of a run: each spacecraft's state and progress from 0 to 1. */
+export interface FirmwareBuild {
+  id: string
+  stem: string
+  state: 'building' | 'built' | 'failed'
+  error: string | null
+  vehicles: Record<string, { state: BuildState; progress: number }>
+  stamps: Record<string, string>
+  log: string[]
+}
+
 export interface RunRecord {
   id: string
   scenario_id: string
@@ -268,8 +277,6 @@ export interface CrewRun {
   vehicles: string[]
   /** Each of those spacecraft's COSMOS target. */
   targets: Record<string, string>
-  /** How far COSMOS is prepared for the run, when control reaches one. */
-  cosmos: string | null
   graded: boolean
 }
 

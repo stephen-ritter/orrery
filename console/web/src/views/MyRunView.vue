@@ -74,9 +74,7 @@ const clock = computed(() => {
           </tbody>
         </table>
         <p class="faint hint">
-          Command and monitor these targets in COSMOS<template v-if="run.cosmos && run.cosmos !== 'ready'">
-            once it is prepared (now {{ run.cosmos }})</template
-          >.
+          Command and monitor these targets in COSMOS.
         </p>
       </section>
 
