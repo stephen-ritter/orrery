@@ -39,6 +39,8 @@ SECTION = "crosslink"
 RELAY_TOPIC_BASE = 0x60
 #: Relay message ids each receiver holds (gs_tcp's table carries them all).
 RELAY_SLOTS = 16
+#: Message id the transmitter's filter maps every unrelayed subscription to; nothing publishes it.
+SINK_MID = 0x087F
 #: cFE's telemetry message id base on cpu1.
 TLM_MID_BASE = 0x0800
 #: Height above the surface a line of sight must clear [m]: the atmosphere for Earth.

@@ -75,11 +75,9 @@ static SBN_Status_t RemapMID(CFE_SB_MsgId_t *MsgIdPtr, SBN_Filter_Ctx_t *Context
 {
     const SBN_F_Xlink_Row_t *Row = Find(Context->PeerProcessorID, true, *MsgIdPtr, true);
 
-    if (Row == NULL)
-    {
-        return SBN_IF_EMPTY;
-    }
-    *MsgIdPtr = CFE_SB_ValueToMsgId(Row->FromMID);
+    /* SBN drops the rest of a peer's subscriptions after a non-success, so an unrelayed
+     * subscription maps to the sink id, which nothing publishes. */
+    *MsgIdPtr = CFE_SB_ValueToMsgId(Row != NULL ? Row->FromMID : ORRERY_XLINK_SINK_MID);
     return SBN_SUCCESS;
 }
 

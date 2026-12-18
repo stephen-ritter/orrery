@@ -36,7 +36,7 @@ from pydantic import ValidationError
 from codegen.eds_model import Leaf, Packet
 from codegen.emit_startup import AppRow, StartupTableError, load_apps, select_apps
 from sim import fault_protection as fp
-from sim.crosslinks import CrosslinkError, Link, processor_id, vehicle_links
+from sim.crosslinks import SINK_MID, CrosslinkError, Link, processor_id, vehicle_links
 from sim.fleet import ports
 from sim.fsw_tables import TABLES, TableError, Values, scenario_defaults
 from sim.light_time import CfdpTimers, cfdp_timers, max_round_trip_s
@@ -506,6 +506,7 @@ def render_crosslinks(vehicle: str | None, crosslinks: Sequence[Link]) -> list[s
         "/* SBN peers ([crosslink.<name>]): this vehicle's row holds the address its net",
         " * listens on; relay rows say which packets cross each link and as which id. */",
         f"#define ORRERY_SBN_SPACECRAFT_ID {SPACECRAFT_ID:#x}",
+        f"#define ORRERY_XLINK_SINK_MID {SINK_MID:#06x}u",
     ]
     instances: dict[str, int] = {}
     rows: list[str] = []

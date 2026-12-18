@@ -31,7 +31,7 @@ from codegen.eds_model import Eds, Item, Packet, Padding, humanize_field, load_e
 from codegen.eds_sources import mission_app_xml_files
 from codegen.emit_commands import Hazards, registry_hazards
 from codegen.emit_limits import StateColors, state_colors
-from sim.crosslinks import relay_slot_names
+from sim.crosslinks import SINK_MID, relay_slot_names
 
 TARGET = "SAT_CHIEF"
 
@@ -388,7 +388,7 @@ def emit_c_table(packets: list[Packet], cfs_sha: str) -> str:
     for pkt in sorted(tlms, key=lambda p: p.msgid):
         lines.append(f'    {{0x{pkt.msgid:04X}, "{pkt.name}"}},')
     relays = relay_slot_names()
-    taken = {pkt.msgid for pkt in tlms} & {mid for mid, _ in relays}
+    taken = {pkt.msgid for pkt in tlms} & ({mid for mid, _ in relays} | {SINK_MID})
     if taken:
         raise SystemExit(f"eds2cosmos: EDS telemetry uses crosslink relay ids {sorted(taken)}")
     lines.append(
