@@ -292,6 +292,47 @@ class PointedCollectionObjective(_Objective):
     at_least_s: float = Field(default=0.0, ge=0.0)
 
 
+class ChecksumObjective(_Objective):
+    """CS reports no checksum failure past a deadline after an event: ``kind = "checksum"``.
+
+    Met when the last CS checksum failure the onboard log holds comes no later than
+    ``within_s`` after ``after_event`` fires; a run whose memory never fails its checksum
+    meets it too.
+
+    Attributes:
+        after_event: The ``[[events]]`` id the clock starts from, usually the upset.
+        within_s: Simulated seconds allowed to restore the memory CS checksums.
+    """
+
+    kind: Literal["checksum"] = "checksum"
+    after_event: str = Field(pattern=ID_PATTERN)
+    within_s: float = Field(gt=0)
+
+
+class RelayObjective(_Windowed):
+    """Relayed packets cross a crosslink in a window: ``kind = "relay"``.
+
+    Counts the relayed packets the link service delivers to the receiver of the
+    ``[crosslink.<link>]`` link.
+
+    Attributes:
+        link: The crosslink's name.
+        at_least: Fewest packets that must cross in the window.
+        at_most: Most packets allowed to cross in the window, e.g. 0 during an outage.
+    """
+
+    kind: Literal["relay"] = "relay"
+    link: str = Field(pattern=ID_PATTERN)
+    at_least: int | None = Field(default=None, ge=0)
+    at_most: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _a_bound(self) -> RelayObjective:
+        if self.at_least is None and self.at_most is None:
+            raise ValueError("a relay objective needs `at_least`, `at_most` or both")
+        return self
+
+
 Objective = Annotated[
     LimitObjective
     | HoldObjective
@@ -302,7 +343,9 @@ Objective = Annotated[
     | BrownoutObjective
     | LoadShedObjective
     | DutyObjective
-    | PointedCollectionObjective,
+    | PointedCollectionObjective
+    | ChecksumObjective
+    | RelayObjective,
     Field(discriminator="kind"),
 ]
 
@@ -365,6 +408,10 @@ def load(path: str | Path) -> tuple[list[Objective], list[ScenarioEvent], list[s
     vehicles = [str(s.get("name")) for s in doc.get("spacecraft", []) if isinstance(s, Mapping)]
     ids = {e.id for e in events if e.id is not None}
     problems = check(objectives, vehicles, ids)
+    crosslinks = doc.get("crosslink", {})
+    for i, objective in enumerate(objectives):
+        if isinstance(objective, RelayObjective) and objective.link not in crosslinks:
+            problems.append((i, f"no crosslink {objective.link!r} in this scenario"))
     if problems:
         raise ValueError(
             "[[objectives]]: "

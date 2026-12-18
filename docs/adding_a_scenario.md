@@ -93,7 +93,9 @@ the ones it uses in `external_sections` so bskforge skips them:
 | `[pdu.<vehicle>]` | power switches, load shedding, heaters | [power and thermal](architecture.md#power-and-thermal) |
 | `[recorder.<vehicle>]`, `[payload.<vehicle>]` | onboard recording and an imager | [recorder, payload and downlink](architecture.md#recorder-payload-and-downlink) |
 | `[fault_protection.<vehicle>]` | LC rules that start RTSs | [fault protection](architecture.md#fault-protection) |
+| `[memory.<vehicle>]` | MM, MD and CS, and the tables CS checksums | [memory management](architecture.md#memory-management) |
 | `[[telemetry.<vehicle>]]` | a module's outputs as COSMOS telemetry | [below](#telemetry-from-a-module-added-by-class) |
+| `[crosslink.<name>]` | SBN on both ends of a `[[comm_links]]` crosslink, and the telemetry it relays | [crosslinks](architecture.md#crosslinks) |
 
 ### Lessons: events and objectives
 
@@ -132,8 +134,8 @@ kind = "note"
 text = "body rate below 0.5 deg/s"
 ```
 
-Action kinds: `fault`, `clear`, `link`, `delay`, `resync`, `note`, `uplink`,
-`pointing`, `pause` and `pace`. The plan refuses an `uplink` that names a
+Action kinds: `fault`, `clear`, `link`, `crosslink`, `delay`, `resync`, `note`,
+`uplink`, `pointing`, `pause` and `pace`. The plan refuses an `uplink` that names a
 packet, function code or field the mission EDS lacks.
 
 An objective says what the trainee must achieve; each has an `id`, a
@@ -161,6 +163,8 @@ required = true
 | `downlink` | enough files reach the ground |
 | `load_shed`, `duty` | EPS sheds a counted number of times; a switch is closed for enough of the window |
 | `pointed_collection` | the payload collects only while pointed at its target |
+| `checksum` | CS reports no checksum failure later than `within_s` after an event |
+| `relay` | `at_least` or `at_most` packets cross the `[crosslink.<link>]` link in the window |
 
 Quantities: `attitude_error_deg`, `pointing_error_deg`, `rate_dps`,
 `battery_percent`, `wheel_speed_rads`, `fuel_used_kg`, `zone_temp_c`,

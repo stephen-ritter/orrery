@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { session } from '@/auth/session'
 import { ArrowLeft, CircleAlert, ClipboardList, LoaderCircle, Orbit } from 'lucide-vue-next'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -79,7 +80,7 @@ const urlFor = (frame: string) => api.flightFrameUrl(props.name, frame)
     <div v-else-if="!index" class="empty"><LoaderCircle class="spin" />Loading…</div>
     <div v-else class="columns">
       <section>
-        <GradePanel :flight="name" />
+        <GradePanel v-if="session.can('instructor')" :flight="name" />
         <div class="panel-title">Cameras</div>
         <CameraGrid v-if="tiles.length" :cameras="tiles" :url-for="urlFor" @open="openCamera" />
         <p v-else class="faint">This flight recorded no frames.</p>

@@ -5,7 +5,7 @@ import { api } from '@/api/client'
 import type { FlightGrade } from '@/api/types'
 import { formatDecided, formatMeasured, gradeTone, objectiveTone } from './grade'
 
-const props = defineProps<{ flight: string }>()
+const props = defineProps<{ flight: string; load?: () => Promise<FlightGrade> }>()
 const grade = ref<FlightGrade | null>(null)
 const error = ref<string | null>(null)
 
@@ -13,7 +13,7 @@ async function load(): Promise<void> {
   grade.value = null
   error.value = null
   try {
-    grade.value = await api.flightGrade(props.flight)
+    grade.value = await (props.load ? props.load() : api.flightGrade(props.flight))
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   }

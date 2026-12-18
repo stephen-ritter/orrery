@@ -13,6 +13,7 @@ FCS_LimitsTbl_t FCS_Limits = {
     .SlewDoneRateDps  = ORRERY_FCS_LIMITS_SLEW_DONE_RATE_DPS,
     .SlewTimeoutS     = ORRERY_FCS_LIMITS_SLEW_TIMEOUT_S,
     .SlewRearmDeg     = ORRERY_FCS_LIMITS_SLEW_REARM_DEG,
+    .PropArmTimeoutS  = ORRERY_FCS_LIMITS_PROP_ARM_TIMEOUT_S,
 };
 
 CFE_TBL_FILEDEF(FCS_Limits, FCS.Limits, FCS supervisor limits, fcs_limits.tbl)

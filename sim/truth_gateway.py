@@ -23,10 +23,12 @@ from codegen.eds2cosmos import (
     TRUTH_HEADER_BYTES,
     TRUTH_LINK_PACKET_ID,
     TRUTH_PACKET_ID,
+    TRUTH_XLINK_PACKET_ID,
 )
+from sim.crosslink_router import TOPIC_TRUTH_XLINK
 from sim.fleet import Ports, ports
 from sim.link_emulator import TOPIC_LINK_ORDER, TOPIC_TRUTH_LINK
-from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT
+from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT, TOPIC_XLINK_GEOMETRY
 
 assert TRUTH_HEADER_BYTES == 4  # length field counts octets after the 4-byte header
 
@@ -36,9 +38,10 @@ PACKET_IDS = {
     TOPIC_TRUTH: TRUTH_PACKET_ID,
     TOPIC_TRUTH_CONTACT: TRUTH_CONTACT_PACKET_ID,
     TOPIC_TRUTH_LINK: TRUTH_LINK_PACKET_ID,
+    TOPIC_TRUTH_XLINK: TRUTH_XLINK_PACKET_ID,
 }
-#: Topics on the truth channel addressed to the link emulator, not to the ground.
-NOT_RELAYED = frozenset({TOPIC_LINK_ORDER})
+#: Topics on the truth channel addressed to the link service, not to the ground.
+NOT_RELAYED = frozenset({TOPIC_LINK_ORDER, TOPIC_XLINK_GEOMETRY})
 
 
 def build_frame(payload: bytes, packet_id: int = TRUTH_PACKET_ID) -> bytes:
@@ -70,6 +73,7 @@ class TruthGateway:
         self._sub.connect(f"tcp://127.0.0.1:{block.truth}")
         if link_host:
             self._sub.connect(f"tcp://{link_host}:{block.link_state}")
+            self._sub.connect(f"tcp://{link_host}:{block.xlink_state}")
         # Subscribe to all topics: "TRUTH" is a prefix of the others, so a prefix
         # filter would deliver their frames twice. PACKET_IDS routes them.
         self._sub.setsockopt(zmq.SUBSCRIBE, b"")

@@ -293,6 +293,8 @@ class FlightComputer:
                     "HOME": str(slot.root),
                     **env,
                     "ORRERY_VEHICLE": vehicle,
+                    # Processor id slot + 1, as sim.crosslinks.processor_id gives SBN its peers.
+                    "ORRERY_PROCESSOR_ID": str(slot.number + 1),
                 },
                 log_path=slot.root / "core.log",
             )

@@ -1,0 +1,238 @@
+# lesson_propulsion: a burn needs the propulsion latch valve armed first.
+#
+# chief carries four 5 N thrusters and a 500 g tank. The ground arms propulsion
+# (FCS_CMD PropArmCmd), then commands a 3 N burn along body +Y for 20 s within
+# FCS.Limits PropArmTimeoutS; an accepted burn uses the arm. A burn without an arm, or
+# after the arm expires, is refused onboard and burns nothing. In COSMOS both commands
+# ask for confirmation, and FCS_BURN is held until FCS_HK_TLM PROP_ARMED reads ARMED.
+#
+#   uv run python -m control run lesson_propulsion
+
+# [[events]] and [[objectives]] belong to orrery; bskforge skips them.
+external_sections = ["events", "objectives"]
+
+[simulation]
+name = "lesson: arm, then burn"
+duration = 120.0
+
+[simulation.dt]
+dynamics = 0.1
+# Flight software tick and lockstep rate; an integer multiple of dynamics.
+# Changing it changes every recorded digest.
+fsw = 1.0
+
+[world]
+central_body = "earth"
+epoch = "2026-09-22 00:00:00.0 TDB"
+
+[world.spice]
+enabled = true
+
+[[world.gravities]]
+name = "earth"
+central = true
+
+# Listing the Sun is what makes bskforge publish its ephemeris; it also adds its gravity.
+[[world.gravities]]
+name = "sun"
+
+[world.sun]
+position = [-1.501336e11, 3.251692e9, 1.410326e9]
+
+[environment]
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+[[spacecraft]]
+name = "chief"  # COSMOS target SAT_CHIEF
+
+[spacecraft.hub]
+mass = 300.0
+
+[spacecraft.hub.inertia]
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+position = [7.0e6, 0.0, 0.0]
+# m/s, not km/s.
+velocity = [0.0, 7546.1, 0.0]
+
+[spacecraft.attitude.initial]
+sigma_BN = [0.05, -0.08, 0.11]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+# --- actuators: three orthogonal reaction wheels -----------------------------
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+# --- thrusters: four 5 N devices along +/-X and +/-Y ---------------------------
+# At the hub origin so they produce force without torque. MinOnTime keeps its
+# 20 ms default.
+
+[[spacecraft.effectors]]
+type = "thrusters"
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 5.0
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 5.0
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 1.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 5.0
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, -1.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 5.0
+
+# --- fuel: 500 g tank ----------------------------------------------------------
+# At Isp 100 s, 3 N for 20 s uses 61 g.
+[spacecraft.effectors.fuel_tank]
+fuel_mass = 0.5
+
+# --- sensors -----------------------------------------------------------------
+# Gyro bias matches sim/detumble_scenario.GYRO_BIAS_RADS; bskforge seeds noise
+# from each ModelTag, so runs are deterministic.
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# --- timeline ------------------------------------------------------------------------------
+
+[[events]]
+id = "start"
+at = 0.0
+
+[events.action]
+kind = "note"
+text = "arm propulsion, then burn 3 N along +Y for 20 s"
+
+[[events]]
+id = "prop-arm"
+at = 10.0
+
+[events.action]
+kind = "uplink"
+vehicle = "chief"
+packet = "FCS_CMD"
+fc = 8  # PropArmCmd
+
+[[events]]
+id = "burn"
+at = 15.0
+
+[events.action]
+kind = "uplink"
+vehicle = "chief"
+packet = "FCS_BURN"
+
+[events.action.args]
+ForceN = 3.0
+DurationS = 20.0
+AxisB = [0.0, 1.0, 0.0]
+
+# --- objectives ----------------------------------------------------------------------------
+
+[[objectives]]
+id = "burn-delivered"
+description = "The burn uses at least 50 g of fuel"
+kind = "limit"
+quantity = "fuel_used_kg"
+at_least = 0.05
+from_s = 60.0
+required = true
+
+[[objectives]]
+id = "burn-bounded"
+description = "The run uses no more than 75 g of fuel"
+kind = "limit"
+quantity = "fuel_used_kg"
+at_most = 0.075
+
+[[objectives]]
+id = "commands"
+description = "No ground command is rejected onboard"
+kind = "commands"
+rejected_at_most = 0

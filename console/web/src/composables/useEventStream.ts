@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { openStream, type Stream } from '@/api/stream'
 
 type Handlers = Record<string, (data: unknown) => void>
 
@@ -8,7 +9,7 @@ type Handlers = Record<string, (data: unknown) => void>
  */
 export function useEventStream(url: Ref<string | null>, handlers: Handlers) {
   const connected = ref(false)
-  let source: EventSource | null = null
+  let source: Stream | null = null
 
   function close(): void {
     source?.close()
@@ -18,19 +19,21 @@ export function useEventStream(url: Ref<string | null>, handlers: Handlers) {
 
   function open(target: string): void {
     close()
-    source = new EventSource(target)
-    source.onopen = () => (connected.value = true)
-    source.onerror = () => (connected.value = false)
+    const parsed: Record<string, (data: string) => void> = { end: () => close() }
     for (const [kind, handle] of Object.entries(handlers)) {
-      source.addEventListener(kind, (event) => {
+      parsed[kind] = (data) => {
         try {
-          handle(JSON.parse((event as MessageEvent<string>).data))
+          handle(JSON.parse(data))
         } catch (err) {
           console.error(`bad ${kind} event`, err)
         }
-      })
+      }
     }
-    source.addEventListener('end', close)
+    source = openStream(target, {
+      onOpen: () => (connected.value = true),
+      onError: () => (connected.value = false),
+      handlers: parsed,
+    })
   }
 
   watch(url, (target) => (target ? open(target) : close()), { immediate: true })

@@ -27,6 +27,8 @@ from console.tomledit import PathPart, path_lines
 from control.plan import VEHICLE_NAME
 from sim.faults import catalogue
 from sim.fleet import scenario_vehicles
+from sim.memory import MemorySectionError
+from sim.memory import sections as memory_sections
 from sim.objectives import SECTION as OBJECTIVES_SECTION
 from sim.objectives import Objective, raw_objectives
 from sim.objectives import check as check_objectives
@@ -240,6 +242,11 @@ def validate_text(text: str, *, stem: str, scratch: Path) -> Report:
             at: list[PathPart] = ["payload"]
             report.diagnostics.append(Diagnostic("error", "orrery", str(exc), at, locate(at)))
             payloads = {}
+        try:
+            memory_sections(doc)
+        except MemorySectionError as exc:
+            at = ["memory"]
+            report.diagnostics.append(Diagnostic("error", "orrery", str(exc), at, locate(at)))
         found = catalogue(list(config.spacecraft), pdu_sections(doc), payloads)
         for event_index, message in check_events(events, found):
             where: list[PathPart] = [EVENTS_SECTION, event_index]

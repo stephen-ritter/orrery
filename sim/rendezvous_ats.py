@@ -34,6 +34,7 @@ from sim.burn_probe import (
     TruthWatcher,
     burn_packet,
     hk_field,
+    prop_arm_packet,
 )
 from sim.fleet import ports
 from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
@@ -283,8 +284,13 @@ def main(argv: list[str] | None = None) -> int:
     send_hk = pkts["FCS_SEND_HK"]
 
     seq = AtsSequence()
-    seq.add(T1, burn_packet(pkts, FORCE_N, pl.dt1, pl.axis1))
-    seq.add(pl.t2, burn_packet(pkts, FORCE_N, pl.dt2, pl.axis2))
+    # Equal tags fire in insertion order: each burn is armed at its own tag.
+    for tag, burn in (
+        (T1, burn_packet(pkts, FORCE_N, pl.dt1, pl.axis1)),
+        (pl.t2, burn_packet(pkts, FORCE_N, pl.dt2, pl.axis2)),
+    ):
+        seq.add(tag, prop_arm_packet(pkts))
+        seq.add(tag, burn)
     image = seq.image(description="orrery rendezvous: two exact legs, one stored ATS")
 
     steps, sequence_next = build_sequence(

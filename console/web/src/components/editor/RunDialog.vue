@@ -8,6 +8,7 @@ import Modal from '@/components/ui/Modal.vue'
 import { useEditorStore } from '@/stores/editor'
 import { useRunsStore } from '@/stores/runs'
 import FirmwarePanel from './FirmwarePanel.vue'
+import { parseCrew } from '@/components/run/crew'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: []; started: [run: RunRecord] }>()
@@ -22,6 +23,8 @@ const pace = ref<number | null>(1)
 const paceText = ref('1')
 const error = ref<string | null>(null)
 const busy = ref(false)
+const crewText = ref('')
+const cosmosTruth = ref(true)
 
 const doc = computed(() => (editor.doc ?? {}) as Record<string, unknown>)
 const declared = computed(() => {
@@ -36,6 +39,8 @@ watch(
     error.value = null
     duration.value = declared.value !== null ? String(declared.value) : '600'
     untilStopped.value = false
+    crewText.value = ''
+    cosmosTruth.value = true
     setPace(1)
     void editor.refreshPlan()
   },
@@ -47,6 +52,12 @@ const durationError = computed(() => {
   return Number.isFinite(n) && n > 0 ? null : 'Enter a positive number of seconds'
 })
 const blocked = computed(() => editor.errors.length > 0)
+const vehicles = computed(() =>
+  ((doc.value.spacecraft as Record<string, unknown>[] | undefined) ?? [])
+    .map((s) => s.name)
+    .filter((n): n is string => typeof n === 'string'),
+)
+const crew = computed(() => parseCrew(crewText.value, vehicles.value))
 
 function setPace(value: number | null): void {
   pace.value = value
@@ -73,7 +84,7 @@ const wallEstimate = computed(() => {
 })
 
 async function launch(): Promise<void> {
-  if (durationError.value || paceError.value || blocked.value) return
+  if (durationError.value || paceError.value || crew.value.error || blocked.value) return
   busy.value = true
   error.value = null
   try {
@@ -90,6 +101,8 @@ async function launch(): Promise<void> {
       duration: untilStopped.value ? undefined : Number(duration.value),
       run_until_stopped: untilStopped.value,
       pace: pace.value,
+      crew: crew.value.crew,
+      cosmos_truth: cosmosTruth.value,
     })
     runs.upsert(record)
     emit('started', record)
@@ -175,6 +188,33 @@ async function launch(): Promise<void> {
         </p>
       </div>
 
+      <div>
+        <label class="label" for="run-crew">Crew</label>
+        <input
+          id="run-crew"
+          v-model="crewText"
+          class="input mono"
+          :class="{ invalid: crew.error }"
+          placeholder="trainee   or   ada:chief bob:deputy"
+        />
+        <p class="hint faint">
+          <template v-if="crew.error">{{ crew.error }}.</template>
+          <template v-else>
+            Who flies this run, by sign-in name; <code>name:{{ vehicles[0] ?? 'chief' }}</code> limits them to one
+            spacecraft. Crew see their run's objectives, status and result, without truth.
+          </template>
+        </p>
+      </div>
+
+      <label class="toggle plain">
+        <button class="switch" role="switch" :aria-checked="cosmosTruth" @click="cosmosTruth = !cosmosTruth" />
+        Install truth targets in COSMOS
+      </label>
+      <p class="hint faint truth-hint">
+        COSMOS shows every installed target to everyone who uses it. Turn this off when trainees fly from COSMOS and
+        must not see <code>TRUTH_</code> telemetry.
+      </p>
+
       <FirmwarePanel
         :plan="editor.plan"
         :loading="editor.planning"
@@ -190,7 +230,7 @@ async function launch(): Promise<void> {
       <button class="btn" @click="emit('close')">Cancel</button>
       <button
         class="btn btn-primary"
-        :disabled="busy || !!durationError || !!paceError || blocked || !!runs.active"
+        :disabled="busy || !!durationError || !!paceError || !!crew.error || blocked || !!runs.active"
         @click="launch"
       >
         <PlaneTakeoff />{{ editor.dirty ? 'Save and fly' : 'Fly' }}
@@ -263,6 +303,12 @@ async function launch(): Promise<void> {
 .hint {
   margin: 4px 0 0;
   font-size: 12px;
+}
+.toggle.plain {
+  margin-top: 0;
+}
+.truth-hint {
+  margin-top: calc(-1 * var(--space-3));
 }
 .inline {
   width: 13px;

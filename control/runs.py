@@ -21,7 +21,10 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
+from auth.api import by_actor, current_actor
 from control.config import Settings
+from control.crew import CrewError
+from control.crew import check as check_crew
 from control.events import Channel
 from control.frames import dump_frames
 from sim.faults import Catalogue, catalogue, check_command
@@ -96,11 +99,13 @@ class RunOptions:
     ``duration`` is in simulated seconds (None runs until stopped); ``pace`` is simulated
     seconds per wall second (None runs as fast as the host allows). ``equipment`` holds
     the world's equipment-handshake test options (``EquipmentOptions`` in control/api.py).
+    ``cosmos_truth`` installs the TRUTH_<NAME> targets in COSMOS beside SAT_<NAME>.
     """
 
     duration: float | None
     pace: float | None = 1.0
     equipment: dict[str, Any] = field(default_factory=dict)
+    cosmos_truth: bool = True
 
 
 @dataclass
@@ -139,6 +144,8 @@ class RunRecord:
     flight: dict[str, Any] | None = None
     error: str | None = None
     clock: Clock = field(default_factory=Clock)
+    #: The signed-in user or client that started the run, when sign-in is on.
+    started_by: str | None = None
     #: Each spacecraft's instructor link mode, once one was set.
     links: dict[str, str] = field(default_factory=dict)
     #: Each spacecraft's instructor delay override (``fixed_s`` or ``scale``), once one was set.
@@ -147,6 +154,8 @@ class RunRecord:
     link_delays: dict[str, float] = field(default_factory=dict)
     #: Whether COSMOS serves this run's targets (``sim.cosmos_ground.Readiness``).
     cosmos: dict[str, Any] | None = None
+    #: Each crew member's spacecraft; an empty list is every spacecraft (``control/crew.py``).
+    crew: dict[str, list[str]] = field(default_factory=dict)
 
     def to_json(self) -> dict[str, Any]:
         """Return the record as JSON-ready data."""
@@ -395,8 +404,13 @@ class RunManager:
         summary: dict[str, Any],
         options: RunOptions,
         firmware: dict[str, Any] | None,
+        crew: dict[str, list[str]] | None = None,
     ) -> RunRecord:
         """Snapshot ``text`` and fly it in the background; return the new record."""
+        try:
+            crew = check_crew(crew or {}, list(summary.get("spacecraft", [])))
+        except CrewError as exc:
+            raise RunError(str(exc)) from exc
         async with self._lock:
             if (running := self.active()) is not None:
                 raise RunBusy(f"run {running.id} ({running.stem}) is still {running.status}")
@@ -420,6 +434,8 @@ class RunManager:
                 builds=dict.fromkeys(summary.get("spacecraft", []), "waiting"),
                 phases={"preparing": now_iso()},
                 clock=Clock(pace=options.pace),
+                started_by=current_actor(),
+                crew=crew,
             )
             self._records[run_id] = record
             self._save(record)
@@ -447,7 +463,7 @@ class RunManager:
             raise RunError(f"run {run_id} is not active")
         if not ctx.stopping.is_set():
             ctx.stopping.set()
-            ctx.log("control", "stop requested")
+            ctx.log("control", f"stop requested{by_actor()}")
             await self.backend.stop(ctx)
         return record
 
@@ -470,9 +486,32 @@ class RunManager:
             "control",
             f"{command['kind']} applied at tick {record.clock.tick}"
             f" (t={record.clock.sim_time_s or 0:.3f} s):"
-            f" {'paused' if record.clock.paused else 'running'}, {pace}",
+            f" {'paused' if record.clock.paused else 'running'}, {pace}{by_actor()}",
         )
         self._publish(record, self._channels[run_id])
+        return record
+
+    def set_crew(self, run_id: str, crew: dict[str, list[str]]) -> RunRecord:
+        """Replace a run's crew, during or after the flight."""
+        record = self.get(run_id)
+        try:
+            record.crew = check_crew(crew, record.vehicles)
+        except CrewError as exc:
+            raise RunError(str(exc)) from exc
+        names = ", ".join(
+            f"{user} ({', '.join(chosen) or 'all'})" for user, chosen in record.crew.items()
+        )
+        line = f"crew {names or 'none'}{by_actor()}"
+        ctx = self._contexts.get(run_id)
+        if ctx is not None:
+            ctx.log("control", line)
+            self._publish(record, self._channels[run_id])
+        else:
+            with (self.run_dir(run_id) / "run.log").open("a", encoding="utf-8") as fh:
+                fh.write(f"control\t{line}\n")
+            self._channels.pop(run_id, None)
+            self._save(record)
+            self.updates.publish("run", record.to_json())
         return record
 
     async def contact(self, run_id: str, vehicle: str, state: str, note: str) -> list[str]:
@@ -530,7 +569,9 @@ class RunManager:
             for name in reply.get("vehicles", []):
                 record.delays[name] = override
         what = " ".join(str(v) for k, v in checked.items() if k != "kind")
-        ctx.log("control", f"{checked['kind']} {what} applied at tick {reply.get('tick')}")
+        ctx.log(
+            "control", f"{checked['kind']} {what} applied at tick {reply.get('tick')}{by_actor()}"
+        )
         self._publish(record, self._channels[run_id])
         return reply
 

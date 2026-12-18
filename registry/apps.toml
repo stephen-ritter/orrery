@@ -6,7 +6,8 @@
 #                 when the scenario has [fault_protection.<vehicle>]; "pdu": runs when
 #                 it has [pdu.<vehicle>]; "heaters": when that PDU switches a heater;
 #                 "recorder": when it has [recorder.<vehicle>]; "payload": when it has
-#                 [payload.<vehicle>]
+#                 [payload.<vehicle>]; "memory": when it has [memory.<vehicle>];
+#                 "crosslink": when it is an end of a [crosslink.<name>]
 #   eds_packages  EDS packages the app owns; scopes each vehicle's ground dictionary
 #   requires      apps that must also run on the same bus
 #   shipped_with  "core": built into every image regardless of scenario
@@ -198,6 +199,77 @@ priority = 70
 stack = 131072
 when = "baseline"
 eds_packages = ["CF"]
+
+# --- memory management -----------------------------------------------------------
+# MM reads and writes memory for the ground, MD samples addresses into dwell packets, and
+# CS checksums the cFE core and the tables [memory.<vehicle>] names. They start before SC,
+# so a fault response can command them.
+[[app]]
+name = "mm"
+class = "CFE_APP"
+entry = "MM_AppMain"
+short = "MM"
+priority = 90
+stack = 65536
+when = "memory"
+eds_packages = ["MM"]
+health = "restart"
+
+[[app]]
+name = "md"
+class = "CFE_APP"
+entry = "MD_AppMain"
+short = "MD"
+priority = 90
+stack = 65536
+when = "memory"
+eds_packages = ["MD"]
+health = "restart"
+
+# CS checksums in the background, a slice per simulated second (registry/schedule.toml).
+[[app]]
+name = "cs"
+class = "CFE_APP"
+entry = "CS_AppMain"
+short = "CS"
+priority = 95
+stack = 65536
+when = "memory"
+eds_packages = ["CS"]
+health = "restart"
+
+# --- crosslinks ---------------------------------------------------------------------
+# SBN carries the packets a [crosslink.<name>] relays between the two ends' buses. It
+# loads sbn_link (frames to and from the link service) and sbn_f_xlink (which packets
+# cross, and under which message id) from its configuration table, so ES never starts
+# them. SBN polls on the host clock, so HS does not monitor it.
+[[app]]
+name = "sbn"
+class = "CFE_APP"
+entry = "SBN_AppMain"
+short = "SBN"
+priority = 70
+stack = 65536
+when = "crosslink"
+requires = ["sbn_link", "sbn_f_xlink"]
+
+[[app]]
+name = "sbn_link"
+class = "SBN_MODULE"
+entry = "SBN_LINK_Ops"
+short = "SBN_LINK"
+priority = 0
+stack = 0
+when = "crosslink"
+
+[[app]]
+name = "sbn_f_xlink"
+class = "SBN_MODULE"
+entry = "SBN_F_Xlink"
+short = "SBN_F_XLINK"
+priority = 0
+stack = 0
+when = "crosslink"
 
 # LC watches FCS_MON_TLM and asks SC to start a fault response; it starts before SC,
 # whose boot RTS activates it.

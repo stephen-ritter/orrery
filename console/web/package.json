@@ -22,6 +22,7 @@
     "cesium": "^1.148.1",
     "echarts": "^6.1.0",
     "lucide-vue-next": "^1.0.0",
+    "oidc-client-ts": "^3.5.0",
     "pinia": "^4.1.0",
     "three": "^0.187.0",
     "topojson-client": "^3.1.0",

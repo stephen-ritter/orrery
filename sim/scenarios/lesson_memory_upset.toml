@@ -1,0 +1,235 @@
+# lesson_memory_upset: a bit flips in a flight table; find it and repair it.
+#
+# chief runs MM, MD and CS ([memory.chief]). CS checksums the cFE core and the flight
+# tables in the background, one slice per simulated second. At t=30 s the instructor flips
+# one bit of FCS.Limits in memory; CS reports "Checksum Failure: Table FCS.Limits" each time
+# it reaches the table, and CS_HK_TLM TABLES_CSERR_COUNTER climbs. The trainee inspects the
+# table with MM (COSMOS procedure memory_inspect), then reloads it from /cf/fcs_limits.tbl:
+# CFE_TBL_CMD LoadCmd, ValidateCmd, ActivateCmd. The reloaded table matches the checksum CS
+# took at boot, so the failures stop.
+#
+#   uv run python -m control run lesson_memory_upset
+
+# [[events]], [[objectives]] and [memory] belong to orrery; bskforge skips them.
+external_sections = ["events", "objectives", "memory"]
+
+[simulation]
+name = "lesson: memory upset"
+duration = 240.0
+
+[simulation.dt]
+dynamics = 0.1
+# Flight software tick and lockstep rate; an integer multiple of dynamics.
+# Changing it changes every recorded digest.
+fsw = 1.0
+
+[world]
+central_body = "earth"
+epoch = "2026-09-22 00:00:00.0 TDB"
+
+[world.spice]
+enabled = true
+
+[[world.gravities]]
+name = "earth"
+central = true
+
+# Listing the Sun is what makes bskforge publish its ephemeris; it also adds its gravity.
+[[world.gravities]]
+name = "sun"
+
+[world.sun]
+position = [-1.501336e11, 3.251692e9, 1.410326e9]
+
+[environment]
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+[[spacecraft]]
+name = "chief"  # COSMOS target SAT_CHIEF
+
+[spacecraft.hub]
+mass = 300.0
+
+[spacecraft.hub.inertia]
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+position = [7.0e6, 0.0, 0.0]
+# m/s, not km/s.
+velocity = [0.0, 7546.1, 0.0]
+
+[spacecraft.attitude.initial]
+sigma_BN = [0.05, -0.08, 0.11]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+# --- actuators: three orthogonal reaction wheels -----------------------------
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+# --- sensors -----------------------------------------------------------------
+# Gyro bias matches sim/detumble_scenario.GYRO_BIAS_RADS; bskforge seeds noise
+# from each ModelTag, so runs are deterministic.
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# --- memory management -----------------------------------------------------------------------
+
+[memory.chief]
+tables = ["FCS.Limits", "FCS.Gains", "FCS.Momentum"]
+
+# --- timeline ------------------------------------------------------------------------------
+
+[[events]]
+id = "start"
+at = 0.0
+
+[events.action]
+kind = "note"
+text = "watch CS: a flight table will take a bit flip"
+
+[[events]]
+id = "upset"
+at = 30.0
+
+# Byte 5 bit 0 of WheelLimit (f64): the limit moves by 1 part in 4096.
+[events.action]
+kind = "fault"
+vehicle = "chief"
+component = "fsw"
+fault = "memory_upset"
+table = "FCS.Limits"
+offset = 5
+bit = 0
+
+[[events]]
+id = "reload"
+at = 120.0
+
+[events.action]
+kind = "uplink"
+vehicle = "chief"
+packet = "CFE_TBL_CMD"
+fc = 2  # LoadCmd
+
+[events.action.args]
+LoadFilename = "/cf/fcs_limits.tbl"
+
+[[events]]
+id = "validate"
+at = 125.0
+
+[events.action]
+kind = "uplink"
+vehicle = "chief"
+packet = "CFE_TBL_CMD"
+fc = 4  # ValidateCmd
+
+[events.action.args]
+ActiveTableFlag = 0  # the inactive buffer the load filled
+TableName = "FCS.Limits"
+
+[[events]]
+id = "activate"
+at = 130.0
+
+[events.action]
+kind = "uplink"
+vehicle = "chief"
+packet = "CFE_TBL_CMD"
+fc = 5  # ActivateCmd
+
+[events.action.args]
+TableName = "FCS.Limits"
+
+# --- objectives ----------------------------------------------------------------------------
+
+[[objectives]]
+id = "table-repaired"
+description = "CS reports no checksum failure later than 150 s after the upset"
+kind = "checksum"
+after_event = "upset"
+within_s = 150.0
+required = true
+
+[[objectives]]
+id = "commands"
+description = "No ground command is rejected onboard"
+kind = "commands"
+rejected_at_most = 0

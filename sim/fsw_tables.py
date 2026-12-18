@@ -195,6 +195,7 @@ LIMITS = TableSpec(
         Field("SlewDoneRateDps", "f64", 0.05, 0.0, 10.0, "deg/s"),
         Field("SlewTimeoutS", "f64", 300.0, 0.0, 86400.0, "s"),
         Field("SlewRearmDeg", "f64", 0.5, 0.0, 180.0, "deg"),
+        Field("PropArmTimeoutS", "f64", 60.0, 0.0, 600.0, "s"),
     ),
 )
 

@@ -288,6 +288,10 @@ class Link:
         """Return one emulator's log endpoint."""
         return f"{self.url}/run/{vehicle}/log"
 
+    def crosslink_log_url(self) -> str:
+        """Return the crosslink router's log endpoint."""
+        return f"{self.url}/crosslinks/log"
+
     async def files(self, vehicle: str) -> bytes:
         """Return the files the ground received from ``vehicle`` as a tar archive."""
         return await _call(self.client, "GET", f"{self.url}/run/{vehicle}/files.tar", timeout=300)

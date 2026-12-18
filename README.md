@@ -42,10 +42,11 @@ If you are new to scenarios, start with
 
 ```bash
 git clone https://github.com/stephen-ritter/orrery && cd orrery
-docker compose build        # once, and after flight-software or EDS changes
-docker compose up -d
-open http://localhost:8470  # the console: author, fly, instruct and debrief
+scripts/compose.sh build    # once, and after flight-software or EDS changes
+scripts/compose.sh up -d    # the services and a development Keycloak
+open http://localhost:8470  # the console; sign in as instructor, password instructor
 
+uv run python -m control login                              # the same, from the terminal
 uv run python -m control run lesson_wheel_failure_pyramid   # fly a lesson to the end
 uv run python -m control grade                              # grade of the last flight
 ```
@@ -58,7 +59,7 @@ console.
 
 ```bash
 scripts/cosmos_stack.sh     # fetch COSMOS at cosmos.lock's pin, start it on :2900
-docker compose -f compose.yml -f compose.cosmos.yml up -d   # let runs install their targets
+scripts/compose.sh up -d    # adds compose.cosmos.yml: runs install their targets
 ```
 
 Each run installs a COSMOS plugin generated for its scenario, with `SAT_<vehicle>`
@@ -73,15 +74,36 @@ runs fly with no CFDP from COSMOS, and lessons that grade a downlinked file fail
 
 ### Development
 
-`scripts/compose.sh` runs `docker compose` with the workstation overlays:
-`compose.dev.yml`, which runs this checkout's Python and `../bskforge` without a
-rebuild, and `compose.cosmos.yml` whenever COSMOS's network exists.
+`scripts/compose.sh` runs `docker compose` with `compose.auth.yml` (see
+[sign-in](#sign-in)) and, whenever COSMOS's network exists, `compose.cosmos.yml`.
+The services run the code built into their images. `ORRERY_DEV=1` adds
+`compose.dev.yml`, which runs this checkout's Python and a bskforge checkout at
+`../bskforge` without a rebuild.
 
 ```bash
-scripts/compose.sh up -d
+ORRERY_DEV=1 scripts/compose.sh up -d
 scripts/compose.sh build      # after flight-software or EDS changes
 scripts/mission_build.sh      # compile the flight software with the firmware image's toolchain
 ```
+
+### Sign-in
+
+`scripts/compose.sh` starts a development Keycloak (`compose.auth.yml`) and turns sign-in
+on. The console signs people in through it, `python -m control login` signs in from the
+terminal, and automation sets `ORRERY_CLIENT_ID` and `ORRERY_CLIENT_SECRET`. It has one
+user per role, each with its name as password:
+
+| User | Role | Can |
+|---|---|---|
+| `observer` | observer | watch runs and read flight records |
+| `trainee` | trainee | see the runs they are crew on: objectives, status, their result ([crews](docs/auth.md#crews)) |
+| `author` | author | write, validate and plan scenarios |
+| `instructor` | instructor (with observer and author) | fly runs, inject faults, grade |
+| `admin` | admin (with instructor) | build firmware, reset flight computers |
+
+`ORRERY_AUTH=0 scripts/compose.sh up -d` leaves every API open; keep the ports on a
+trusted network then. Setting `ORRERY_OIDC_ISSUER` uses a site's own Keycloak and realm
+instead ([sign-in and roles](docs/auth.md)).
 
 ## Services
 
@@ -186,6 +208,7 @@ controls.
 | `inject <vehicle> <component> <fault> [value]` | Apply a fault; `components` lists what takes which |
 | `clear <vehicle> <component> [fault]` | Clear one fault, or every fault on the component |
 | `contact <vehicle\|all> <mode>` | Link mode: `enforce`, `force-link`, `outage`, `uplink-loss`, `downlink-loss` |
+| `crosslink <name> <mode>` | Crosslink mode: `enforce`, `force-link`, `outage` |
 | `delay <vehicle> --fixed <s> \| --scale <k>` | Override the one-way link delay; neither option restores the light time |
 | `resync <vehicle>` | The ground station resyncs the vehicle's command count |
 | `note <text>` | Put a note on the timeline |
@@ -211,6 +234,9 @@ says what the trainee must achieve. Lessons in `sim/scenarios/`:
 | `lesson_payload_ops` | Imaging, onboard recording, store-and-forward downlink over CFDP |
 | `lesson_lunar_delay` | Commanding across the light-time delay at lunar distance |
 | `lesson_health_safety` | HS restarting hung apps and resetting the processor when they stop responding |
+| `lesson_propulsion` | Arming propulsion before a burn |
+| `lesson_memory_upset` | A bit flip in a flight table: CS miscompares, MM inspection, table reload |
+| `lesson_crosslink_relay` | A spacecraft out of ground contact whose telemetry is relayed over a crosslink; a crosslink outage |
 | `fault_protection_overspeed`, `module_telemetry` | LC fault protection; telemetry from any Basilisk module |
 
 ### Grading and debrief
@@ -229,8 +255,9 @@ flowchart LR
   threshold for long enough (`hold`), or back under it soon enough after a
   named event (`recover`), optionally counting only time in a pointing mode;
   safe-mode entries, rejected ground commands, brownouts and load sheds; files
-  downlinked; switch duty; collection only while pointed. Quantities include
-  any value from module telemetry. Each has a weight or `required = true`
+  downlinked; switch duty; collection only while pointed; CS checksum failures
+  ended soon enough after an event; packets relayed over a crosslink in a
+  window. Quantities include any value from module telemetry. Each has a weight or `required = true`
   ([reference](docs/adding_a_scenario.md#lessons-events-and-objectives)).
 - **Grade.** Computed from the record alone and stored in `report.json`.
   `control grade [flight]` prints it, and `control grade --regrade` gives the
@@ -252,7 +279,7 @@ needs them (`registry/apps.toml`).
 | --- | --- | --- |
 | `tick_sch` | orrery | Periodic requests on the simulation tick (`registry/schedule.toml`) |
 | `bsk_link` | orrery | Sensor frames in from the world, effector commands out, the equipment check |
-| `fcs` | orrery | Attitude control, pointing modes, momentum management, safe mode |
+| `fcs` | orrery | Attitude control, pointing modes, momentum management, safe mode, burns behind a propulsion arm |
 | `gs_tcp` | orrery | Ground commands and telemetry over TCP, with the ground command count check |
 | `cf_tcp` | orrery | CFDP transport over TCP |
 | `eps`, `thermal` | orrery | Power distribution, load shedding, heaters |
@@ -263,13 +290,24 @@ needs them (`registry/apps.toml`).
 | `cf` | NASA | CFDP file transfer |
 | `ds`, `fm`, `hk` | NASA | Data storage, file manager, housekeeping packets |
 | `hs` | NASA | Health and safety: restarts a hung app or resets the processor, services the watchdog, reports CPU load |
+| `mm`, `md`, `cs` | NASA | Memory peek, poke, load and dump; memory dwell packets; background checksums of the cFE core and tables (`[memory.<vehicle>]`) |
+| `sbn` | NASA | Software bus network: relays named telemetry over a crosslink (`[crosslink.<name>]`), with orrery's `sbn_link` and `sbn_f_xlink` modules |
 
 FCS gains, limits and momentum settings, the downlink filter and the shed
 table are cFE tables with per-spacecraft defaults from the scenario. Operators
 load, validate, activate and dump them from COSMOS. They live in the critical
 data store, so a processor reset keeps the last loaded image and a power-on reset
-restores the defaults. Only `gs_tcp` and `cf_tcp`
+restores the defaults. Only `gs_tcp`, `cf_tcp` and SBN's `sbn_link`
 touch the network.
+
+Critical commands (`registry/commands.toml`) need confirmation in COSMOS: burns,
+the propulsion arm, safe mode, resets, app stops and restarts, fault-protection
+changes, table activation, deleting stored data, memory writes and turning
+off or rebaselining checksums. Two carry an onboard inhibit
+as well. A burn needs `FCS_CMD PropArmCmd` first, and opening an essential power
+switch needs `EPS_SWITCH ACTION ARM` first. Each arm lasts a table-set time in
+simulated seconds and covers one command. COSMOS holds `FCS_BURN`, and the
+opening of an essential switch, until telemetry shows the arm.
 
 ## Ground link
 
@@ -301,6 +339,11 @@ flowchart LR
 - **Delay.** Every frame is in flight for the one-way light time to the station,
   in simulated time, so pausing holds frames in flight. `control delay`
   overrides it. CFDP timers grow with the scenario's longest round trip.
+- **Crosslinks.** A `[crosslink.<name>]` section relays named telemetry from
+  one spacecraft to another over SBN. The link service carries it, up while the
+  ends are in range and the central body does not block them, for the light
+  time between them
+  ([details](docs/architecture.md#crosslinks)).
 - **Command count.** The link numbers every uplink frame with the vehicle's
   ground command count, and `gs_tcp` rejects a frame out of sequence until the
   ground resyncs.
@@ -401,9 +444,10 @@ console's web checks. The live tiers need the Docker services.
 | `edslink/` | The mission EDS compiled to an EdsLib database and Python binding |
 | `cosmos_plugin/` | The reference COSMOS plugin; runs install one generated for their scenario |
 | `control/` | The control service and its terminal client |
+| `auth/` | Sign-in: token checks, route roles, CLI tokens, Keycloak realm setup and its clients file |
 | `console/` | The web console: FastAPI backend, Vue app in `console/web` |
 | `services/` | Agents inside the firmware, flight-computer, world, link and render services |
 | `scripts/` | Stack, build and check scripts |
-| `docs/` | [Architecture](docs/architecture.md), [your first mission](docs/your_first_mission.md), [adding a scenario](docs/adding_a_scenario.md), [adding a sensor](docs/adding_a_sensor.md), [adding a spacecraft](docs/adding_a_spacecraft.md), [what the scenario decides](docs/what_the_scenario_rules.md), [data provenance](docs/data_provenance.md), and the generated `ICD.xlsx` |
+| `docs/` | [Architecture](docs/architecture.md), [your first mission](docs/your_first_mission.md), [adding a scenario](docs/adding_a_scenario.md), [adding a sensor](docs/adding_a_sensor.md), [adding a spacecraft](docs/adding_a_spacecraft.md), [what the scenario decides](docs/what_the_scenario_rules.md), [data provenance](docs/data_provenance.md), [sign-in and roles](docs/auth.md), and the generated `ICD.xlsx` |
 | `tests/` | Offline tests |
 | `docker/` | Image recipes |

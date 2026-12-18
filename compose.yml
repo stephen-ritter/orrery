@@ -12,7 +12,9 @@
 # To add one, copy fsw-1 with the next index, list it in ORRERY_FSW_URLS, and widen the
 # link service's ground ports and world's truth ports.
 # compose.gpu.yml renders on the host GPU; compose.dev.yml runs this checkout's code;
-# compose.cosmos.yml lets control reach the COSMOS that scripts/cosmos_stack.sh starts.
+# compose.cosmos.yml lets control reach the COSMOS that scripts/cosmos_stack.sh starts;
+# compose.auth.yml signs in through a development Keycloak. scripts/compose.sh adds the
+# dev, auth and cosmos overlays. Without an issuer every API is open.
 
 name: orrery
 
@@ -24,6 +26,16 @@ x-app: &app
     target: app
   init: true
   restart: unless-stopped
+
+# A site's issuer, from the environment; compose.auth.yml sets its own.
+x-oidc: &oidc
+  ORRERY_OIDC_ISSUER: ${ORRERY_OIDC_ISSUER:-}
+  ORRERY_OIDC_INTERNAL_URL: ${ORRERY_OIDC_INTERNAL_URL:-}
+  ORRERY_OIDC_AUDIENCE: ${ORRERY_OIDC_AUDIENCE:-orrery-api}
+  ORRERY_OIDC_ROLE_CLAIM: ${ORRERY_OIDC_ROLE_CLAIM:-resource_access.orrery-api.roles}
+  ORRERY_OIDC_ROLE_MAP: ${ORRERY_OIDC_ROLE_MAP:-}
+  ORRERY_OIDC_CONSOLE_CLIENT: ${ORRERY_OIDC_CONSOLE_CLIENT:-orrery-console}
+  ORRERY_OIDC_CLI_CLIENT: ${ORRERY_OIDC_CLI_CLIENT:-orrery-cli}
 
 x-health: &health
   interval: 10s
@@ -51,6 +63,7 @@ services:
     <<: *app
     command: ["python", "-m", "control", "serve"]
     environment:
+      <<: *oidc
       STATE_DIR: /var/lib/orrery/control
       ORRERY_FSW_URLS: http://fsw-0:8490,http://fsw-1:8490
       # COSMOS on the host: control installs each run's targets there when it answers.
@@ -69,6 +82,7 @@ services:
     <<: *app
     command: ["python", "-m", "console", "--host", "0.0.0.0"]
     environment:
+      <<: *oidc
       ORRERY_CONTROL_URL: http://control:8400
       ORRERY_FIRMWARE_URL: http://firmware:8480
       ORRERY_CONSOLE_DATA: /var/lib/orrery/console

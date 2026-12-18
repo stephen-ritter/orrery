@@ -40,8 +40,9 @@ cd console/web && npm run dev                  # http://127.0.0.1:5173
 | `ORRERY_CONSOLE_LIBRARY` | `$ORRERY_CONSOLE_DATA/scenarios` | where "My scenarios" are saved |
 | `ORRERY_CONSOLE_EXAMPLES_WRITABLE` | unset | `1` lets the console save over `sim/scenarios/` |
 
-The console has no authentication: keep it on loopback, or put it behind a
-proxy that has.
+With `ORRERY_OIDC_ISSUER` set, the console signs people in through that issuer and
+shows each user the actions their roles allow ([sign-in and roles](../docs/auth.md)).
+Without it the console is open: keep it on loopback.
 
 ## Editing
 

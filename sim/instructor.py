@@ -3,7 +3,8 @@
 Registered on the run-control channel (``sim/run_control.py``), so each applies at a tick
 boundary and is logged with its tick, whether the instructor sent it or the scenario's
 ``[[events]]`` timeline did. Hardware faults change the world; an ``app_kill`` deletes a
-cFS app through the vehicle's simulation link; a ``processor_reset`` or ``power_on_reset``
+cFS app and a ``memory_upset`` flips a bit of a table through the vehicle's simulation link; a
+``processor_reset`` or ``power_on_reset``
 is logged here and carried out by control, which owns the flight computers. Each tick the
 world times every flight computer's watchdog, and an expired one logs a processor reset
 with source ``watchdog``.
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import math
 import socket
+import struct
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +25,7 @@ from sim.faults import (
     RESETS,
     Catalogue,
     check_clear,
+    check_crosslink,
     check_delay,
     check_fault,
     check_link,
@@ -44,6 +47,10 @@ if TYPE_CHECKING:
 TOPIC_SIM_FAULT = b"SIM_FAULT"
 #: ``SIM_FAULT`` payload: the app name, NUL-padded to cFE's API name length.
 SIM_FAULT_NAME_BYTES = 20
+#: World-to-flight-software topic that flips one bit of a table (bsk_link).
+TOPIC_SIM_UPSET = b"SIM_UPSET"
+#: ``SIM_UPSET`` payload: table name (cFE's full table name length), byte offset and bit.
+SIM_UPSET = struct.Struct("<40sIB3x")
 #: Simulated seconds between status lines for a spacecraft with active faults.
 WATCH_S = 10.0
 
@@ -103,6 +110,9 @@ class Instructor:
                 body = bodies[self.index[event.when.vehicle]]
                 if self.measure(body.name, event.when.field) is None:
                     problems.append((i, f"{body.name} has no {event.when.field} to test"))
+            link = getattr(event.action, "link", None)
+            if link is not None and link not in driver.crosslink_modes:
+                problems.append((i, f"no crosslink {link!r} in this scenario"))
         if problems:
             raise ForgeError(
                 "[[events]]: " + "; ".join(f"event {i + 1}: {message}" for i, message in problems)
@@ -119,6 +129,7 @@ class Instructor:
             "fault": self._fault,
             "clear": self._clear,
             "link": self._link,
+            "crosslink": self._crosslink,
             "delay": self._delay,
             "resync": self._resync,
             "note": self._note,
@@ -161,6 +172,9 @@ class Instructor:
         if cmd["component"] == "fsw":
             if cmd["fault"] in RESETS:
                 return {"route": "fsw", "reset": RESETS[cmd["fault"]]}
+            if cmd["fault"] == "memory_upset":
+                self._upset(self.index[cmd["vehicle"]], cmd["table"], cmd["offset"], cmd["bit"])
+                return {"route": "onboard"}
             self._kill_app(self.index[cmd["vehicle"]], cmd["app"])
             return {"route": "onboard"}
         result = body.inject_fault(cmd["component"], cmd["fault"], cmd.get("value"))
@@ -178,6 +192,18 @@ class Instructor:
         for name in names:
             self.driver.set_link_mode(self.index[name], cmd["mode"])
         return {"vehicles": names}
+
+    def _crosslink(self, command: dict[str, Any]) -> dict[str, Any]:
+        try:
+            cmd = check_crosslink(command)
+        except ValueError as exc:
+            raise Refused(str(exc)) from exc
+        modes = self.driver.crosslink_modes
+        if cmd["link"] not in modes:
+            known = ", ".join(modes) or "none"
+            raise Refused(f"this scenario has no crosslink {cmd['link']!r}; it has {known}")
+        modes[cmd["link"]] = cmd["mode"]
+        return {"link": cmd["link"], "mode": cmd["mode"]}
 
     def _delay(self, command: dict[str, Any]) -> dict[str, Any]:
         cmd = self._checked(check_delay, command)
@@ -257,6 +283,14 @@ class Instructor:
             raise Refused(f"{self.bodies[index].name} has no flight software link in this world")
         name = app.upper().encode("ascii")[:SIM_FAULT_NAME_BYTES].ljust(SIM_FAULT_NAME_BYTES, b"\0")
         sockets["sensor"].send_multipart([TOPIC_SIM_FAULT, name])
+
+    def _upset(self, index: int, table: str, offset: int, bit: int) -> None:
+        """Ask the spacecraft's bsk_link to flip ``bit`` of byte ``offset`` of ``table``."""
+        sockets = self.driver.channels[index].sockets
+        if not sockets:
+            raise Refused(f"{self.bodies[index].name} has no flight software link in this world")
+        payload = SIM_UPSET.pack(table.encode("ascii"), offset, bit)
+        sockets["sensor"].send_multipart([TOPIC_SIM_UPSET, payload])
 
     def _watchdog_reset(self, vehicle: str, sim_time_s: float) -> None:
         """Log an expired watchdog's processor reset for control to carry out."""

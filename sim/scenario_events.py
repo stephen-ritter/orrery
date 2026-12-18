@@ -31,7 +31,7 @@ from sim.faults import Catalogue, check_command
 #: The scenario section this module owns.
 SECTION = "events"
 #: Every scenario section orrery owns; bskforge never sees them.
-ORRERY_SECTIONS = (SECTION, "objectives", "fault_protection", "pdu")
+ORRERY_SECTIONS = (SECTION, "objectives", "fault_protection", "pdu", "crosslink")
 #: An event or objective id: lowercase letters, digits, ``_`` and ``-``.
 ID_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
 
@@ -49,6 +49,9 @@ class FaultAction(_Strict):
         fault: Fault the component takes (``fail``, ``bias``, ``dropout``, ...).
         value: Fault size in the fault's unit: one number, or three for a vector reading.
         app: cFS app for ``app_kill``.
+        table: Table a ``memory_upset`` flips a bit of, as ``APP.Name``.
+        offset: Byte of the table a ``memory_upset`` flips.
+        bit: Bit of that byte, 0 to 7.
     """
 
     kind: Literal["fault"] = "fault"
@@ -57,6 +60,9 @@ class FaultAction(_Strict):
     fault: str
     value: float | list[float] | None = None
     app: str | None = None
+    table: str | None = None
+    offset: int | None = None
+    bit: int | None = None
 
 
 class ClearAction(_Strict):
@@ -86,6 +92,22 @@ class LinkAction(_Strict):
     kind: Literal["link"] = "link"
     vehicle: str = "all"
     mode: Literal["enforce", "force-link", "outage", "uplink-loss", "downlink-loss"]
+    note: str = ""
+
+
+class CrosslinkAction(_Strict):
+    """Set a crosslink's mode: ``kind = "crosslink"``.
+
+    Attributes:
+        link: The ``[crosslink.<name>]`` link.
+        mode: ``enforce`` follows range and line of sight; ``outage`` and ``force-link``
+            override them.
+        note: Text logged with the change.
+    """
+
+    kind: Literal["crosslink"] = "crosslink"
+    link: str
+    mode: Literal["enforce", "force-link", "outage"]
     note: str = ""
 
 
@@ -185,6 +207,7 @@ EventAction = Annotated[
     FaultAction
     | ClearAction
     | LinkAction
+    | CrosslinkAction
     | DelayAction
     | ResyncAction
     | NoteAction

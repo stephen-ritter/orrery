@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { session } from '@/auth/session'
 import { CircleCheck, CircleX, LoaderCircle, RefreshCw, RotateCcw } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -103,7 +104,7 @@ onMounted(refresh)
         <div class="head">
           <h2>Flight slots</h2>
           <button
-            v-if="busySlots.length && !facts.active_run"
+            v-if="busySlots.length && !facts.active_run && session.can('admin')"
             class="btn btn-danger btn-sm"
             @click="confirmReset = true"
           >

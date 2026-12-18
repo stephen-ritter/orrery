@@ -56,10 +56,19 @@ def _evs(stamp: str, app: str, eid: int, text: str) -> str:
 
 
 def test_every_app_on_the_simulation_clock_names_a_health_action() -> None:
-    """bsk_link, HS, and CF and cf_tcp on the host clock go unmonitored; the rest have actions."""
+    """bsk_link, HS and the host-clock CF, cf_tcp and SBN go unwatched; the rest have actions."""
     rows = {row.name: row.health for row in load_apps()}
     unwatched = sorted(name for name, health in rows.items() if health == "none")
-    assert unwatched == ["bsk_link", "cf", "cf_tcp", "cfe_assert", "hs"], unwatched
+    assert unwatched == [
+        "bsk_link",
+        "cf",
+        "cf_tcp",
+        "cfe_assert",
+        "hs",
+        "sbn",
+        "sbn_f_xlink",
+        "sbn_link",
+    ], unwatched
     assert set(rows.values()) <= set(HEALTH), rows
 
 

@@ -44,18 +44,22 @@ def test_without_a_cosmos_address_the_run_records_cosmos_off(tmp_path: Path) -> 
 def test_a_prepared_cosmos_is_recorded_and_logged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The readiness lands in the run record and a cosmos log line names the plugin."""
-    seen: list[Path] = []
+    """The readiness lands in the run record and a cosmos log line names the plugin.
 
-    def prepare(scenario: Path, _log: object, _work: Path) -> Readiness:
-        seen.append(scenario)
+    The run's ``cosmos_truth`` option decides whether the plugin carries truth targets.
+    """
+    seen: list[tuple[Path, bool]] = []
+
+    def prepare(scenario: Path, _log: object, _work: Path, *, truth: bool) -> Readiness:
+        seen.append((scenario, truth))
         return Readiness("ready", "openc3-cosmos-orrery-0.2.1.gem", ["SAT_CHIEF"], True)
 
     monkeypatch.setattr(backend_module.cosmos_ground, "prepare", prepare)
     lines: list[tuple[str, str]] = []
     ctx = _context(tmp_path, lines)
+    ctx.record.options.cosmos_truth = False
     asyncio.run(_backend(tmp_path, "http://cosmos:2900")._ground(ctx))
-    assert seen == [ctx.scenario_path]
+    assert seen == [(ctx.scenario_path, False)]
     assert ctx.record.cosmos is not None and ctx.record.cosmos["state"] == "ready"
     assert any(
         s == "cosmos" and "COSMOS ready: openc3-cosmos-orrery-0.2.1.gem installed" in line
@@ -70,7 +74,7 @@ def test_an_absent_cosmos_is_logged_and_the_run_goes_on(
     monkeypatch.setattr(
         backend_module.cosmos_ground,
         "prepare",
-        lambda *_a: Readiness("absent", detail="COSMOS does not answer"),
+        lambda *_a, **_k: Readiness("absent", detail="COSMOS does not answer"),
     )
     lines: list[tuple[str, str]] = []
     ctx = _context(tmp_path, lines)

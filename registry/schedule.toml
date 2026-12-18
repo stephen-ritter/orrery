@@ -176,3 +176,41 @@ mid = "ORRERY_HS_SEND_HK_MID"
 app = "hs"
 period = 4.0
 offset = 1.5
+
+# CS checksums one slice (CS_DEFAULT_BYTES_PER_CYCLE) per background cycle, so a full
+# pass over the cFE core and its tables takes a few simulated seconds.
+[[entry]]
+message = "CS_BACKGROUND_CYCLE"
+mid = "ORRERY_CS_BACKGROUND_CYCLE_MID"
+app = "cs"
+period = 1.0
+offset = 0.5
+
+[[entry]]
+message = "CS_SEND_HK"
+mid = "ORRERY_CS_SEND_HK_MID"
+app = "cs"
+period = 4.0
+offset = 2.5
+
+[[entry]]
+message = "MM_SEND_HK"
+mid = "ORRERY_MM_SEND_HK_MID"
+app = "mm"
+period = 4.0
+offset = 0.5
+
+# MD counts each dwell's delay in wakeups, one per simulated second.
+[[entry]]
+message = "MD_WAKEUP"
+mid = "ORRERY_MD_WAKEUP_MID"
+app = "md"
+period = 1.0
+offset = 0.0
+
+[[entry]]
+message = "MD_SEND_HK"
+mid = "ORRERY_MD_SEND_HK_MID"
+app = "md"
+period = 4.0
+offset = 1.5

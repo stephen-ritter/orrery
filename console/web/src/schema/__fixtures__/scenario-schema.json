@@ -5810,6 +5810,46 @@
       "type": "object",
       "x-summary": "Clear a component's faults: ``kind = \"clear\"``."
     },
+    "CrosslinkAction": {
+      "additionalProperties": false,
+      "description": "Set a crosslink's mode: ``kind = \"crosslink\"``.\n\nAttributes:\n    link: The ``[crosslink.<name>]`` link.\n    mode: ``enforce`` follows range and line of sight; ``outage`` and ``force-link``\n        override them.\n    note: Text logged with the change.",
+      "properties": {
+        "kind": {
+          "const": "crosslink",
+          "default": "crosslink",
+          "title": "Kind",
+          "type": "string"
+        },
+        "link": {
+          "title": "Link",
+          "type": "string",
+          "x-doc": "The ``[crosslink.<name>]`` link."
+        },
+        "mode": {
+          "enum": [
+            "enforce",
+            "force-link",
+            "outage"
+          ],
+          "title": "Mode",
+          "type": "string",
+          "x-doc": "``enforce`` follows range and line of sight; ``outage`` and ``force-link`` override them."
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string",
+          "x-doc": "Text logged with the change."
+        }
+      },
+      "required": [
+        "link",
+        "mode"
+      ],
+      "title": "CrosslinkAction",
+      "type": "object",
+      "x-summary": "Set a crosslink's mode: ``kind = \"crosslink\"``."
+    },
     "DelayAction": {
       "additionalProperties": false,
       "description": "Override the one-way light-time delay: ``kind = \"delay\"``.\n\nAttributes:\n    vehicle: Spacecraft name, or ``all``.\n    fixed_s: A fixed one-way delay [s] in place of the light time.\n    scale: Light time multiplier; 0 turns the delay off. Neither field restores the\n        light time.",
@@ -5910,7 +5950,7 @@
     },
     "FaultAction": {
       "additionalProperties": false,
-      "description": "Inject a fault: ``kind = \"fault\"``.\n\nAttributes:\n    vehicle: Spacecraft name.\n    component: Component as the scenario names it (``rw1``, ``imu``, ``battery``, ``fsw``).\n    fault: Fault the component takes (``fail``, ``bias``, ``dropout``, ...).\n    value: Fault size in the fault's unit: one number, or three for a vector reading.\n    app: cFS app for ``app_kill``.",
+      "description": "Inject a fault: ``kind = \"fault\"``.\n\nAttributes:\n    vehicle: Spacecraft name.\n    component: Component as the scenario names it (``rw1``, ``imu``, ``battery``, ``fsw``).\n    fault: Fault the component takes (``fail``, ``bias``, ``dropout``, ...).\n    value: Fault size in the fault's unit: one number, or three for a vector reading.\n    app: cFS app for ``app_kill``.\n    table: Table a ``memory_upset`` flips a bit of, as ``APP.Name``.\n    offset: Byte of the table a ``memory_upset`` flips.\n    bit: Bit of that byte, 0 to 7.",
       "properties": {
         "kind": {
           "const": "fault",
@@ -5964,6 +6004,45 @@
           "default": null,
           "title": "App",
           "x-doc": "cFS app for ``app_kill``."
+        },
+        "table": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table",
+          "x-doc": "Table a ``memory_upset`` flips a bit of, as ``APP.Name``."
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Offset",
+          "x-doc": "Byte of the table a ``memory_upset`` flips."
+        },
+        "bit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bit",
+          "x-doc": "Bit of that byte, 0 to 7."
         }
       },
       "required": [
@@ -6212,6 +6291,7 @@
           "discriminator": {
             "mapping": {
               "clear": "#/$defs/ClearAction",
+              "crosslink": "#/$defs/CrosslinkAction",
               "delay": "#/$defs/DelayAction",
               "fault": "#/$defs/FaultAction",
               "link": "#/$defs/LinkAction",
@@ -6233,6 +6313,9 @@
             },
             {
               "$ref": "#/$defs/LinkAction"
+            },
+            {
+              "$ref": "#/$defs/CrosslinkAction"
             },
             {
               "$ref": "#/$defs/DelayAction"
@@ -6394,6 +6477,72 @@
       "title": "BrownoutObjective",
       "type": "object",
       "x-summary": "The PDU's undervoltage cutoff trips no more often than allowed: ``kind = \"brownout\"``."
+    },
+    "ChecksumObjective": {
+      "additionalProperties": false,
+      "description": "CS reports no checksum failure past a deadline after an event: ``kind = \"checksum\"``.\n\nMet when the last CS checksum failure the onboard log holds comes no later than\n``within_s`` after ``after_event`` fires; a run whose memory never fails its checksum\nmeets it too.\n\nAttributes:\n    after_event: The ``[[events]]`` id the clock starts from, usually the upset.\n    within_s: Simulated seconds allowed to restore the memory CS checksums.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "vehicle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vehicle"
+        },
+        "weight": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "checksum",
+          "default": "checksum",
+          "title": "Kind",
+          "type": "string"
+        },
+        "after_event": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "After Event",
+          "type": "string",
+          "x-doc": "The ``[[events]]`` id the clock starts from, usually the upset."
+        },
+        "within_s": {
+          "exclusiveMinimum": 0,
+          "title": "Within S",
+          "type": "number",
+          "x-doc": "Simulated seconds allowed to restore the memory CS checksums."
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "after_event",
+        "within_s"
+      ],
+      "title": "ChecksumObjective",
+      "type": "object",
+      "x-summary": "CS reports no checksum failure past a deadline after an event: ``kind = \"checksum\"``."
     },
     "CommandsObjective": {
       "additionalProperties": false,
@@ -7319,6 +7468,132 @@
       "type": "object",
       "x-summary": "A quantity is back under a threshold soon enough after an event: ``kind = \"recover\"``."
     },
+    "RelayObjective": {
+      "additionalProperties": false,
+      "description": "Relayed packets cross a crosslink in a window: ``kind = \"relay\"``.\n\nCounts the relayed packets the link service delivers to the receiver of the\n``[crosslink.<link>]`` link.\n\nAttributes:\n    link: The crosslink's name.\n    at_least: Fewest packets that must cross in the window.\n    at_most: Most packets allowed to cross in the window, e.g. 0 during an outage.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "vehicle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vehicle"
+        },
+        "weight": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "after_event": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Event"
+        },
+        "from_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From S"
+        },
+        "until_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Until S"
+        },
+        "kind": {
+          "const": "relay",
+          "default": "relay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "link": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Link",
+          "type": "string",
+          "x-doc": "The crosslink's name."
+        },
+        "at_least": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Least",
+          "x-doc": "Fewest packets that must cross in the window."
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Most",
+          "x-doc": "Most packets allowed to cross in the window, e.g. 0 during an outage."
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "link"
+      ],
+      "title": "RelayObjective",
+      "type": "object",
+      "x-summary": "Relayed packets cross a crosslink in a window: ``kind = \"relay\"``."
+    },
     "SafeModeObjective": {
       "additionalProperties": false,
       "description": "The flight software enters safe mode no more often than allowed: ``kind = \"safe_mode\"``.\n\nAttributes:\n    at_most: Most safe-mode entries allowed.",
@@ -7507,6 +7782,7 @@
         "discriminator": {
           "mapping": {
             "brownout": "#/$defs/BrownoutObjective",
+            "checksum": "#/$defs/ChecksumObjective",
             "commands": "#/$defs/CommandsObjective",
             "downlink": "#/$defs/DownlinkObjective",
             "duty": "#/$defs/DutyObjective",
@@ -7515,6 +7791,7 @@
             "load_shed": "#/$defs/LoadShedObjective",
             "pointed_collection": "#/$defs/PointedCollectionObjective",
             "recover": "#/$defs/RecoverObjective",
+            "relay": "#/$defs/RelayObjective",
             "safe_mode": "#/$defs/SafeModeObjective"
           },
           "propertyName": "kind"
@@ -7549,6 +7826,12 @@
           },
           {
             "$ref": "#/$defs/PointedCollectionObjective"
+          },
+          {
+            "$ref": "#/$defs/ChecksumObjective"
+          },
+          {
+            "$ref": "#/$defs/RelayObjective"
           }
         ]
       },

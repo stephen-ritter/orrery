@@ -12,6 +12,8 @@ import numpy as np
 from bskforge import ScenarioRunner
 from bskforge.schema.sensors import CameraConfig
 
+from sim.crosslinks import CrosslinkError, Link, geometry, pack_geometry
+from sim.crosslinks import load as load_crosslinks
 from sim.detumble_scenario import GYRO_BIAS_RADS, GYRO_NOISE_SIGMA_RADS, KP_RADS
 from sim.eds_link import ControlModeCommand
 from sim.fleet import scenario_vehicles
@@ -27,6 +29,8 @@ from sim.lockstep import (
     Truth,
     truth_bytes,
 )
+from sim.memory import MemorySectionError
+from sim.memory import load as load_memory
 from sim.module_telemetry import TelemetryError
 from sim.module_telemetry import load as load_telemetry
 from sim.payload import PayloadError
@@ -150,7 +154,15 @@ class _ForgeWorld:
             self.pdus: dict[str, Pdu] = load_pdus(scenario_path)
             self.payloads = load_payloads(scenario_path)
             self.telemetry = load_telemetry(scenario_path)
-        except (PduError, PayloadError, TelemetryError) as exc:
+            load_memory(scenario_path)
+            self.crosslinks = load_crosslinks(scenario_path)
+        except (
+            CrosslinkError,
+            PduError,
+            PayloadError,
+            TelemetryError,
+            MemorySectionError,
+        ) as exc:
             raise ForgeError(f"{scenario_path}: {exc}") from exc
         check_count(config)
         for sc_cfg in config.spacecraft:
@@ -590,7 +602,41 @@ class ForgeFleet(_ForgeWorld):
             pace=pace,
         )
 
+        self._driver.crosslink_modes = {link.name: "enforce" for link in self.crosslinks}
+        radius_m = float(ctx.central_body.radEquator)
+        for channel, body in zip(self._driver.channels, self.bodies, strict=True):
+            sending = [link for link in self.crosslinks if link.transmitter == body.name]
+            if sending:
+                channel.crosslink_provider = self._crosslink_provider(sending, by_name, radius_m)
+
         ctx.sim.InitializeSimulation()
+
+    def _crosslink_provider(
+        self, sending: list[Link], by_name: dict[str, ForgeBody], radius_m: float
+    ) -> Callable[[], list[bytes]]:
+        def rows() -> list[bytes]:
+            out = []
+            for link in sending:
+                r_tx = by_name[link.transmitter].state()[0]
+                r_rx = by_name[link.receiver].state()[0]
+                range_m, delay_s, in_range, blocked = geometry(
+                    r_tx, r_rx, link.max_range_m, radius_m
+                )
+                out.append(
+                    pack_geometry(
+                        self._driver.sim_time_s,
+                        self._driver.frame,
+                        link.index,
+                        range_m,
+                        delay_s,
+                        in_range,
+                        blocked,
+                        self._driver.crosslink_modes.get(link.name, "enforce"),
+                    )
+                )
+            return out
+
+        return rows
 
     def _track_bodies(self) -> list[ForgeBody]:
         return self.bodies

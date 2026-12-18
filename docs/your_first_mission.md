@@ -34,9 +34,13 @@ builds the pinned cFS, Basilisk and renderer, and the ephemeris kernels
 
 ```bash
 git clone https://github.com/stephen-ritter/orrery && cd orrery
-docker compose build
-docker compose up -d     # the services; the console is at http://localhost:8470
+scripts/compose.sh build
+scripts/compose.sh up -d          # the services; the console is at http://localhost:8470
+uv run python -m control login    # sign in as instructor, password instructor
 ```
+
+The console asks for the same sign-in. Each role has a user named for it
+([sign-in and roles](auth.md)).
 
 ## Run an example first
 
@@ -252,7 +256,7 @@ to write one.
 
 | Message | Meaning |
 | --- | --- |
-| `control does not answer` | the services are not up; run `docker compose up -d` |
+| `control does not answer` | the services are not up; run `scripts/compose.sh up -d` |
 | unknown device `type` | the type is not in `registry/parts.toml`; check the `bskforge_type` spelling |
 | too many mounts of one type | the registry limits that part per spacecraft |
 | a missing-dependency error at `up` | a device needs an app the spacecraft cannot run; the message names both |

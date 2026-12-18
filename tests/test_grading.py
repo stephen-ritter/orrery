@@ -326,6 +326,46 @@ def test_command_rejects_come_from_the_onboard_log(tmp_path: Path) -> None:
     assert result["decided_s"] == pytest.approx(8.0)
 
 
+#: CS's housekeeping line and two of its table checksum failures, at 12 s and 14 s.
+CS_LINES = [
+    "EVS Port1 1980-001-00:00:01.00000 66/1/CS 1: CS Initialized. Version 2.5.0.0",
+    "EVS Port1 1980-001-00:00:12.00000 66/1/CS 65: Checksum Failure: Table FCS.Limits, "
+    "Expected: 0x00001234, Calculated: 0x00005678",
+    "EVS Port1 1980-001-00:00:14.00000 66/1/CS 65: Checksum Failure: Table FCS.Limits, "
+    "Expected: 0x00001234, Calculated: 0x00005678",
+]
+
+
+@pytest.mark.parametrize(("within_s", "status"), [(5.0, "met"), (3.0, "missed")])
+def test_a_checksum_failure_past_the_deadline_misses(
+    tmp_path: Path, within_s: float, status: str
+) -> None:
+    """The last CS checksum failure must come within the window after the event."""
+    out = _record(
+        tmp_path,
+        _objective(
+            id="cs", description="d", kind="checksum", after_event="kick", within_s=within_s
+        ),
+        [0.0] * 20,
+        onboard=CS_LINES,
+    )
+    result = _only(grade_flight(out))
+    assert result["status"] == status, result
+    assert result["measured"] == pytest.approx(4.0)
+    assert "FCS.Limits" in result["evidence"][-1]
+
+
+def test_a_vehicle_without_cs_has_no_checksum_data(tmp_path: Path) -> None:
+    """An onboard log with no CS events grades ``no data``, not met."""
+    out = _record(
+        tmp_path,
+        _objective(id="cs", description="d", kind="checksum", after_event="kick", within_s=5.0),
+        [0.0] * 20,
+        onboard=["EVS Port1 1980-001-00:00:01.00000 66/1/FCS 1: FCS initialized"],
+    )
+    assert _only(grade_flight(out))["status"] == "no data"
+
+
 def test_downlinked_files_are_counted_once_each(tmp_path: Path) -> None:
     """A repeated Finished PDU for one transaction counts one file."""
     link = [

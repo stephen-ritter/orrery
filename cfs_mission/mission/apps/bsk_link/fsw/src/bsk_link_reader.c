@@ -102,6 +102,66 @@ static void BSK_Link_SimFault(const void *Data, size_t Size)
 }
 
 /**
+ * Flip the bit an instructor SIM_UPSET frame names in a table's active buffer, as a single-event
+ * upset in the memory that holds it. Table services and the table's owner see nothing; CS does. */
+_Static_assert(sizeof(BSK_Link_SimUpset_t) == 48, "SIM_UPSET wire layout");
+_Static_assert(BSK_LINK_SIM_UPSET_NAME_BYTES <= CFE_MISSION_TBL_MAX_FULL_NAME_LEN, "SIM_UPSET table name");
+
+static void BSK_Link_SimUpset(const void *Data, size_t Size)
+{
+    BSK_Link_SimUpset_t Upset;
+    CFE_TBL_Info_t      Info;
+    CFE_TBL_Handle_t    Handle = CFE_TBL_BAD_TABLE_HANDLE;
+    void               *Addr   = NULL;
+    CFE_Status_t        Status;
+
+    if (Size != sizeof(Upset))
+    {
+        BSK_LinkAppData.MalformedMsgCount++;
+        return;
+    }
+    memcpy(&Upset, Data, sizeof(Upset));
+    Upset.Table[sizeof(Upset.Table) - 1] = '\0';
+
+    Status = CFE_TBL_GetInfo(&Info, Upset.Table);
+    if (Status == CFE_SUCCESS && (Upset.Offset >= Info.Size || Upset.Bit > 7))
+    {
+        CFE_EVS_SendEvent(BSK_LINK_SIM_UPSET_EID, CFE_EVS_EventType_ERROR,
+                          "instructor fault: no bit %u of byte %lu in table %s (%lu bytes)",
+                          (unsigned)Upset.Bit, (unsigned long)Upset.Offset, Upset.Table,
+                          (unsigned long)Info.Size);
+        return;
+    }
+    if (Status == CFE_SUCCESS)
+    {
+        Status = CFE_TBL_Share(&Handle, Upset.Table);
+    }
+    if (Status == CFE_SUCCESS)
+    {
+        Status = CFE_TBL_GetAddress(&Addr, Handle);
+        if (Status >= CFE_SUCCESS && Addr != NULL)
+        {
+            ((uint8 *)Addr)[Upset.Offset] ^= (uint8)(1u << Upset.Bit);
+            CFE_TBL_ReleaseAddress(Handle);
+            Status = CFE_SUCCESS;
+        }
+        CFE_TBL_Unregister(Handle);
+    }
+    if (Status == CFE_SUCCESS)
+    {
+        CFE_EVS_SendEvent(BSK_LINK_SIM_UPSET_EID, CFE_EVS_EventType_ERROR,
+                          "instructor fault: bit %u of byte %lu flipped in table %s",
+                          (unsigned)Upset.Bit, (unsigned long)Upset.Offset, Upset.Table);
+    }
+    else
+    {
+        CFE_EVS_SendEvent(BSK_LINK_SIM_UPSET_EID, CFE_EVS_EventType_ERROR,
+                          "instructor fault: table %s not upset, status 0x%08lX", Upset.Table,
+                          (unsigned long)Status);
+    }
+}
+
+/**
  * Receive one multipart [topic, payload] frame from the feed, if one is queued, and dispatch it. */
 static void BSK_Link_DrainOneFrame(void)
 {
@@ -239,6 +299,10 @@ static void BSK_Link_DrainOneFrame(void)
     else if (strcmp(TopicText, BSK_LINK_SIM_FAULT_TOPIC) == 0)
     {
         BSK_Link_SimFault(zmq_msg_data(&Body), zmq_msg_size(&Body));
+    }
+    else if (strcmp(TopicText, BSK_LINK_SIM_UPSET_TOPIC) == 0)
+    {
+        BSK_Link_SimUpset(zmq_msg_data(&Body), zmq_msg_size(&Body));
     }
     else if (strcmp(TopicText, BSK_LINK_IMG_TOPIC) == 0)
     {

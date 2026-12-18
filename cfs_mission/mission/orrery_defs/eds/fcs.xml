@@ -82,6 +82,21 @@
         </ConstraintSet>
       </ContainerDataType>
 
+      <!-- Arm the propulsion latch valve: BURN is accepted only while armed. The arm lasts
+           FCS.Limits PropArmTimeoutS of simulated time, and an accepted BURN uses it. -->
+      <ContainerDataType name="PropArmCmd" baseType="CommandBase">
+        <ConstraintSet>
+          <ValueConstraint entry="Sec.FunctionCode" value="8" />
+        </ConstraintSet>
+      </ContainerDataType>
+
+      <!-- Close the propulsion latch valve: drop an arm without burning. -->
+      <ContainerDataType name="PropSafeCmd" baseType="CommandBase">
+        <ConstraintSet>
+          <ValueConstraint entry="Sec.FunctionCode" value="9" />
+        </ConstraintSet>
+      </ContainerDataType>
+
       <!-- Argument-bearing commands get their own MsgId: the function-code pattern drops argument
            fields in codegen. -->
 
@@ -104,6 +119,7 @@
           <Entry name="SlewDoneRateDps" type="BSK_LINK/float64" shortDescription="rate error under which a slew is complete [deg/s]" />
           <Entry name="SlewTimeoutS" type="BSK_LINK/float64" shortDescription="time off the reference before NOT_CONVERGING [s]" />
           <Entry name="SlewRearmDeg" type="BSK_LINK/float64" shortDescription="error past SlewDoneDeg that ends a completed slew [deg]" />
+          <Entry name="PropArmTimeoutS" type="BSK_LINK/float64" shortDescription="simulated seconds a PROP_ARM stays valid for a BURN [s]" />
         </EntryList>
       </ContainerDataType>
 
@@ -292,7 +308,17 @@
               </EnumeratedValueConstraint>
             </Constraints>
           </Entry>
-          <Entry name="BurnPad" type="BASE_TYPES/uint8" arraySize="3" shortDescription="explicit alignment filler" />
+          <Entry name="PropArmed" type="BASE_TYPES/uint8" shortDescription="propulsion latch valve: SAFE, or ARMED for one BURN">
+            <Constraints>
+              <EnumeratedValueConstraint>
+                <EnumerationList>
+                  <Enumeration label="SAFE" value="0" />
+                  <Enumeration label="ARMED" value="1" />
+                </EnumerationList>
+              </EnumeratedValueConstraint>
+            </Constraints>
+          </Entry>
+          <Entry name="BurnPad" type="BASE_TYPES/uint8" arraySize="2" shortDescription="explicit alignment filler" />
           <Entry name="BurnCommandsAccepted" type="BASE_TYPES/uint32" shortDescription="BURN asks accepted (the burn started)" />
           <Entry name="BurnCommandsRefused" type="BASE_TYPES/uint32" shortDescription="BURN/BURNSTOP refused: bad args, or burn already active" />
           <Entry name="BurnFramesForwarded" type="BASE_TYPES/uint32" shortDescription="per-tick burn frames handed to bsk_link since boot" />

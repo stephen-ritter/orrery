@@ -31,6 +31,8 @@ _LINK_KEYS = ("stale", "foreign", "bad", "retransmits")
 #: Flight-record folders holding each spacecraft's flight software and space link logs.
 ONBOARD_DIR = "onboard"
 LINK_DIR = "link"
+#: The crosslink router's log in the record, under LINK_DIR, and its run log source.
+CROSSLINK_LOG = "crosslink"
 
 
 def parse_closing(text: str) -> dict[str, Any]:
@@ -97,6 +99,7 @@ def split_run_log(run_log: Path, out: Path, vehicles: list[str]) -> None:
     """
     sources = {name: (ONBOARD_DIR, name) for name in vehicles}
     sources.update({f"link-{name}": (LINK_DIR, name) for name in vehicles})
+    sources[CROSSLINK_LOG] = (LINK_DIR, CROSSLINK_LOG)
     lines: dict[tuple[str, str], list[str]] = {where: [] for where in sources.values()}
     if run_log.is_file():
         for line in run_log.read_text("utf-8", errors="replace").splitlines():
@@ -104,6 +107,8 @@ def split_run_log(run_log: Path, out: Path, vehicles: list[str]) -> None:
             if source in sources:
                 lines[sources[source]].append(text)
     for (folder, name), kept in lines.items():
+        if name == CROSSLINK_LOG and not kept:
+            continue
         (out / folder).mkdir(parents=True, exist_ok=True)
         (out / folder / f"{name}.log").write_text(
             "".join(f"{text}\n" for text in kept), encoding="utf-8"

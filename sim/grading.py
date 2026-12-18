@@ -23,11 +23,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from sim.flight_report import LINK_DIR, ONBOARD_DIR
+from sim.flight_report import CROSSLINK_LOG, LINK_DIR, ONBOARD_DIR
 from sim.module_telemetry import sampled_value
 from sim.objectives import (
     UNITS,
     BrownoutObjective,
+    ChecksumObjective,
     CommandsObjective,
     DownlinkObjective,
     DutyObjective,
@@ -37,6 +38,7 @@ from sim.objectives import (
     Objective,
     PointedCollectionObjective,
     RecoverObjective,
+    RelayObjective,
     SafeModeObjective,
     load,
     vehicle_of,
@@ -54,7 +56,13 @@ _REJECT = re.compile(r"/GS_TCP \d+: (CMD REJECTED|uplink frame carried no ground
 _SAFE = re.compile(r"/FCS \d+: .*ENABLED->SAFE")
 #: The EPS event of one load shed (eps_events.h EPS_SHED_INF_EID).
 _SHED = re.compile(r"/EPS 11: (LOAD SHED: .*)$")
+#: A CS checksum failure (cs_utils.c, every ``*_MISCOMPARE_ERR_EID``) and what failed.
+_MISCOMPARE = re.compile(r"/CS \d+: Checksum Failure: (.+?), Expected")
+#: Any CS event: the vehicle runs CS.
+_CS = re.compile(r"/CS \d+: ")
 _EVS_TIME = re.compile(r"EVS Port\d+ \d{4}-(\d{3})-(\d\d):(\d\d):(\d\d(?:\.\d+)?) ")
+#: The crosslink router's line for each relayed packet it delivers (sim/crosslink_router.py).
+_RELAYED = re.compile(r"crosslink: ([a-z0-9_-]+): relay 0x[0-9A-F]{4} delivered at sim ([0-9.]+) s")
 _DELIVERED = re.compile(
     r"CFDP file delivered to the ground: transaction (\d+:\d+) \(sim ([0-9.]+) s\)"
     r"(?: (\S+) \()?"
@@ -72,6 +80,7 @@ class Evidence:
     event_index: dict[str, int] = field(default_factory=dict)
     onboard: dict[str, list[str]] = field(default_factory=dict)
     link: dict[str, list[str]] = field(default_factory=dict)
+    crosslink: list[str] | None = None
 
     @property
     def end_s(self) -> float | None:
@@ -112,6 +121,9 @@ def load_evidence(flight_dir: Path, vehicles: list[str], event_ids: list[str | N
             path = flight_dir / folder / f"{name}.log"
             if path.is_file():
                 into[name] = path.read_text("utf-8", errors="replace").splitlines()
+    crosslink = flight_dir / LINK_DIR / f"{CROSSLINK_LOG}.log"
+    if crosslink.is_file():
+        evidence.crosslink = crosslink.read_text("utf-8", errors="replace").splitlines()
     return evidence
 
 
@@ -211,7 +223,8 @@ def _result(
 
 
 def _window(
-    objective: LimitObjective | HoldObjective | DutyObjective, evidence: Evidence
+    objective: LimitObjective | HoldObjective | DutyObjective | RelayObjective,
+    evidence: Evidence,
 ) -> tuple[float, float] | str:
     """Return the objective's (start, end) from the start of the run, or why it has none."""
     end = evidence.end_s
@@ -660,6 +673,78 @@ def _pointed_collection(
     )
 
 
+def _checksum(objective: ChecksumObjective, vehicle: str, evidence: Evidence) -> dict[str, Any]:
+    target = f"clean within {_fmt(objective.within_s)} s of {objective.after_event}"
+    lines = evidence.onboard.get(vehicle) or []
+    if not any(_CS.search(line) for line in lines):
+        why = f"{vehicle} logged no CS events: the scenario declares no [memory.{vehicle}]"
+        return _result(objective, vehicle, "no data", target=target, evidence=[why])
+    fired = evidence.fired_s(objective.after_event)
+    if fired is None:
+        why = f"event {objective.after_event!r} never fired"
+        return _result(objective, vehicle, "no data", target=target, evidence=[why])
+    deadline = fired + objective.within_s
+    failures = [
+        (t, match.group(1))
+        for line in lines
+        if (match := _MISCOMPARE.search(line)) is not None
+        and (t := _onboard_time(line, evidence.time_origin_s)) is not None
+    ]
+    late = [(t, what) for t, what in failures if t > deadline]
+    last = max((t for t, _ in failures), default=None)
+    return _result(
+        objective,
+        vehicle,
+        "missed" if late else "met",
+        measured=None if last is None else last - fired,
+        unit="s",
+        target=target,
+        decided_s=late[0][0] if late else (last if last is not None else evidence.end_s),
+        evidence=[f"{len(failures)} checksum failures, {len(late)} after t={_fmt(deadline)} s"]
+        + [f"t={_fmt(t)} s: checksum failure in {what}" for t, what in (late or failures)[-4:]],
+    )
+
+
+def _relay(objective: RelayObjective, vehicle: str, evidence: Evidence) -> dict[str, Any]:
+    bounds = [f">= {objective.at_least}"] if objective.at_least is not None else []
+    bounds += [f"<= {objective.at_most}"] if objective.at_most is not None else []
+    target = " and ".join(bounds)
+    if evidence.crosslink is None:
+        why = "the record has no crosslink log: the run carried no crosslink"
+        return _result(objective, vehicle, "no data", target=target, evidence=[why])
+    window = _window(objective, evidence)
+    if isinstance(window, str):
+        return _result(objective, vehicle, "no data", target=target, evidence=[window])
+    start, stop = window
+    times = [
+        t
+        for line in evidence.crosslink
+        if (match := _RELAYED.search(line)) is not None
+        and match.group(1) == objective.link
+        and start - 1e-9 <= (t := float(match.group(2)) - evidence.time_origin_s) <= stop + 1e-9
+    ]
+    low = objective.at_least is None or len(times) >= objective.at_least
+    high = objective.at_most is None or len(times) <= objective.at_most
+    if not high:
+        decided = times[objective.at_most or 0]
+    elif low and objective.at_least:
+        decided = times[objective.at_least - 1]
+    else:
+        decided = stop
+    return _result(
+        objective,
+        vehicle,
+        "met" if low and high else "missed",
+        measured=float(len(times)),
+        target=target,
+        decided_s=decided,
+        evidence=[
+            f"{len(times)} packets relayed over {objective.link} "
+            f"from t={_fmt(start)} s to t={_fmt(stop)} s"
+        ],
+    )
+
+
 _JUDGES: dict[type, Callable[[Any, str, Evidence], dict[str, Any]]] = {
     LimitObjective: _limit,
     HoldObjective: _hold,
@@ -671,6 +756,8 @@ _JUDGES: dict[type, Callable[[Any, str, Evidence], dict[str, Any]]] = {
     LoadShedObjective: _load_shed,
     DutyObjective: _duty,
     PointedCollectionObjective: _pointed_collection,
+    ChecksumObjective: _checksum,
+    RelayObjective: _relay,
 }
 
 
@@ -683,7 +770,11 @@ def grade(objectives: list[Objective], vehicles: list[str], evidence: Evidence) 
     The grade passes when every required objective is met; when none is marked required,
     every objective must be met. A status of ``no data`` counts as not met.
     """
-    results = [_JUDGES[type(o)](o, vehicle_of(o, vehicles), evidence) for o in objectives]
+    return tally([_JUDGES[type(o)](o, vehicle_of(o, vehicles), evidence) for o in objectives])
+
+
+def tally(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return objective results with their count met, weighted score and pass or fail."""
     met = [r for r in results if r["status"] == "met"]
     weight = sum(r["weight"] for r in results)
     score = 100.0 * sum(r["weight"] for r in met) / weight if weight > 0 else None

@@ -14,10 +14,13 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from auth.client import SignInError, TokenSource, claims, who
+from control.crew import CrewError, parse_entry
 from sim.grading import format_grade
 
 #: Link modes the link emulator accepts (``sim.link_emulator.MODES``).
 LINK_MODES = ("enforce", "force-link", "outage", "uplink-loss", "downlink-loss")
+CROSSLINK_MODES = ("enforce", "force-link", "outage")
 
 REPO = Path(__file__).resolve().parents[1]
 SCENARIOS = REPO / "sim" / "scenarios"
@@ -36,6 +39,17 @@ class Client:
     def __init__(self, url: str) -> None:
         """Talk to the service at ``url``."""
         self.url = url.rstrip("/")
+        self.tokens = TokenSource(self.url)
+
+    def _headers(self, data: bytes | None) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"} if data is not None else {}
+        try:
+            token = self.tokens.bearer()
+        except SignInError as exc:
+            raise CliError(str(exc)) from exc
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return headers
 
     def _open(
         self, method: str, path: str, body: object, timeout: float | None
@@ -45,7 +59,7 @@ class Client:
             f"{self.url}{path}",
             data=data,
             method=method,
-            headers={"Content-Type": "application/json"} if data is not None else {},
+            headers=self._headers(data),
         )
         try:
             return urllib.request.urlopen(request, timeout=timeout)
@@ -55,6 +69,8 @@ class Client:
                 detail = json.loads(text).get("detail", text)
             except ValueError:
                 detail = text
+            if exc.code == 401:
+                detail = f"{detail} (sign in with `python -m control login`)"
             raise CliError(f"{method} {path}: {exc.code} {detail}") from exc
         except OSError as exc:
             raise CliError(f"control does not answer at {self.url}: {exc}") from exc
@@ -99,6 +115,13 @@ def scenario_file(name: str) -> Path:
     raise CliError(f"no scenario {name!r} (a path, or a stem under {SCENARIOS})")
 
 
+def _crew(entries: list[str]) -> dict[str, list[str]]:
+    try:
+        return dict(parse_entry(entry) for entry in entries)
+    except CrewError as exc:
+        raise CliError(str(exc)) from exc
+
+
 def _body(args: argparse.Namespace) -> dict[str, Any]:
     path = scenario_file(args.scenario)
     return {
@@ -114,6 +137,8 @@ def _body(args: argparse.Namespace) -> dict[str, Any]:
             "equipment_declare_id": args.equipment_declare_id,
             "equipment_digest": args.equipment_digest,
         },
+        "crew": _crew(args.crew),
+        "cosmos_truth": not args.no_cosmos_truth,
     }
 
 
@@ -373,6 +398,9 @@ def cmd_inject(client: Client, args: argparse.Namespace) -> int:
         command["value"] = values[0] if len(values) == 1 else values
     if args.app:
         command["app"] = args.app
+    for field in ("table", "offset", "bit"):
+        if getattr(args, field) is not None:
+            command[field] = getattr(args, field)
     return _inject(client, "inject", command)
 
 
@@ -382,6 +410,17 @@ def cmd_clear(client: Client, args: argparse.Namespace) -> int:
     if args.fault:
         command["fault"] = args.fault
     return _inject(client, "clear", command)
+
+
+def cmd_crosslink(client: Client, args: argparse.Namespace) -> int:
+    """Set the mode of a crosslink of the active run, from its next tick."""
+    active = _active(client)
+    if active is None:
+        raise CliError("no run is active: a crosslink mode is set on a flying run")
+    body = {"link": args.link, "state": args.state, "note": args.note}
+    done = client.call("POST", f"/api/runs/{active['id']}/crosslink", body)
+    print(f"crosslink {done['link']} -> {done['state']}")
+    return 0
 
 
 def cmd_delay(client: Client, args: argparse.Namespace) -> int:
@@ -417,6 +456,44 @@ def cmd_components(client: Client, _args: argparse.Namespace) -> int:
         apps = got["apps"].get(vehicle)
         if apps:
             print(f"  apps: {' '.join(apps)}")
+    return 0
+
+
+def cmd_crew(client: Client, args: argparse.Namespace) -> int:
+    """Show a run's crew, or set it: NAME flies every spacecraft, NAME:a,b flies a and b."""
+    run_id = args.run or _active_id(client, "crew")
+    if args.entries or args.clear:
+        record = client.call("PUT", f"/api/runs/{run_id}/crew", {"crew": _crew(args.entries)})
+    else:
+        record = client.call("GET", f"/api/runs/{run_id}")
+    crew = record.get("crew") or {}
+    if not crew:
+        print(f"run {run_id}: no crew")
+    for user, vehicles in crew.items():
+        print(f"{user:<20} {', '.join(vehicles) or 'every spacecraft'}")
+    return 0
+
+
+def cmd_mine(client: Client, args: argparse.Namespace) -> int:
+    """List the runs you are crew on, or show one: its objectives, and your result once over."""
+    if not args.run:
+        runs = client.call("GET", "/api/me/runs")["runs"]
+        if not runs:
+            print("no runs name you as crew")
+        for r in runs:
+            targets = ", ".join(r["targets"].values())
+            print(f"{r['id']}  {r['status']:<11} {r.get('title') or r['stem']}  [{targets}]")
+        return 0
+    brief = client.call("GET", f"/api/me/runs/{args.run}/briefing")
+    print(f"{brief.get('title') or brief['stem']}: {brief['status']}")
+    for name, target in brief["targets"].items():
+        print(f"  {name}: COSMOS target {target}")
+    for o in brief["objectives"]:
+        flag = " (required)" if o["required"] else ""
+        print(f"  - {o['id']} [{o['vehicle']}]{flag}: {o['description']}")
+    if brief["status"] in TERMINAL:
+        for line in format_grade(client.call("GET", f"/api/me/runs/{args.run}/result")):
+            print(line)
     return 0
 
 
@@ -485,6 +562,63 @@ def cmd_reset(client: Client, _args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_login(client: Client, _args: argparse.Namespace) -> int:
+    """Sign in with the device grant and keep the token for later commands."""
+    try:
+        name = client.tokens.login()
+    except SignInError as exc:
+        raise CliError(str(exc)) from exc
+    print(f"signed in as {name}")
+    return 0
+
+
+def cmd_logout(client: Client, _args: argparse.Namespace) -> int:
+    """Forget the signed-in token."""
+    try:
+        had = client.tokens.logout()
+    except SignInError as exc:
+        raise CliError(str(exc)) from exc
+    print("signed out" if had else "nobody was signed in")
+    return 0
+
+
+def cmd_auth_check(client: Client, _args: argparse.Namespace) -> int:
+    """Check the service's sign-in settings, the issuer and the current token's roles."""
+    try:
+        config = client.tokens.config()
+        if not config.get("enabled"):
+            print(f"sign-in is off at {client.url}: every route is open")
+            return 0
+        print(f"issuer      {config['issuer']}")
+        endpoints = client.tokens.endpoints()
+        print(f"discovery   ok ({endpoints.get('token_endpoint')})")
+        device = endpoints.get("device_authorization_endpoint")
+        print(f"device      {'ok' if device else 'MISSING: the issuer offers no device grant'}")
+        token = client.tokens.bearer()
+    except SignInError as exc:
+        raise CliError(str(exc)) from exc
+    if token is None:
+        print("token       none: run `python -m control login` or set ORRERY_CLIENT_ID")
+        return 1
+    held = claims(token)
+    audience = held.get("aud")
+    audiences = audience if isinstance(audience, list) else [audience]
+    wanted = config.get("audience")
+    roles = sorted(held.get("resource_access", {}).get(wanted, {}).get("roles", []))
+    print(f"token       {who(token)} via {held.get('azp')}")
+    mapper = "ok" if wanted in audiences else f"MISSING {wanted}: add the audience mapper"
+    print(f"audience    {mapper}")
+    print(f"roles       {', '.join(roles) or f'none on {wanted}'}")
+    problems = wanted not in audiences or not roles
+    try:
+        client.call("GET", "/api/runs")
+        print("GET /api/runs  ok")
+    except CliError as exc:
+        print(f"GET /api/runs  {exc}")
+        problems = True
+    return 1 if problems else 0
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m control", description=__doc__)
     sub = ap.add_subparsers(dest="verb", required=True)
@@ -502,6 +636,16 @@ def _parser() -> argparse.ArgumentParser:
             "--equipment-declare-id", action="append", default=[], metavar="ROW=ID"
         )
         equipment.add_argument("--equipment-digest", metavar="HEX")
+        p.add_argument(
+            "--crew",
+            action="append",
+            default=[],
+            metavar="NAME[:VEHICLE,...]",
+            help="a user who flies the run, optionally limited to spacecraft (repeatable)",
+        )
+        p.add_argument(
+            "--no-cosmos-truth", action="store_true", help="install SAT_ targets only in COSMOS"
+        )
         p.set_defaults(func=func)
     for verb, func in (
         ("wait", cmd_wait),
@@ -513,6 +657,11 @@ def _parser() -> argparse.ArgumentParser:
         ("resume", cmd_resume),
     ):
         sub.add_parser(verb, help=func.__doc__).set_defaults(func=func)
+    sub.add_parser("login", help=cmd_login.__doc__).set_defaults(func=cmd_login)
+    sub.add_parser("logout", help=cmd_logout.__doc__).set_defaults(func=cmd_logout)
+    p = sub.add_parser("auth", help="sign-in checks")
+    auth_sub = p.add_subparsers(dest="auth_verb", required=True)
+    auth_sub.add_parser("check", help=cmd_auth_check.__doc__).set_defaults(func=cmd_auth_check)
     p = sub.add_parser("grade", help=cmd_grade.__doc__)
     p.add_argument("flight", nargs="?", help="a flight record name; the newest by default")
     p.add_argument(
@@ -536,10 +685,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("vehicle")
     p.add_argument("component", help="as the scenario names it: rw1, imu, battery, fsw, ...")
     p.add_argument(
-        "fault", help="fail, friction, bias, noise, dropout, app_kill, processor_reset, ..."
+        "fault",
+        help="fail, friction, bias, noise, dropout, app_kill, processor_reset, memory_upset, ...",
     )
     p.add_argument("value", nargs="*", help="the fault's size: one number, or three")
     p.add_argument("--app", help="the cFS app for app_kill")
+    p.add_argument("--table", help="the table memory_upset flips a bit of, e.g. FCS.Limits")
+    p.add_argument("--offset", type=int, help="the byte of the table memory_upset flips")
+    p.add_argument("--bit", type=int, help="the bit of that byte, 0 to 7")
     p.set_defaults(func=cmd_inject)
     p = sub.add_parser("clear", help=cmd_clear.__doc__)
     p.add_argument("vehicle")
@@ -550,6 +703,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("text", nargs="+")
     p.set_defaults(func=cmd_note)
     sub.add_parser("components", help=cmd_components.__doc__).set_defaults(func=cmd_components)
+    p = sub.add_parser("crew", help=cmd_crew.__doc__)
+    p.add_argument("entries", nargs="*", metavar="NAME[:VEHICLE,...]")
+    p.add_argument("--run", help="a run id; the active run by default")
+    p.add_argument("--clear", action="store_true", help="leave the run with no crew")
+    p.set_defaults(func=cmd_crew)
+    p = sub.add_parser("mine", help=cmd_mine.__doc__)
+    p.add_argument("run", nargs="?", help="a run id")
+    p.set_defaults(func=cmd_mine)
     p = sub.add_parser("timeline", help=cmd_timeline.__doc__)
     p.add_argument("run", nargs="?", help="a run id; the active run by default")
     p.set_defaults(func=cmd_timeline)
@@ -558,6 +719,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("state", choices=LINK_MODES)
     p.add_argument("note", nargs="?", default="")
     p.set_defaults(func=cmd_contact)
+    p = sub.add_parser("crosslink", help=cmd_crosslink.__doc__)
+    p.add_argument("link", help="a [crosslink.<name>] link of the run's scenario")
+    p.add_argument("state", choices=CROSSLINK_MODES)
+    p.add_argument("note", nargs="?", default="")
+    p.set_defaults(func=cmd_crosslink)
     p = sub.add_parser("delay", help=cmd_delay.__doc__)
     p.add_argument("vehicle", help="a spacecraft name, or 'all'")
     how = p.add_mutually_exclusive_group()

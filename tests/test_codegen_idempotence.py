@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
 
-from codegen import emit_limits
+from codegen import emit_commands, emit_limits
 from codegen.eds2cosmos import (
     TRUTH_CONTACT_CONTAINER,
     TRUTH_CONTAINER,
     TRUTH_LINK_CONTAINER,
     TRUTH_PKG,
+    TRUTH_XLINK_CONTAINER,
     _cfs_sha,
     build_eds,
     emit_c_table,
@@ -58,9 +60,14 @@ def _defs(target: str) -> list[Path]:
 
 
 def test_flight_defs_are_their_own_golden(eds: Eds, packets: list[Packet]) -> None:
-    """Each committed COSMOS flight def file equals the generator's output."""
+    """Each committed COSMOS flight def file equals the generators' output for its vehicle."""
+    doc = tomllib.loads(REGEN_SCENARIO.read_text(encoding="utf-8"))
+    rules = emit_commands.load_registry()
     for target in FLIGHT_TARGETS:
         cmd_text, tlm_text = emit_cosmos(packets, target=target)
+        vehicle = target.removeprefix("SAT_").lower()
+        essential = emit_commands.essential_slots(doc, vehicle)
+        cmd_text = emit_commands.apply_prerequisites(cmd_text, rules, essential)
         on_disk = {path.name: path.read_text(encoding="utf-8") for path in _defs(target)}
         assert sorted(on_disk) == [
             f"{target.lower()}_cmd_def.txt",
@@ -88,6 +95,7 @@ def test_truth_defs_are_their_own_golden(eds: Eds) -> None:
             target=target,
             contact_items=eds.leaf(TRUTH_CONTACT_CONTAINER, TRUTH_PKG),
             link_items=eds.leaf(TRUTH_LINK_CONTAINER, TRUTH_PKG),
+            xlink_items=eds.leaf(TRUTH_XLINK_CONTAINER, TRUTH_PKG),
         )
         on_disk = {path.name: path.read_text(encoding="utf-8") for path in _defs(target)}
         assert f"{target.lower()}_cmd_def.txt" not in on_disk, "the truth side has no cmd def"

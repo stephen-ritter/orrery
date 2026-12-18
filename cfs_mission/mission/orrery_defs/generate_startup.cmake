@@ -21,13 +21,17 @@ function (generate_cfs_startup_script CFS_INSTALL_DIR)
     set (LINE_cf_tcp       "CFE_APP, cf_tcp,       CF_TCP_AppMain,     CF_TCP,       69,   65536,  0x0, 0;\n")
     set (LINE_gs_tcp       "CFE_APP, gs_tcp,       GS_TCP_AppMain,     GS_TCP,       60,   65536,  0x0, 0;\n")
     set (LINE_cf           "CFE_APP, cf,           CF_AppMain,         CF,           70,   131072, 0x0, 0;\n")
+    set (LINE_mm           "CFE_APP, mm,           MM_AppMain,         MM,           90,   65536,  0x0, 0;\n")
+    set (LINE_md           "CFE_APP, md,           MD_AppMain,         MD,           90,   65536,  0x0, 0;\n")
+    set (LINE_cs           "CFE_APP, cs,           CS_AppMain,         CS,           95,   65536,  0x0, 0;\n")
+    set (LINE_sbn          "CFE_APP, sbn,          SBN_AppMain,        SBN,          70,   65536,  0x0, 0;\n")
     set (LINE_lc           "CFE_APP, lc,           LC_AppMain,         LC,           70,   131072, 0x0, 0;\n")
     set (LINE_sc           "CFE_APP, sc,           SC_AppMain,         SC,           70,   131072, 0x0, 0;\n")
     set (LINE_hs           "CFE_APP, hs,           HS_AppMain,         HS,           75,   65536,  0x0, 0;\n")
 
     file (WRITE ${STARTUP_FILE} "${LINE_cfe_assert}")
     # sc starts after every app its ATS commands is listening, and hs after every app it monitors.
-    foreach (APP tick_sch bsk_link fcs obc_hk eps thermal ds fm hk payload cam cf_tcp gs_tcp cf lc sc hs)
+    foreach (APP tick_sch bsk_link fcs obc_hk eps thermal ds fm hk payload cam cf_tcp gs_tcp cf mm md cs sbn lc sc hs)
         # list(FIND) rather than IN_LIST, which needs policy CMP0057.
         list (FIND ARGN ${APP} SHOULD_START)
         if (SHOULD_START GREATER -1)

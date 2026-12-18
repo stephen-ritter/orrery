@@ -37,8 +37,24 @@ require_core() {
     fi
 }
 
+# Remove a build tree whose cache names a compiler or make program this toolchain lacks:
+# cmake cannot reconfigure such a tree, it only fails its compiler check.
+drop_foreign_cache() {
+    local dir="$1" tool
+    [[ -f "$dir/CMakeCache.txt" ]] || return 0
+    while read -r tool; do
+        if [[ -n "$tool" && ! -x "$tool" ]]; then
+            echo "build.sh: $dir was configured with $tool, which this toolchain lacks;" \
+                "building it from scratch" >&2
+            rm -rf "$dir"
+            return 0
+        fi
+    done < <(sed -nE 's/^CMAKE_(C_COMPILER|MAKE_PROGRAM):[A-Z]+=//p' "$dir/CMakeCache.txt")
+}
+
 edslink_prep() {
 # Build the EdsLib database bsk_link links, rebuilding when any EDS XML is newer.
+    drop_foreign_cache "$EDSLINK_BUILD_DIR"
     local archive="$EDSLINK_BUILD_DIR/obj/orrery_eds_db.a"
     if [[ ! -f "$archive" ]] ||
         find "$HERE/mission/orrery_defs/eds" -name '*.xml' -newer "$archive" 2>/dev/null | grep -q .; then
@@ -55,6 +71,7 @@ edslink_prep() {
 
 prep() {
     edslink_prep
+    drop_foreign_cache "$BUILD_DIR"
     # search-path entries are PARENTS of module directories
     export CFS_APP_PATH="$MISSION_DIR/apps"
     # The vehicle's app list is passed as a marker file: cFS's per-CPU cmake

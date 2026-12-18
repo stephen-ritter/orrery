@@ -3,8 +3,9 @@
 Instance N = ``[[spacecraft]]`` block index. Ground (the link emulator): telemetry
 5050+2N, uplink 5051+2N, skipping 5060-5061 (slot 0's CFDP port), CFDP 5060 for instance
 0 and 5300+N for the rest; truth TCP 5150+2N. Radio (reached only by the link emulator):
-gs_tcp downlink 5400+2N, uplink 5401+2N, cf_tcp 5500+N. Link: sensor 5580+20N, cmd 5581+20N,
-truth 5590+20N, echo 5591+20N, link emulator state 5592+20N. COSMOS targets:
+gs_tcp downlink 5400+2N, uplink 5401+2N, cf_tcp 5500+N, SBN crosslinks 5540+N. Link: sensor
+5580+20N, cmd 5581+20N, truth 5590+20N, echo 5591+20N, link emulator state 5592+20N,
+crosslink state 5593+20N. COSMOS targets:
 SAT_<NAME>, TRUTH_<NAME> and CFDP_<NAME>, each with an interface named ``<target>_INT``;
 the vehicle's ground CFDP engine answers on 2910+N.
 """
@@ -28,6 +29,8 @@ TRUTH_GROUND_BASE = 5150
 RADIO_BASE = 5400
 # cf_tcp's port on the flight computer, unique so cores sharing a computer never clash.
 RADIO_CFDP_BASE = 5500
+# sbn_link's crosslink port on the flight computer, below the link block for 32 vehicles.
+RADIO_XLINK_BASE = 5540
 GROUND_STRIDE = 2
 LINK_STRIDE = 20
 #: Port of instance 0's ground CFDP engine inside COSMOS; instance N uses CFDP_ENGINE_BASE+N.
@@ -53,6 +56,8 @@ class Ports:
     radio_uplink: int
     link_state: int
     radio_cfdp: int
+    radio_xlink: int
+    xlink_state: int
 
     @property
     def sensor_endpoint(self) -> str:
@@ -102,6 +107,8 @@ def ports(instance: int) -> Ports:
         radio_uplink=RADIO_BASE + GROUND_STRIDE * instance + 1,
         link_state=link + 12,
         radio_cfdp=RADIO_CFDP_BASE + instance,
+        radio_xlink=RADIO_XLINK_BASE + instance,
+        xlink_state=link + 13,
     )
 
 

@@ -32,6 +32,7 @@
 #define FCS_TBL_SLEW_RATE_MAX_DPS 10.0
 #define FCS_TBL_SLEW_TIMEOUT_MAX_S 86400.0
 #define FCS_TBL_SLEW_REARM_MAX_DEG 180.0
+#define FCS_TBL_PROP_ARM_MAX_S    600.0
 
 /* Momentum: gains and thresholds within their ranges; UnloadEnable is 0 or 1. */
 #define FCS_TBL_BDOT_GAIN_MAX        1.0e12
@@ -59,6 +60,7 @@ typedef struct
     double SlewDoneRateDps;  /* rate error under which a slew is complete [deg/s]          */
     double SlewTimeoutS;     /* time off the reference before NOT_CONVERGING [s]           */
     double SlewRearmDeg;     /* error past SlewDoneDeg that ends a completed slew [deg]    */
+    double PropArmTimeoutS;  /* simulated seconds a PROP_ARM stays valid for a BURN [s]    */
 } __attribute__((packed)) FCS_LimitsTbl_t;
 
 /* FCS.Momentum: B-dot detumble and magnetic wheel unloading. */
@@ -74,7 +76,7 @@ typedef struct
 } __attribute__((packed)) FCS_MomentumTbl_t;
 
 _Static_assert(sizeof(FCS_GainsTbl_t) == 24, "Gains table drift vs fcs.xml");
-_Static_assert(sizeof(FCS_LimitsTbl_t) == 64, "Limits table drift vs fcs.xml");
+_Static_assert(sizeof(FCS_LimitsTbl_t) == 72, "Limits table drift vs fcs.xml");
 _Static_assert(sizeof(FCS_MomentumTbl_t) == 64, "Momentum table drift vs fcs.xml");
 
 #endif /* FCS_TBL_H */

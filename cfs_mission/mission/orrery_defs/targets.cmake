@@ -112,7 +112,7 @@ elseif (NOT ORRERY_APPLIST_FILE STREQUAL "mission_applist.cmake")
         "- a per-vehicle image never falls back to the union")
 else ()
     set(ORRERY_SCENARIO_APPLIST
-        tick_sch bsk_link fcs gs_tcp obc_hk eps thermal ds fm hk payload cam cf_tcp cf lc sc hs)
+        tick_sch bsk_link fcs gs_tcp obc_hk eps thermal ds fm hk payload cam cf_tcp cf mm md cs sbn sbn_link sbn_f_xlink lc sc hs)
     message(STATUS "orrery build '${MISSION_BINARY_DIR}' fed by the ALL-PARTS UNION fallback")
 endif ()
 list(APPEND MISSION_GLOBAL_APPLIST ${ORRERY_SCENARIO_APPLIST})

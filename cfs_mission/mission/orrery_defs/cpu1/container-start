@@ -19,4 +19,8 @@ else
 fi
 
 # exec so a stop signal reaches the core.
+# SBN tells the flight computers of a fleet apart by processor id (sim/crosslinks.py).
+if [ -n "${ORRERY_PROCESSOR_ID:-}" ]; then
+    set -- --cpuid "$ORRERY_PROCESSOR_ID" "$@"
+fi
 exec ./core-cpu1 "$@"

@@ -300,6 +300,38 @@
         </EntryList>
       </ContainerDataType>
 
+      <!-- Crosslink state, on the transmitter's truth stream as packet id 4. No TopicId: it never enters cFS. -->
+      <ContainerDataType name="CrosslinkState" shortDescription="One crosslink: geometry, instructor mode, whether frames cross, frame counts">
+        <EntryList>
+          <Entry name="SimTimeS" type="float64" shortDescription="sim time of the geometry in force [s]" />
+          <Entry name="Frame" type="uint64" shortDescription="sim frame counter" />
+          <Entry name="LinkIndex" type="uint64" shortDescription="the crosslink's place in the scenario's [crosslink] sections" />
+          <Entry name="Receiver" type="uint64" shortDescription="the receiving spacecraft's fleet instance [0-based]" />
+          <Entry name="Mode" type="uint64" shortDescription="instructor mode; ENFORCE follows range and line of sight">
+            <States>
+              <State name="ENFORCE" value="0" />
+              <State name="FORCE-LINK" value="1" />
+              <State name="OUTAGE" value="2" />
+            </States>
+          </Entry>
+          <Entry name="Up" type="uint64" shortDescription="1 = frames cross the link">
+            <States>
+              <State name="DOWN" value="0" />
+              <State name="UP" value="1" />
+            </States>
+          </Entry>
+          <Entry name="InRange" type="uint64" shortDescription="1 = the ends are within the section's max_range_km" />
+          <Entry name="Occluded" type="uint64" shortDescription="1 = the central body blocks the line between the ends" />
+          <Entry name="RangeM" type="float64" shortDescription="separation of the ends [m]" />
+          <Entry name="DelayS" type="float64" shortDescription="one-way light time [s]" />
+          <Entry name="RelayPassed" type="uint64" shortDescription="relayed packets delivered to the receiver" />
+          <Entry name="RelayDropped" type="uint64" shortDescription="relayed packets dropped while the link was down" />
+          <Entry name="ControlPassed" type="uint64" shortDescription="SBN protocol and subscription messages delivered, either way" />
+          <Entry name="InFlight" type="uint64" shortDescription="messages on their way across the link" />
+          <Entry name="EndsConnected" type="uint64" shortDescription="ends whose SBN the link service reaches (0, 1 or 2)" />
+        </EntryList>
+      </ContainerDataType>
+
       <!-- Basilisk -> cFS: what the spacecraft's transponder observes of the uplink carrier. Lock and
            state follow the access result; the CNR estimate carries receiver noise. -->
       <ContainerDataType name="TransponderState" shortDescription="Transponder receiver: carrier lock, CNR estimate and receiver state">

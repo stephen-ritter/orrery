@@ -101,6 +101,8 @@ export interface RunOptions {
   duration: number | null
   /** Simulated seconds per wall second; null runs as fast as the host allows. */
   pace?: number | null
+  /** Whether COSMOS gets the TRUTH_<NAME> targets beside SAT_<NAME>. */
+  cosmos_truth?: boolean
 }
 
 /** The flying world's time control; `tick` and `sim_time_s` are where the last command applied. */
@@ -247,6 +249,41 @@ export interface RunRecord {
   delays?: Record<string, DelayOverride>
   /** Each spacecraft's one-way link delay in force [s], as the world last reported it. */
   link_delays?: Record<string, number>
+  /** Each crew member's spacecraft; an empty list is every spacecraft. */
+  crew?: Record<string, string[]>
+}
+
+/** A run as a crew member sees it: status and clock, no logs, faults or truth. */
+export interface CrewRun {
+  id: string
+  stem: string
+  title: string | null
+  created: string
+  finished: string | null
+  status: RunStatus
+  phases: Partial<Record<RunStatus, string>>
+  clock?: RunClock
+  duration: number | null
+  /** The spacecraft this crew member flies. */
+  vehicles: string[]
+  /** Each of those spacecraft's COSMOS target. */
+  targets: Record<string, string>
+  /** How far COSMOS is prepared for the run, when control reaches one. */
+  cosmos: string | null
+  graded: boolean
+}
+
+/** One objective as a crew member is briefed on it. */
+export interface BriefedObjective {
+  id: string
+  description: string
+  vehicle: string
+  required: boolean
+  weight: number
+}
+
+export interface Briefing extends CrewRun {
+  objectives: BriefedObjective[]
 }
 
 /** An instructor delay override: a fixed one-way delay, or a light-time scale (0 = off). */

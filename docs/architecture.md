@@ -38,6 +38,11 @@ small stdlib HTTP server that starts, supervises and stops that service's
 processes and reports their state and logs. Agents hold no run history;
 `control` does.
 
+`control` and `console` admit API requests by OIDC bearer token and role when
+`ORRERY_OIDC_ISSUER` is set ([sign-in and roles](auth.md)); the console passes the
+caller's token on to `control`. The agents and the world's and link's ports are
+reached only on the deployment's network and take no token.
+
 All images build from `docker/` with `docker compose build`. Every image
 carries the EdsLib library compiled from the mission EDS, so an EDS change
 needs the full `docker compose build`, not only the firmware image. Every image
@@ -148,14 +153,14 @@ target is refused naming the valid ones.
 | PDU switch | `stuck`, `stuck_on` |
 | payload instrument | `stuck_off` |
 | payload storage | `partition_fail` |
-| fsw | `app_kill`, `processor_reset`, `power_on_reset` |
+| fsw | `app_kill`, `processor_reset`, `power_on_reset`, `memory_upset` |
 
 Wheel, sun sensor, magnetometer and battery faults use Basilisk's own fault
 states; sensor bias, noise and dropout apply where orrery packs the sensor
 frame; a stuck thruster overrides the burn the flight software commands.
-`fsw app_kill` has `bsk_link` delete the app through cFE ES; `fsw
-processor_reset` and `fsw power_on_reset` make `control` restart the slot with
-that cFE reset type.
+`fsw app_kill` has `bsk_link` delete the app through cFE ES; `fsw memory_upset`
+has it flip one bit of a table's active buffer; `fsw processor_reset` and `fsw
+power_on_reset` make `control` restart the slot with that cFE reset type.
 
 A scenario's `[[events]]` (`sim/scenario_events.py`) schedule the same commands
 at a simulated time or on a condition, plus `uplink` (a command packet with its
@@ -214,7 +219,7 @@ FCS reads its configuration from three cFE tables:
 | Table | Holds |
 | --- | --- |
 | `FCS.Gains` | `Kp` |
-| `FCS.Limits` | `WheelLimit`, `SensorStallBeats`, `OnboardMaxAge`, `BurnMaxForceN`, `BurnMaxDurationS`, and the slew bounds `SlewDoneDeg`, `SlewDoneRateDps`, `SlewTimeoutS`, `SlewRearmDeg` |
+| `FCS.Limits` | `WheelLimit`, `SensorStallBeats`, `OnboardMaxAge`, `BurnMaxForceN`, `BurnMaxDurationS`, the slew bounds `SlewDoneDeg`, `SlewDoneRateDps`, `SlewTimeoutS`, `SlewRearmDeg`, and `PropArmTimeoutS` ([critical commands](#critical-commands)) |
 | `FCS.Momentum` | detumble and unload gains and thresholds ([momentum](#momentum-management)) |
 
 Each build carries default images computed from the scenario
@@ -359,6 +364,43 @@ reboots on the same workspace, started by its flight computer.
 `inject <vehicle> fsw app_kill --app <app>` deletes an app; `fsw
 processor_reset` and `fsw power_on_reset` reset the core, keeping or clearing
 the CDS. `lesson_health_safety` kills obc_hk, eps, HS itself and gs_tcp in turn.
+
+### Memory management
+
+A vehicle with `[memory.<vehicle>]` (`sim/memory.py`) runs NASA MM, MD and CS.
+MM peeks, pokes, loads, fills and dumps memory for the ground; MD samples up to
+four dwell tables of addresses into `MD_DWELL_TLM`, which the ground loads at run
+time. CS checksums the cFE core's code and each table the section names
+(`tables`, the FCS, tick_sch and gs_tcp tables by default; `core = false` drops the
+core), finding each table by name every pass. tick_sch sends CS a background cycle
+once a simulated second, and each cycle checksums 256 KiB. CS compares every
+checksum with the first it computed: a change sends `Checksum Failure` (error
+event) and counts in `CS_HK_TLM` `TABLES_CSERR_COUNTER` or `CFE_CORE_CSERR_COUNTER`,
+at every pass until the memory matches again. Loading a table with new contents
+is a miscompare too, until the ground sends `CS_RECOMPUTE_BASELINE_TABLE`, so the
+apps run only where a scenario asks for them. CS's events can feed LC
+watchpoints like any other telemetry.
+
+pc-linux bounds what CS covers. The PSP has no kernel text segment, so the OS
+code checksum is off; OSAL's loader reports no module addresses, so CS's app
+table is empty; and the PSP maps EEPROM where it likes, so CS's EEPROM and
+memory tables are empty and the ground fills them with addresses it reads from
+the running core. The PSP's `ram_direct` module gives MM its RAM access
+(`default_pspconfig.cmake`). MM checks addresses against the PSP's RAM range, which on
+pc-linux is the whole address space, so it refuses none: the ground takes addresses
+from telemetry such as the table registry (`CFE_TBL_SEND_REGISTRY`).
+
+`inject <vehicle> fsw memory_upset --table FCS.Limits --offset 5 --bit 0` flips
+one bit of the table's active buffer through bsk_link, as a single-event upset
+in the memory that holds it. Table services and the owning app do not notice;
+the app reads the changed value at once, and CS reports the table at its next
+pass. A reload from the table's file (`CFE_TBL_CMD` `LoadCmd`, `ValidateCmd`,
+`ActivateCmd`) restores the contents CS took at boot, and so does a processor
+reset, which restores a critical table from the copy cFE wrote to the CDS at its
+last activation. The upset models a bit flip in table memory, not
+in code, registers or the EDAC that would correct it on hardware.
+`lesson_memory_upset` flips a bit of FCS.Limits and grades the reload with a
+`checksum` objective.
 
 ### Power and thermal
 
@@ -516,6 +558,46 @@ the light time), and the console's link panel shows the delay in force. CF's
 and the COSMOS CFDP engine's timers grow by twice the longest round trip the
 scenario's orbits allow (`sim/light_time.py`), which makes it a firmware input.
 
+### Crosslinks
+
+A `[crosslink.<name>]` section names a bskforge `[[comm_links]]` crosslink and
+the transmitter telemetry it relays (`relay`, up to 16 packets per receiver),
+with `max_range_km` (default 2000). Both ends start NASA's SBN with two
+orrery modules, which SBN loads from its configuration table: `sbn_link`, a
+protocol module that listens on `5540+n` and takes its frames from the link
+service, and `sbn_f_xlink`, a filter that sends only the named packets. The
+transmitter subscribes to a relayed packet only when the receiver asks for
+its relay id, so no other topic crosses. The receiver republishes each packet
+under its relay id (`0x0860` onward, in `gs_tcp`'s table), and its downlink
+carries it to COSMOS as `RELAY_<TX>_<PACKET>` on the receiver's target. Each
+core boots with processor id slot + 1, which SBN uses to tell peers apart.
+
+```mermaid
+flowchart LR
+  D["deputy SB"] --> FS["sbn_f_xlink<br/>send rows"] --> L1["sbn_link"] --> R{"crosslink router<br/>up?"} --> F["in flight<br/>one-way light time"] --> L2["sbn_link"] --> FR["sbn_f_xlink<br/>relay id"] --> C["chief SB"] --> G["gs_tcp"]
+  W["world, every tick:<br/>range, occlusion, mode"] -.-> R
+```
+
+The link service runs `sim.crosslink_router`, which dials both ends and
+greets each with the processor id of the far end. Each tick the world puts an
+`XLINK_GEOMETRY` row on the transmitter's truth channel ahead of the link
+order: the range, the light time, whether the ends are within `max_range_km`,
+whether the central body (its equatorial radius plus 100 km) blocks the line
+between them, and the instructor's mode. A relayed packet read while the link
+is up is in flight for the light time and released on the first tick that
+reaches it; while the link is down it is dropped. SBN's protocol and
+subscription messages wait for the link instead, since SBN sends them once per
+connection. The router publishes `CrosslinkState` on `5593+20n` of the
+transmitter, which its truth gateway relays as `CROSSLINK_STATE_TLM`, and logs
+every relayed packet it delivers for the `relay` objective.
+
+`python -m control crosslink <name> <mode>` sets `enforce`, `force-link` or
+`outage` from the next tick, as the `crosslink` event action does. SBN polls
+its sockets on the host clock, so a relayed packet reaches the receiver's bus
+at a time the host decides; relayed telemetry feeds no control loop, so the
+trajectory does not depend on it. SBN publishes no EDS, so its housekeeping is
+not in COSMOS and it has no commands in `registry/commands.toml`.
+
 ## Ground tools
 
 `control` passes slot requests through to the flight computers
@@ -552,6 +634,36 @@ runs one without the browser.
 | `load_shed`, `power_up`, `heater_control` | power and heater operations | |
 | `playback` | closes recorder files and plays them back over CFDP | |
 | `collect`, `downlink_products` | payload collection and product downlink | |
+| `memory_inspect` | reads a table with `MM_PEEK`, names bits that differ from the build default, optionally reloads it | `MEM_TABLE`, `MEM_REPAIR=1` |
+
+### Critical commands
+
+`registry/commands.toml` lists the commands an operator confirms in COSMOS and the
+telemetry some of them need first. `codegen/eds2cosmos` writes `HAZARDOUS` on each
+listed command, function code or parameter state, so Command Sender and Script
+Runner ask before sending. A row with a `prerequisite` gets a `VALIDATOR` line in
+the vehicle's defs (`codegen/emit_commands.py`): the target's interface runs
+`lib/orrery_prerequisite.py` before sending and refuses the command, naming what
+to do, until telemetry shows the needed state.
+
+| Command | Confirmed | Sent when |
+| --- | --- | --- |
+| `FCS_BURN` | yes | `FCS_HK_TLM` `PROP_ARMED` reads `ARMED` |
+| `FCS_CMD` `PropArmCmd`, `SafeCmd` | yes | |
+| `EPS_SWITCH` `ACTION` `ARM` | yes | |
+| `EPS_SWITCH` `ACTION` `OFF` on an essential switch | | `EPS_HK_TLM` `ARMED_SWITCH` names it |
+| `CFE_ES_RESTART`, `CFE_ES_RESTART_APP`, `CFE_ES_STOP_APP` | yes | |
+| `CFE_ES_DELETE_CDS`, `CFE_TBL_DELETE_CDS`, `CFE_TBL_ACTIVATE`, `LC_SET_LC_STATE` | yes | |
+| `MM_POKE`, `MM_LOAD_MEM_WID`, `MM_LOAD_MEM_FROM_FILE`, `MM_FILL_MEM` | yes | |
+| `CS_CMD` `DisableAllCSCmd`, `DisableCfeCoreCmd`, `RecomputeBaselineCfeCoreCmd`; `CS_RECOMPUTE_BASELINE_TABLE` | yes | |
+
+Two inhibits are onboard as well, so a stored sequence or an `[[events]]` uplink
+meets them too. `fcs` accepts `FCS_BURN` only after `FCS_CMD` `PropArmCmd`, and
+`PropSafeCmd` drops the arm. `eps` opens an essential switch only after
+`EPS_SWITCH` `ARM` for that switch. An arm lasts `FCS.Limits` `PropArmTimeoutS` or
+`EPS.Shed` `ArmTimeoutS` of simulated time, covers one command, and does not survive
+a reset. A refused burn burns nothing and counts in `BURN_COMMANDS_REFUSED`. An ATS
+arms each burn at the burn's own tag; entries with equal tags run in order.
 
 ### COSMOS follows the scenario
 

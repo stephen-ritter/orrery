@@ -14,6 +14,7 @@ from codegen.eds2cosmos import (
     mission_packets,
 )
 from codegen.eds_model import Eds, Leaf, Packet
+from sim.crosslinks import RELAY_SLOTS
 
 REPO = Path(__file__).resolve().parents[1]
 CFS = REPO / "cfs_mission/cFS"
@@ -224,11 +225,12 @@ def test_vendor_repair_reports_a_fixed_upstream(tmp_path: Path) -> None:
 
 
 def test_c_table_telemetry_only(packets: list[Packet]) -> None:
-    """The gs_tcp table lists every telemetry MsgId and no commands."""
+    """The gs_tcp table lists every telemetry MsgId, the crosslink relay slots and no commands."""
     text = emit_c_table(packets, "088b2fa")
     n_tlm = sum(1 for p in packets if p.direction == "tlm")
     assert 0 < n_tlm < len(packets)
-    assert f"#define ORRERY_MID_COUNT {n_tlm}" in text
+    assert f"#define ORRERY_MID_COUNT {n_tlm + RELAY_SLOTS}" in text
+    assert '{0x0860, "XLINK_RELAY_00"}' in text
     assert '{0x08CA, "FCS_HK_TLM"}' in text
     assert "FCS_CMD" not in text
     assert not any(line.lstrip().startswith("{0x18") for line in text.splitlines())
@@ -274,24 +276,25 @@ def test_hs_reaches_the_ground_dictionary(packets: list[Packet]) -> None:
     assert "HS_CMD" in cmd_text
 
 
+def test_memory_management_reaches_the_ground_dictionary(packets: list[Packet]) -> None:
+    """MM, MD and CS run where a scenario declares memory, so their packets are in the defs."""
+    cmd_text, tlm_text = emit_cosmos(mission_packets(packets))
+    for name in ("MM_HK_TLM", "MD_HK_TLM", "MD_DWELL_TLM", "CS_HK_TLM"):
+        assert f"TELEMETRY SAT_CHIEF {name} " in tlm_text, name
+    for name in ("MM_PEEK", "MM_POKE", "MD_START_DWELL", "CS_CMD", "CS_BACKGROUND_CYCLE"):
+        assert f"COMMAND SAT_CHIEF {name} " in cmd_text, name
+
+
 def test_the_prebaked_apps_stay_purged(packets: list[Packet]) -> None:
     """Packets of excluded cFS bundle apps appear nowhere in the model, defs or command dictionary.
 
-    Excluded: mm md cs ci_lab to_lab sample_app sample_lib (see registry/apps.toml).
+    Excluded: ci_lab to_lab sample_app sample_lib (see registry/apps.toml).
     """
-    retired = ("MM_", "MD_", "CS_", "CI_LAB_")
-    assert not [p.name for p in packets if p.name.startswith(retired)]
+    assert not [p.name for p in packets if p.name.startswith("CI_LAB_")]
     assert not [p.name for p in packets if p.name.startswith(("TO_LAB_", "SAMPLE_"))]
     cmd_text, tlm_text = emit_cosmos(mission_packets(packets))
     names = {name for name, _ in command_dictionary(packets).values()}
-    for name in (
-        "MM_MM_TLM",
-        "MD_DWELL_TLM",
-        "CS_CS_TLM",
-        "CI_LAB_HK_TLM",
-        "TO_LAB_HK_TLM",
-        "SAMPLE_APP_TLM",
-    ):
+    for name in ("CI_LAB_HK_TLM", "TO_LAB_HK_TLM", "SAMPLE_APP_TLM"):
         assert name not in cmd_text, name
         assert name not in tlm_text, name
         assert name not in names, name
@@ -327,6 +330,8 @@ def test_custom_app_packets(packets: list[Packet]) -> None:
         "DetumbleCmd": 5,
         "UnloadStartCmd": 6,
         "UnloadStopCmd": 7,
+        "PropArmCmd": 8,
+        "PropSafeCmd": 9,
     }
 
 

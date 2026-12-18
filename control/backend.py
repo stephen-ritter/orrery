@@ -38,7 +38,13 @@ from control.plan import PlanError, RunPlan, VehiclePlan, plan_scenario
 from control.runs import BuildState, Outcome, RunBusy, RunContext, RunError, SlotMissing
 from control.track import TRACK_DIR
 from sim import cosmos_ground
-from sim.flight_report import build_report, parse_closing, split_run_log, write_report
+from sim.flight_report import (
+    CROSSLINK_LOG,
+    build_report,
+    parse_closing,
+    split_run_log,
+    write_report,
+)
 from sim.grading import grade_flight
 from sim.playback import DOWNLINK_DIR
 from sim.run_control import EVENTS_FILE
@@ -306,6 +312,7 @@ class ServicesBackend:
             ctx.scenario_path,
             lambda line: ctx.log("cosmos", line),
             ctx.run_dir,
+            truth=ctx.record.options.cosmos_truth,
         )
         ctx.ground(ready.to_json())
         if ready.state == "ready":
@@ -450,11 +457,17 @@ class ServicesBackend:
                     }
                     for v in plan.vehicles
                 ],
+                "crosslinks": [
+                    {"index": x.index, "name": x.name, "tx": x.tx_instance, "rx": x.rx_instance}
+                    for x in plan.crosslinks
+                ],
             }
         )
         flight.link_started = True
         for v in plan.vehicles:
             self._follow(ctx, flight, self.link.log_url(v.name), f"link-{v.name}")
+        if plan.crosslinks:
+            self._follow(ctx, flight, self.link.crosslink_log_url(), CROSSLINK_LOG)
         options = ctx.record.options
         await self.world.start(
             {

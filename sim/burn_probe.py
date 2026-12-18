@@ -19,6 +19,7 @@ from sim.ground_probe import CFS, MISSION_DEFS, GroundClient, build_cmd
 
 FCS_APP = "FCS"
 BURNSTOP_FC = 3
+PROP_ARM_FC = 8  # FCS_CMD PropArmCmd: a BURN needs it first
 EVS_FCS_BURN_OPEN_EID = 18  # fcs_events.h FCS_BURN_INF_EID
 EVS_FCS_BURN_REJ_EID = 19  # FCS_BURN_REJ_ERR_EID
 EVS_FCS_BURNSTOP_EID = 21  # FCS_BURNSTOP_INF_EID
@@ -275,6 +276,11 @@ def burn_packet(
     return build_cmd(burn.msgid, 0, struct.pack("<5d", force_n, duration_s, *axis))
 
 
+def prop_arm_packet(pkts: dict) -> bytes:
+    """Build FCS_CMD PropArmCmd: arms the latch valve for the next BURN."""
+    return build_cmd(pkts["FCS_CMD"].msgid, PROP_ARM_FC)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the burn acceptance; returns the process exit code."""
     ap = argparse.ArgumentParser(description="Step-1 burn acceptance client")
@@ -362,6 +368,7 @@ def main(argv: list[str] | None = None) -> int:
                         f"refusal proven: EVS + HK refused={int(refused)}, world untouched "
                         f"({log.last_text(FCS_APP, EVS_FCS_BURN_REJ_EID)})",
                     )
+                    uplink(prop_arm_packet(pkts))
                     uplink(burn_packet(pkts, 3.0, 15.0, (0.0, 1.0, 0.0)))
                     stage = "open"
                     print("uplinked burn 1: 3 N along +Y for 15 s (while the loop stays DISABLED)")

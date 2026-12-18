@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +20,7 @@ from codegen.emit_startup import AppRow, StartupTableError, load_apps, startup_t
 from codegen.emit_store import StoreConfigError, store_rows
 from codegen.emit_store import render as render_store
 from codegen.emit_tables import vehicle_header
+from sim.crosslinks import CrosslinkError, Link, links
 from sim.faults import catalogue
 from sim.fleet import Ports, scenario_vehicles
 from sim.fsw_tables import TableError
@@ -79,6 +80,7 @@ class RunPlan:
     store_header: str
     cameras: int
     world_options: dict[str, str]
+    crosslinks: list[Link] = field(default_factory=list)
 
 
 def plan_scenario(path: Path) -> RunPlan:
@@ -105,12 +107,17 @@ def plan_scenario(path: Path) -> RunPlan:
         raise PlanError(f"{path.name}: {exc}") from exc
     _check_events(doc, path)
     _check_telemetry(doc, path, [v.name for v in vehicles])
+    try:
+        crosslinks = links(doc)
+    except CrosslinkError as exc:
+        raise PlanError(f"{path.name}: {exc}") from exc
     return RunPlan(
         stem=path.stem,
         vehicles=vehicles,
         store_header=header,
         cameras=len(doc.get("camera", [])),
         world_options=dict(WORLD_OPTIONS.get(path.stem, {})),
+        crosslinks=crosslinks,
     )
 
 
@@ -125,6 +132,11 @@ def _check_events(doc: dict[str, Any], path: Path) -> None:
         raise PlanError(f"{path.name} [[events]]: {exc}") from exc
     found = catalogue(doc.get("spacecraft", []), pdu_sections(doc), payload_sections(doc))
     problems = check_events(events, found)
+    names = set(doc.get("crosslink", {}))
+    for i, event in enumerate(events):
+        link = getattr(event.action, "link", None)
+        if link is not None and link not in names:
+            problems.append((i, f"no crosslink {link!r} in this scenario"))
     if problems:
         raise PlanError(
             f"{path.name} [[events]]: "

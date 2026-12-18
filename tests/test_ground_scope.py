@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import functools
 import re
+import tomllib
 
 import pytest
 
@@ -19,6 +20,7 @@ from codegen.eds2cosmos import (
     scope_packets,
     woken_app_names,
 )
+from codegen.emit_commands import apply_prerequisites, essential_slots, load_registry
 from codegen.emit_startup import StartupTableError
 from sim.parts import REPO
 
@@ -26,6 +28,8 @@ CFS = REPO / "cfs_mission" / "cFS"
 MISSION_DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs" / "eds"
 SCENARIOS = REPO / "sim" / "scenarios"
 SHIPPED = REPO / "cosmos_plugin" / "targets" / "SAT_CHIEF" / "cmd_tlm"
+#: The scenario the shipped plugin is generated from (scripts/regen_defs.sh).
+SHIPPED_SCENARIO = SCENARIOS / "pair_ops.toml"
 
 
 @functools.lru_cache(maxsize=1)
@@ -43,8 +47,10 @@ def _scope(scenario: str, vehicle: str, extra: frozenset[str] = frozenset()) -> 
 
 def test_a_declared_camera_scopes_to_exactly_the_shipped_dictionary() -> None:
     """A camera vehicle running every optional app reproduces the committed definitions."""
-    extra = frozenset({"lc", "eps", "thermal", "ds", "fm", "hk", "payload"})
+    extra = frozenset({"lc", "eps", "thermal", "ds", "fm", "hk", "payload", "mm", "md", "cs"})
     cmd_text, tlm_text = _scope("camera_ops.toml", "chief", extra)
+    doc = tomllib.loads(SHIPPED_SCENARIO.read_text(encoding="utf-8"))
+    cmd_text = apply_prerequisites(cmd_text, load_registry(), essential_slots(doc, "chief"))
     assert cmd_text == (SHIPPED / "sat_chief_cmd_def.txt").read_text(encoding="utf-8")
     assert tlm_text == (SHIPPED / "sat_chief_tlm_def.txt").read_text(encoding="utf-8")
 
@@ -72,14 +78,15 @@ PDU_COMMANDS = (
     "THERMAL_SET_CONTROL",
 )
 PAYLOAD_COMMANDS = ("PAYLOAD_CMD", "PAYLOAD_COLLECT", "PAYLOAD_SEND_HK")
-#: Apps a ``[recorder.<vehicle>]`` starts, by command prefix.
-RECORDER_PREFIXES = ("DS_", "FM_", "HK_")
-#: HK packets of the camera, LC, eps, thermal, payload, DS, FM and HK.
-LOST_TLM = 18
+#: Apps a ``[recorder.<vehicle>]`` or ``[memory.<vehicle>]`` starts, by command prefix.
+RECORDER_PREFIXES = ("DS_", "FM_", "HK_", "MM_", "MD_", "CS_")
+#: HK packets of the camera, LC, eps, thermal, payload, DS, FM and HK; MM, MD (and its dwell
+#: packet) and CS.
+LOST_TLM = 22
 
 
 def test_the_undeclared_vehicle_loses_exactly_the_camera_authority() -> None:
-    """A vehicle without a camera, LC, PDU, recorder or payload loses exactly their packets.
+    """A vehicle without a camera, LC, PDU, recorder, payload or memory loses exactly their packets.
 
     Generic bsk_link frames such as CamState stay defined.
     """
