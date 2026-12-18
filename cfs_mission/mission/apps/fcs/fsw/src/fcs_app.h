@@ -151,6 +151,7 @@ typedef struct
     double BurnDurationS;
     double BurnAxisB[FCS_AXES]; /* unit, normalized at acceptance      */
     double BurnStartSimTimeS;
+    double PropArmedAtS; /* sim time of the PROP_ARM in HkTlm PropArmed */
     uint64 BurnSeq;
     uint32 BurnFramesForwarded; /* cumulative this boot         */
     double BurnImpulseReported;  /* force x nominal tick, summed */

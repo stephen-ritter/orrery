@@ -31,7 +31,7 @@ Which apps a spacecraft runs comes from its scenario (`registry/apps.toml`,
 | --- | --- |
 | `tick_sch` | sends the periodic requests in `registry/schedule.toml` on the simulation tick |
 | `bsk_link` | the Basilisk link: ZeroMQ plus the EdsLib database; moves `BSK_LINK` frames on and off the software bus, sets the simulation clock, runs the equipment check |
-| `fcs` | flight control: rate damping, pointing modes, momentum management, burns, SAFE; tables `FCS.Gains`, `FCS.Limits`, `FCS.Momentum` |
+| `fcs` | flight control: rate damping, pointing modes, momentum management, burns behind a propulsion arm, SAFE; tables `FCS.Gains`, `FCS.Limits`, `FCS.Momentum` |
 | `gs_tcp` | ground commands and telemetry over TCP on the radio ports, the ground command count check, the `GS_TCP.Filter` table |
 | `cf_tcp` | CFDP PDUs between CF and the link service over TCP |
 | `obc_hk` | spacecraft housekeeping from the bus |

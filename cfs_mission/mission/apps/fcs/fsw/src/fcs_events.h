@@ -54,5 +54,7 @@
 #define FCS_DIPOLE_ERR_EID          56 /* dipole frame publish rejected (reported 1x) */
 #define FCS_CDS_INF_EID             57 /* control mode resumed from the critical data store */
 #define FCS_CDS_ERR_EID             58 /* critical data store unavailable: the mode is not kept */
+#define FCS_PROP_ARM_INF_EID        59 /* latch valve armed, safed, or the arm expired */
+#define FCS_PROP_REJ_ERR_EID        60 /* BURN refused: the latch valve is not armed */
 
 #endif /* FCS_EVENTS_H */

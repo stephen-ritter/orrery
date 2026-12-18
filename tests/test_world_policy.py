@@ -57,6 +57,7 @@ KERNELS_BODIES = {
     "module_telemetry.toml": ["earth", "sun"],
     "lesson_lunar_delay.toml": ["earth", "sun"],
     "lesson_health_safety.toml": ["earth", "sun"],
+    "lesson_propulsion.toml": ["earth", "sun"],
 }
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import functools
 import re
+import tomllib
 
 import pytest
 
@@ -19,6 +20,7 @@ from codegen.eds2cosmos import (
     scope_packets,
     woken_app_names,
 )
+from codegen.emit_commands import apply_prerequisites, essential_slots, load_registry
 from codegen.emit_startup import StartupTableError
 from sim.parts import REPO
 
@@ -26,6 +28,8 @@ CFS = REPO / "cfs_mission" / "cFS"
 MISSION_DEFS = REPO / "cfs_mission" / "mission" / "orrery_defs" / "eds"
 SCENARIOS = REPO / "sim" / "scenarios"
 SHIPPED = REPO / "cosmos_plugin" / "targets" / "SAT_CHIEF" / "cmd_tlm"
+#: The scenario the shipped plugin is generated from (scripts/regen_defs.sh).
+SHIPPED_SCENARIO = SCENARIOS / "pair_ops.toml"
 
 
 @functools.lru_cache(maxsize=1)
@@ -45,6 +49,8 @@ def test_a_declared_camera_scopes_to_exactly_the_shipped_dictionary() -> None:
     """A camera vehicle running every optional app reproduces the committed definitions."""
     extra = frozenset({"lc", "eps", "thermal", "ds", "fm", "hk", "payload"})
     cmd_text, tlm_text = _scope("camera_ops.toml", "chief", extra)
+    doc = tomllib.loads(SHIPPED_SCENARIO.read_text(encoding="utf-8"))
+    cmd_text = apply_prerequisites(cmd_text, load_registry(), essential_slots(doc, "chief"))
     assert cmd_text == (SHIPPED / "sat_chief_cmd_def.txt").read_text(encoding="utf-8")
     assert tlm_text == (SHIPPED / "sat_chief_tlm_def.txt").read_text(encoding="utf-8")
 

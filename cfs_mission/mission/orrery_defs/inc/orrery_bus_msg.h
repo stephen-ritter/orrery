@@ -267,7 +267,8 @@ typedef struct
     double SunCosine;             /* max CSS cosine seen [-]             */
     /* Burn counters as fcs commanded them; the applied impulse is simulation truth. */
     uint8  BurnState;             /* 0 idle, 1 burning                   */
-    uint8  BurnPad[3];            /* explicit EDS pad before the counters */
+    uint8  PropArmed;             /* 1 while a PROP_ARM is valid         */
+    uint8  BurnPad[2];            /* explicit EDS pad before the counters */
     uint32 BurnCommandsAccepted;
     uint32 BurnCommandsRefused;   /* BURN and BURNSTOP refusals          */
     uint32 BurnFramesForwarded;

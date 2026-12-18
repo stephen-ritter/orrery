@@ -211,6 +211,7 @@ says what the trainee must achieve. Lessons in `sim/scenarios/`:
 | `lesson_payload_ops` | Imaging, onboard recording, store-and-forward downlink over CFDP |
 | `lesson_lunar_delay` | Commanding across the light-time delay at lunar distance |
 | `lesson_health_safety` | HS restarting hung apps and resetting the processor when they stop responding |
+| `lesson_propulsion` | Arming propulsion before a burn |
 | `fault_protection_overspeed`, `module_telemetry` | LC fault protection; telemetry from any Basilisk module |
 
 ### Grading and debrief
@@ -252,7 +253,7 @@ needs them (`registry/apps.toml`).
 | --- | --- | --- |
 | `tick_sch` | orrery | Periodic requests on the simulation tick (`registry/schedule.toml`) |
 | `bsk_link` | orrery | Sensor frames in from the world, effector commands out, the equipment check |
-| `fcs` | orrery | Attitude control, pointing modes, momentum management, safe mode |
+| `fcs` | orrery | Attitude control, pointing modes, momentum management, safe mode, burns behind a propulsion arm |
 | `gs_tcp` | orrery | Ground commands and telemetry over TCP, with the ground command count check |
 | `cf_tcp` | orrery | CFDP transport over TCP |
 | `eps`, `thermal` | orrery | Power distribution, load shedding, heaters |
@@ -270,6 +271,14 @@ load, validate, activate and dump them from COSMOS. They live in the critical
 data store, so a processor reset keeps the last loaded image and a power-on reset
 restores the defaults. Only `gs_tcp` and `cf_tcp`
 touch the network.
+
+Critical commands (`registry/commands.toml`) need confirmation in COSMOS: burns,
+the propulsion arm, safe mode, resets, app stops and restarts, fault-protection
+changes, table activation and deleting stored data. Two carry an onboard inhibit
+as well. A burn needs `FCS_CMD PropArmCmd` first, and opening an essential power
+switch needs `EPS_SWITCH ACTION ARM` first. Each arm lasts a table-set time in
+simulated seconds and covers one command. COSMOS holds `FCS_BURN`, and the
+opening of an essential switch, until telemetry shows the arm.
 
 ## Ground link
 

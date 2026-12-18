@@ -214,7 +214,7 @@ FCS reads its configuration from three cFE tables:
 | Table | Holds |
 | --- | --- |
 | `FCS.Gains` | `Kp` |
-| `FCS.Limits` | `WheelLimit`, `SensorStallBeats`, `OnboardMaxAge`, `BurnMaxForceN`, `BurnMaxDurationS`, and the slew bounds `SlewDoneDeg`, `SlewDoneRateDps`, `SlewTimeoutS`, `SlewRearmDeg` |
+| `FCS.Limits` | `WheelLimit`, `SensorStallBeats`, `OnboardMaxAge`, `BurnMaxForceN`, `BurnMaxDurationS`, the slew bounds `SlewDoneDeg`, `SlewDoneRateDps`, `SlewTimeoutS`, `SlewRearmDeg`, and `PropArmTimeoutS` ([critical commands](#critical-commands)) |
 | `FCS.Momentum` | detumble and unload gains and thresholds ([momentum](#momentum-management)) |
 
 Each build carries default images computed from the scenario
@@ -552,6 +552,33 @@ runs one without the browser.
 | `load_shed`, `power_up`, `heater_control` | power and heater operations | |
 | `playback` | closes recorder files and plays them back over CFDP | |
 | `collect`, `downlink_products` | payload collection and product downlink | |
+
+### Critical commands
+
+`registry/commands.toml` lists the commands an operator confirms in COSMOS and the
+telemetry some of them need first. `codegen/eds2cosmos` writes `HAZARDOUS` on each
+listed command, function code or parameter state, so Command Sender and Script
+Runner ask before sending. A row with a `prerequisite` gets a `VALIDATOR` line in
+the vehicle's defs (`codegen/emit_commands.py`): the target's interface runs
+`lib/orrery_prerequisite.py` before sending and refuses the command, naming what
+to do, until telemetry shows the needed state.
+
+| Command | Confirmed | Sent when |
+| --- | --- | --- |
+| `FCS_BURN` | yes | `FCS_HK_TLM` `PROP_ARMED` reads `ARMED` |
+| `FCS_CMD` `PropArmCmd`, `SafeCmd` | yes | |
+| `EPS_SWITCH` `ACTION` `ARM` | yes | |
+| `EPS_SWITCH` `ACTION` `OFF` on an essential switch | | `EPS_HK_TLM` `ARMED_SWITCH` names it |
+| `CFE_ES_RESTART`, `CFE_ES_RESTART_APP`, `CFE_ES_STOP_APP` | yes | |
+| `CFE_ES_DELETE_CDS`, `CFE_TBL_DELETE_CDS`, `CFE_TBL_ACTIVATE`, `LC_SET_LC_STATE` | yes | |
+
+Two inhibits are onboard as well, so a stored sequence or an `[[events]]` uplink
+meets them too. `fcs` accepts `FCS_BURN` only after `FCS_CMD` `PropArmCmd`, and
+`PropSafeCmd` drops the arm. `eps` opens an essential switch only after
+`EPS_SWITCH` `ARM` for that switch. An arm lasts `FCS.Limits` `PropArmTimeoutS` or
+`EPS.Shed` `ArmTimeoutS` of simulated time, covers one command, and does not survive
+a reset. A refused burn burns nothing and counts in `BURN_COMMANDS_REFUSED`. An ATS
+arms each burn at the burn's own tag; entries with equal tags run in order.
 
 ### COSMOS follows the scenario
 

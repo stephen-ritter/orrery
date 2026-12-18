@@ -15,6 +15,8 @@
 
 FCS_AppData_t FCS_AppData;
 
+static void FCS_ExpirePropArm(void);
+
 /* --------------------------------------------------------------------------
  */
 
@@ -138,6 +140,10 @@ static int32 FCS_ValidateLimits(void *TblPtr)
     if (!FCS_InRange(Tbl->SlewRearmDeg, 0.0, FCS_TBL_SLEW_REARM_MAX_DEG))
     {
         return FCS_TblReject("Limits", "SlewRearmDeg", Tbl->SlewRearmDeg, false, 0.0, FCS_TBL_SLEW_REARM_MAX_DEG);
+    }
+    if (!FCS_InRange(Tbl->PropArmTimeoutS, 0.0, FCS_TBL_PROP_ARM_MAX_S))
+    {
+        return FCS_TblReject("Limits", "PropArmTimeoutS", Tbl->PropArmTimeoutS, false, 0.0, FCS_TBL_PROP_ARM_MAX_S);
     }
     return CFE_SUCCESS;
 }
@@ -718,6 +724,7 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
             /* A burn is timed in the old run's sim time: close it. */
             FCS_CloseBurn();
         }
+        FCS_AppData.HkTlm.Payload.PropArmed = 0;
         if (FCS_AppData.PendingControlModeValid)
         {
             /* A staged handover refers to the old run's frame numbers: drop it. */
@@ -731,6 +738,7 @@ static void FCS_ControlStep(const BskSensorFrame_Payload_t *Sensor)
     FCS_AppData.SensorFramesReceived++;
     FCS_AppData.LastSimTimeS = Sensor->SimTimeS;
     FCS_TrackImu(Sensor);
+    FCS_ExpirePropArm();
 
     /* Apply staged ENABLE/DISABLE before the supervisor check, so it is
      * supervised and actuates on this frame. A staged ENABLE can still be refused. */
@@ -975,7 +983,40 @@ static void FCS_HandleSetAuthority(const CFE_SB_Buffer_t *BufPtr)
 /* --------------------------------------------------------------------------
  */
 
-/** FCS_BURN: open a quota of force along a body axis for a duration; one at a time. */
+/** PROP_ARM: arm the latch valve for one BURN within FCS.Limits PropArmTimeoutS. */
+static void FCS_HandlePropArm(void)
+{
+    FCS_AppData.HkTlm.Payload.PropArmed = 1;
+    FCS_AppData.PropArmedAtS            = FCS_AppData.LastSimTimeS;
+    FCS_AppData.HkTlm.Payload.CommandCounter++;
+    CFE_EVS_SendEvent(FCS_PROP_ARM_INF_EID, CFE_EVS_EventType_INFORMATION,
+                      "propulsion armed: BURN within %.0f s (t=%.1fs)", FCS_AppData.Limits.PropArmTimeoutS,
+                      FCS_AppData.LastSimTimeS);
+}
+
+/** PROP_SAFE: close the latch valve without burning. */
+static void FCS_HandlePropSafe(void)
+{
+    FCS_AppData.HkTlm.Payload.CommandCounter++;
+    CFE_EVS_SendEvent(FCS_PROP_ARM_INF_EID, CFE_EVS_EventType_INFORMATION, "propulsion safed%s (t=%.1fs)",
+                      FCS_AppData.HkTlm.Payload.PropArmed ? "" : ": was not armed", FCS_AppData.LastSimTimeS);
+    FCS_AppData.HkTlm.Payload.PropArmed = 0;
+}
+
+/** Drop an arm older than FCS.Limits PropArmTimeoutS of simulated time. */
+static void FCS_ExpirePropArm(void)
+{
+    if (FCS_AppData.HkTlm.Payload.PropArmed &&
+        FCS_AppData.LastSimTimeS - FCS_AppData.PropArmedAtS > FCS_AppData.Limits.PropArmTimeoutS)
+    {
+        FCS_AppData.HkTlm.Payload.PropArmed = 0;
+        CFE_EVS_SendEvent(FCS_PROP_ARM_INF_EID, CFE_EVS_EventType_INFORMATION,
+                          "propulsion arm expired after %.0f s (t=%.1fs)", FCS_AppData.Limits.PropArmTimeoutS,
+                          FCS_AppData.LastSimTimeS);
+    }
+}
+
+/** FCS_BURN: open a quota of force along a body axis for a duration; one at a time, armed first. */
 static void FCS_HandleBurn(const CFE_SB_Buffer_t *BufPtr)
 {
     const FcsBurnCmd_t *Cmd = (const FcsBurnCmd_t *)BufPtr;
@@ -1031,6 +1072,16 @@ static void FCS_HandleBurn(const CFE_SB_Buffer_t *BufPtr)
                           FCS_AppData.BurnDurationS);
         return;
     }
+
+    if (!FCS_AppData.HkTlm.Payload.PropArmed)
+    {
+        FCS_AppData.HkTlm.Payload.CommandErrorCounter++;
+        FCS_AppData.HkTlm.Payload.BurnCommandsRefused++;
+        CFE_EVS_SendEvent(FCS_PROP_REJ_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "BURN refused: propulsion not armed - PROP_ARM first (t=%.1fs)", FCS_AppData.LastSimTimeS);
+        return;
+    }
+    FCS_AppData.HkTlm.Payload.PropArmed = 0;
 
     {
         const double Norm = sqrt(NormSq);
@@ -1181,6 +1232,14 @@ static void FCS_HandleCmd(const CFE_SB_Buffer_t *BufPtr)
 
         case 7: /* UNLOAD_STOP */
             FCS_HandleUnloadStop();
+            break;
+
+        case 8: /* PROP_ARM */
+            FCS_HandlePropArm();
+            break;
+
+        case 9: /* PROP_SAFE */
+            FCS_HandlePropSafe();
             break;
 
         case 3: /* BURNSTOP */

@@ -30,7 +30,10 @@ writes them from the EDS and every other vehicle's defs are the same text under 
 own target name. Each target's limits (`cmd_tlm/<target>_tlm_limits.txt`, from
 `registry/limits.toml`), Script Runner procedures (`procedures/`, from
 `codegen/procedures/`) and screens (`screens/`, from `codegen/screens/` and
-`codegen/emit_screens.py`) follow its scenario.
+`codegen/emit_screens.py`) follow its scenario, and so do the command prerequisites:
+`VALIDATOR` lines in the cmd defs and their class in `lib/` (`orrery_prerequisite.py`, with
+a Ruby twin for COSMOS's Ruby parser), from `registry/commands.toml` and
+`codegen/emit_commands.py`. The same registry marks commands `HAZARDOUS`.
 
 The Python interface constructor takes `(hostname, write_port, read_port,
 write_timeout, read_timeout, ...)`, not the Ruby order; an extra positional

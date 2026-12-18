@@ -1,0 +1,108 @@
+# orrery critical commands: what COSMOS asks the operator to confirm, and what it checks
+# before sending, read by codegen/emit_commands.py.
+#
+#   [[command]]   one COSMOS command, or one state of it
+#     packet        the command as COSMOS names it, e.g. FCS_BURN or CFE_ES_RESTART
+#     function      a FUNCCODE state of a function-code command, e.g. SafeCmd of FCS_CMD
+#     parameter     with `state`: a parameter state that is critical, e.g. ACTION ARM
+#     state
+#     hazardous     COSMOS asks for confirmation (default false); `reason` says why
+#     reason
+#   [command.prerequisite]   what telemetry must show before COSMOS sends the command
+#     telemetry       "PACKET ITEM" of the same target
+#     equals          the value the item must read, or
+#     equals_parameter  the command parameter whose value the item must read
+#     when            parameter states the check applies to, e.g. { ACTION = "OFF" }
+#     essential_switch  the parameter naming a PDU switch: the check applies only to the
+#                       vehicle's essential switches
+#     message         what the operator does to meet it
+#
+# A subtype command (CFE_ES_RESTART) also marks its FUNCCODE state of the parent
+# (CFE_ES_CMD RestartCmd). Onboard, fcs and eps refuse an unarmed burn or essential
+# switch opening whatever the ground sends.
+
+schema_version = 1
+
+# --- propulsion ------------------------------------------------------------------------
+
+[[command]]
+packet = "FCS_BURN"
+hazardous = true
+reason = "Fires the thrusters"
+
+[command.prerequisite]
+telemetry = "FCS_HK_TLM PROP_ARMED"
+equals = "ARMED"
+message = "arm propulsion first: FCS_CMD PropArmCmd"
+
+[[command]]
+packet = "FCS_CMD"
+function = "PropArmCmd"
+hazardous = true
+reason = "Opens the propulsion latch valve for one burn"
+
+# --- safing ----------------------------------------------------------------------------
+
+[[command]]
+packet = "FCS_CMD"
+function = "SafeCmd"
+hazardous = true
+reason = "Stops attitude control and enters SAFE"
+
+[[command]]
+packet = "LC_SET_LC_STATE"
+hazardous = true
+reason = "Changes onboard fault protection"
+
+# --- power -----------------------------------------------------------------------------
+
+[[command]]
+packet = "EPS_SWITCH"
+parameter = "ACTION"
+state = "ARM"
+hazardous = true
+reason = "Arms an essential switch to open"
+
+[[command]]
+packet = "EPS_SWITCH"
+
+[command.prerequisite]
+telemetry = "EPS_HK_TLM ARMED_SWITCH"
+equals_parameter = "SWITCH"
+when = { ACTION = "OFF" }
+essential_switch = "SWITCH"
+message = "arm the switch first: EPS_SWITCH ACTION ARM"
+
+# --- resets and stored data --------------------------------------------------------------
+
+[[command]]
+packet = "CFE_ES_RESTART"
+hazardous = true
+reason = "Resets the flight computer"
+
+[[command]]
+packet = "CFE_ES_RESTART_APP"
+hazardous = true
+reason = "Restarts a flight software app"
+
+[[command]]
+packet = "CFE_ES_STOP_APP"
+hazardous = true
+reason = "Stops a flight software app"
+
+[[command]]
+packet = "CFE_ES_DELETE_CDS"
+hazardous = true
+reason = "Deletes data kept across resets"
+
+[[command]]
+packet = "CFE_TBL_DELETE_CDS"
+hazardous = true
+reason = "Deletes a table kept across resets"
+
+# --- tables ----------------------------------------------------------------------------
+
+[[command]]
+packet = "CFE_TBL_ACTIVATE"
+hazardous = true
+reason = "Puts a loaded table in force"

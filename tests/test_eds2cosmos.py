@@ -327,6 +327,8 @@ def test_custom_app_packets(packets: list[Packet]) -> None:
         "DetumbleCmd": 5,
         "UnloadStartCmd": 6,
         "UnloadStopCmd": 7,
+        "PropArmCmd": 8,
+        "PropSafeCmd": 9,
     }
 
 

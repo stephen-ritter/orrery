@@ -1,8 +1,9 @@
 """Generate the COSMOS plugin for one scenario's fleet and pack it as a gem.
 
 Every spacecraft gets SAT_<NAME> and TRUTH_<NAME> targets: the reference defs under
-the vehicle's name with its module telemetry packets, its limits, procedures and
-screens, and one interface per target on the ground ports of the vehicle's slot. The
+the vehicle's name with its module telemetry packets, its limits, procedures, screens
+and command prerequisites, and one interface per target on the ground ports of the
+vehicle's slot. The
 gem version ends in a digest of the generated files, so the same scenario always yields
 the same gem. The ground CFDP engines live in the CFDP plugin, configured by
 :func:`cfdp_plugin_lines`.
@@ -23,7 +24,7 @@ import tarfile
 import tomllib
 from pathlib import Path
 
-from codegen import emit_limits, emit_module_tlm, emit_procedures, emit_screens
+from codegen import emit_commands, emit_limits, emit_module_tlm, emit_procedures, emit_screens
 from codegen.emit_screens import PLUGIN
 from sim.fleet import (
     GROUND_ENTITY,
@@ -198,18 +199,23 @@ def write_plugin(scenario: Path, out: Path, reference: Path = PLUGIN) -> list[Ve
         layouts = {v.name: vehicle_layouts(doc, v.name) for v in vehicles}
     except TelemetryError as exc:
         raise PluginError(f"{scenario.name}: {exc}") from exc
+    critical = emit_commands.load_registry()
     targets = out / "targets"
     if targets.exists():
         shutil.rmtree(targets)
     for v in vehicles:
         sat = targets / v.cosmos_target
         truth = targets / v.truth_target
-        for folder in (sat / "cmd_tlm", sat / "screens", truth / "cmd_tlm", truth / "screens"):
+        folders = (sat / "cmd_tlm", sat / "screens", sat / "lib", truth / "cmd_tlm")
+        for folder in (*folders, truth / "screens"):
             folder.mkdir(parents=True, exist_ok=True)
         stem = v.cosmos_target.lower()
-        (sat / "cmd_tlm" / f"{stem}_cmd_def.txt").write_text(
-            rename(defs["sat_cmd"], REFERENCE_SAT, v.cosmos_target), encoding="utf-8"
-        )
+        sat_cmd = rename(defs["sat_cmd"], REFERENCE_SAT, v.cosmos_target)
+        essential = emit_commands.essential_slots(doc, v.name)
+        sat_cmd = emit_commands.apply_prerequisites(sat_cmd, critical, essential)
+        (sat / "cmd_tlm" / f"{stem}_cmd_def.txt").write_text(sat_cmd, encoding="utf-8")
+        for name, text in emit_commands.validator_files().items():
+            (sat / "lib" / name).write_text(text, encoding="utf-8")
         sat_tlm = rename(defs["sat_tlm"], REFERENCE_SAT, v.cosmos_target)
         try:
             sat_tlm = emit_module_tlm.apply(sat_tlm, v.cosmos_target, layouts[v.name])

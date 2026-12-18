@@ -97,6 +97,11 @@ def burn_wire(
     return build_raw(msgid, 0, struct.pack("<5d", force_n, duration_s, *axis))
 
 
+def prop_arm_wire(msgid: int) -> bytes:
+    """Build FCS_CMD PropArmCmd (FC 8) for an ATS entry: arms the latch valve for one BURN."""
+    return build_raw(msgid, 8)
+
+
 def compose_ats(
     entries: list[tuple[int, bytes]],
     description: str = "orrery stored Hohmann, flown by Script Runner",
@@ -248,10 +253,14 @@ say(
 
 # 1. Compose the ATS image, stage it in the bucket, and upload it by CFDP.
 msgid_burn = 6359  # FCS_BURN PKTID (MsgId 0x18D7), as in the generated defs
+msgid_fcs = 6344  # FCS_CMD PKTID (MsgId 0x18C8); each burn is armed at its own tag
 image = compose_ats(
     [
+        (T1, prop_arm_wire(msgid_fcs)),
         (T1, burn_wire(BURN1_N, BURN1_S, PROGRADE, msgid_burn)),
+        (T2, prop_arm_wire(msgid_fcs)),
         (T2, burn_wire(BURN2_N, BURN2_S, APOAPSIS_AXIS, msgid_burn)),
+        (T3, prop_arm_wire(msgid_fcs)),
         (T3, burn_wire(BURN3_N, BURN3_S, PROGRADE, msgid_burn)),
     ]
 )

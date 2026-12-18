@@ -29,6 +29,7 @@ from typing import Any
 
 from codegen.eds_model import Eds, Item, Packet, Padding, humanize_field, load_eds
 from codegen.eds_sources import mission_app_xml_files
+from codegen.emit_commands import Hazards, registry_hazards
 from codegen.emit_limits import StateColors, state_colors
 
 TARGET = "SAT_CHIEF"
@@ -66,9 +67,17 @@ def _cosmos_name(path: str) -> str:
 
 
 def _emit_item(
-    item: Item, seen: set[str], is_cmd: bool, colors: Mapping[str, Mapping[str, str]] | None = None
+    item: Item,
+    seen: set[str],
+    is_cmd: bool,
+    colors: Mapping[str, Mapping[str, str]] | None = None,
+    hazards: Mapping[str, Mapping[str, str]] | None = None,
 ) -> list[str]:
-    """Return one item's def lines; ``colors`` maps item name to state colours (telemetry only)."""
+    """Return one item's def lines.
+
+    ``colors`` maps item name to state colours (telemetry only); ``hazards`` maps parameter
+    name to its hazardous states and their reasons (commands only).
+    """
     base = _cosmos_name(item.name)
     name = base
     suffix = 2
@@ -128,19 +137,45 @@ def _emit_item(
         tail += " LITTLE_ENDIAN"
     lines = [f"  {kw} {name} {item.bits} {tail}"]
     painted = (colors or {}).get(name, {}) if not is_cmd else {}
+    risky = (hazards or {}).get(name, {}) if is_cmd else {}
     for value, state in sorted(getattr(item, "states", {}).items()):
-        color = f" {painted[state]}" if state in painted else ""
-        lines.append(f'      STATE "{state}" {value}{color}')
+        tail = f" {painted[state]}" if state in painted else ""
+        if state in risky:
+            tail = f' HAZARDOUS "{risky[state]}"'
+        lines.append(f'      STATE "{state}" {value}{tail}')
     return lines
 
 
+def _param_hazards(hazards: Hazards | None, packet: str) -> dict[str, Mapping[str, str]]:
+    """Return {parameter: {state: reason}} for one command."""
+    if hazards is None:
+        return {}
+    return {param: states for (pkt, param), states in hazards.states.items() if pkt == packet}
+
+
+def _function_hazards(hazards: Hazards | None, pkt: Packet) -> dict[str, str]:
+    """Return {function: reason} for a function-code command, its subtypes' marks included."""
+    if hazards is None:
+        return {}
+    out = dict(hazards.states.get((pkt.name, "FUNCCODE"), {}))
+    for fc_name in pkt.function_codes:
+        reason = hazards.packet(_fc_packet_name(pkt.name, fc_name))
+        if reason is not None and fc_name in pkt.subtype_payloads:
+            out.setdefault(fc_name, reason)
+    return out
+
+
 def _emit_packet_lines(
-    pkt: Packet, target: str = TARGET, colors: StateColors | None = None
+    pkt: Packet,
+    target: str = TARGET,
+    colors: StateColors | None = None,
+    hazards: Hazards | None = None,
 ) -> list[str]:
     """Return OpenC3 def lines for a packet's flattened EDS items.
 
     The first 16 header bits become the PKTID id field; FunctionCode becomes
-    the command ID parameter. ``colors`` paints telemetry states (registry/limits.toml).
+    the command ID parameter. ``colors`` paints telemetry states (registry/limits.toml);
+    ``hazards`` marks critical commands (registry/commands.toml).
     """
     painted = {item: c for (packet, item), c in (colors or {}).items() if packet == pkt.name}
     is_cmd = pkt.direction == "cmd"
@@ -150,6 +185,11 @@ def _emit_packet_lines(
     lines = [
         f'{"COMMAND" if is_cmd else "TELEMETRY"} {target} {pkt.name} BIG_ENDIAN "{pkt.description}"'
     ]
+    reason = hazards.packet(pkt.name) if is_cmd and hazards is not None else None
+    if reason is not None:
+        lines.append(f'  HAZARDOUS "{reason}"')
+    risky_fcs = _function_hazards(hazards, pkt) if is_cmd else {}
+    risky_params = _param_hazards(hazards, pkt.name) if is_cmd else {}
     # v6: TELEMETRY uses ID_ITEM, COMMAND uses ID_PARAMETER; both pin the
     # packet id to the exact MsgId so stream classification is unambiguous.
     if is_cmd:
@@ -162,10 +202,11 @@ def _emit_packet_lines(
         if is_cmd and leaf_name == "FunctionCode":
             lines.append('  APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 0 "command function code"')
             for name, code in sorted(pkt.function_codes.items(), key=lambda kv: kv[1]):
-                lines.append(f'    STATE "{name}" {code}')
+                risky = f' HAZARDOUS "{risky_fcs[name]}"' if name in risky_fcs else ""
+                lines.append(f'    STATE "{name}" {code}{risky}')
             seen.add("FUNCCODE")
             continue
-        emitted = _emit_item(item, seen, is_cmd, painted)
+        emitted = _emit_item(item, seen, is_cmd, painted, risky_params)
         if is_cmd and leaf_name == "SeqFlag":
             emitted.insert(1, "      DEFAULT_VALUE 1")  # unsegmented
         lines.extend(emitted)
@@ -192,7 +233,9 @@ def _fc_packet_name(pkt_name: str, fc_name: str) -> str:
     return f"{base}_{snake}"
 
 
-def _emit_subtype_lines(pkt: Packet, fc_name: str, target: str = TARGET) -> list[str]:
+def _emit_subtype_lines(
+    pkt: Packet, fc_name: str, target: str = TARGET, hazards: Hazards | None = None
+) -> list[str]:
     """Emit one COMMAND packet per dispatched function code.
 
     Each has the parent's header, FUNCCODE fixed to that code, and that code's payload.
@@ -205,6 +248,10 @@ def _emit_subtype_lines(pkt: Packet, fc_name: str, target: str = TARGET) -> list
         f'COMMAND {target} {name} BIG_ENDIAN "{pkt.description} - {fc_name}"',
         f'  APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 {pkt.msgid} "{mid_note}"',
     ]
+    reason = hazards.packet(name) if hazards is not None else None
+    if reason is not None:
+        lines.insert(1, f'  HAZARDOUS "{reason}"')
+    risky_params = _param_hazards(hazards, name)
     seen = {"PKTID", "FUNCCODE"}
     for item in pkt.items[3:]:
         leaf_name = item.name.rsplit(".", 1)[-1]
@@ -218,31 +265,35 @@ def _emit_subtype_lines(pkt: Packet, fc_name: str, target: str = TARGET) -> list
             emitted.insert(1, "      DEFAULT_VALUE 1")  # unsegmented
         lines.extend(emitted)
     for item in leaves:
-        lines.extend(_emit_item(item, seen, True))
+        lines.extend(_emit_item(item, seen, True, None, risky_params))
     return lines
 
 
 def emit_cosmos(
-    packets: list[Packet], target: str = TARGET, colors: StateColors | None = None
+    packets: list[Packet],
+    target: str = TARGET,
+    colors: StateColors | None = None,
+    hazards: Hazards | None = None,
 ) -> tuple[str, str]:
     """Return (cmd_defs_text, tlm_defs_text); target is the COSMOS target name.
 
     Only the target name and file names differ between vehicles. State colours
-    default to registry/limits.toml.
+    default to registry/limits.toml, hazardous commands to registry/commands.toml.
     """
     colors = state_colors() if colors is None else colors
+    hazards = registry_hazards() if hazards is None else hazards
     header = (
         f"# AUTO-GENERATED by codegen/eds2cosmos from cFS EDS "
         f"content {content_digest(_def_digest_view(p) for p in packets)} - DO NOT EDIT\n"
     )
     cmd_chunks, tlm_chunks = [header], [header]
     for pkt in sorted(packets, key=lambda p: (p.target_app, p.name)):
-        lines = _emit_packet_lines(pkt, target, colors)
+        lines = _emit_packet_lines(pkt, target, colors, hazards)
         (cmd_chunks if pkt.direction == "cmd" else tlm_chunks).append("\n".join(lines))
         if pkt.direction == "cmd":
             for fc_name in sorted(pkt.subtype_payloads):
                 if pkt.subtype_payloads[fc_name]:
-                    cmd_chunks.append("\n".join(_emit_subtype_lines(pkt, fc_name, target)))
+                    cmd_chunks.append("\n".join(_emit_subtype_lines(pkt, fc_name, target, hazards)))
     return "\n\n".join(cmd_chunks) + "\n", "\n\n".join(tlm_chunks) + "\n"
 
 
