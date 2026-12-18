@@ -707,10 +707,7 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
           {{ v.label }}
         </button>
       </div>
-      <div class="clock mono" aria-live="off">
-        <span>{{ elapsed }}</span>
-        <span v-if="calendar" class="faint">{{ calendar }}</span>
-      </div>
+      <div v-if="calendar" class="clock mono" aria-live="off" title="The date and time shown">{{ calendar }}</div>
       <button
         v-if="hasSamples && !planeView"
         class="btn btn-ghost btn-icon"
@@ -968,7 +965,13 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
           :title="`The view shows the recorded track: ${resolution}`"
           @input="scrub"
         />
-        <span class="mono span faint">{{ formatElapsed(end) }}</span>
+        <span
+          class="mono times"
+          aria-live="off"
+          :title="live ? 'The time shown / the newest recorded step' : 'The time shown / the end of the recording'"
+        >
+          {{ elapsed }}<span class="faint total"> / {{ formatElapsed(end) }}</span>
+        </span>
         <span v-if="waiting" class="faint loading-rows"><LoaderCircle class="spin" />Loading recorded steps…</span>
         <span v-else-if="!live" class="faint resolution" :title="`The view shows the recorded track: ${resolution}`">{{ resolution }}</span>
         <template v-if="live">
@@ -1125,6 +1128,7 @@ h1 {
   align-items: flex-end;
   font-size: 12px;
   line-height: 1.3;
+  color: var(--text-muted);
 }
 .state {
   top: 50%;
@@ -1381,8 +1385,9 @@ h1 {
   min-width: 60px;
   accent-color: var(--accent);
 }
-.span {
-  font-size: 11.5px;
+.times {
+  font-size: 12px;
+  white-space: nowrap;
 }
 .resolution,
 .loading-rows {
@@ -1439,7 +1444,7 @@ h1 {
   gap: 6px;
 }
 @media (max-width: 760px) {
-  .clock .faint {
+  .clock {
     display: none;
   }
   .heading h1 {
@@ -1468,7 +1473,7 @@ h1 {
   .ric-panel {
     display: none;
   }
-  .span {
+  .total {
     display: none;
   }
 }
