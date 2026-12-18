@@ -79,6 +79,14 @@ class ContactBody(BaseModel):
     note: str = ""
 
 
+class CrosslinkBody(BaseModel):
+    """Set a crosslink's mode at the next tick; ``enforce`` follows range and line of sight."""
+
+    link: str
+    state: Literal["enforce", "force-link", "outage"]
+    note: str = ""
+
+
 class DelayBody(BaseModel):
     """Override a spacecraft's one-way link delay: a fixed delay, a light-time scale, or neither.
 
@@ -277,6 +285,12 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
     async def contact(run_id: str, body: ContactBody) -> dict[str, Any]:
         names = await runs.contact(run_id, body.vehicle, body.state, body.note)
         return {"vehicles": names, "state": body.state}
+
+    @app.post("/api/runs/{run_id}/crosslink")
+    async def crosslink(run_id: str, body: CrosslinkBody) -> dict[str, Any]:
+        command = {"kind": "crosslink", "link": body.link, "mode": body.state, "note": body.note}
+        reply = await runs.inject(run_id, command)
+        return {"link": reply.get("link", body.link), "state": body.state}
 
     @app.post("/api/runs/{run_id}/delay")
     async def delay(run_id: str, body: DelayBody) -> dict[str, Any]:

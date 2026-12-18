@@ -1,0 +1,599 @@
+# lesson_crosslink_relay: the deputy's telemetry reaches the ground only through the chief.
+#
+# The pair_ops formation, with the deputy's ground link in outage for the whole run. The
+# deputy sends FCS_HK_TLM and OBC_HK_TLM over the isl crosslink ([crosslink.isl]); the
+# chief's SBN publishes them as RELAY_DEPUTY_FCS_HK_TLM and RELAY_DEPUTY_OBC_HK_TLM, and
+# its downlink carries them to SAT_CHIEF in COSMOS. TRUTH_DEPUTY CROSSLINK_STATE_TLM shows
+# the link: up or down, range, light time and packets passed or dropped. At t=120 s the
+# instructor puts the crosslink in outage for 60 s; the relayed packets stop and resume.
+#
+#   uv run python -m control run lesson_crosslink_relay
+
+# [[events]], [[objectives]] and [crosslink] belong to orrery; bskforge skips them.
+external_sections = ["events", "objectives", "crosslink"]
+
+[simulation]
+name = "lesson: crosslink relay"
+duration = 240.0
+
+[simulation.dt]
+dynamics = 0.1
+# FSW tick for the whole world; every vehicle's frames and acks use it.
+fsw = 1.0
+
+[world]
+central_body = "earth"
+# The kernels place the Sun, Moon and Earth's rotation. At this epoch the Sun is
+# 0.478 deg off inertial +X, so the +X solar array is sunlit and GEO over hq at
+# local noon stays out of eclipse; another date breaks both.
+epoch = "2026-03-20 12:00:00.0 TDB"
+
+[world.spice]
+enabled = true
+
+[world.sun]
+# The kernels' Sun position at the epoch.
+position = [1.489772e11, -1.139155e9, -4.944177e8]
+
+[[world.gravities]]
+name = "earth"
+central = true
+
+[[world.gravities]]
+name = "moon"
+
+[[world.gravities]]
+name = "sun"
+
+[environment]
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+# --- ground station -----------------------------------------------------------
+# The spacecraft sit along hq's inertial direction at the epoch on a GEO orbit,
+# so hq stays in view for the whole run. X-band link; the measured CNR is about
+# 16 dB, and the 12 dB floor leaves ~4 dB of margin.
+[[ground_station]]
+name = "hq"
+lat = 0.0
+long = 0.0
+elevation = 0.0
+min_elevation = 5.0
+
+[ground_station.antenna]
+frequency = 8.4e9             # X-band
+directivity_db = 40.0
+tx_power = 20.0
+
+# --- vehicle 0: chief (port block 0) ------------------------------------
+
+[[spacecraft]]
+name = "chief"
+ground_stations = ["hq"]    # link budget and contact state for this vehicle
+
+[spacecraft.viz]
+model_key = "chief"         # docker/render-assets/chief.obj, 2.0 m across
+
+[spacecraft.hub]
+mass = 300.0
+
+[spacecraft.hub.inertia]
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+# GEO over hq, derived from the epoch: radius 42 164 169.6 m along the site's
+# inertial direction (2.676 deg off +X from Earth's rotation), in the true-of-date
+# equator (0.146 deg off J2000; using J2000 drifts 107 km off the site within an
+# hour). |v| = 3074.6601 m/s, circular.
+position = [42118052.7290, -1968580.2074, -107351.4724]
+velocity = [143.550742, 3071.307181, -0.342880]
+
+[spacecraft.attitude.initial]
+# Pointing from t = 0: body -Z along the line of sight to deputy, rolled so
+# body +X faces the Sun (keeps css1 and the solar array lit). Zero initial rate.
+sigma_BN = [-0.41413710, 0.00898556, 0.01036028]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+# Power model. The +X array faces the Sun for the whole run. Read-only: the
+# trajectory digests must be the same with or without this section.
+[spacecraft.power]
+[spacecraft.power.battery]
+capacity_ws = 1800000.0                 # J (500 W-h)
+initial_fraction = 0.6
+
+[spacecraft.power.array]
+nHat_B = [1.0, 0.0, 0.0]                # sunward, as above
+area_m2 = 2.0
+efficiency = 0.28
+
+[spacecraft.power.loads]
+housekeeping_w = 60.0                   # avionics, heaters, radio standby
+wheels = true                           # include reaction wheel power
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+
+# GNSS receiver (SimpleNav). Without it the NavState stream is absent.
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+
+# Downlink from the spacecraft antenna to hq. The world computes link margin and
+# contact state; the threshold is not sent to the spacecraft.
+[[spacecraft.link]]
+station = "hq"
+min_cnr_db = 12.0
+
+[spacecraft.link.antenna]
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# Onboard attitude control: these sections give the wheels to the pointing
+# controller (one controller per effector, sim/forge_scenario/effectors.py).
+# FCS_SET_POINTING chooses the mode; ids follow this order, and the first three
+# match lesson_wheel_failure's so one procedure serves both.
+[spacecraft.fsw]
+default_mode = "track_deputy"
+
+[[spacecraft.fsw.modes]]
+name = "sun_safe"
+
+[spacecraft.fsw.modes.guidance]
+type = "sunSafePoint"
+sun_axis_B = [1.0, 0.0, 0.0]
+
+[[spacecraft.fsw.modes]]
+name = "inertial_hold"
+
+[spacecraft.fsw.modes.guidance]
+type = "inertial3D"
+sigma_R0N = [0.0, 0.0, 0.0]
+
+[[spacecraft.fsw.modes]]
+name = "nadir"
+
+[spacecraft.fsw.modes.guidance]
+type = "hillPoint"
+
+# Closed-loop pointing: reads both vehicles' navigation every tick.
+[[spacecraft.fsw.modes]]
+name = "track_deputy"
+
+[spacecraft.fsw.modes.guidance]
+type = "vehiclePoint"
+target = "deputy"
+point_axis_B = [0.0, 0.0, -1.0]    # camera axis: the frame centre is [BN] * z_hat
+scan_axis_B = [0.0, 1.0, 0.0]
+
+[spacecraft.fsw.estimator]
+type = "simpleNav"
+
+[spacecraft.fsw.control]
+type = "mrpFeedback"
+k = 3.5
+p = 30.0
+
+[spacecraft.fsw.allocation]
+type = "rwMotorTorque"
+
+# --- vehicle 1: deputy (port block 1: telemetry 5052/5053, link 5600/5601, truth 5152) -
+# Same design as chief, 110 m ahead on the same orbit, station-keeping at 100 m
+# and pointing back at chief.
+
+[[spacecraft]]
+name = "deputy"
+ground_stations = ["hq"]
+
+[spacecraft.viz]
+model_key = "deputy"        # docker/render-assets/deputy.obj
+
+[spacecraft.hub]
+mass = 300.0
+
+[spacecraft.hub.inertia]
+ixx = 750.0
+iyy = 620.0
+izz = 540.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+# chief's state rotated about the spin axis by 110 / 42164169.6 rad: a pure
+# along-track offset at the same |r|. The station-keeping point is 100 m, so
+# deputy starts 10 m out and must thrust back.
+position = [42118057.8646, -1968470.3274, -107351.4836]
+velocity = [143.542730, 3071.307555, -0.342861]
+
+[spacecraft.attitude.initial]
+# Pointing: body -Z along the line of sight back to chief, same Sun-facing roll.
+sigma_BN = [0.41415704, -0.01036042, 0.00898568]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+# Same power model as chief; the roll keeps body +X sunward here too.
+[spacecraft.power]
+[spacecraft.power.battery]
+capacity_ws = 1800000.0
+initial_fraction = 0.6
+
+[spacecraft.power.array]
+nHat_B = [1.0, 0.0, 0.0]
+area_m2 = 2.0
+efficiency = 0.28
+
+[spacecraft.power.loads]
+housekeeping_w = 60.0
+wheels = true
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1e-8, 1e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css3"
+boresight_B = [0.0, 1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css4"
+boresight_B = [0.0, -1.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+
+# GNSS receiver (SimpleNav). Without it the NavState stream is absent.
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+
+[[spacecraft.link]]
+station = "hq"
+min_cnr_db = 12.0
+
+[spacecraft.link.antenna]
+frequency = 8.4e9
+tx_power = 100.0
+directivity_db = 30.0
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# Station-keeping: hold a point in chief's Hill frame using thruster pulses
+# metered against the fuel tank.
+[spacecraft.fsw.estimator]
+type = "simpleNav"
+
+[spacecraft.fsw.guidance]
+# Closed-loop pointing back at chief.
+type = "vehiclePoint"
+target = "chief"
+point_axis_B = [0.0, 0.0, -1.0]
+scan_axis_B = [0.0, 1.0, 0.0]
+
+[spacecraft.fsw.control]
+type = "mrpFeedback"
+k = 3.5
+p = 30.0
+
+[spacecraft.fsw.allocation]
+type = "rwMotorTorque"
+
+[spacecraft.fsw.translation]
+# Hold 100 m along-track in chief's Hill frame. authority = "pulses" allocates
+# force as non-negative thruster firings, so an infeasible demand appears as a
+# gap between demanded and delivered force.
+#
+# Gains are sized to the 240 s run: k = 9.0e-4 (sqrt(k) is the loop rate)
+# converges within the run on ~0.064 kg of propellant; p = 6.0e-2 damps it.
+type = "hillFrameRelative"
+target = "chief"
+hold_H = [0.0, 100.0, 0.0]
+k = 9.0e-4
+p = 6.0e-2
+period = 10.0
+inner_m = 0.5
+outer_m = 1.0
+authority = "pulses"
+
+[[spacecraft.effectors]]
+type = "thrusters"
+
+[spacecraft.effectors.fuel_tank]
+fuel_mass = 2.0
+radius_m = 0.2
+
+# Thrusters on all three axes in both directions, 0.5 N each; smaller thrusters
+# cannot close the offset within the 240 s run.
+[[spacecraft.effectors.thrusters]]
+model = "Blank_Thruster"
+max_thrust = 0.5
+min_on_time = 0.02
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors.thrusters]]
+model = "Blank_Thruster"
+max_thrust = 0.5
+min_on_time = 0.02
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors.thrusters]]
+model = "Blank_Thruster"
+max_thrust = 0.5
+min_on_time = 0.02
+direction_B = [0.0, 1.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors.thrusters]]
+model = "Blank_Thruster"
+max_thrust = 0.5
+min_on_time = 0.02
+direction_B = [0.0, -1.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors.thrusters]]
+model = "Blank_Thruster"
+max_thrust = 0.5
+min_on_time = 0.02
+direction_B = [0.0, 0.0, 1.0]
+position_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors.thrusters]]
+model = "Blank_Thruster"
+max_thrust = 0.5
+min_on_time = 0.02
+direction_B = [0.0, 0.0, -1.0]
+position_B = [0.0, 0.0, 0.0]
+
+# --- rendered cameras -----------------------------------------------------------
+# Required for rendered cameras.
+[visualization]
+enabled = true
+live_stream = false
+broadcast_stream = false
+no_display = true
+
+# Each spacecraft films the other (0.05 rad, 512 px). Check frame content against
+# the black-sky floor, not brightness: on the night side the target is ~72/255.
+[[camera]]
+parent = "chief"
+camera_id = 1
+render_rate = 2.0
+resolution = [512, 512]
+field_of_view = 0.05
+sky_box = "black"
+record_mode = "snap"           # record only on CAM_CMD SnapCmd; excludes record_rate
+
+[[camera]]
+parent = "deputy"
+camera_id = 2                      # unique across the world
+render_rate = 2.0
+resolution = [512, 512]
+field_of_view = 0.05
+sky_box = "black"
+record_mode = "snap"
+
+# Onboard store per camera. Night-side frames are 50-180 KB, a few MB per run.
+[[store]]
+parent = "chief"
+payload = "cam"
+capacity_bytes = 33554432    # 32 MiB
+capacity_files = 256
+
+[[store]]
+parent = "deputy"
+payload = "cam"
+capacity_bytes = 33554432
+capacity_files = 256
+
+# deputy's state relative to chief in chief's Hill frame, used by station-keeping
+# and the ground.
+[[formations]]
+name = "stare"
+members = ["chief", "deputy"]
+relative_to = "chief"
+barycenter = false
+
+# --- crosslink ---------------------------------------------------------------------------
+
+[[comm_links]]
+type = "crosslink"
+name = "isl"
+transmitter = "deputy"
+receiver = "chief"
+
+[crosslink.isl]
+relay = ["FCS_HK_TLM", "OBC_HK_TLM"]
+max_range_km = 50.0
+
+# --- timeline ------------------------------------------------------------------------------
+
+[[events]]
+id = "deputy-ground-out"
+at = 0.0
+
+[events.action]
+kind = "link"
+vehicle = "deputy"
+mode = "outage"
+note = "the deputy has no ground contact: its telemetry comes through the chief"
+
+[[events]]
+id = "crosslink-out"
+at = 120.0
+
+[events.action]
+kind = "crosslink"
+link = "isl"
+mode = "outage"
+note = "crosslink outage"
+
+[[events]]
+id = "crosslink-back"
+at = 180.0
+
+[events.action]
+kind = "crosslink"
+link = "isl"
+mode = "enforce"
+note = "crosslink restored"
+
+# --- objectives ----------------------------------------------------------------------------
+
+[[objectives]]
+id = "relay-flows"
+description = "The deputy's housekeeping crosses the crosslink before the outage"
+kind = "relay"
+vehicle = "chief"
+link = "isl"
+from_s = 60.0
+until_s = 120.0
+at_least = 40
+required = true
+
+[[objectives]]
+id = "outage-stops-relay"
+description = "No relayed packet crosses during the crosslink outage"
+kind = "relay"
+vehicle = "chief"
+link = "isl"
+after_event = "crosslink-out"
+until_s = 180.0
+at_most = 0
+required = true
+
+[[objectives]]
+id = "relay-resumes"
+description = "The relay resumes once the crosslink is restored"
+kind = "relay"
+vehicle = "chief"
+link = "isl"
+after_event = "crosslink-back"
+at_least = 40
+required = true

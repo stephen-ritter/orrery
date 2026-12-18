@@ -14,6 +14,7 @@ from codegen.eds2cosmos import (
     TRUTH_CONTAINER,
     TRUTH_LINK_CONTAINER,
     TRUTH_PKG,
+    TRUTH_XLINK_CONTAINER,
     _cfs_sha,
     build_eds,
     emit_c_table,
@@ -94,6 +95,7 @@ def test_truth_defs_are_their_own_golden(eds: Eds) -> None:
             target=target,
             contact_items=eds.leaf(TRUTH_CONTACT_CONTAINER, TRUTH_PKG),
             link_items=eds.leaf(TRUTH_LINK_CONTAINER, TRUTH_PKG),
+            xlink_items=eds.leaf(TRUTH_XLINK_CONTAINER, TRUTH_PKG),
         )
         on_disk = {path.name: path.read_text(encoding="utf-8") for path in _defs(target)}
         assert f"{target.lower()}_cmd_def.txt" not in on_disk, "the truth side has no cmd def"

@@ -47,6 +47,7 @@ KERNELS_BODIES = {
     "lunar_speed.toml": ["earth", "moon", "sun"],
     "thermal_probe.toml": ["earth", "moon", "sun"],
     "pair_ops.toml": ["earth", "moon", "sun"],
+    "lesson_crosslink_relay.toml": ["earth", "moon", "sun"],
     "sat_train.toml": ["earth", "moon", "sun"],
     "lesson_detumble.toml": ["earth", "sun"],
     "lesson_power.toml": ["earth", "sun"],

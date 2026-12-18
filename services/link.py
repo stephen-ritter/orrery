@@ -40,6 +40,7 @@ log = logging.getLogger("orrery.link")
 VEHICLE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 HOST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*$")
 EMULATOR = (sys.executable, "-m", "sim.link_emulator")
+ROUTER = (sys.executable, "-m", "sim.crosslink_router")
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,19 @@ class Settings:
         )
 
 
+def _crosslink(item: object, hosts: dict[int, str]) -> str:
+    """Return the router's ``--link`` argument for one ``crosslinks`` entry of a start body."""
+    if not isinstance(item, dict) or not VEHICLE.match(str(item.get("name", ""))):
+        raise HttpError(HTTPStatus.BAD_REQUEST, "each crosslink needs a name")
+    try:
+        index, tx, rx = int(item["index"]), int(item["tx"]), int(item["rx"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HttpError(HTTPStatus.BAD_REQUEST, "each crosslink needs index, tx and rx") from exc
+    if tx not in hosts or rx not in hosts:
+        raise HttpError(HTTPStatus.BAD_REQUEST, f"crosslink {item['name']} names no vehicle")
+    return f"--link={index}:{item['name']}:{tx}:{hosts[tx]}:{rx}:{hosts[rx]}"
+
+
 class Links:
     """The emulators of the current run."""
 
@@ -69,6 +83,7 @@ class Links:
         self.root = settings.work / "run"
         self.stem = ""
         self.emulators: dict[str, Process] = {}
+        self.router: Process | None = None
         self.lock = threading.Lock()
 
     def describe(self) -> dict[str, Any]:
@@ -77,7 +92,14 @@ class Links:
             "stem": self.stem,
             "running": any(p.running for p in self.emulators.values()),
             "links": {name: proc.describe() for name, proc in self.emulators.items()},
+            "crosslinks": self.router.describe() if self.router is not None else None,
         }
+
+    def _stop_all(self) -> None:
+        procs = list(self.emulators.values())
+        if self.router is not None:
+            procs.append(self.router)
+        stop_all(procs, 5)
 
     def start(self, body: dict[str, Any]) -> dict[str, Any]:
         """Start one emulator per spacecraft in ``body``, replacing any earlier run."""
@@ -94,8 +116,11 @@ class Links:
             if not HOST.match(radio):
                 raise HttpError(HTTPStatus.BAD_REQUEST, f"'{radio}' is not a radio host")
             vehicles.append((str(item["name"]), int(item.get("instance", 0)), radio))
+        hosts = {instance: radio for _, instance, radio in vehicles}
+        crosslinks = [_crosslink(item, hosts) for item in body.get("crosslinks") or []]
         with self.lock:
-            stop_all(self.emulators.values(), 5)
+            self._stop_all()
+            self.router = None
             shutil.rmtree(self.root, ignore_errors=True)
             self.root.mkdir(parents=True)
             self.stem = stem
@@ -123,7 +148,18 @@ class Links:
                 )
                 proc.start()
                 self.emulators[name] = proc
-            log.info("link: %s with %d spacecraft", stem, len(vehicles))
+            if crosslinks:
+                self.router = Process(
+                    "crosslink",
+                    [*ROUTER, "--world-host", world_host, *crosslinks],
+                    cwd=Path.cwd(),
+                    env=env,
+                    log_path=self.root / "crosslink.log",
+                )
+                self.router.start()
+            log.info(
+                "link: %s with %d spacecraft, %d crosslinks", stem, len(vehicles), len(crosslinks)
+            )
             return self.describe()
 
     def archive(self, vehicle: str) -> Path:
@@ -142,9 +178,9 @@ class Links:
         return buffer.getvalue()
 
     def stop(self) -> dict[str, Any]:
-        """Stop every emulator."""
+        """Stop every emulator and the crosslink router."""
         with self.lock:
-            stop_all(self.emulators.values(), 5)
+            self._stop_all()
         return self.describe()
 
 
@@ -168,6 +204,10 @@ def build_server(links: Links) -> Server:
     @server.route("POST", "/run/stop")
     def stop(_: Request) -> Reply:
         return Reply(json=links.stop())
+
+    @server.route("GET", "/crosslinks/log")
+    def crosslink_log(request: Request) -> Reply:
+        return lines_reply(links.router, request.query.get("since"))
 
     @server.route("GET", "/run/(?P<vehicle>[a-z0-9][a-z0-9_-]*)/log")
     def link_log(request: Request) -> Reply:

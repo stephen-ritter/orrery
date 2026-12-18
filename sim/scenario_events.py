@@ -31,7 +31,7 @@ from sim.faults import Catalogue, check_command
 #: The scenario section this module owns.
 SECTION = "events"
 #: Every scenario section orrery owns; bskforge never sees them.
-ORRERY_SECTIONS = (SECTION, "objectives", "fault_protection", "pdu")
+ORRERY_SECTIONS = (SECTION, "objectives", "fault_protection", "pdu", "crosslink")
 #: An event or objective id: lowercase letters, digits, ``_`` and ``-``.
 ID_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
 
@@ -92,6 +92,22 @@ class LinkAction(_Strict):
     kind: Literal["link"] = "link"
     vehicle: str = "all"
     mode: Literal["enforce", "force-link", "outage", "uplink-loss", "downlink-loss"]
+    note: str = ""
+
+
+class CrosslinkAction(_Strict):
+    """Set a crosslink's mode: ``kind = "crosslink"``.
+
+    Attributes:
+        link: The ``[crosslink.<name>]`` link.
+        mode: ``enforce`` follows range and line of sight; ``outage`` and ``force-link``
+            override them.
+        note: Text logged with the change.
+    """
+
+    kind: Literal["crosslink"] = "crosslink"
+    link: str
+    mode: Literal["enforce", "force-link", "outage"]
     note: str = ""
 
 
@@ -191,6 +207,7 @@ EventAction = Annotated[
     FaultAction
     | ClearAction
     | LinkAction
+    | CrosslinkAction
     | DelayAction
     | ResyncAction
     | NoteAction

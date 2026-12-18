@@ -98,7 +98,20 @@ def test_union_records_obey_the_startup_grammar() -> None:
 
 
 #: Apps a scenario section or part wakes: none of chief.toml's or the pair's.
-OPTIONAL_APPS = ("cam", "lc", "eps", "thermal", "ds", "fm", "hk", "payload", "mm", "md", "cs")
+OPTIONAL_APPS = (
+    "cam",
+    "lc",
+    "eps",
+    "thermal",
+    "ds",
+    "fm",
+    "hk",
+    "payload",
+    "mm",
+    "md",
+    "cs",
+    "sbn",
+)
 
 
 @pytest.mark.parametrize(
@@ -118,8 +131,8 @@ def test_the_camera_authority_wakes_with_the_camera(
     """The cam app starts only when the scenario declares a camera for the vehicle.
 
     Otherwise the table equals the all-parts table without cam, lc (no fault protection),
-    eps and thermal (no PDU), ds, fm and hk (no recorder), payload, and mm, md and cs (no
-    memory section).
+    eps and thermal (no PDU), ds, fm and hk (no recorder), payload, mm, md and cs (no
+    memory section), and sbn (no crosslink).
     """
     apps, parts = load_apps(), load_registry()
     table = _tokens(startup_table(apps, parts, SCENARIOS / scenario, vehicle))

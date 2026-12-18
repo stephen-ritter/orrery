@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 #: Link modes the link emulator applies (``sim.link_emulator.MODES``).
 LINK_MODES = ("enforce", "force-link", "outage", "uplink-loss", "downlink-loss")
+#: Instructor modes of a crosslink (sim/crosslinks.MODES).
+CROSSLINK_MODES = ("enforce", "force-link", "outage")
 
 #: bskforge sensor type to component kind.
 SENSOR_KINDS = {
@@ -118,6 +120,7 @@ KINDS = (
     "fault",
     "clear",
     "link",
+    "crosslink",
     "delay",
     "resync",
     "note",
@@ -377,6 +380,20 @@ def check_link(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
     return {"kind": "link", "vehicle": vehicle, "mode": mode, "note": note}
 
 
+def check_crosslink(command: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a ``crosslink`` command in canonical form; the world checks the link's name."""
+    link = command.get("link")
+    if not isinstance(link, str) or not link:
+        raise ValueError("a crosslink command names its [crosslink.<name>] link")
+    mode = command.get("mode")
+    if mode not in CROSSLINK_MODES:
+        raise ValueError(f"crosslink mode is one of {', '.join(CROSSLINK_MODES)}, not {mode!r}")
+    note = command.get("note", "")
+    if not isinstance(note, str):
+        raise ValueError("a crosslink note is text")
+    return {"kind": "crosslink", "link": link, "mode": mode, "note": note}
+
+
 def check_delay(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
     """Return a ``delay`` command in canonical form: a fixed delay, a scale, or neither.
 
@@ -468,6 +485,8 @@ def check_command(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any
         return check_clear(command, found)
     if kind == "link":
         return check_link(command, found)
+    if kind == "crosslink":
+        return check_crosslink(command)
     if kind == "delay":
         return check_delay(command, found)
     if kind == "resync":

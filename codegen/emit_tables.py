@@ -36,6 +36,8 @@ from pydantic import ValidationError
 from codegen.eds_model import Leaf, Packet
 from codegen.emit_startup import AppRow, StartupTableError, load_apps, select_apps
 from sim import fault_protection as fp
+from sim.crosslinks import CrosslinkError, Link, processor_id, vehicle_links
+from sim.fleet import ports
 from sim.fsw_tables import TABLES, TableError, Values, scenario_defaults
 from sim.light_time import CfdpTimers, cfdp_timers, max_round_trip_s
 from sim.memory import Memory, MemorySectionError, vehicle_memory
@@ -47,6 +49,8 @@ from sim.recorder import Recorder, RecorderError, filters, vehicle_recorder
 from sim.scenario_events import load_config
 
 REPO = Path(__file__).resolve().parents[1]
+#: cFE spacecraft id every vehicle boots with (targets.cmake SPACECRAFT_ID).
+SPACECRAFT_ID = 0x42
 OUT = REPO / "cfs_mission" / "mission" / "orrery_defs" / "inc" / "orrery_tables.h"
 
 SCHEDULE = REPO / "registry" / "schedule.toml"
@@ -496,6 +500,38 @@ def render_checksums(memory: Memory | None) -> list[str]:
     return lines
 
 
+def render_crosslinks(vehicle: str | None, crosslinks: Sequence[Link]) -> list[str]:
+    """SBN's peer rows and the relay filter's rows for one vehicle's crosslinks."""
+    lines = [
+        "/* SBN peers ([crosslink.<name>]): this vehicle's row holds the address its net",
+        " * listens on; relay rows say which packets cross each link and as which id. */",
+        f"#define ORRERY_SBN_SPACECRAFT_ID {SPACECRAFT_ID:#x}",
+    ]
+    instances: dict[str, int] = {}
+    rows: list[str] = []
+    for link in crosslinks:
+        instances[link.transmitter] = link.tx_instance
+        instances[link.receiver] = link.rx_instance
+        sending = vehicle == link.transmitter
+        peer = processor_id(link.rx_instance if sending else link.tx_instance)
+        for relay in link.relays:
+            to = relay.relay_mid
+            rows.append(
+                f"    {{{peer}u, {relay.source_mid:#06x}u, {to:#06x}u, {str(sending).lower()}}}, \\"
+            )
+    peers = []
+    for name, instance in sorted(instances.items(), key=lambda item: item[1]):
+        port = ports(instance).radio_xlink if name == vehicle else 0
+        peers.append(f'    ORRERY_SBN_PEER({processor_id(instance)}u, "0.0.0.0:{port}"), \\')
+    lines += [f"#define ORRERY_SBN_PEER_COUNT {len(peers)}u", "#define ORRERY_SBN_PEERS \\"]
+    lines += peers or ["    {0}, \\"]
+    lines.append("")
+    lines += [f"#define ORRERY_XLINK_ROWS_COUNT {len(rows)}u", "#define ORRERY_XLINK_ROWS \\"]
+    lines += rows or ["    {0}, \\"]
+    lines.append("")
+    return lines
+
+
 def render_cfdp(timers: CfdpTimers) -> list[str]:
     """CF's class 2 timers and limits, grown with the link's round trip (``sim/light_time``)."""
     return [
@@ -523,6 +559,8 @@ def render(
     cfdp: CfdpTimers | None = None,
     monitored: Sequence[AppRow] = (),
     memory: Memory | None = None,
+    vehicle: str | None = None,
+    crosslinks: Sequence[Link] = (),
 ) -> str:
     """The header: tables, modes, geometry, PDU, protection, schedule, recorder, payload, HS, CS."""
     lines = [
@@ -551,6 +589,7 @@ def render(
     lines += render_cfdp(cfdp or cfdp_timers(0.0))
     lines += render_health_safety(monitored)
     lines += render_checksums(memory)
+    lines += render_crosslinks(vehicle, crosslinks)
     lines.append("#endif /* ORRERY_TABLES_H */")
     return "\n".join(lines) + "\n"
 
@@ -569,7 +608,9 @@ def vehicle_header(scenario: Path, vehicle: str) -> str:
         recorder = vehicle_recorder(doc, vehicle)
         payload = vehicle_payload(doc, vehicle)
         memory = vehicle_memory(doc, vehicle)
+        crosslinks = vehicle_links(doc, vehicle)
     except (
+        CrosslinkError,
         MemorySectionError,
         PduError,
         RecorderError,
@@ -598,6 +639,8 @@ def vehicle_header(scenario: Path, vehicle: str) -> str:
         cfdp_timers(max_round_trip_s(config, vehicle)),
         selected,
         memory,
+        vehicle,
+        crosslinks,
     )
 
 

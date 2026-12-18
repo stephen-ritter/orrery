@@ -88,8 +88,25 @@ static const RsMidEntry_t ORRERY_MID_TABLE[] = {
     {0x08EF, "BSK_LINK_PAYLOAD_STATE_TLM"},
     {0x08F0, "BSK_LINK_PAYLOAD_COMMAND_TLM"},
     {0x08F1, "BSK_LINK_MODULE_TELEMETRY_TLM"},
+    /* Crosslink relay slots: a receiver's SBN republishes relayed packets here. */
+    {0x0860, "XLINK_RELAY_00"},
+    {0x0861, "XLINK_RELAY_01"},
+    {0x0862, "XLINK_RELAY_02"},
+    {0x0863, "XLINK_RELAY_03"},
+    {0x0864, "XLINK_RELAY_04"},
+    {0x0865, "XLINK_RELAY_05"},
+    {0x0866, "XLINK_RELAY_06"},
+    {0x0867, "XLINK_RELAY_07"},
+    {0x0868, "XLINK_RELAY_08"},
+    {0x0869, "XLINK_RELAY_09"},
+    {0x086A, "XLINK_RELAY_10"},
+    {0x086B, "XLINK_RELAY_11"},
+    {0x086C, "XLINK_RELAY_12"},
+    {0x086D, "XLINK_RELAY_13"},
+    {0x086E, "XLINK_RELAY_14"},
+    {0x086F, "XLINK_RELAY_15"},
 };
 
-#define ORRERY_MID_COUNT 74
+#define ORRERY_MID_COUNT 90
 
 #endif /* RS_MID_TABLE_H */

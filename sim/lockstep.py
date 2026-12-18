@@ -73,6 +73,8 @@ TOPIC_PAYLOAD = b"PAYLOAD"
 TOPIC_TRUTH = b"TRUTH"
 # Ground-station access truth, on the truth socket; the gateway maps TRUTH=1, TRUTH_CONTACT=2.
 TOPIC_TRUTH_CONTACT = b"TRUTH_CONTACT"
+# Crosslink geometry, on the transmitter's truth socket for the link service.
+TOPIC_XLINK_GEOMETRY = b"XLINK_GEOMETRY"
 # Equipment manifest, sent every tick on the sensor socket; link control, not telemetry,
 # so its EDS container has no TopicId.
 TOPIC_EQUIPMENT = b"EQUIPMENT"
@@ -232,6 +234,8 @@ class LockstepChannel:
     kp: np.ndarray
     # Published every tick under TOPIC_TRUTH_CONTACT when set.
     truth_contact_provider: Callable[[], bytes] | None = None
+    # Crosslink geometry rows this vehicle transmits on, ahead of the link order each tick.
+    crosslink_provider: Callable[[], list[bytes]] | None = None
     # Topic -> provider, published in insertion order; a provider may return a list,
     # one payload per instance. Keys must be registry topics (see __post_init__).
     observers: dict[str, Callable[[], bytes | list[bytes]]] = field(default_factory=dict)
@@ -391,6 +395,8 @@ class LockstepDriver:
         self.link_resyncs = [0] * len(channels)
         # Each channel's instructor delay override: (scale, fixed seconds or -1).
         self.link_delays = [(1.0, -1.0)] * len(channels)
+        # Each crosslink's instructor mode, by name (sim/crosslinks.MODES).
+        self.crosslink_modes: dict[str, str] = {}
 
         self.frame = 0  # shared by every channel
         self._link_ready = False  # first-subscriber wait done
@@ -927,6 +933,9 @@ class LockstepDriver:
                 sensor_bytes = bytes(encode_sensor_frame(sim_time_s, _vec3(omega_meas), self.frame))
                 ch.sockets["sensor"].send_multipart([TOPIC_SENSOR, sensor_bytes])
                 ch.sockets["truth"].send_multipart([TOPIC_TRUTH, ch.truth_provider()])
+                if ch.crosslink_provider is not None:
+                    for row in ch.crosslink_provider():
+                        ch.sockets["truth"].send_multipart([TOPIC_XLINK_GEOMETRY, row])
                 # The link order goes ahead of the access row it applies to.
                 ch.sockets["truth"].send_multipart([TOPIC_LINK_ORDER, self._link_order(index)])
                 if ch.truth_contact_provider is not None:

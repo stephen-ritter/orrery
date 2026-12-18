@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from sim.flight_report import LINK_DIR, ONBOARD_DIR
+from sim.flight_report import CROSSLINK_LOG, LINK_DIR, ONBOARD_DIR
 from sim.module_telemetry import sampled_value
 from sim.objectives import (
     UNITS,
@@ -38,6 +38,7 @@ from sim.objectives import (
     Objective,
     PointedCollectionObjective,
     RecoverObjective,
+    RelayObjective,
     SafeModeObjective,
     load,
     vehicle_of,
@@ -60,6 +61,8 @@ _MISCOMPARE = re.compile(r"/CS \d+: Checksum Failure: (.+?), Expected")
 #: Any CS event: the vehicle runs CS.
 _CS = re.compile(r"/CS \d+: ")
 _EVS_TIME = re.compile(r"EVS Port\d+ \d{4}-(\d{3})-(\d\d):(\d\d):(\d\d(?:\.\d+)?) ")
+#: The crosslink router's line for each relayed packet it delivers (sim/crosslink_router.py).
+_RELAYED = re.compile(r"crosslink: ([a-z0-9_-]+): relay 0x[0-9A-F]{4} delivered at sim ([0-9.]+) s")
 _DELIVERED = re.compile(
     r"CFDP file delivered to the ground: transaction (\d+:\d+) \(sim ([0-9.]+) s\)"
     r"(?: (\S+) \()?"
@@ -77,6 +80,7 @@ class Evidence:
     event_index: dict[str, int] = field(default_factory=dict)
     onboard: dict[str, list[str]] = field(default_factory=dict)
     link: dict[str, list[str]] = field(default_factory=dict)
+    crosslink: list[str] | None = None
 
     @property
     def end_s(self) -> float | None:
@@ -117,6 +121,9 @@ def load_evidence(flight_dir: Path, vehicles: list[str], event_ids: list[str | N
             path = flight_dir / folder / f"{name}.log"
             if path.is_file():
                 into[name] = path.read_text("utf-8", errors="replace").splitlines()
+    crosslink = flight_dir / LINK_DIR / f"{CROSSLINK_LOG}.log"
+    if crosslink.is_file():
+        evidence.crosslink = crosslink.read_text("utf-8", errors="replace").splitlines()
     return evidence
 
 
@@ -216,7 +223,8 @@ def _result(
 
 
 def _window(
-    objective: LimitObjective | HoldObjective | DutyObjective, evidence: Evidence
+    objective: LimitObjective | HoldObjective | DutyObjective | RelayObjective,
+    evidence: Evidence,
 ) -> tuple[float, float] | str:
     """Return the objective's (start, end) from the start of the run, or why it has none."""
     end = evidence.end_s
@@ -697,6 +705,46 @@ def _checksum(objective: ChecksumObjective, vehicle: str, evidence: Evidence) ->
     )
 
 
+def _relay(objective: RelayObjective, vehicle: str, evidence: Evidence) -> dict[str, Any]:
+    bounds = [f">= {objective.at_least}"] if objective.at_least is not None else []
+    bounds += [f"<= {objective.at_most}"] if objective.at_most is not None else []
+    target = " and ".join(bounds)
+    if evidence.crosslink is None:
+        why = "the record has no crosslink log: the run carried no crosslink"
+        return _result(objective, vehicle, "no data", target=target, evidence=[why])
+    window = _window(objective, evidence)
+    if isinstance(window, str):
+        return _result(objective, vehicle, "no data", target=target, evidence=[window])
+    start, stop = window
+    times = [
+        t
+        for line in evidence.crosslink
+        if (match := _RELAYED.search(line)) is not None
+        and match.group(1) == objective.link
+        and start - 1e-9 <= (t := float(match.group(2)) - evidence.time_origin_s) <= stop + 1e-9
+    ]
+    low = objective.at_least is None or len(times) >= objective.at_least
+    high = objective.at_most is None or len(times) <= objective.at_most
+    if not high:
+        decided = times[objective.at_most or 0]
+    elif low and objective.at_least:
+        decided = times[objective.at_least - 1]
+    else:
+        decided = stop
+    return _result(
+        objective,
+        vehicle,
+        "met" if low and high else "missed",
+        measured=float(len(times)),
+        target=target,
+        decided_s=decided,
+        evidence=[
+            f"{len(times)} packets relayed over {objective.link} "
+            f"from t={_fmt(start)} s to t={_fmt(stop)} s"
+        ],
+    )
+
+
 _JUDGES: dict[type, Callable[[Any, str, Evidence], dict[str, Any]]] = {
     LimitObjective: _limit,
     HoldObjective: _hold,
@@ -709,6 +757,7 @@ _JUDGES: dict[type, Callable[[Any, str, Evidence], dict[str, Any]]] = {
     DutyObjective: _duty,
     PointedCollectionObjective: _pointed_collection,
     ChecksumObjective: _checksum,
+    RelayObjective: _relay,
 }
 
 

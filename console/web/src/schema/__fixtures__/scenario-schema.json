@@ -5810,6 +5810,46 @@
       "type": "object",
       "x-summary": "Clear a component's faults: ``kind = \"clear\"``."
     },
+    "CrosslinkAction": {
+      "additionalProperties": false,
+      "description": "Set a crosslink's mode: ``kind = \"crosslink\"``.\n\nAttributes:\n    link: The ``[crosslink.<name>]`` link.\n    mode: ``enforce`` follows range and line of sight; ``outage`` and ``force-link``\n        override them.\n    note: Text logged with the change.",
+      "properties": {
+        "kind": {
+          "const": "crosslink",
+          "default": "crosslink",
+          "title": "Kind",
+          "type": "string"
+        },
+        "link": {
+          "title": "Link",
+          "type": "string",
+          "x-doc": "The ``[crosslink.<name>]`` link."
+        },
+        "mode": {
+          "enum": [
+            "enforce",
+            "force-link",
+            "outage"
+          ],
+          "title": "Mode",
+          "type": "string",
+          "x-doc": "``enforce`` follows range and line of sight; ``outage`` and ``force-link`` override them."
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string",
+          "x-doc": "Text logged with the change."
+        }
+      },
+      "required": [
+        "link",
+        "mode"
+      ],
+      "title": "CrosslinkAction",
+      "type": "object",
+      "x-summary": "Set a crosslink's mode: ``kind = \"crosslink\"``."
+    },
     "DelayAction": {
       "additionalProperties": false,
       "description": "Override the one-way light-time delay: ``kind = \"delay\"``.\n\nAttributes:\n    vehicle: Spacecraft name, or ``all``.\n    fixed_s: A fixed one-way delay [s] in place of the light time.\n    scale: Light time multiplier; 0 turns the delay off. Neither field restores the\n        light time.",
@@ -6251,6 +6291,7 @@
           "discriminator": {
             "mapping": {
               "clear": "#/$defs/ClearAction",
+              "crosslink": "#/$defs/CrosslinkAction",
               "delay": "#/$defs/DelayAction",
               "fault": "#/$defs/FaultAction",
               "link": "#/$defs/LinkAction",
@@ -6272,6 +6313,9 @@
             },
             {
               "$ref": "#/$defs/LinkAction"
+            },
+            {
+              "$ref": "#/$defs/CrosslinkAction"
             },
             {
               "$ref": "#/$defs/DelayAction"
@@ -7424,6 +7468,132 @@
       "type": "object",
       "x-summary": "A quantity is back under a threshold soon enough after an event: ``kind = \"recover\"``."
     },
+    "RelayObjective": {
+      "additionalProperties": false,
+      "description": "Relayed packets cross a crosslink in a window: ``kind = \"relay\"``.\n\nCounts the relayed packets the link service delivers to the receiver of the\n``[crosslink.<link>]`` link.\n\nAttributes:\n    link: The crosslink's name.\n    at_least: Fewest packets that must cross in the window.\n    at_most: Most packets allowed to cross in the window, e.g. 0 during an outage.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "vehicle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vehicle"
+        },
+        "weight": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "after_event": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Event"
+        },
+        "from_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From S"
+        },
+        "until_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Until S"
+        },
+        "kind": {
+          "const": "relay",
+          "default": "relay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "link": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Link",
+          "type": "string",
+          "x-doc": "The crosslink's name."
+        },
+        "at_least": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Least",
+          "x-doc": "Fewest packets that must cross in the window."
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Most",
+          "x-doc": "Most packets allowed to cross in the window, e.g. 0 during an outage."
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "link"
+      ],
+      "title": "RelayObjective",
+      "type": "object",
+      "x-summary": "Relayed packets cross a crosslink in a window: ``kind = \"relay\"``."
+    },
     "SafeModeObjective": {
       "additionalProperties": false,
       "description": "The flight software enters safe mode no more often than allowed: ``kind = \"safe_mode\"``.\n\nAttributes:\n    at_most: Most safe-mode entries allowed.",
@@ -7621,6 +7791,7 @@
             "load_shed": "#/$defs/LoadShedObjective",
             "pointed_collection": "#/$defs/PointedCollectionObjective",
             "recover": "#/$defs/RecoverObjective",
+            "relay": "#/$defs/RelayObjective",
             "safe_mode": "#/$defs/SafeModeObjective"
           },
           "propertyName": "kind"
@@ -7658,6 +7829,9 @@
           },
           {
             "$ref": "#/$defs/ChecksumObjective"
+          },
+          {
+            "$ref": "#/$defs/RelayObjective"
           }
         ]
       },

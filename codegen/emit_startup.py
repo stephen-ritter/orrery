@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from sim.crosslinks import CrosslinkError, vehicle_links
 from sim.fault_protection import declared as fault_protection_declared
 from sim.fleet import scenario_vehicles
 from sim.memory import MemorySectionError, vehicle_memory
@@ -40,6 +41,8 @@ APPS_REGISTRY = REPO / "registry" / "apps.toml"
 # ES startup format delimiters: field, record and file end; refused inside fields.
 _ES_RESERVED = (",", ";", "!")
 _ES_CLASSES = ("CFE_APP", "CFE_TASK", "CFE_LIB", "CFE_DRIVER")
+#: Built for the vehicle but loaded by SBN from its configuration table, never by ES.
+SBN_MODULE = "SBN_MODULE"
 
 
 #: The registry's ``when`` values.
@@ -52,6 +55,7 @@ WHEN = (
     "recorder",
     "payload",
     "memory",
+    "crosslink",
 )
 #: The registry's ``health`` values: what HS does when the app stops running.
 HEALTH = ("none", "event", "restart", "processor_reset")
@@ -133,7 +137,7 @@ def load_apps(path: Path = APPS_REGISTRY, parts: list[Part] | None = None) -> li
                 f"app {row.name!r}: health {row.health!r} is not one of {HEALTH}"
             )
     for row in rows:
-        if row.class_name not in _ES_CLASSES:
+        if row.class_name not in (*_ES_CLASSES, SBN_MODULE):
             raise StartupTableError(
                 f"app {row.name!r}: class {row.class_name!r} is not one of {_ES_CLASSES}"
             )
@@ -200,7 +204,8 @@ def select_apps(
             recorder = vehicle_recorder(doc, vehicle)
             payload = vehicle_payload(doc, vehicle)
             memory = vehicle_memory(doc, vehicle)
-        except (PduError, RecorderError, PayloadError, MemorySectionError) as exc:
+            crosslinked = bool(vehicle_links(doc, vehicle))
+        except (PduError, RecorderError, PayloadError, MemorySectionError, CrosslinkError) as exc:
             raise StartupTableError(str(exc)) from exc
         conditions = {
             "fault_protection": protected,
@@ -209,6 +214,7 @@ def select_apps(
             "recorder": recorder is not None,
             "payload": payload is not None,
             "memory": memory is not None,
+            "crosslink": crosslinked,
         }
         selected = [
             row
@@ -232,6 +238,7 @@ def render_rows(selected: list[AppRow]) -> list[str]:
         f"{row.class_name}, {row.name}, {row.entry}, {row.short}, "
         f"{row.priority}, {row.stack}, {row.flags}, {row.load};"
         for row in selected
+        if row.class_name != SBN_MODULE
     ]
 
 

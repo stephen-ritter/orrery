@@ -25,6 +25,7 @@ from sim.faults import (
     RESETS,
     Catalogue,
     check_clear,
+    check_crosslink,
     check_delay,
     check_fault,
     check_link,
@@ -109,6 +110,9 @@ class Instructor:
                 body = bodies[self.index[event.when.vehicle]]
                 if self.measure(body.name, event.when.field) is None:
                     problems.append((i, f"{body.name} has no {event.when.field} to test"))
+            link = getattr(event.action, "link", None)
+            if link is not None and link not in driver.crosslink_modes:
+                problems.append((i, f"no crosslink {link!r} in this scenario"))
         if problems:
             raise ForgeError(
                 "[[events]]: " + "; ".join(f"event {i + 1}: {message}" for i, message in problems)
@@ -125,6 +129,7 @@ class Instructor:
             "fault": self._fault,
             "clear": self._clear,
             "link": self._link,
+            "crosslink": self._crosslink,
             "delay": self._delay,
             "resync": self._resync,
             "note": self._note,
@@ -187,6 +192,18 @@ class Instructor:
         for name in names:
             self.driver.set_link_mode(self.index[name], cmd["mode"])
         return {"vehicles": names}
+
+    def _crosslink(self, command: dict[str, Any]) -> dict[str, Any]:
+        try:
+            cmd = check_crosslink(command)
+        except ValueError as exc:
+            raise Refused(str(exc)) from exc
+        modes = self.driver.crosslink_modes
+        if cmd["link"] not in modes:
+            known = ", ".join(modes) or "none"
+            raise Refused(f"this scenario has no crosslink {cmd['link']!r}; it has {known}")
+        modes[cmd["link"]] = cmd["mode"]
+        return {"link": cmd["link"], "mode": cmd["mode"]}
 
     def _delay(self, command: dict[str, Any]) -> dict[str, Any]:
         cmd = self._checked(check_delay, command)

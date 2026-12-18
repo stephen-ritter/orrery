@@ -26,6 +26,7 @@ from pathlib import Path
 
 from codegen import emit_commands, emit_limits, emit_module_tlm, emit_procedures, emit_screens
 from codegen.emit_screens import PLUGIN
+from sim.crosslinks import CrosslinkError, Relay, links
 from sim.fleet import (
     GROUND_ENTITY,
     Vehicle,
@@ -185,6 +186,25 @@ def cfdp_plugin_lines(
     return lines
 
 
+def relay_block(tlm: str, source_target: str, target: str, relay: Relay) -> str:
+    """Return a receiver's copy of a relayed packet's TELEMETRY block under its relay id."""
+    head = f"TELEMETRY {source_target} {relay.packet} "
+    start = tlm.find("\n" + head)
+    if start < 0:
+        raise PluginError(f"{source_target} has no {relay.packet} to relay")
+    end = tlm.find("\nTELEMETRY ", start + 1)
+    body = tlm[start + 1 : end + 1 if end >= 0 else len(tlm)].splitlines()
+    body[0] = body[0].replace(head, f"TELEMETRY {target} {relay.name} ", 1)
+    body[0] = body[0].replace(' "', f' "relayed over a crosslink from {source_target}: ', 1)
+    if not body[1].lstrip().startswith("APPEND_ID_ITEM PKTID 16 UINT "):
+        raise PluginError(f"{source_target} {relay.packet}: no PKTID id item to renumber")
+    body[1] = (
+        f"  APPEND_ID_ITEM PKTID 16 UINT {relay.relay_mid} "
+        f'"CCSDS packet ID (=MsgId 0x{relay.relay_mid:04X}, crosslink relay)"'
+    )
+    return "\n" + "\n".join(body).rstrip() + "\n"
+
+
 def write_plugin(scenario: Path, out: Path, reference: Path = PLUGIN) -> list[Vehicle]:
     """Write the scenario's plugin.txt and targets under ``out``; return its vehicles.
 
@@ -229,6 +249,18 @@ def write_plugin(scenario: Path, out: Path, reference: Path = PLUGIN) -> list[Ve
             (sat / "screens" / name).write_text(screen(name, v), encoding="utf-8")
         for name in TRUTH_SCREENS:
             (truth / "screens" / name).write_text(screen(name, v), encoding="utf-8")
+    try:
+        crosslinks = links(doc)
+    except CrosslinkError as exc:
+        raise PluginError(f"{scenario.name}: {exc}") from exc
+    by_name = {v.name: v for v in vehicles}
+    for link in crosslinks:
+        tx, rx = by_name[link.transmitter], by_name[link.receiver]
+        tx_tlm = targets / tx.cosmos_target / "cmd_tlm" / f"{tx.cosmos_target.lower()}_tlm_def.txt"
+        rx_tlm = targets / rx.cosmos_target / "cmd_tlm" / f"{rx.cosmos_target.lower()}_tlm_def.txt"
+        source = tx_tlm.read_text(encoding="utf-8")
+        blocks = [relay_block(source, tx.cosmos_target, rx.cosmos_target, r) for r in link.relays]
+        rx_tlm.write_text(rx_tlm.read_text(encoding="utf-8") + "".join(blocks), encoding="utf-8")
     emit_screens.write_screens(scenario, plugin=out)
     for path, text in emit_limits.render_scenario(scenario, plugin=out).items():
         path.write_text(text, encoding="utf-8")

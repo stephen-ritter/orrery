@@ -18,6 +18,7 @@ from sim.grading import format_grade
 
 #: Link modes the link emulator accepts (``sim.link_emulator.MODES``).
 LINK_MODES = ("enforce", "force-link", "outage", "uplink-loss", "downlink-loss")
+CROSSLINK_MODES = ("enforce", "force-link", "outage")
 
 REPO = Path(__file__).resolve().parents[1]
 SCENARIOS = REPO / "sim" / "scenarios"
@@ -387,6 +388,17 @@ def cmd_clear(client: Client, args: argparse.Namespace) -> int:
     return _inject(client, "clear", command)
 
 
+def cmd_crosslink(client: Client, args: argparse.Namespace) -> int:
+    """Set the mode of a crosslink of the active run, from its next tick."""
+    active = _active(client)
+    if active is None:
+        raise CliError("no run is active: a crosslink mode is set on a flying run")
+    body = {"link": args.link, "state": args.state, "note": args.note}
+    done = client.call("POST", f"/api/runs/{active['id']}/crosslink", body)
+    print(f"crosslink {done['link']} -> {done['state']}")
+    return 0
+
+
 def cmd_delay(client: Client, args: argparse.Namespace) -> int:
     """Override a spacecraft's one-way link delay on the active run: fixed, scaled, or reset."""
     command: dict[str, Any] = {"kind": "delay", "vehicle": args.vehicle}
@@ -565,6 +577,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("state", choices=LINK_MODES)
     p.add_argument("note", nargs="?", default="")
     p.set_defaults(func=cmd_contact)
+    p = sub.add_parser("crosslink", help=cmd_crosslink.__doc__)
+    p.add_argument("link", help="a [crosslink.<name>] link of the run's scenario")
+    p.add_argument("state", choices=CROSSLINK_MODES)
+    p.add_argument("note", nargs="?", default="")
+    p.set_defaults(func=cmd_crosslink)
     p = sub.add_parser("delay", help=cmd_delay.__doc__)
     p.add_argument("vehicle", help="a spacecraft name, or 'all'")
     how = p.add_mutually_exclusive_group()

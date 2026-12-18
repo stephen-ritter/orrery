@@ -14,6 +14,7 @@ from codegen.eds2cosmos import (
     mission_packets,
 )
 from codegen.eds_model import Eds, Leaf, Packet
+from sim.crosslinks import RELAY_SLOTS
 
 REPO = Path(__file__).resolve().parents[1]
 CFS = REPO / "cfs_mission/cFS"
@@ -224,11 +225,12 @@ def test_vendor_repair_reports_a_fixed_upstream(tmp_path: Path) -> None:
 
 
 def test_c_table_telemetry_only(packets: list[Packet]) -> None:
-    """The gs_tcp table lists every telemetry MsgId and no commands."""
+    """The gs_tcp table lists every telemetry MsgId, the crosslink relay slots and no commands."""
     text = emit_c_table(packets, "088b2fa")
     n_tlm = sum(1 for p in packets if p.direction == "tlm")
     assert 0 < n_tlm < len(packets)
-    assert f"#define ORRERY_MID_COUNT {n_tlm}" in text
+    assert f"#define ORRERY_MID_COUNT {n_tlm + RELAY_SLOTS}" in text
+    assert '{0x0860, "XLINK_RELAY_00"}' in text
     assert '{0x08CA, "FCS_HK_TLM"}' in text
     assert "FCS_CMD" not in text
     assert not any(line.lstrip().startswith("{0x18") for line in text.splitlines())

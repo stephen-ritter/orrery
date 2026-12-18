@@ -12,7 +12,9 @@ from codegen.eds2cosmos import (
     TRUTH_HEADER_BYTES,
     TRUTH_LINK_PACKET_ID,
     TRUTH_PACKET_ID,
+    TRUTH_XLINK_PACKET_ID,
 )
+from sim.crosslink_router import TOPIC_TRUTH_XLINK
 from sim.fleet import truth_target
 from sim.link_emulator import TOPIC_TRUTH_LINK
 from sim.lockstep import TOPIC_TRUTH, TOPIC_TRUTH_CONTACT
@@ -48,13 +50,15 @@ def test_contact_frame_shares_the_framing_and_brings_its_own_id() -> None:
 
 
 def test_truth_topics_map_exactly_to_the_def_packet_ids() -> None:
-    """Truth, access and link-emulator topics map to packet ids 1, 2 and 3."""
+    """Truth, access, link-emulator and crosslink topics map to packet ids 1, 2, 3 and 4."""
     assert PACKET_IDS == {
         TOPIC_TRUTH: TRUTH_PACKET_ID,
         TOPIC_TRUTH_CONTACT: TRUTH_CONTACT_PACKET_ID,
         TOPIC_TRUTH_LINK: TRUTH_LINK_PACKET_ID,
+        TOPIC_TRUTH_XLINK: TRUTH_XLINK_PACKET_ID,
     }
     assert TRUTH_LINK_PACKET_ID == 3
+    assert TRUTH_XLINK_PACKET_ID == 4
 
 
 def test_truth_target_rule_is_stable_across_rename_input() -> None:
