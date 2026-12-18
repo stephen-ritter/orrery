@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+from auth.api import ANY_ROLE, Auth, install, loopback_or, require
 from codegen.emit_startup import load_apps
 from console.config import Settings
 from console.firmware import FirmwarePlanner
@@ -28,11 +29,17 @@ from console.validation import validate_text
 from sim.parts import load_registry
 
 #: Request headers the console passes on to control.
-_FORWARD_HEADERS = ("content-type", "accept", "last-event-id")
+_FORWARD_HEADERS = ("authorization", "content-type", "accept", "last-event-id")
 #: Response headers the console passes back from control; the body is passed decoded.
 _RETURN_HEADERS = ("content-type", "cache-control", "x-accel-buffering")
 #: Built asset folders: a missing file there is a 404, never the app page.
 _STATIC_DIRS = ("assets/", "cesium/")
+#: Route guards; control checks each forwarded request's role again.
+READER = require("observer", "author")
+AUTHOR = require("author")
+INSTRUCTOR = require("instructor")
+ADMIN = require("admin")
+SIGNED_IN = require(*ANY_ROLE)
 
 
 class SaveBody(BaseModel):
@@ -119,6 +126,7 @@ def create_app(
     settings: Settings | None = None,
     control: httpx.AsyncClient | None = None,
     planner: FirmwarePlanner | None = None,
+    auth: Auth | None = None,
 ) -> FastAPI:
     """Build the console application; run requests go to control through ``control``."""
     settings = settings or Settings.from_env()
@@ -136,6 +144,7 @@ def create_app(
         await upstream.aclose()
 
     app = FastAPI(title="orrery console", lifespan=lifespan)
+    install(app, auth=auth)
     app.state.settings = settings
 
     @app.exception_handler(LibraryError)
@@ -148,15 +157,15 @@ def create_app(
 
     # ---- reference data ------------------------------------------------------------
 
-    @app.get("/api/health")
+    @app.get("/api/health", dependencies=[loopback_or(*ANY_ROLE)])
     def health() -> dict[str, Any]:
         return {"ok": True, "control": settings.control_url}
 
-    @app.get("/api/schema")
+    @app.get("/api/schema", dependencies=[READER])
     def schema() -> dict[str, Any]:
         return scenario_schema()
 
-    @app.get("/api/registry")
+    @app.get("/api/registry", dependencies=[READER])
     def registry() -> dict[str, Any]:
         parts = load_registry()
         return {
@@ -177,7 +186,7 @@ def create_app(
 
     # ---- scenarios -----------------------------------------------------------------
 
-    @app.get("/api/scenarios")
+    @app.get("/api/scenarios", dependencies=[AUTHOR])
     def list_scenarios() -> dict[str, Any]:
         return {
             "libraries": [
@@ -192,7 +201,7 @@ def create_app(
             "scenarios": store.summaries(),
         }
 
-    @app.get("/api/scenarios/{library}/{stem}")
+    @app.get("/api/scenarios/{library}/{stem}", dependencies=[AUTHOR])
     def read_scenario(library: str, stem: str) -> dict[str, Any]:
         found = store.read(library, stem)
         return {
@@ -204,12 +213,12 @@ def create_app(
             "writable": found.writable,
         }
 
-    @app.put("/api/scenarios/{library}/{stem}")
+    @app.put("/api/scenarios/{library}/{stem}", dependencies=[AUTHOR])
     def save_scenario(library: str, stem: str, body: SaveBody) -> dict[str, Any]:
         saved = store.write(library, stem, body.text, if_match=body.etag, create=False)
         return {"id": saved.id, "etag": saved.etag}
 
-    @app.post("/api/scenarios", status_code=201)
+    @app.post("/api/scenarios", status_code=201, dependencies=[AUTHOR])
     def create_scenario(body: CreateBody) -> dict[str, Any]:
         if body.text is not None:
             text = body.text
@@ -220,18 +229,18 @@ def create_app(
         saved = store.write(body.library, body.stem, text, if_match=None, create=True)
         return {"id": saved.id, "etag": saved.etag}
 
-    @app.delete("/api/scenarios/{library}/{stem}", status_code=204)
+    @app.delete("/api/scenarios/{library}/{stem}", status_code=204, dependencies=[AUTHOR])
     def delete_scenario(library: str, stem: str, etag: str | None = None) -> None:
         store.delete(library, stem, if_match=etag)
 
     # ---- editing and checking ------------------------------------------------------
 
-    @app.post("/api/validate")
+    @app.post("/api/validate", dependencies=[AUTHOR])
     def validate(body: TextBody) -> dict[str, Any]:
         stem = body.stem if STEM.match(body.stem) else "scenario"
         return validate_text(body.text, stem=stem, scratch=settings.scratch_dir).to_json()
 
-    @app.post("/api/edit")
+    @app.post("/api/edit", dependencies=[AUTHOR])
     def edit(body: EditBody) -> dict[str, Any]:
         ops = _coerce_ops(parse_ops(body.ops), body.text, index)
         text = apply_ops(body.text, ops)
@@ -239,7 +248,7 @@ def create_app(
         report = validate_text(text, stem=stem, scratch=settings.scratch_dir)
         return {"text": text, "report": report.to_json()}
 
-    @app.post("/api/firmware/plan")
+    @app.post("/api/firmware/plan", dependencies=[AUTHOR])
     def firmware_plan(body: TextBody) -> dict[str, Any]:
         stem = body.stem if STEM.match(body.stem) else "scenario"
         try:
@@ -272,8 +281,8 @@ def create_app(
             background=BackgroundTask(answer.aclose),
         )
 
-    @app.post("/api/runs", status_code=201, response_model=None)
-    async def start_run(body: RunBody) -> Response:
+    @app.post("/api/runs", status_code=201, response_model=None, dependencies=[INSTRUCTOR])
+    async def start_run(body: RunBody, request: Request) -> Response:
         library, stem = _split_id(body.scenario_id)
         found = store.read(library, stem)
         if body.etag is not None and body.etag != found.etag:
@@ -289,6 +298,7 @@ def create_app(
         try:
             answer = await upstream.post(
                 "/api/runs",
+                headers={k: v for k, v in request.headers.items() if k.lower() == "authorization"},
                 json={
                     "scenario_id": found.id,
                     "stem": stem,
@@ -303,31 +313,33 @@ def create_app(
             raise HTTPException(502, f"control does not answer: {exc}") from exc
         return JSONResponse(answer.json(), status_code=answer.status_code)
 
-    @app.api_route("/api/runs", methods=["GET"])
+    @app.api_route("/api/runs", methods=["GET"], dependencies=[SIGNED_IN])
     async def list_runs(request: Request) -> Response:
         return await forward(request, "/api/runs")
 
-    @app.api_route("/api/runs/{rest:path}", methods=["GET", "POST", "DELETE"])
+    @app.api_route(
+        "/api/runs/{rest:path}", methods=["GET", "POST", "DELETE"], dependencies=[SIGNED_IN]
+    )
     async def run_routes(request: Request, rest: str) -> Response:
         return await forward(request, f"/api/runs/{rest}")
 
-    @app.get("/api/events")
+    @app.get("/api/events", dependencies=[SIGNED_IN])
     async def global_events(request: Request) -> Response:
         return await forward(request, "/api/events")
 
-    @app.api_route("/api/flights", methods=["GET"])
+    @app.api_route("/api/flights", methods=["GET"], dependencies=[SIGNED_IN])
     async def list_flights(request: Request) -> Response:
         return await forward(request, "/api/flights")
 
-    @app.api_route("/api/flights/{rest:path}", methods=["GET"])
+    @app.api_route("/api/flights/{rest:path}", methods=["GET"], dependencies=[SIGNED_IN])
     async def flight_routes(request: Request, rest: str) -> Response:
         return await forward(request, f"/api/flights/{rest}")
 
-    @app.api_route("/api/system", methods=["GET"])
+    @app.api_route("/api/system", methods=["GET"], dependencies=[ADMIN])
     async def system(request: Request) -> Response:
         return await forward(request, "/api/system")
 
-    @app.api_route("/api/system/{rest:path}", methods=["POST"])
+    @app.api_route("/api/system/{rest:path}", methods=["POST"], dependencies=[ADMIN])
     async def system_routes(request: Request, rest: str) -> Response:
         return await forward(request, f"/api/system/{rest}")
 

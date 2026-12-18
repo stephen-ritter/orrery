@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from auth.client import SignInError, TokenSource, claims, who
 from sim.grading import format_grade
 
 #: Link modes the link emulator accepts (``sim.link_emulator.MODES``).
@@ -37,6 +38,17 @@ class Client:
     def __init__(self, url: str) -> None:
         """Talk to the service at ``url``."""
         self.url = url.rstrip("/")
+        self.tokens = TokenSource(self.url)
+
+    def _headers(self, data: bytes | None) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"} if data is not None else {}
+        try:
+            token = self.tokens.bearer()
+        except SignInError as exc:
+            raise CliError(str(exc)) from exc
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        return headers
 
     def _open(
         self, method: str, path: str, body: object, timeout: float | None
@@ -46,7 +58,7 @@ class Client:
             f"{self.url}{path}",
             data=data,
             method=method,
-            headers={"Content-Type": "application/json"} if data is not None else {},
+            headers=self._headers(data),
         )
         try:
             return urllib.request.urlopen(request, timeout=timeout)
@@ -56,6 +68,8 @@ class Client:
                 detail = json.loads(text).get("detail", text)
             except ValueError:
                 detail = text
+            if exc.code == 401:
+                detail = f"{detail} (sign in with `python -m control login`)"
             raise CliError(f"{method} {path}: {exc.code} {detail}") from exc
         except OSError as exc:
             raise CliError(f"control does not answer at {self.url}: {exc}") from exc
@@ -500,6 +514,63 @@ def cmd_reset(client: Client, _args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_login(client: Client, _args: argparse.Namespace) -> int:
+    """Sign in with the device grant and keep the token for later commands."""
+    try:
+        name = client.tokens.login()
+    except SignInError as exc:
+        raise CliError(str(exc)) from exc
+    print(f"signed in as {name}")
+    return 0
+
+
+def cmd_logout(client: Client, _args: argparse.Namespace) -> int:
+    """Forget the signed-in token."""
+    try:
+        had = client.tokens.logout()
+    except SignInError as exc:
+        raise CliError(str(exc)) from exc
+    print("signed out" if had else "nobody was signed in")
+    return 0
+
+
+def cmd_auth_check(client: Client, _args: argparse.Namespace) -> int:
+    """Check the service's sign-in settings, the issuer and the current token's roles."""
+    try:
+        config = client.tokens.config()
+        if not config.get("enabled"):
+            print(f"sign-in is off at {client.url}: every route is open")
+            return 0
+        print(f"issuer      {config['issuer']}")
+        endpoints = client.tokens.endpoints()
+        print(f"discovery   ok ({endpoints.get('token_endpoint')})")
+        device = endpoints.get("device_authorization_endpoint")
+        print(f"device      {'ok' if device else 'MISSING: the issuer offers no device grant'}")
+        token = client.tokens.bearer()
+    except SignInError as exc:
+        raise CliError(str(exc)) from exc
+    if token is None:
+        print("token       none: run `python -m control login` or set ORRERY_CLIENT_ID")
+        return 1
+    held = claims(token)
+    audience = held.get("aud")
+    audiences = audience if isinstance(audience, list) else [audience]
+    wanted = config.get("audience")
+    roles = sorted(held.get("resource_access", {}).get(wanted, {}).get("roles", []))
+    print(f"token       {who(token)} via {held.get('azp')}")
+    mapper = "ok" if wanted in audiences else f"MISSING {wanted}: add the audience mapper"
+    print(f"audience    {mapper}")
+    print(f"roles       {', '.join(roles) or f'none on {wanted}'}")
+    problems = wanted not in audiences or not roles
+    try:
+        client.call("GET", "/api/runs")
+        print("GET /api/runs  ok")
+    except CliError as exc:
+        print(f"GET /api/runs  {exc}")
+        problems = True
+    return 1 if problems else 0
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m control", description=__doc__)
     sub = ap.add_subparsers(dest="verb", required=True)
@@ -528,6 +599,11 @@ def _parser() -> argparse.ArgumentParser:
         ("resume", cmd_resume),
     ):
         sub.add_parser(verb, help=func.__doc__).set_defaults(func=func)
+    sub.add_parser("login", help=cmd_login.__doc__).set_defaults(func=cmd_login)
+    sub.add_parser("logout", help=cmd_logout.__doc__).set_defaults(func=cmd_logout)
+    p = sub.add_parser("auth", help="sign-in checks")
+    auth_sub = p.add_subparsers(dest="auth_verb", required=True)
+    auth_sub.add_parser("check", help=cmd_auth_check.__doc__).set_defaults(func=cmd_auth_check)
     p = sub.add_parser("grade", help=cmd_grade.__doc__)
     p.add_argument("flight", nargs="?", help="a flight record name; the newest by default")
     p.add_argument(

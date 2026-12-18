@@ -22,6 +22,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
+from auth.api import ANY_ROLE, Auth, install, loopback_or, require
 from control.agents import AgentError
 from control.backend import Failed, ServicesBackend
 from control.config import Settings
@@ -47,6 +48,10 @@ from sim.playback import recorded, summary
 
 _FLIGHT = re.compile(r"^[A-Za-z0-9_-]+-\d{8}T\d{6}Z$")
 STEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+OBSERVER = require("observer")
+AUTHOR = require("author")
+INSTRUCTOR = require("instructor")
+ADMIN = require("admin")
 
 
 class RunBody(BaseModel):
@@ -152,23 +157,23 @@ def _track_routes(
             raise HTTPException(404, "no track recorded")
         return track
 
-    @app.get(prefix)
+    @app.get(prefix, dependencies=[OBSERVER])
     def summary(key: str) -> dict[str, Any]:
         track = open_track(base(key))
         if track is None:
             return {"header": None, "span": None, "rows": 0, "live": live(key)}
         return {**track.summary(), "live": live(key)}
 
-    @app.get(prefix + "/rows")
+    @app.get(prefix + "/rows", dependencies=[OBSERVER])
     def rows(key: str, since: float | None = None, until: float | None = None) -> Response:
         body, count = rows_bytes(load(key), since, until)
         return Response(body, media_type="application/octet-stream", headers={"X-Rows": str(count)})
 
-    @app.get(prefix + "/access")
+    @app.get(prefix + "/access", dependencies=[OBSERVER])
     def access(key: str, since: float | None = None, until: float | None = None) -> dict[str, Any]:
         return {"events": access_events(load(key), since, until)}
 
-    @app.get(prefix + "/path")
+    @app.get(prefix + "/path", dependencies=[OBSERVER])
     def path(
         key: str,
         frame: str = "inertial",
@@ -217,7 +222,11 @@ def _sse_response(channel: Channel, since: int, request: Request) -> StreamingRe
     )
 
 
-def create_app(settings: Settings | None = None, backend: ServicesBackend | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    backend: ServicesBackend | None = None,
+    auth: Auth | None = None,
+) -> FastAPI:
     """Build the control application over ``backend`` (the services, by default)."""
     settings = settings or Settings.from_env()
     settings.ensure_dirs()
@@ -230,6 +239,7 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
         await runs.shutdown()
 
     app = FastAPI(title="orrery control", lifespan=lifespan)
+    install(app, auth=auth)
     app.state.settings = settings
     app.state.runs = runs
 
@@ -237,17 +247,17 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
     async def _run_error(_request: Request, exc: RunError) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=exc.status)
 
-    @app.get("/api/health")
+    @app.get("/api/health", dependencies=[loopback_or(*ANY_ROLE)])
     def health() -> dict[str, Any]:
         return {"ok": True, "service": "control", "backend": services.name}
 
     # ---- runs ----------------------------------------------------------------------
 
-    @app.get("/api/runs")
+    @app.get("/api/runs", dependencies=[OBSERVER])
     def list_runs() -> dict[str, Any]:
         return {"runs": [r.to_json() for r in runs.records()]}
 
-    @app.post("/api/runs", status_code=201)
+    @app.post("/api/runs", status_code=201, dependencies=[INSTRUCTOR])
     async def start_run(body: RunBody) -> dict[str, Any]:
         if not STEM.match(body.stem):
             raise HTTPException(422, f"{body.stem!r} is not a scenario stem")
@@ -273,42 +283,42 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
         )
         return record.to_json()
 
-    @app.get("/api/runs/{run_id}")
+    @app.get("/api/runs/{run_id}", dependencies=[OBSERVER])
     def get_run(run_id: str) -> dict[str, Any]:
         return runs.get(run_id).to_json()
 
-    @app.post("/api/runs/{run_id}/stop")
+    @app.post("/api/runs/{run_id}/stop", dependencies=[INSTRUCTOR])
     async def stop_run(run_id: str) -> dict[str, Any]:
         return (await runs.stop(run_id)).to_json()
 
-    @app.post("/api/runs/{run_id}/contact")
+    @app.post("/api/runs/{run_id}/contact", dependencies=[INSTRUCTOR])
     async def contact(run_id: str, body: ContactBody) -> dict[str, Any]:
         names = await runs.contact(run_id, body.vehicle, body.state, body.note)
         return {"vehicles": names, "state": body.state}
 
-    @app.post("/api/runs/{run_id}/crosslink")
+    @app.post("/api/runs/{run_id}/crosslink", dependencies=[INSTRUCTOR])
     async def crosslink(run_id: str, body: CrosslinkBody) -> dict[str, Any]:
         command = {"kind": "crosslink", "link": body.link, "mode": body.state, "note": body.note}
         reply = await runs.inject(run_id, command)
         return {"link": reply.get("link", body.link), "state": body.state}
 
-    @app.post("/api/runs/{run_id}/delay")
+    @app.post("/api/runs/{run_id}/delay", dependencies=[INSTRUCTOR])
     async def delay(run_id: str, body: DelayBody) -> dict[str, Any]:
         command = {"kind": "delay", **body.model_dump(exclude_none=True)}
         reply = await runs.inject(run_id, command)
         return {"vehicles": reply.get("vehicles", []), **body.model_dump(exclude_none=True)}
 
-    @app.post("/api/runs/{run_id}/inject")
+    @app.post("/api/runs/{run_id}/inject", dependencies=[INSTRUCTOR])
     async def inject(run_id: str, body: dict[str, Any]) -> dict[str, Any]:
         """Apply a fault, clear, link, note or uplink command at the run's next tick."""
         return await runs.inject(run_id, body)
 
-    @app.get("/api/runs/{run_id}/timeline")
+    @app.get("/api/runs/{run_id}/timeline", dependencies=[OBSERVER])
     async def timeline(run_id: str) -> dict[str, Any]:
         """Return the commands applied to the run, with ticks, and its scheduled events."""
         return await runs.timeline(run_id)
 
-    @app.get("/api/runs/{run_id}/components")
+    @app.get("/api/runs/{run_id}/components", dependencies=[OBSERVER])
     def components(run_id: str) -> dict[str, Any]:
         """Return each spacecraft's faultable components and its cFS apps."""
         return {
@@ -316,40 +326,40 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
             "apps": runs.apps(run_id),
         }
 
-    @app.post("/api/runs/{run_id}/pause")
+    @app.post("/api/runs/{run_id}/pause", dependencies=[INSTRUCTOR])
     async def pause_run(run_id: str) -> dict[str, Any]:
         return (await runs.control(run_id, {"kind": "pause"})).to_json()
 
-    @app.post("/api/runs/{run_id}/resume")
+    @app.post("/api/runs/{run_id}/resume", dependencies=[INSTRUCTOR])
     async def resume_run(run_id: str) -> dict[str, Any]:
         return (await runs.control(run_id, {"kind": "resume"})).to_json()
 
-    @app.post("/api/runs/{run_id}/pace")
+    @app.post("/api/runs/{run_id}/pace", dependencies=[INSTRUCTOR])
     async def pace_run(run_id: str, body: PaceBody) -> dict[str, Any]:
         return (await runs.control(run_id, {"kind": "pace", "pace": body.pace})).to_json()
 
-    @app.delete("/api/runs/{run_id}", status_code=204)
+    @app.delete("/api/runs/{run_id}", status_code=204, dependencies=[INSTRUCTOR])
     def delete_run(run_id: str) -> None:
         runs.delete(run_id)
 
-    @app.get("/api/runs/{run_id}/events")
+    @app.get("/api/runs/{run_id}/events", dependencies=[OBSERVER])
     def run_events(run_id: str, request: Request, since: int = Query(0, ge=0)) -> StreamingResponse:
         last = request.headers.get("last-event-id")
         start = int(last) if last and last.isdigit() else since
         return _sse_response(runs.channel(run_id), start, request)
 
-    @app.get("/api/runs/{run_id}/scenario")
+    @app.get("/api/runs/{run_id}/scenario", dependencies=[OBSERVER])
     def run_scenario(run_id: str) -> dict[str, Any]:
         record = runs.get(run_id)
         path = runs.run_dir(run_id) / f"{record.stem}.toml"
         return {"text": path.read_text("utf-8") if path.is_file() else ""}
 
-    @app.get("/api/runs/{run_id}/frames")
+    @app.get("/api/runs/{run_id}/frames", dependencies=[OBSERVER])
     def run_frames(run_id: str, last: int | None = Query(None, ge=0)) -> dict[str, Any]:
         runs.get(run_id)
         return _frames_json(dump_frames(runs.run_dir(run_id) / "frames"), last)
 
-    @app.get("/api/runs/{run_id}/frames/{name:path}")
+    @app.get("/api/runs/{run_id}/frames/{name:path}", dependencies=[OBSERVER])
     def run_frame(run_id: str, name: str) -> FileResponse:
         runs.get(run_id)
         return _frame_file(runs.run_dir(run_id) / "frames", name)
@@ -362,34 +372,34 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
 
     # ---- slots: the flight computers' own endpoints, for ground tools -------------
 
-    @app.get("/api/slots/{slot}/log")
+    @app.get("/api/slots/{slot}/log", dependencies=[ADMIN])
     async def slot_log(slot: int, since: int = Query(0, ge=0)) -> dict[str, Any]:
         return await _slot(services, slot, "GET", "/log", {"since": str(since)})
 
-    @app.get("/api/slots/{slot}/sha256")
+    @app.get("/api/slots/{slot}/sha256", dependencies=[ADMIN])
     async def slot_sha256(slot: int, path: str) -> dict[str, Any]:
         return await _slot(services, slot, "GET", "/sha256", {"path": path})
 
-    @app.get("/api/slots/{slot}")
+    @app.get("/api/slots/{slot}", dependencies=[ADMIN])
     async def slot_state(slot: int) -> dict[str, Any]:
         return await _slot(services, slot, "GET", "", {})
 
-    @app.post("/api/slots/{slot}/restart")
+    @app.post("/api/slots/{slot}/restart", dependencies=[ADMIN])
     async def slot_restart(slot: int) -> dict[str, Any]:
         return await _slot(services, slot, "POST", "/restart", {})
 
-    @app.get("/api/events")
+    @app.get("/api/events", dependencies=[OBSERVER])
     def global_events(request: Request) -> StreamingResponse:
         return _sse_response(runs.updates, 0, request)
 
     # ---- planning --------------------------------------------------------------------
 
-    @app.post("/api/plan")
+    @app.post("/api/plan", dependencies=[AUTHOR])
     async def plan(body: RunBody) -> dict[str, Any]:
         """Return each spacecraft's slot, ports, apps and firmware stamp, without flying."""
         return await _plan_json(services, body.stem, body.text, settings)
 
-    @app.post("/api/builds")
+    @app.post("/api/builds", dependencies=[ADMIN])
     async def build(body: RunBody) -> dict[str, Any]:
         """Build every spacecraft's firmware for scenario text and wait; return the stamps."""
         plan = await _plan(body.stem, body.text, settings)
@@ -409,7 +419,7 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
             raise HTTPException(404, f"no flight record {name!r}")
         return flights_root / name
 
-    @app.get("/api/flights")
+    @app.get("/api/flights", dependencies=[OBSERVER])
     def list_flights() -> dict[str, Any]:
         out = []
         if flights_root.is_dir():
@@ -427,30 +437,30 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
                 )
         return {"flights": out}
 
-    @app.get("/api/flights/{name}/frames")
+    @app.get("/api/flights/{name}/frames", dependencies=[OBSERVER])
     def flight_frames(name: str, last: int | None = Query(None, ge=0)) -> dict[str, Any]:
         return _frames_json(store_frames(flight_dir(name) / "store"), last)
 
-    @app.get("/api/flights/{name}/frames/{frame:path}")
+    @app.get("/api/flights/{name}/frames/{frame:path}", dependencies=[OBSERVER])
     def flight_frame(name: str, frame: str) -> FileResponse:
         return _frame_file(flight_dir(name) / "store", frame)
 
     _track_routes(app, "/api/flights/{key}/track", flight_dir, lambda _key: False)
 
-    @app.get("/api/flights/{name}/log")
+    @app.get("/api/flights/{name}/log", dependencies=[OBSERVER])
     def flight_log(name: str) -> dict[str, Any]:
         path = flight_dir(name) / "world.log"
         text = path.read_text("utf-8", errors="replace") if path.is_file() else ""
         return {"text": strip_ansi(text)}
 
-    @app.get("/api/flights/{name}/report")
+    @app.get("/api/flights/{name}/report", dependencies=[OBSERVER])
     def flight_report(name: str) -> dict[str, Any]:
         path = flight_dir(name) / "report.json"
         if not path.is_file():
             raise HTTPException(404, f"{name} has no report")
         return json.loads(path.read_text("utf-8"))
 
-    @app.get("/api/flights/{name}/grade")
+    @app.get("/api/flights/{name}/grade", dependencies=[INSTRUCTOR])
     def flight_grade(name: str, fresh: bool = False) -> dict[str, Any]:
         """Return the grade stored in the flight's report, or one graded now from its record."""
         where = flight_dir(name)
@@ -464,12 +474,12 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
             return {**graded, "source": "graded", "matches_stored": same}
         return {**stored, "source": "stored"}
 
-    @app.get("/api/flights/{name}/timeline")
+    @app.get("/api/flights/{name}/timeline", dependencies=[OBSERVER])
     def flight_debrief(name: str) -> dict[str, Any]:
         """Return the flight's debrief timeline, plotted series and limits, from its record."""
         return flight_timeline(flight_dir(name))
 
-    @app.get("/api/flights/{name}/recorded")
+    @app.get("/api/flights/{name}/recorded", dependencies=[OBSERVER])
     def flight_recorded(name: str, rows: bool = False) -> dict[str, Any]:
         """Return the telemetry the recorder kept and the ground played back, per spacecraft."""
         played = recorded(flight_dir(name))
@@ -483,7 +493,7 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
 
     # ---- system --------------------------------------------------------------------
 
-    @app.get("/api/system")
+    @app.get("/api/system", dependencies=[ADMIN])
     async def system() -> dict[str, Any]:
         facts = await services.describe()
         active = runs.active()
@@ -491,7 +501,7 @@ def create_app(settings: Settings | None = None, backend: ServicesBackend | None
         facts["paths"] = {"state": str(settings.state_dir)}
         return facts
 
-    @app.post("/api/system/reset")
+    @app.post("/api/system/reset", dependencies=[ADMIN])
     async def reset() -> dict[str, Any]:
         if runs.active() is not None:
             raise HTTPException(409, "a run is active: stop it first")
