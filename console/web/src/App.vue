@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Boxes, Moon, PlaneTakeoff, Server, Sun } from 'lucide-vue-next'
-import { onMounted, ref } from 'vue'
+import { Boxes, LogOut, Moon, PlaneTakeoff, Server, Sun, UserRound } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
 import ToastHost from '@/components/ui/ToastHost.vue'
 import { useRunsStore } from '@/stores/runs'
 import { statusLabel } from '@/components/run/status'
+import { session, sessionState, type Role } from '@/auth/session'
 
 const runs = useRunsStore()
 const theme = ref(document.documentElement.dataset.theme ?? 'dark')
@@ -16,15 +17,18 @@ function toggleTheme(): void {
 }
 
 onMounted(() => {
+  if (sessionState.refused) return
   runs.follow()
   void runs.refresh().catch(() => undefined)
 })
 
-const nav = [
-  { to: '/scenarios', label: 'Scenarios', icon: Boxes },
+const items: { to: string; label: string; icon: unknown; role?: Role }[] = [
+  { to: '/scenarios', label: 'Scenarios', icon: Boxes, role: 'author' },
   { to: '/runs', label: 'Runs', icon: PlaneTakeoff },
   { to: '/system', label: 'System', icon: Server },
 ]
+const nav = computed(() => items.filter((item) => !item.role || session.can(item.role)))
+const who = computed(() => `${sessionState.actor ?? 'signed in'}: ${sessionState.roles.join(', ') || 'no role'}`)
 </script>
 
 <template>
@@ -60,19 +64,49 @@ const nav = [
         <span class="dot pulse" />
         <span>{{ statusLabel(runs.active.status) }}</span>
       </RouterLink>
+      <div v-if="sessionState.enabled" class="rail-link rail-user" :title="who" tabindex="0" :aria-label="who">
+        <UserRound />
+        <span>{{ sessionState.actor?.split(' via ')[0] }}</span>
+      </div>
+      <button
+        v-if="sessionState.enabled"
+        class="rail-link rail-button"
+        aria-label="Sign out"
+        title="Sign out"
+        @click="session.signOut()"
+      >
+        <LogOut />
+      </button>
       <button class="rail-link rail-button" :aria-label="`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`" @click="toggleTheme">
         <Sun v-if="theme === 'dark'" />
         <Moon v-else />
       </button>
     </nav>
     <main class="main">
-      <RouterView />
+      <section v-if="sessionState.refused" class="refused card" role="alert">
+        <h1>No access to the orrery console</h1>
+        <p>{{ sessionState.refused }}</p>
+        <p class="faint">Ask your administrator for an orrery role, then sign in again.</p>
+        <button class="btn" @click="session.signOut()"><LogOut />Sign out</button>
+      </section>
+      <RouterView v-else />
     </main>
     <ToastHost />
   </div>
 </template>
 
 <style scoped>
+.rail-user span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.refused {
+  max-width: 36rem;
+  margin: var(--space-6, 3rem) auto;
+  padding: var(--space-4, 1.5rem);
+}
 .shell {
   display: grid;
   grid-template-columns: var(--rail-width) 1fr;

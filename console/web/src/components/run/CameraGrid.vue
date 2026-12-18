@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Camera, ImageOff } from 'lucide-vue-next'
+import ApiImage from '@/components/ui/ApiImage.vue'
 
 export interface CameraTile {
   id: string
@@ -16,7 +17,7 @@ const emit = defineEmits<{ open: [camera: string] }>()
   <div class="grid">
     <button v-for="c in cameras" :key="c.id" class="tile card" :disabled="!c.latest" @click="emit('open', c.id)">
       <div class="frame">
-        <img v-if="c.latest" :src="urlFor(c.latest)" :alt="`Latest frame from ${c.label}`" decoding="async" />
+        <ApiImage v-if="c.latest" :src="urlFor(c.latest)" :alt="`Latest frame from ${c.label}`" decoding="async" />
         <div v-else class="placeholder">
           <ImageOff />
           <span>{{ live ? 'waiting for the first frame' : 'no frames' }}</span>

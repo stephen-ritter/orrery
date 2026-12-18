@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { session } from '@/auth/session'
 import {
   ArrowLeft,
   Blocks,
@@ -218,7 +219,7 @@ async function onDuplicated(id: string): Promise<void> {
         <button v-else class="btn" :disabled="!editor.dirty || editor.saving" title="Save (Ctrl+S)" @click="save">
           <Save />Save
         </button>
-        <button class="btn btn-primary" :disabled="editor.loading || !!editor.loadError" @click="flying = true">
+        <button v-if="session.can('instructor')" class="btn btn-primary" :disabled="editor.loading || !!editor.loadError" @click="flying = true">
           <PlaneTakeoff />Fly
         </button>
       </div>

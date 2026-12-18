@@ -2,6 +2,7 @@
 import { ChevronLeft, ChevronRight, Download, Pause, Play, Radio, X } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Frame } from '@/api/types'
+import { prefetchImage, useImageUrl } from '@/api/images'
 
 const props = defineProps<{
   title: string
@@ -18,6 +19,7 @@ const fps = ref(8)
 let timer: number | undefined
 
 const frame = computed<Frame | undefined>(() => props.frames[index.value])
+const shown = useImageUrl(computed(() => (frame.value ? props.urlFor(frame.value.name) : null)))
 const position = computed(() => {
   if (!frame.value) return ''
   const n = `${index.value + 1} / ${props.frames.length}`
@@ -66,7 +68,7 @@ function onKey(event: KeyboardEvent): void {
 watch(index, (i) => {
   for (const j of [i + 1, i + 2]) {
     const next = props.frames[j]
-    if (next) new Image().src = props.urlFor(next.name)
+    if (next) prefetchImage(props.urlFor(next.name))
   }
 })
 
@@ -92,14 +94,14 @@ onBeforeUnmount(() => {
         >
           <Radio />Follow latest
         </button>
-        <a v-if="frame" class="btn btn-sm" :href="urlFor(frame.name)" :download="frame.name.replace('/', '_')">
+        <a v-if="frame && shown" class="btn btn-sm" :href="shown" :download="frame.name.replace('/', '_')">
           <Download />PNG
         </a>
         <button class="btn btn-ghost btn-icon" aria-label="Close" @click="emit('close')"><X /></button>
       </header>
       <div class="stage">
         <button class="nav left" aria-label="Previous frame" @click="go(-1)"><ChevronLeft /></button>
-        <img v-if="frame" :src="urlFor(frame.name)" :alt="`${title} frame ${index + 1}`" />
+        <img v-if="frame && shown" :src="shown" :alt="`${title} frame ${index + 1}`" />
         <button class="nav right" aria-label="Next frame" @click="go(1)"><ChevronRight /></button>
       </div>
       <footer>

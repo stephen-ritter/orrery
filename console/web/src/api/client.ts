@@ -23,6 +23,7 @@ import type {
   SystemFacts,
 } from './types'
 import type { JsonSchema } from '@/schema/model'
+import { session } from '@/auth/session'
 
 /** An API failure; `detail` is the server's explanation and `body` the full JSON reply. */
 export class ApiError extends Error {
@@ -36,30 +37,54 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+/** Headers for an API call: the bearer token when signed in, plus ``extra``. */
+export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = session.token()
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra
+}
+
+/** fetch an API URL with the caller's token; a 401 starts sign-in again. */
+export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
   let response: Response
   try {
     response = await fetch(url, {
-      method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...init,
+      headers: authHeaders((init.headers as Record<string, string> | undefined) ?? {}),
     })
   } catch {
     throw new ApiError(0, 'The console server is not answering.', null)
   }
-  if (response.status === 204) return undefined as T
+  if (response.status === 401 && session.state.enabled) void session.signIn()
+  return response
+}
+
+async function failure(response: Response): Promise<ApiError> {
   const text = await response.text()
-  let data: unknown = null
+  let data: unknown = text
   try {
     data = text ? JSON.parse(text) : null
   } catch {
-    data = text
+    /* plain text */
   }
-  if (!response.ok) {
-    const detail = describe(data) ?? `${response.status} ${response.statusText}`
-    throw new ApiError(response.status, detail, data)
+  const detail = describe(data) ?? `${response.status} ${response.statusText}`
+  if (response.status === 403) return new ApiError(403, `Not permitted: ${detail}`, data)
+  return new ApiError(response.status, detail, data)
+}
+
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const response = await authFetch(url, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (response.status === 204) return undefined as T
+  if (!response.ok) throw await failure(response)
+  const text = await response.text()
+  try {
+    return (text ? JSON.parse(text) : null) as T
+  } catch {
+    return text as T
   }
-  return data as T
 }
 
 function describe(data: unknown): string | null {
@@ -87,22 +112,8 @@ function query(values: Record<string, string | number | undefined>): string {
 
 /** GET `url` as little-endian float64 values. */
 async function float64s(url: string): Promise<{ values: Float64Array }> {
-  let response: Response
-  try {
-    response = await fetch(url)
-  } catch {
-    throw new ApiError(0, 'The console server is not answering.', null)
-  }
-  if (!response.ok) {
-    const text = await response.text()
-    let data: unknown = text
-    try {
-      data = JSON.parse(text)
-    } catch {
-      /* plain text */
-    }
-    throw new ApiError(response.status, describe(data) ?? `${response.status} ${response.statusText}`, data)
-  }
+  const response = await authFetch(url)
+  if (!response.ok) throw await failure(response)
   return { values: new Float64Array(await response.arrayBuffer()) }
 }
 

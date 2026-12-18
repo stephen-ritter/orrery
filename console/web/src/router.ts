@@ -1,21 +1,22 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { session, type Role } from '@/auth/session'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/scenarios' },
+    { path: '/', redirect: () => (session.can('author') ? '/scenarios' : '/runs') },
     {
       path: '/scenarios',
       name: 'scenarios',
       component: () => import('./views/ScenariosView.vue'),
-      meta: { title: 'Scenarios' },
+      meta: { title: 'Scenarios', role: 'author' },
     },
     {
       path: '/scenarios/:library/:stem',
       name: 'editor',
       component: () => import('./views/EditorView.vue'),
       props: true,
-      meta: { title: 'Editor' },
+      meta: { title: 'Editor', role: 'author' },
     },
     {
       path: '/runs',
@@ -63,11 +64,17 @@ export const router = createRouter({
       component: () => import('./views/SystemView.vue'),
       meta: { title: 'System' },
     },
-    { path: '/:pathMatch(.*)*', redirect: '/scenarios' },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
 
 router.afterEach((to) => {
   const title = typeof to.meta.title === 'string' ? to.meta.title : ''
   document.title = title ? `${title} · orrery console` : 'orrery console'
+})
+
+// Views the signed-in user's roles cannot use open the runs list; the API still refuses.
+router.beforeEach((to) => {
+  const role = to.meta.role as Role | undefined
+  if (role && !session.can(role)) return '/runs'
 })

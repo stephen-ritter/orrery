@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { session } from '@/auth/session'
 import { ArrowLeft, CircleAlert, FileCode2, FolderOpen, LoaderCircle, Orbit, Square, Trash2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -297,11 +298,11 @@ async function showSnapshot(): Promise<void> {
           <RouterLink :to="`/runs/${encodeURIComponent(run.id)}/visualize`" class="btn btn-primary"><Orbit />Visualize</RouterLink>
           <button class="btn" @click="showSnapshot"><FileCode2 />Flown scenario</button>
           <RouterLink :to="`/scenarios/${run.scenario_id}`" class="btn">Open in editor</RouterLink>
-          <TimeControls v-if="active" :run="run" @updated="updated" />
-          <button v-if="active" class="btn btn-danger" :disabled="stopping || run.status === 'finishing'" @click="stop">
+          <TimeControls v-if="active && session.can('instructor')" :run="run" @updated="updated" />
+          <button v-if="active && session.can('instructor')" class="btn btn-danger" :disabled="stopping || run.status === 'finishing'" @click="stop">
             <Square />Stop
           </button>
-          <button v-else class="btn btn-ghost btn-icon" aria-label="Delete run" title="Delete run" @click="confirmDelete = true">
+          <button v-else-if="!active && session.can('instructor')" class="btn btn-ghost btn-icon" aria-label="Delete run" title="Delete run" @click="confirmDelete = true">
             <Trash2 />
           </button>
         </div>
@@ -321,9 +322,9 @@ async function showSnapshot(): Promise<void> {
         <div v-else-if="pace === null && run.phases.flying" class="faint">
           Unpaced: the world log reports the pace achieved when the flight ends.
         </div>
-        <LinkModes v-if="run.status === 'flying'" :run="run" />
+        <LinkModes v-if="run.status === 'flying' && session.can('instructor')" :run="run" />
         <InstructorPanel
-          v-if="run.status === 'flying'"
+          v-if="run.status === 'flying' && session.can('instructor')"
           :run="run"
           :components="components"
           :events="timeline.events"
@@ -341,7 +342,7 @@ async function showSnapshot(): Promise<void> {
           <span v-if="run.exit_code !== null" class="badge mono">exit {{ run.exit_code }}</span>
           <span v-if="run.flight_dir" class="faint mono dir" :title="run.flight_dir"><FolderOpen />{{ run.flight_dir }}</span>
         </div>
-        <GradePanel v-if="!active && flight" :flight="flight" />
+        <GradePanel v-if="!active && flight && session.can('instructor')" :flight="flight" />
       </section>
 
       <div class="columns">

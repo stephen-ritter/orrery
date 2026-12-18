@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
+import { openStream, type Stream } from '@/api/stream'
 import type { RunRecord, RunStatus } from '@/api/types'
 
 export const TERMINAL: RunStatus[] = ['succeeded', 'failed', 'stopped', 'interrupted']
@@ -13,7 +14,7 @@ export function isActive(status: RunStatus): boolean {
 export const useRunsStore = defineStore('runs', () => {
   const runs = ref<RunRecord[]>([])
   const loaded = ref(false)
-  let source: EventSource | null = null
+  let source: Stream | null = null
 
   const active = computed(() => runs.value.find((r) => isActive(r.status)) ?? null)
 
@@ -31,14 +32,17 @@ export const useRunsStore = defineStore('runs', () => {
 
   function follow(): void {
     if (source) return
-    source = new EventSource('/api/events')
-    source.addEventListener('run', (e) => upsert(JSON.parse((e as MessageEvent<string>).data)))
-    source.addEventListener('deleted', (e) => {
-      const { id } = JSON.parse((e as MessageEvent<string>).data) as { id: string }
-      runs.value = runs.value.filter((r) => r.id !== id)
+    source = openStream('/api/events', {
+      // Reconnecting refetches every record, covering changes missed while disconnected.
+      onOpen: () => void refresh().catch(() => undefined),
+      handlers: {
+        run: (data) => upsert(JSON.parse(data)),
+        deleted: (data) => {
+          const { id } = JSON.parse(data) as { id: string }
+          runs.value = runs.value.filter((r) => r.id !== id)
+        },
+      },
     })
-    // Reconnecting refetches every record, covering changes missed while disconnected.
-    source.onopen = () => void refresh().catch(() => undefined)
   }
 
   return { runs, loaded, active, upsert, refresh, follow }
