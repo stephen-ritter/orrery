@@ -36,7 +36,7 @@ lists every role it holds and each route checks one name.
 | Role | Includes | Can |
 |---|---|---|
 | `observer` | | Read runs, events, timelines, frames, flight records and system status. |
-| `trainee` | | Nothing in these APIs: trainees work in COSMOS. Assigned runs with truth filtered come with visibility control. |
+| `trainee` | | Their own runs through `/api/me`: status, briefing and, after the flight, their result ([crews](#crews)). They fly in COSMOS. |
 | `author` | | Read the registry and schema; list, edit, validate, plan and delete scenarios. |
 | `instructor` | `observer`, `author` | Start, stop and delete runs; pause, resume, pace; faults, notes, link and crosslink modes, delay, resync; grades. |
 | `admin` | `instructor` | Firmware builds, flight-computer slots and their logs, system reset. |
@@ -44,6 +44,38 @@ lists every role it holds and each route checks one name.
 Each route's role is in `tests/test_auth.py`; a route without a guard fails that test.
 The console checks the role for its own routes and passes the caller's token on to
 control, which checks again.
+
+## Crews
+
+A run's crew names who flies it, by sign-in name (`preferred_username`), and
+optionally which spacecraft each of them flies. An instructor sets it at launch
+(`--crew trainee`, `--crew ada:chief`, or the Fly dialog) and can change it during or
+after the run (`PUT /api/runs/{id}/crew`, `python -m control crew`, or the run page).
+Every change is logged with who made it.
+
+The `/api/me` routes show the caller only the runs they are crew on, and only the
+spacecraft they fly; any other run answers 404.
+
+| Route | Gives |
+|---|---|
+| `GET /api/me/runs` | The caller's runs: status, clock, their spacecraft and COSMOS target names. |
+| `GET /api/me/runs/{id}` | One of them. |
+| `GET /api/me/runs/{id}/briefing` | That, with the objectives for the caller's spacecraft. |
+| `GET /api/me/runs/{id}/events` | The run's status as a stream: no log lines, frames or faults. |
+| `GET /api/me/runs/{id}/result` | After the run ends, the objective results for the caller's spacecraft, scored on their own. |
+
+A crew member never sees the run's scenario file, scheduled events, faults, notes, link
+modes, process logs, camera frames, tracks or flight records. Objective descriptions
+are shown as the scenario writes them, so write them as briefings. In the console a
+trainee lands on **My runs**. `python -m control mine` lists the same from the
+terminal, and `python -m control mine RUN` shows one.
+
+COSMOS has no per-user permissions, so orrery cannot hide targets inside it. To keep
+truth from trainees who fly from COSMOS, launch with COSMOS truth off (the Fly dialog's
+switch, or `--no-cosmos-truth`): the run's plugin then carries `SAT_<NAME>` targets
+only. Grading reads orrery's own flight record, so it does not need the `TRUTH_`
+targets. The world still serves truth on its truth ports; keep those off networks
+that trainees reach.
 
 ## Grants
 

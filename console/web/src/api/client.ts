@@ -1,4 +1,6 @@
 import type {
+  Briefing,
+  CrewRun,
   EditOp,
   FirmwarePlan,
   FlightGrade,
@@ -24,6 +26,7 @@ import type {
 } from './types'
 import type { JsonSchema } from '@/schema/model'
 import { session } from '@/auth/session'
+import type { Crew } from '@/components/run/crew'
 
 /** An API failure; `detail` is the server's explanation and `body` the full JSON reply. */
 export class ApiError extends Error {
@@ -145,8 +148,15 @@ export const api = {
   runs: () => request<{ runs: RunRecord[] }>('GET', '/api/runs'),
   run: (id: string) => request<RunRecord>('GET', `/api/runs/${enc(id)}`),
   startRun: (
-    body: { scenario_id: string; etag?: string; run_until_stopped?: boolean } & Partial<RunOptions>,
+    body: { scenario_id: string; etag?: string; run_until_stopped?: boolean; crew?: Crew } & Partial<RunOptions>,
   ) => request<RunRecord>('POST', '/api/runs', body),
+  setCrew: (id: string, crew: Crew) => request<RunRecord>('PUT', `/api/runs/${enc(id)}/crew`, { crew }),
+
+  /** The runs the signed-in user is crew on, as a crew member sees them. */
+  myRuns: () => request<{ runs: CrewRun[] }>('GET', '/api/me/runs'),
+  myBriefing: (id: string) => request<Briefing>('GET', `/api/me/runs/${enc(id)}/briefing`),
+  myResult: (id: string) => request<FlightGrade>('GET', `/api/me/runs/${enc(id)}/result`),
+  myRunEventsUrl: (id: string) => `/api/me/runs/${enc(id)}/events`,
   stopRun: (id: string) => request<RunRecord>('POST', `/api/runs/${enc(id)}/stop`),
   pauseRun: (id: string) => request<RunRecord>('POST', `/api/runs/${enc(id)}/pause`),
   resumeRun: (id: string) => request<RunRecord>('POST', `/api/runs/${enc(id)}/resume`),

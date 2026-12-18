@@ -1,10 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { session, type Role } from '@/auth/session'
 
+/** Where a user lands: the library for authors, the runs for observers, their own runs otherwise. */
+export function home(): string {
+  if (session.can('author')) return '/scenarios'
+  return session.can('observer') ? '/runs' : '/mine'
+}
+
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: () => (session.can('author') ? '/scenarios' : '/runs') },
+    { path: '/', redirect: () => home() },
     {
       path: '/scenarios',
       name: 'scenarios',
@@ -22,28 +28,41 @@ export const router = createRouter({
       path: '/runs',
       name: 'runs',
       component: () => import('./views/RunsView.vue'),
-      meta: { title: 'Runs' },
+      meta: { title: 'Runs', role: 'observer' },
     },
     {
       path: '/runs/:id',
       name: 'run',
       component: () => import('./views/RunView.vue'),
       props: true,
-      meta: { title: 'Run' },
+      meta: { title: 'Run', role: 'observer' },
     },
     {
       path: '/runs/:id/visualize',
       name: 'run-visualize',
       component: () => import('./views/VisualizeView.vue'),
       props: true,
-      meta: { title: 'Visualize' },
+      meta: { title: 'Visualize', role: 'observer' },
     },
     {
       path: '/flights/:name/visualize',
       name: 'flight-visualize',
       component: () => import('./views/VisualizeView.vue'),
       props: true,
-      meta: { title: 'Visualize' },
+      meta: { title: 'Visualize', role: 'observer' },
+    },
+    {
+      path: '/mine',
+      name: 'mine',
+      component: () => import('./views/MyRunsView.vue'),
+      meta: { title: 'My runs' },
+    },
+    {
+      path: '/mine/:id',
+      name: 'my-run',
+      component: () => import('./views/MyRunView.vue'),
+      props: true,
+      meta: { title: 'My run' },
     },
     { path: '/runs/:id/3d', redirect: (to) => `/runs/${to.params.id}/visualize` },
     { path: '/flights/:name/3d', redirect: (to) => `/flights/${to.params.name}/visualize` },
@@ -56,13 +75,13 @@ export const router = createRouter({
       name: 'flight',
       component: () => import('./views/FlightView.vue'),
       props: true,
-      meta: { title: 'Flight record' },
+      meta: { title: 'Flight record', role: 'observer' },
     },
     {
       path: '/system',
       name: 'system',
       component: () => import('./views/SystemView.vue'),
-      meta: { title: 'System' },
+      meta: { title: 'System', role: 'observer' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
@@ -73,8 +92,8 @@ router.afterEach((to) => {
   document.title = title ? `${title} · orrery console` : 'orrery console'
 })
 
-// Views the signed-in user's roles cannot use open the runs list; the API still refuses.
+// Views the signed-in user's roles cannot use open their home view; the API refuses them regardless.
 router.beforeEach((to) => {
   const role = to.meta.role as Role | undefined
-  if (role && !session.can(role)) return '/runs'
+  if (role && !session.can(role)) return home()
 })

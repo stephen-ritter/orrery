@@ -52,6 +52,14 @@ def test_targets_and_interfaces_are_named_for_the_vehicles(tmp_path: Path) -> No
         assert ports[f"{v.truth_target}_INT"] == str(v.ports.truth_tcp)
 
 
+def test_a_plugin_without_truth_carries_flight_targets_only(tmp_path: Path) -> None:
+    """With truth left out, no TRUTH_ target, interface or limits file is written."""
+    vehicles = emit_plugin.write_plugin(SCENARIOS / "pair_ops.toml", tmp_path, truth=False)
+    targets = sorted(p.name for p in (tmp_path / "targets").iterdir())
+    assert targets == sorted(v.cosmos_target for v in vehicles)
+    assert "TRUTH_" not in (tmp_path / "plugin.txt").read_text().split("VARIABLE", 1)[1]
+
+
 def test_renamed_defs_name_only_their_own_target(tmp_path: Path) -> None:
     """Every TELEMETRY and COMMAND line of a vehicle's defs names that vehicle's target."""
     emit_plugin.write_plugin(SCENARIOS / "fuel.toml", tmp_path)

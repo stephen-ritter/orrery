@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Boxes, LogOut, Moon, PlaneTakeoff, Server, Sun, UserRound } from 'lucide-vue-next'
+import { Boxes, ClipboardList, LogOut, Moon, PlaneTakeoff, Server, Sun, UserRound } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
 import ToastHost from '@/components/ui/ToastHost.vue'
@@ -17,15 +17,16 @@ function toggleTheme(): void {
 }
 
 onMounted(() => {
-  if (sessionState.refused) return
+  if (sessionState.refused || !session.can('observer')) return
   runs.follow()
   void runs.refresh().catch(() => undefined)
 })
 
 const items: { to: string; label: string; icon: unknown; role?: Role }[] = [
   { to: '/scenarios', label: 'Scenarios', icon: Boxes, role: 'author' },
-  { to: '/runs', label: 'Runs', icon: PlaneTakeoff },
-  { to: '/system', label: 'System', icon: Server },
+  { to: '/runs', label: 'Runs', icon: PlaneTakeoff, role: 'observer' },
+  { to: '/mine', label: 'My runs', icon: ClipboardList, role: 'trainee' },
+  { to: '/system', label: 'System', icon: Server, role: 'observer' },
 ]
 const nav = computed(() => items.filter((item) => !item.role || session.can(item.role)))
 const who = computed(() => `${sessionState.actor ?? 'signed in'}: ${sessionState.roles.join(', ') || 'no role'}`)

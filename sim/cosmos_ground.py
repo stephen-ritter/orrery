@@ -281,8 +281,12 @@ def prepare(
     log: Callable[[str], None] = print,
     work: Path | None = None,
     force: bool = False,
+    truth: bool = True,
 ) -> Readiness:
-    """Make COSMOS serve ``scenario``'s targets, CFDP engines and limits; never raises."""
+    """Make COSMOS serve ``scenario``'s targets, CFDP engines and limits; never raises.
+
+    Without ``truth`` the plugin carries SAT_<NAME> targets only.
+    """
     started = time.monotonic()
     ready = Readiness()
     try:
@@ -293,13 +297,19 @@ def prepare(
     try:
         with tempfile.TemporaryDirectory(dir=work) as tmp:
             out = Path(tmp) / "plugin"
-            vehicles = emit_plugin.write_plugin(scenario, out)
+            vehicles = emit_plugin.write_plugin(scenario, out, truth=truth)
             gem = emit_plugin.build_gem(out, Path(tmp))
             ready.plugin = gem.name
-            ready.targets = [t for v in vehicles for t in (v.cosmos_target, v.truth_target)]
+            ready.targets = [
+                t for v in vehicles for t in (v.cosmos_target, v.truth_target)[: 2 if truth else 1]
+            ]
             ready.cfdp = CFDP_GEM_FILE.is_file()
             routes = [cfdp_route(v) for v in vehicles] if ready.cfdp else []
-            interfaces = [i for v in vehicles for i in (flight_interface(v), truth_interface(v))]
+            interfaces = [
+                i
+                for v in vehicles
+                for i in (flight_interface(v), truth_interface(v))[: 2 if truth else 1]
+            ]
             interfaces += [r.interface for r in routes]
             new_cfdp = False
             if ready.cfdp:
@@ -332,6 +342,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("prepare", help="install the scenario's plugin variant if needed")
     p.add_argument("scenario", type=Path)
     p.add_argument("--force", action="store_true", help="reinstall even when unchanged")
+    p.add_argument("--no-truth", action="store_true", help="install SAT_ targets only")
     sub.add_parser("status", help="list the orrery and CFDP plugins COSMOS serves")
     sub.add_parser("cfdp", help="list the CFDP engines; exit 1 unless every id is 2 bytes")
     args = ap.parse_args(argv)
@@ -349,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
         for name in _of_gem(names, ORRERY_GEM) + _of_gem(names, CFDP_GEM):
             print(name)
         return 0
-    ready = prepare(args.scenario, force=args.force)
+    ready = prepare(args.scenario, force=args.force, truth=not args.no_truth)
     print(json.dumps(ready.to_json(), indent=1))
     return 0 if ready.state == "ready" else 1
 

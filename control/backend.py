@@ -312,6 +312,7 @@ class ServicesBackend:
             ctx.scenario_path,
             lambda line: ctx.log("cosmos", line),
             ctx.run_dir,
+            truth=ctx.record.options.cosmos_truth,
         )
         ctx.ground(ready.to_json())
         if ready.state == "ready":

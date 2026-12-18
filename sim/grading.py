@@ -770,7 +770,11 @@ def grade(objectives: list[Objective], vehicles: list[str], evidence: Evidence) 
     The grade passes when every required objective is met; when none is marked required,
     every objective must be met. A status of ``no data`` counts as not met.
     """
-    results = [_JUDGES[type(o)](o, vehicle_of(o, vehicles), evidence) for o in objectives]
+    return tally([_JUDGES[type(o)](o, vehicle_of(o, vehicles), evidence) for o in objectives])
+
+
+def tally(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return objective results with their count met, weighted score and pass or fail."""
     met = [r for r in results if r["status"] == "met"]
     weight = sum(r["weight"] for r in results)
     score = 100.0 * sum(r["weight"] for r in met) / weight if weight > 0 else None

@@ -81,6 +81,10 @@ class RunBody(BaseModel):
     duration: float | None = Field(default=None, gt=0)
     run_until_stopped: bool = False
     pace: float | None = Field(default=1.0, gt=0, le=1000, description="None runs unpaced")
+    crew: dict[str, list[str]] = Field(
+        default_factory=dict, description="user name to spacecraft; [] is every spacecraft"
+    )
+    cosmos_truth: bool = True
 
 
 def _split_id(scenario_id: str) -> tuple[str, str]:
@@ -307,6 +311,8 @@ def create_app(
                     "run_until_stopped": body.run_until_stopped,
                     "pace": body.pace,
                     "firmware": plan.to_json(),
+                    "crew": body.crew,
+                    "cosmos_truth": body.cosmos_truth,
                 },
             )
         except httpx.HTTPError as exc:
@@ -318,10 +324,14 @@ def create_app(
         return await forward(request, "/api/runs")
 
     @app.api_route(
-        "/api/runs/{rest:path}", methods=["GET", "POST", "DELETE"], dependencies=[SIGNED_IN]
+        "/api/runs/{rest:path}", methods=["GET", "POST", "PUT", "DELETE"], dependencies=[SIGNED_IN]
     )
     async def run_routes(request: Request, rest: str) -> Response:
         return await forward(request, f"/api/runs/{rest}")
+
+    @app.api_route("/api/me/{rest:path}", methods=["GET"], dependencies=[SIGNED_IN])
+    async def my_routes(request: Request, rest: str) -> Response:
+        return await forward(request, f"/api/me/{rest}")
 
     @app.get("/api/events", dependencies=[SIGNED_IN])
     async def global_events(request: Request) -> Response:

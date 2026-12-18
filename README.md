@@ -95,7 +95,7 @@ user per role, each with its name as password:
 | User | Role | Can |
 |---|---|---|
 | `observer` | observer | watch runs and read flight records |
-| `trainee` | trainee | sign in; trainees fly in COSMOS |
+| `trainee` | trainee | see the runs they are crew on: objectives, status, their result ([crews](docs/auth.md#crews)) |
 | `author` | author | write, validate and plan scenarios |
 | `instructor` | instructor (with observer and author) | fly runs, inject faults, grade |
 | `admin` | admin (with instructor) | build firmware, reset flight computers |

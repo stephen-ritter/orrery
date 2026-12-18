@@ -23,10 +23,12 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, Field
 
 from auth.api import ANY_ROLE, Auth, install, loopback_or, require
+from auth.tokens import Principal
+from control import crew as crews
 from control.agents import AgentError
 from control.backend import Failed, ServicesBackend
 from control.config import Settings
-from control.events import Channel
+from control.events import Channel, Event
 from control.frames import dump_frames, resolve_frame, store_frames
 from control.plan import PlanError, RunPlan, plan_scenario, summarize
 from control.runs import RunError, RunManager, RunOptions, read_flight_summary, strip_ansi
@@ -52,6 +54,7 @@ OBSERVER = require("observer")
 AUTHOR = require("author")
 INSTRUCTOR = require("instructor")
 ADMIN = require("admin")
+SIGNED_IN = require(*ANY_ROLE)
 
 
 class RunBody(BaseModel):
@@ -65,6 +68,16 @@ class RunBody(BaseModel):
     pace: float | None = Field(default=1.0, gt=0, le=1000, description="None runs unpaced")
     firmware: dict[str, Any] | None = Field(default=None, description="the caller's prediction")
     equipment: EquipmentOptions | None = None
+    crew: dict[str, list[str]] = Field(
+        default_factory=dict, description="user name to spacecraft; [] is every spacecraft"
+    )
+    cosmos_truth: bool = Field(default=True, description="install TRUTH_ targets in COSMOS")
+
+
+class CrewBody(BaseModel):
+    """A run's crew: user name to the spacecraft they fly; [] is every spacecraft."""
+
+    crew: dict[str, list[str]]
 
 
 class EquipmentOptions(BaseModel):
@@ -113,8 +126,20 @@ def _equipment(options: EquipmentOptions | None) -> dict[str, Any]:
     return options.model_dump(exclude_defaults=True) if options else {}
 
 
+#: Maps a channel event to the (kind, data) a client receives, or None to withhold it.
+Shape = Callable[[Event], tuple[str, dict[str, Any]] | None]
+
+
+def _as_is(event: Event) -> tuple[str, dict[str, Any]]:
+    return event.kind, event.data
+
+
 async def _sse(
-    channel: Channel, since: int, request: Request, keep_alive_s: float = 15.0
+    channel: Channel,
+    since: int,
+    request: Request,
+    keep_alive_s: float = 15.0,
+    shape: Shape = _as_is,
 ) -> AsyncIterator[str]:
     stream = channel.subscribe(since)
     yield "retry: 2000\n\n"
@@ -136,8 +161,12 @@ async def _sse(
                 yield "event: end\ndata: {}\n\n"
                 return
             pending = None
-            payload = json.dumps(event.data, separators=(",", ":"))
-            yield f"id: {event.seq}\nevent: {event.kind}\ndata: {payload}\n\n"
+            shaped = shape(event)
+            if shaped is None:
+                continue
+            kind, data = shaped
+            payload = json.dumps(data, separators=(",", ":"))
+            yield f"id: {event.seq}\nevent: {kind}\ndata: {payload}\n\n"
     finally:
         if pending is not None and not pending.done():
             pending.cancel()
@@ -214,9 +243,11 @@ def _track_routes(
         return Response(path_bytes(paths), media_type="application/octet-stream")
 
 
-def _sse_response(channel: Channel, since: int, request: Request) -> StreamingResponse:
+def _sse_response(
+    channel: Channel, since: int, request: Request, shape: Shape = _as_is
+) -> StreamingResponse:
     return StreamingResponse(
-        _sse(channel, since, request),
+        _sse(channel, since, request, shape=shape),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -278,8 +309,10 @@ def create_app(
                 duration=float(duration) if duration is not None else None,
                 pace=body.pace,
                 equipment=_equipment(body.equipment),
+                cosmos_truth=body.cosmos_truth,
             ),
             firmware=body.firmware,
+            crew=body.crew,
         )
         return record.to_json()
 
@@ -290,6 +323,11 @@ def create_app(
     @app.post("/api/runs/{run_id}/stop", dependencies=[INSTRUCTOR])
     async def stop_run(run_id: str) -> dict[str, Any]:
         return (await runs.stop(run_id)).to_json()
+
+    @app.put("/api/runs/{run_id}/crew", dependencies=[INSTRUCTOR])
+    def set_crew(run_id: str, body: CrewBody) -> dict[str, Any]:
+        """Replace who flies the run and which spacecraft each crew member sees."""
+        return runs.set_crew(run_id, body.crew).to_json()
 
     @app.post("/api/runs/{run_id}/contact", dependencies=[INSTRUCTOR])
     async def contact(run_id: str, body: ContactBody) -> dict[str, Any]:
@@ -369,6 +407,76 @@ def create_app(
         return runs.run_dir(run_id)
 
     _track_routes(app, "/api/runs/{key}/track", run_base, lambda key: runs.get(key).active)
+
+    # ---- the caller's own runs: what a crew member may see ---------------------------
+
+    def mine(run_id: str, caller: Principal | None) -> tuple[dict[str, Any], list[str]]:
+        """Return a run record and the caller's spacecraft on it; 404 unless they are its crew."""
+        record = runs.get(run_id).to_json()
+        vehicles = crews.assigned(record, caller.subject if caller else None)
+        if vehicles is None:
+            raise HTTPException(404, f"no run {run_id!r}")
+        return record, vehicles
+
+    @app.get("/api/me/runs")
+    def my_runs(caller: Principal | None = SIGNED_IN) -> dict[str, Any]:
+        """Return the runs the caller is crew on, as a crew member sees them."""
+        user = caller.subject if caller else None
+        out = []
+        for record in (r.to_json() for r in runs.records()):
+            vehicles = crews.assigned(record, user)
+            if vehicles is not None:
+                out.append(crews.view(record, vehicles))
+        return {"runs": out}
+
+    @app.get("/api/me/runs/{run_id}")
+    def my_run(run_id: str, caller: Principal | None = SIGNED_IN) -> dict[str, Any]:
+        return crews.view(*mine(run_id, caller))
+
+    @app.get("/api/me/runs/{run_id}/briefing")
+    def my_briefing(run_id: str, caller: Principal | None = SIGNED_IN) -> dict[str, Any]:
+        """Return the objectives for the caller's spacecraft, without the events that test them."""
+        record, vehicles = mine(run_id, caller)
+        path = runs.run_dir(run_id) / f"{record['stem']}.toml"
+        try:
+            brief = crews.briefing(path, vehicles)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(422, f"the run's objectives do not load: {exc}") from exc
+        return {**crews.view(record, vehicles), **brief}
+
+    @app.get("/api/me/runs/{run_id}/events")
+    def my_run_events(
+        run_id: str,
+        request: Request,
+        since: int = Query(0, ge=0),
+        caller: Principal | None = SIGNED_IN,
+    ) -> StreamingResponse:
+        """Stream the run's status as the caller sees it; no log lines, frames or faults."""
+        _record, vehicles = mine(run_id, caller)
+        last = request.headers.get("last-event-id")
+        start = int(last) if last and last.isdigit() else since
+
+        def shape(event: Event) -> tuple[str, dict[str, Any]] | None:
+            if event.kind != "status":
+                return None
+            return "status", crews.view(event.data, vehicles)
+
+        return _sse_response(runs.channel(run_id), start, request, shape)
+
+    @app.get("/api/me/runs/{run_id}/result")
+    def my_result(run_id: str, caller: Principal | None = SIGNED_IN) -> dict[str, Any]:
+        """Return the caller's objective results once the run has ended."""
+        record, vehicles = mine(run_id, caller)
+        if runs.get(run_id).active:
+            raise HTTPException(409, "the run is still in progress: results follow its end")
+        where = Path(record["flight_dir"]) if record.get("flight_dir") else None
+        if where is None or not where.is_dir():
+            raise HTTPException(404, "the run left no flight record to grade")
+        stored = None
+        report = where / "report.json"
+        if report.is_file():
+            stored = json.loads(report.read_text("utf-8")).get("grade")
+        return crews.result(stored if stored is not None else grade_flight(where), vehicles)
 
     # ---- slots: the flight computers' own endpoints, for ground tools -------------
 

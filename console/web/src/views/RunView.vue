@@ -14,6 +14,7 @@ import LinkModes from '@/components/run/LinkModes.vue'
 import EventTimeline from '@/components/run/EventTimeline.vue'
 import InstructorPanel from '@/components/run/InstructorPanel.vue'
 import GradePanel from '@/components/run/GradePanel.vue'
+import CrewPanel from '@/components/run/CrewPanel.vue'
 import { flightName } from '@/components/run/grade'
 import {
   currentPace,
@@ -330,6 +331,7 @@ async function showSnapshot(): Promise<void> {
           :events="timeline.events"
           @applied="refreshTimeline"
         />
+        <CrewPanel v-if="session.can('instructor')" :run="run" @updated="updated" />
         <EventTimeline v-if="run.phases.flying || timeline.events.length" :timeline="timeline" />
         <p v-if="run.error" class="run-error"><CircleAlert />{{ run.error }}</p>
         <div v-if="!active" class="result">

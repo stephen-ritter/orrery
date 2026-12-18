@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from auth.client import SignInError, TokenSource, claims, who
+from control.crew import CrewError, parse_entry
 from sim.grading import format_grade
 
 #: Link modes the link emulator accepts (``sim.link_emulator.MODES``).
@@ -114,6 +115,13 @@ def scenario_file(name: str) -> Path:
     raise CliError(f"no scenario {name!r} (a path, or a stem under {SCENARIOS})")
 
 
+def _crew(entries: list[str]) -> dict[str, list[str]]:
+    try:
+        return dict(parse_entry(entry) for entry in entries)
+    except CrewError as exc:
+        raise CliError(str(exc)) from exc
+
+
 def _body(args: argparse.Namespace) -> dict[str, Any]:
     path = scenario_file(args.scenario)
     return {
@@ -129,6 +137,8 @@ def _body(args: argparse.Namespace) -> dict[str, Any]:
             "equipment_declare_id": args.equipment_declare_id,
             "equipment_digest": args.equipment_digest,
         },
+        "crew": _crew(args.crew),
+        "cosmos_truth": not args.no_cosmos_truth,
     }
 
 
@@ -449,6 +459,44 @@ def cmd_components(client: Client, _args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_crew(client: Client, args: argparse.Namespace) -> int:
+    """Show a run's crew, or set it: NAME flies every spacecraft, NAME:a,b flies a and b."""
+    run_id = args.run or _active_id(client, "crew")
+    if args.entries or args.clear:
+        record = client.call("PUT", f"/api/runs/{run_id}/crew", {"crew": _crew(args.entries)})
+    else:
+        record = client.call("GET", f"/api/runs/{run_id}")
+    crew = record.get("crew") or {}
+    if not crew:
+        print(f"run {run_id}: no crew")
+    for user, vehicles in crew.items():
+        print(f"{user:<20} {', '.join(vehicles) or 'every spacecraft'}")
+    return 0
+
+
+def cmd_mine(client: Client, args: argparse.Namespace) -> int:
+    """List the runs you are crew on, or show one: its objectives, and your result once over."""
+    if not args.run:
+        runs = client.call("GET", "/api/me/runs")["runs"]
+        if not runs:
+            print("no runs name you as crew")
+        for r in runs:
+            targets = ", ".join(r["targets"].values())
+            print(f"{r['id']}  {r['status']:<11} {r.get('title') or r['stem']}  [{targets}]")
+        return 0
+    brief = client.call("GET", f"/api/me/runs/{args.run}/briefing")
+    print(f"{brief.get('title') or brief['stem']}: {brief['status']}")
+    for name, target in brief["targets"].items():
+        print(f"  {name}: COSMOS target {target}")
+    for o in brief["objectives"]:
+        flag = " (required)" if o["required"] else ""
+        print(f"  - {o['id']} [{o['vehicle']}]{flag}: {o['description']}")
+    if brief["status"] in TERMINAL:
+        for line in format_grade(client.call("GET", f"/api/me/runs/{args.run}/result")):
+            print(line)
+    return 0
+
+
 def cmd_timeline(client: Client, args: argparse.Namespace) -> int:
     """Show a run's applied commands with their ticks, then its pending scenario events."""
     run_id = args.run or _active_id(client, "timeline")
@@ -588,6 +636,16 @@ def _parser() -> argparse.ArgumentParser:
             "--equipment-declare-id", action="append", default=[], metavar="ROW=ID"
         )
         equipment.add_argument("--equipment-digest", metavar="HEX")
+        p.add_argument(
+            "--crew",
+            action="append",
+            default=[],
+            metavar="NAME[:VEHICLE,...]",
+            help="a user who flies the run, optionally limited to spacecraft (repeatable)",
+        )
+        p.add_argument(
+            "--no-cosmos-truth", action="store_true", help="install SAT_ targets only in COSMOS"
+        )
         p.set_defaults(func=func)
     for verb, func in (
         ("wait", cmd_wait),
@@ -645,6 +703,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("text", nargs="+")
     p.set_defaults(func=cmd_note)
     sub.add_parser("components", help=cmd_components.__doc__).set_defaults(func=cmd_components)
+    p = sub.add_parser("crew", help=cmd_crew.__doc__)
+    p.add_argument("entries", nargs="*", metavar="NAME[:VEHICLE,...]")
+    p.add_argument("--run", help="a run id; the active run by default")
+    p.add_argument("--clear", action="store_true", help="leave the run with no crew")
+    p.set_defaults(func=cmd_crew)
+    p = sub.add_parser("mine", help=cmd_mine.__doc__)
+    p.add_argument("run", nargs="?", help="a run id")
+    p.set_defaults(func=cmd_mine)
     p = sub.add_parser("timeline", help=cmd_timeline.__doc__)
     p.add_argument("run", nargs="?", help="a run id; the active run by default")
     p.set_defaults(func=cmd_timeline)
