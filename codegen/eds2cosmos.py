@@ -130,7 +130,9 @@ def _emit_item(
             dflt = 0 if not states or 0 in states else min(states)
             tail = f'{kind} {lo} {hi} {dflt} "{desc}"'
         else:
-            tail = f'{kind} "{desc}"'
+            # STRING and BLOCK take a default before the description; an empty
+            # one fits any width, where a missing one makes the description it.
+            tail = f'{kind} "" "{desc}"'
     else:
         kw = "APPEND_ITEM"
         tail = f'{kind} "{desc}"'

@@ -1,6 +1,7 @@
 """Golden tests: eds2cosmos against the pinned cFS v7.0.1 checkout."""
 
 import re
+import shlex
 import struct
 from pathlib import Path
 
@@ -172,7 +173,7 @@ def test_strings_reach_the_ground_as_text(packets: list[Packet]) -> None:
             for line in cmd_text.splitlines()
             if line.strip().startswith(f"APPEND_PARAMETER {name} 512 STRING")
         )
-        desc = line.split('"')[1]
+        desc = re.findall(r'"([^"]*)"', line)[-1]
         assert desc and "auto-generated" not in desc
     assert "APPEND_ITEM SRC_FILENAME 512 STRING" in tlm_text
     assert "SRC_FILENAME 512 BLOCK" not in tlm_text
@@ -190,6 +191,22 @@ def test_every_field_speaks_for_itself(packets: list[Packet]) -> None:
         if not desc.strip() or "auto-generated" in desc:
             offenders.append(line.strip()[:88])
     assert not offenders, "fields without real descriptions:\n" + "\n".join(offenders[:10])
+
+
+def test_every_string_and_block_parameter_default_fits_its_field(
+    packets: list[Packet],
+) -> None:
+    """A STRING or BLOCK parameter's default fits its width, as COSMOS checks at install."""
+    cmd_text, _ = emit_cosmos(packets)
+    offenders: list[str] = []
+    for line in cmd_text.splitlines():
+        words = shlex.split(line)
+        if words[:1] != ["APPEND_PARAMETER"] or words[3] not in ("STRING", "BLOCK"):
+            continue
+        assert len(words) >= 6, f"no default before the description: {line.strip()}"
+        if len(words[4].encode()) > int(words[2]) // 8:
+            offenders.append(line.strip()[:88])
+    assert not offenders, "defaults wider than their field:\n" + "\n".join(offenders[:10])
 
 
 def test_dictionary_knows_the_request_length(packets: list[Packet]) -> None:

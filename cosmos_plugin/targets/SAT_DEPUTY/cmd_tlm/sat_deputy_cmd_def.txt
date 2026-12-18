@@ -212,8 +212,8 @@ COMMAND SAT_DEPUTY CF_PLAYBACK_DIR BIG_ENDIAN "Software bus telecommand interfac
   APPEND_PARAMETER CHAN_NUM 8 UINT 0 255 0 "Channel number" LITTLE_ENDIAN
   APPEND_PARAMETER PRIORITY 8 UINT 0 255 0 "Priority: 0=highest priority" LITTLE_ENDIAN
   APPEND_PARAMETER DEST_ID 32 UINT 0 4294967295 0 "Destination entity id" LITTLE_ENDIAN
-  APPEND_PARAMETER SRC_FILENAME 512 STRING "Source filename"
-  APPEND_PARAMETER DST_FILENAME 512 STRING "Destination filename"
+  APPEND_PARAMETER SRC_FILENAME 512 STRING "" "Source filename"
+  APPEND_PARAMETER DST_FILENAME 512 STRING "" "Destination filename"
 
 COMMAND SAT_DEPUTY CF_PURGE_QUEUE BIG_ENDIAN "Software bus telecommand interface - PurgeQueueCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6323 "CCSDS packet ID (=MsgId 0x18B3)"
@@ -313,8 +313,8 @@ COMMAND SAT_DEPUTY CF_TX_FILE BIG_ENDIAN "Software bus telecommand interface - T
   APPEND_PARAMETER CHAN_NUM 8 UINT 0 255 0 "Channel number" LITTLE_ENDIAN
   APPEND_PARAMETER PRIORITY 8 UINT 0 255 0 "Priority: 0=highest priority" LITTLE_ENDIAN
   APPEND_PARAMETER DEST_ID 32 UINT 0 4294967295 0 "Destination entity id" LITTLE_ENDIAN
-  APPEND_PARAMETER SRC_FILENAME 512 STRING "Source filename"
-  APPEND_PARAMETER DST_FILENAME 512 STRING "Destination filename"
+  APPEND_PARAMETER SRC_FILENAME 512 STRING "" "Source filename"
+  APPEND_PARAMETER DST_FILENAME 512 STRING "" "Destination filename"
 
 COMMAND SAT_DEPUTY CF_WRITE_QUEUE BIG_ENDIAN "Software bus telecommand interface - WriteQueueCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6323 "CCSDS packet ID (=MsgId 0x18B3)"
@@ -329,7 +329,7 @@ COMMAND SAT_DEPUTY CF_WRITE_QUEUE BIG_ENDIAN "Software bus telecommand interface
   APPEND_PARAMETER CHAN 8 UINT 0 255 0 "Channel number" LITTLE_ENDIAN
   APPEND_PARAMETER QUEUE 8 UINT 0 255 0 "Queue type: 0=pending, 1=active, 2=history, 3=all" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 8 UINT 0 255 0 "alignment padding"
-  APPEND_PARAMETER FILENAME 512 STRING "Filename written to"
+  APPEND_PARAMETER FILENAME 512 STRING "" "Filename written to"
 
 COMMAND SAT_DEPUTY CF_SEND_HK BIG_ENDIAN "Send telemetry command interface"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6324 "CCSDS packet ID (=MsgId 0x18B4)"
@@ -392,7 +392,7 @@ COMMAND SAT_DEPUTY CFE_ES_DELETE_CDS BIG_ENDIAN "Software bus telecommand interf
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 21 "dispatch function code (DeleteCDSCmd)"
       STATE "DeleteCDSCmd" 21
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER CDS_NAME 320 STRING "ASCII text string containing name of CDS to delete"
+  APPEND_PARAMETER CDS_NAME 320 STRING "" "ASCII text string containing name of CDS to delete"
 
 COMMAND SAT_DEPUTY CFE_ES_DUMP_CDS_REGISTRY BIG_ENDIAN "Software bus telecommand interface - DumpCDSRegistryCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6150 "CCSDS packet ID (=MsgId 0x1806)"
@@ -403,7 +403,7 @@ COMMAND SAT_DEPUTY CFE_ES_DUMP_CDS_REGISTRY BIG_ENDIAN "Software bus telecommand
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 23 "dispatch function code (DumpCDSRegistryCmd)"
       STATE "DumpCDSRegistryCmd" 23
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER DUMP_FILENAME 512 STRING "ASCII text string of full path and filename of file CDS Registry is to be written"
+  APPEND_PARAMETER DUMP_FILENAME 512 STRING "" "ASCII text string of full path and filename of file CDS Registry is to be written"
 
 COMMAND SAT_DEPUTY CFE_ES_OVER_WRITE_SYS_LOG BIG_ENDIAN "Software bus telecommand interface - OverWriteSysLogCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6150 "CCSDS packet ID (=MsgId 0x1806)"
@@ -425,7 +425,7 @@ COMMAND SAT_DEPUTY CFE_ES_QUERY_ALL BIG_ENDIAN "Software bus telecommand interfa
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 9 "dispatch function code (QueryAllCmd)"
       STATE "QueryAllCmd" 9
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILE_NAME 512 STRING "ASCII text string of full path and filename of file"
+  APPEND_PARAMETER FILE_NAME 512 STRING "" "ASCII text string of full path and filename of file"
 
 COMMAND SAT_DEPUTY CFE_ES_QUERY_ALL_TASKS BIG_ENDIAN "Software bus telecommand interface - QueryAllTasksCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6150 "CCSDS packet ID (=MsgId 0x1806)"
@@ -436,7 +436,7 @@ COMMAND SAT_DEPUTY CFE_ES_QUERY_ALL_TASKS BIG_ENDIAN "Software bus telecommand i
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 24 "dispatch function code (QueryAllTasksCmd)"
       STATE "QueryAllTasksCmd" 24
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILE_NAME 512 STRING "ASCII text string of full path and filename of file"
+  APPEND_PARAMETER FILE_NAME 512 STRING "" "ASCII text string of full path and filename of file"
 
 COMMAND SAT_DEPUTY CFE_ES_QUERY_ONE BIG_ENDIAN "Software bus telecommand interface - QueryOneCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6150 "CCSDS packet ID (=MsgId 0x1806)"
@@ -447,7 +447,7 @@ COMMAND SAT_DEPUTY CFE_ES_QUERY_ONE BIG_ENDIAN "Software bus telecommand interfa
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 8 "dispatch function code (QueryOneCmd)"
       STATE "QueryOneCmd" 8
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APPLICATION 160 STRING "ASCII text string containing Application Name"
+  APPEND_PARAMETER APPLICATION 160 STRING "" "ASCII text string containing Application Name"
 
 COMMAND SAT_DEPUTY CFE_ES_RELOAD_APP BIG_ENDIAN "Software bus telecommand interface - ReloadAppCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6150 "CCSDS packet ID (=MsgId 0x1806)"
@@ -458,8 +458,8 @@ COMMAND SAT_DEPUTY CFE_ES_RELOAD_APP BIG_ENDIAN "Software bus telecommand interf
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 7 "dispatch function code (ReloadAppCmd)"
       STATE "ReloadAppCmd" 7
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APPLICATION 160 STRING "ASCII text string containing Application Name"
-  APPEND_PARAMETER APP_FILE_NAME 512 STRING "Full path and filename of Application's executable image"
+  APPEND_PARAMETER APPLICATION 160 STRING "" "ASCII text string containing Application Name"
+  APPEND_PARAMETER APP_FILE_NAME 512 STRING "" "Full path and filename of Application's executable image"
 
 COMMAND SAT_DEPUTY CFE_ES_RESTART_APP BIG_ENDIAN "Software bus telecommand interface - RestartAppCmd"
   HAZARDOUS "Restarts a flight software app"
@@ -471,7 +471,7 @@ COMMAND SAT_DEPUTY CFE_ES_RESTART_APP BIG_ENDIAN "Software bus telecommand inter
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 6 "dispatch function code (RestartAppCmd)"
       STATE "RestartAppCmd" 6
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APPLICATION 160 STRING "ASCII text string containing Application Name"
+  APPEND_PARAMETER APPLICATION 160 STRING "" "ASCII text string containing Application Name"
 
 COMMAND SAT_DEPUTY CFE_ES_RESTART BIG_ENDIAN "Software bus telecommand interface - RestartCmd"
   HAZARDOUS "Resets the flight computer"
@@ -494,7 +494,7 @@ COMMAND SAT_DEPUTY CFE_ES_SEND_MEM_POOL_STATS BIG_ENDIAN "Software bus telecomma
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 22 "dispatch function code (SendMemPoolStatsCmd)"
       STATE "SendMemPoolStatsCmd" 22
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APPLICATION 160 STRING "RESERVED - should be all zeroes"
+  APPEND_PARAMETER APPLICATION 160 STRING "" "RESERVED - should be all zeroes"
   APPEND_PARAMETER BASE_TYPE 32 UINT 0 4294967295 0 "Handle of Pool whose statistics are to be telemetered" LITTLE_ENDIAN
 
 COMMAND SAT_DEPUTY CFE_ES_SET_MAX_PR_COUNT BIG_ENDIAN "Software bus telecommand interface - SetMaxPRCountCmd"
@@ -541,9 +541,9 @@ COMMAND SAT_DEPUTY CFE_ES_START_APP BIG_ENDIAN "Software bus telecommand interfa
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 4 "dispatch function code (StartAppCmd)"
       STATE "StartAppCmd" 4
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APPLICATION 160 STRING "Name of Application to be started"
-  APPEND_PARAMETER APP_ENTRY_POINT 160 STRING "Symbolic name of Application's entry point"
-  APPEND_PARAMETER APP_FILE_NAME 512 STRING "Full path and filename of Application's executable image"
+  APPEND_PARAMETER APPLICATION 160 STRING "" "Name of Application to be started"
+  APPEND_PARAMETER APP_ENTRY_POINT 160 STRING "" "Symbolic name of Application's entry point"
+  APPEND_PARAMETER APP_FILE_NAME 512 STRING "" "Full path and filename of Application's executable image"
   APPEND_PARAMETER STACK_SIZE 64 UINT 0 18446744073709551615 0 "Desired stack size for the new application" LITTLE_ENDIAN
   APPEND_PARAMETER EXCEPTION_ACTION 8 UINT 0 255 0 "Identifies action to take if exception occurs" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 8 UINT 0 255 0 "alignment padding"
@@ -571,7 +571,7 @@ COMMAND SAT_DEPUTY CFE_ES_STOP_APP BIG_ENDIAN "Software bus telecommand interfac
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 5 "dispatch function code (StopAppCmd)"
       STATE "StopAppCmd" 5
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APPLICATION 160 STRING "ASCII text string containing Application Name"
+  APPEND_PARAMETER APPLICATION 160 STRING "" "ASCII text string containing Application Name"
 
 COMMAND SAT_DEPUTY CFE_ES_STOP_PERF_DATA BIG_ENDIAN "Software bus telecommand interface - StopPerfDataCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6150 "CCSDS packet ID (=MsgId 0x1806)"
@@ -582,7 +582,7 @@ COMMAND SAT_DEPUTY CFE_ES_STOP_PERF_DATA BIG_ENDIAN "Software bus telecommand in
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 15 "dispatch function code (StopPerfDataCmd)"
       STATE "StopPerfDataCmd" 15
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER DATA_FILE_NAME 512 STRING "ASCII text string of full path and filename of file Performance Analyzer data is to be written"
+  APPEND_PARAMETER DATA_FILE_NAME 512 STRING "" "ASCII text string of full path and filename of file Performance Analyzer data is to be written"
 
 COMMAND SAT_DEPUTY CFE_ES_WRITE_ER_LOG BIG_ENDIAN "Software bus telecommand interface - WriteERLogCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6150 "CCSDS packet ID (=MsgId 0x1806)"
@@ -593,7 +593,7 @@ COMMAND SAT_DEPUTY CFE_ES_WRITE_ER_LOG BIG_ENDIAN "Software bus telecommand inte
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 13 "dispatch function code (WriteERLogCmd)"
       STATE "WriteERLogCmd" 13
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILE_NAME 512 STRING "ASCII text string of full path and filename of file"
+  APPEND_PARAMETER FILE_NAME 512 STRING "" "ASCII text string of full path and filename of file"
 
 COMMAND SAT_DEPUTY CFE_ES_WRITE_SYS_LOG BIG_ENDIAN "Software bus telecommand interface - WriteSysLogCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6150 "CCSDS packet ID (=MsgId 0x1806)"
@@ -604,7 +604,7 @@ COMMAND SAT_DEPUTY CFE_ES_WRITE_SYS_LOG BIG_ENDIAN "Software bus telecommand int
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 11 "dispatch function code (WriteSysLogCmd)"
       STATE "WriteSysLogCmd" 11
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILE_NAME 512 STRING "ASCII text string of full path and filename of file"
+  APPEND_PARAMETER FILE_NAME 512 STRING "" "ASCII text string of full path and filename of file"
 
 COMMAND SAT_DEPUTY CFE_ES_SEND_HK BIG_ENDIAN "Send telemetry command interface"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6152 "CCSDS packet ID (=MsgId 0x1808)"
@@ -654,7 +654,7 @@ COMMAND SAT_DEPUTY CFE_EVS_ADD_EVENT_FILTER BIG_ENDIAN "Software bus telecommand
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 15 "dispatch function code (AddEventFilterCmd)"
       STATE "AddEventFilterCmd" 15
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
   APPEND_PARAMETER EVENT_ID 16 UINT 0 65535 0 "Event ID  to use in the command" LITTLE_ENDIAN
   APPEND_PARAMETER MASK 16 UINT 0 65535 0 "Mask to use in the command" LITTLE_ENDIAN
 
@@ -667,7 +667,7 @@ COMMAND SAT_DEPUTY CFE_EVS_DELETE_EVENT_FILTER BIG_ENDIAN "Software bus telecomm
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 16 "dispatch function code (DeleteEventFilterCmd)"
       STATE "DeleteEventFilterCmd" 16
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
   APPEND_PARAMETER EVENT_ID 16 UINT 0 65535 0 "Event ID  to use in the command" LITTLE_ENDIAN
 
 COMMAND SAT_DEPUTY CFE_EVS_DISABLE_APP_EVENT_TYPE BIG_ENDIAN "Software bus telecommand interface - DisableAppEventTypeCmd"
@@ -679,7 +679,7 @@ COMMAND SAT_DEPUTY CFE_EVS_DISABLE_APP_EVENT_TYPE BIG_ENDIAN "Software bus telec
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 6 "dispatch function code (DisableAppEventTypeCmd)"
       STATE "DisableAppEventTypeCmd" 6
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
   APPEND_PARAMETER BIT_MASK 8 UINT 0 255 0 "BitMask to use in the command" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 8 UINT 0 255 0 "alignment padding"
 
@@ -692,7 +692,7 @@ COMMAND SAT_DEPUTY CFE_EVS_DISABLE_APP_EVENTS BIG_ENDIAN "Software bus telecomma
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 8 "dispatch function code (DisableAppEventsCmd)"
       STATE "DisableAppEventsCmd" 8
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
 
 COMMAND SAT_DEPUTY CFE_EVS_DISABLE_EVENT_TYPE BIG_ENDIAN "Software bus telecommand interface - DisableEventTypeCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6145 "CCSDS packet ID (=MsgId 0x1801)"
@@ -727,7 +727,7 @@ COMMAND SAT_DEPUTY CFE_EVS_ENABLE_APP_EVENT_TYPE BIG_ENDIAN "Software bus teleco
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 5 "dispatch function code (EnableAppEventTypeCmd)"
       STATE "EnableAppEventTypeCmd" 5
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
   APPEND_PARAMETER BIT_MASK 8 UINT 0 255 0 "BitMask to use in the command" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 8 UINT 0 255 0 "alignment padding"
 
@@ -740,7 +740,7 @@ COMMAND SAT_DEPUTY CFE_EVS_ENABLE_APP_EVENTS BIG_ENDIAN "Software bus telecomman
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 7 "dispatch function code (EnableAppEventsCmd)"
       STATE "EnableAppEventsCmd" 7
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
 
 COMMAND SAT_DEPUTY CFE_EVS_ENABLE_EVENT_TYPE BIG_ENDIAN "Software bus telecommand interface - EnableEventTypeCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6145 "CCSDS packet ID (=MsgId 0x1801)"
@@ -775,7 +775,7 @@ COMMAND SAT_DEPUTY CFE_EVS_RESET_ALL_FILTERS BIG_ENDIAN "Software bus telecomman
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 14 "dispatch function code (ResetAllFiltersCmd)"
       STATE "ResetAllFiltersCmd" 14
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
 
 COMMAND SAT_DEPUTY CFE_EVS_RESET_APP_COUNTER BIG_ENDIAN "Software bus telecommand interface - ResetAppCounterCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6145 "CCSDS packet ID (=MsgId 0x1801)"
@@ -786,7 +786,7 @@ COMMAND SAT_DEPUTY CFE_EVS_RESET_APP_COUNTER BIG_ENDIAN "Software bus telecomman
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 9 "dispatch function code (ResetAppCounterCmd)"
       STATE "ResetAppCounterCmd" 9
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
 
 COMMAND SAT_DEPUTY CFE_EVS_RESET_FILTER BIG_ENDIAN "Software bus telecommand interface - ResetFilterCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6145 "CCSDS packet ID (=MsgId 0x1801)"
@@ -797,7 +797,7 @@ COMMAND SAT_DEPUTY CFE_EVS_RESET_FILTER BIG_ENDIAN "Software bus telecommand int
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 13 "dispatch function code (ResetFilterCmd)"
       STATE "ResetFilterCmd" 13
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
   APPEND_PARAMETER EVENT_ID 16 UINT 0 65535 0 "Event ID  to use in the command" LITTLE_ENDIAN
 
 COMMAND SAT_DEPUTY CFE_EVS_SET_EVENT_FORMAT_MODE BIG_ENDIAN "Software bus telecommand interface - SetEventFormatModeCmd"
@@ -821,7 +821,7 @@ COMMAND SAT_DEPUTY CFE_EVS_SET_FILTER BIG_ENDIAN "Software bus telecommand inter
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 10 "dispatch function code (SetFilterCmd)"
       STATE "SetFilterCmd" 10
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_NAME 160 STRING "Application name to use in the command"
+  APPEND_PARAMETER APP_NAME 160 STRING "" "Application name to use in the command"
   APPEND_PARAMETER EVENT_ID 16 UINT 0 65535 0 "Event ID  to use in the command" LITTLE_ENDIAN
   APPEND_PARAMETER MASK 16 UINT 0 65535 0 "Mask to use in the command" LITTLE_ENDIAN
 
@@ -846,7 +846,7 @@ COMMAND SAT_DEPUTY CFE_EVS_WRITE_APP_DATA_FILE BIG_ENDIAN "Software bus telecomm
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 17 "dispatch function code (WriteAppDataFileCmd)"
       STATE "WriteAppDataFileCmd" 17
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER APP_DATA_FILENAME 512 STRING "Filename where application data is to be written"
+  APPEND_PARAMETER APP_DATA_FILENAME 512 STRING "" "Filename where application data is to be written"
 
 COMMAND SAT_DEPUTY CFE_EVS_WRITE_LOG_DATA_FILE BIG_ENDIAN "Software bus telecommand interface - WriteLogDataFileCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6145 "CCSDS packet ID (=MsgId 0x1801)"
@@ -857,7 +857,7 @@ COMMAND SAT_DEPUTY CFE_EVS_WRITE_LOG_DATA_FILE BIG_ENDIAN "Software bus telecomm
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 18 "dispatch function code (WriteLogDataFileCmd)"
       STATE "WriteLogDataFileCmd" 18
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER LOG_FILENAME 512 STRING "Filename where log data is to be written"
+  APPEND_PARAMETER LOG_FILENAME 512 STRING "" "Filename where log data is to be written"
 
 COMMAND SAT_DEPUTY CFE_EVS_SEND_HK BIG_ENDIAN "Send telemetry command interface"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6153 "CCSDS packet ID (=MsgId 0x1809)"
@@ -920,7 +920,7 @@ COMMAND SAT_DEPUTY CFE_SB_WRITE_MAP_INFO BIG_ENDIAN "Software bus telecommand in
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 8 "dispatch function code (WriteMapInfoCmd)"
       STATE "WriteMapInfoCmd" 8
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILENAME 512 STRING "Path and Filename of data to be loaded"
+  APPEND_PARAMETER FILENAME 512 STRING "" "Path and Filename of data to be loaded"
 
 COMMAND SAT_DEPUTY CFE_SB_WRITE_PIPE_INFO BIG_ENDIAN "Software bus telecommand interface - WritePipeInfoCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6147 "CCSDS packet ID (=MsgId 0x1803)"
@@ -931,7 +931,7 @@ COMMAND SAT_DEPUTY CFE_SB_WRITE_PIPE_INFO BIG_ENDIAN "Software bus telecommand i
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 7 "dispatch function code (WritePipeInfoCmd)"
       STATE "WritePipeInfoCmd" 7
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILENAME 512 STRING "Path and Filename of data to be loaded"
+  APPEND_PARAMETER FILENAME 512 STRING "" "Path and Filename of data to be loaded"
 
 COMMAND SAT_DEPUTY CFE_SB_WRITE_ROUTING_INFO BIG_ENDIAN "Software bus telecommand interface - WriteRoutingInfoCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6147 "CCSDS packet ID (=MsgId 0x1803)"
@@ -942,7 +942,7 @@ COMMAND SAT_DEPUTY CFE_SB_WRITE_ROUTING_INFO BIG_ENDIAN "Software bus telecomman
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 3 "dispatch function code (WriteRoutingInfoCmd)"
       STATE "WriteRoutingInfoCmd" 3
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILENAME 512 STRING "Path and Filename of data to be loaded"
+  APPEND_PARAMETER FILENAME 512 STRING "" "Path and Filename of data to be loaded"
 
 COMMAND SAT_DEPUTY CFE_SB_SEND_HK BIG_ENDIAN "Send telemetry command interface"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6155 "CCSDS packet ID (=MsgId 0x180B)"
@@ -993,7 +993,7 @@ COMMAND SAT_DEPUTY CFE_TBL_ABORT_LOAD BIG_ENDIAN "Software bus telecommand inter
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 9 "dispatch function code (AbortLoadCmd)"
       STATE "AbortLoadCmd" 9
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER TABLE_NAME 320 STRING "Full Name of Table whose load is to be aborted"
+  APPEND_PARAMETER TABLE_NAME 320 STRING "" "Full Name of Table whose load is to be aborted"
 
 COMMAND SAT_DEPUTY CFE_TBL_ACTIVATE BIG_ENDIAN "Software bus telecommand interface - ActivateCmd"
   HAZARDOUS "Puts a loaded table in force"
@@ -1005,7 +1005,7 @@ COMMAND SAT_DEPUTY CFE_TBL_ACTIVATE BIG_ENDIAN "Software bus telecommand interfa
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 5 "dispatch function code (ActivateCmd)"
       STATE "ActivateCmd" 5
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER TABLE_NAME 320 STRING "Full Name of Table to be activated"
+  APPEND_PARAMETER TABLE_NAME 320 STRING "" "Full Name of Table to be activated"
 
 COMMAND SAT_DEPUTY CFE_TBL_DELETE_CDS BIG_ENDIAN "Software bus telecommand interface - DeleteCDSCmd"
   HAZARDOUS "Deletes a table kept across resets"
@@ -1017,7 +1017,7 @@ COMMAND SAT_DEPUTY CFE_TBL_DELETE_CDS BIG_ENDIAN "Software bus telecommand inter
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 8 "dispatch function code (DeleteCDSCmd)"
       STATE "DeleteCDSCmd" 8
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER TABLE_NAME 320 STRING "Full Name of Table whose CDS is to be deleted"
+  APPEND_PARAMETER TABLE_NAME 320 STRING "" "Full Name of Table whose CDS is to be deleted"
 
 COMMAND SAT_DEPUTY CFE_TBL_DUMP BIG_ENDIAN "Software bus telecommand interface - DumpCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6148 "CCSDS packet ID (=MsgId 0x1804)"
@@ -1029,8 +1029,8 @@ COMMAND SAT_DEPUTY CFE_TBL_DUMP BIG_ENDIAN "Software bus telecommand interface -
       STATE "DumpCmd" 3
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
   APPEND_PARAMETER ACTIVE_TABLE_FLAG 16 UINT 0 65535 0 "Selects the buffer to operate on for validate or dump commands" LITTLE_ENDIAN
-  APPEND_PARAMETER TABLE_NAME 320 STRING "Full name of table to be dumped"
-  APPEND_PARAMETER DUMP_FILENAME 512 STRING "Full Filename where data is to be written"
+  APPEND_PARAMETER TABLE_NAME 320 STRING "" "Full name of table to be dumped"
+  APPEND_PARAMETER DUMP_FILENAME 512 STRING "" "Full Filename where data is to be written"
 
 COMMAND SAT_DEPUTY CFE_TBL_DUMP_REGISTRY BIG_ENDIAN "Software bus telecommand interface - DumpRegistryCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6148 "CCSDS packet ID (=MsgId 0x1804)"
@@ -1041,7 +1041,7 @@ COMMAND SAT_DEPUTY CFE_TBL_DUMP_REGISTRY BIG_ENDIAN "Software bus telecommand in
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 6 "dispatch function code (DumpRegistryCmd)"
       STATE "DumpRegistryCmd" 6
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER DUMP_FILENAME 512 STRING "Full Filename where dumped data is to be"
+  APPEND_PARAMETER DUMP_FILENAME 512 STRING "" "Full Filename where dumped data is to be"
 
 COMMAND SAT_DEPUTY CFE_TBL_LOAD BIG_ENDIAN "Software bus telecommand interface - LoadCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6148 "CCSDS packet ID (=MsgId 0x1804)"
@@ -1052,7 +1052,7 @@ COMMAND SAT_DEPUTY CFE_TBL_LOAD BIG_ENDIAN "Software bus telecommand interface -
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 2 "dispatch function code (LoadCmd)"
       STATE "LoadCmd" 2
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER LOAD_FILENAME 512 STRING "Filename (and path) of data to be loaded"
+  APPEND_PARAMETER LOAD_FILENAME 512 STRING "" "Filename (and path) of data to be loaded"
 
 COMMAND SAT_DEPUTY CFE_TBL_SEND_REGISTRY BIG_ENDIAN "Software bus telecommand interface - SendRegistryCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6148 "CCSDS packet ID (=MsgId 0x1804)"
@@ -1063,7 +1063,7 @@ COMMAND SAT_DEPUTY CFE_TBL_SEND_REGISTRY BIG_ENDIAN "Software bus telecommand in
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 7 "dispatch function code (SendRegistryCmd)"
       STATE "SendRegistryCmd" 7
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER TABLE_NAME 320 STRING "Full Name of Table whose registry entry"
+  APPEND_PARAMETER TABLE_NAME 320 STRING "" "Full Name of Table whose registry entry"
 
 COMMAND SAT_DEPUTY CFE_TBL_VALIDATE BIG_ENDIAN "Software bus telecommand interface - ValidateCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6148 "CCSDS packet ID (=MsgId 0x1804)"
@@ -1075,7 +1075,7 @@ COMMAND SAT_DEPUTY CFE_TBL_VALIDATE BIG_ENDIAN "Software bus telecommand interfa
       STATE "ValidateCmd" 4
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
   APPEND_PARAMETER ACTIVE_TABLE_FLAG 16 UINT 0 65535 0 "Selects the buffer to operate on for validate or dump commands" LITTLE_ENDIAN
-  APPEND_PARAMETER TABLE_NAME 320 STRING "Full Name of Table to be validated"
+  APPEND_PARAMETER TABLE_NAME 320 STRING "" "Full Name of Table to be validated"
 
 COMMAND SAT_DEPUTY CFE_TBL_SEND_HK BIG_ENDIAN "Send telemetry command interface"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6156 "CCSDS packet ID (=MsgId 0x180C)"
@@ -1414,7 +1414,7 @@ COMMAND SAT_DEPUTY CS_DISABLE_NAME_APP BIG_ENDIAN "Software bus telecommand inte
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 39 "dispatch function code (DisableNameAppCmd)"
       STATE "DisableNameAppCmd" 39
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER NAME 160 STRING "App name to perform a command on"
+  APPEND_PARAMETER NAME 160 STRING "" "App name to perform a command on"
 
 COMMAND SAT_DEPUTY CS_DISABLE_NAME_TABLE BIG_ENDIAN "Software bus telecommand interface - DisableNameTableCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6303 "CCSDS packet ID (=MsgId 0x189F)"
@@ -1425,7 +1425,7 @@ COMMAND SAT_DEPUTY CS_DISABLE_NAME_TABLE BIG_ENDIAN "Software bus telecommand in
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 33 "dispatch function code (DisableNameTableCmd)"
       STATE "DisableNameTableCmd" 33
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER NAME 320 STRING "Table name to perform a command on"
+  APPEND_PARAMETER NAME 320 STRING "" "Table name to perform a command on"
 
 COMMAND SAT_DEPUTY CS_ENABLE_ENTRY_ID_EEPROM BIG_ENDIAN "Software bus telecommand interface - EnableEntryIDEepromCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6303 "CCSDS packet ID (=MsgId 0x189F)"
@@ -1458,7 +1458,7 @@ COMMAND SAT_DEPUTY CS_ENABLE_NAME_APP BIG_ENDIAN "Software bus telecommand inter
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 38 "dispatch function code (EnableNameAppCmd)"
       STATE "EnableNameAppCmd" 38
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER NAME 160 STRING "App name to perform a command on"
+  APPEND_PARAMETER NAME 160 STRING "" "App name to perform a command on"
 
 COMMAND SAT_DEPUTY CS_ENABLE_NAME_TABLE BIG_ENDIAN "Software bus telecommand interface - EnableNameTableCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6303 "CCSDS packet ID (=MsgId 0x189F)"
@@ -1469,7 +1469,7 @@ COMMAND SAT_DEPUTY CS_ENABLE_NAME_TABLE BIG_ENDIAN "Software bus telecommand int
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 32 "dispatch function code (EnableNameTableCmd)"
       STATE "EnableNameTableCmd" 32
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER NAME 320 STRING "Table name to perform a command on"
+  APPEND_PARAMETER NAME 320 STRING "" "Table name to perform a command on"
 
 COMMAND SAT_DEPUTY CS_GET_ENTRY_ID_EEPROM BIG_ENDIAN "Software bus telecommand interface - GetEntryIDEepromCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6303 "CCSDS packet ID (=MsgId 0x189F)"
@@ -1515,7 +1515,7 @@ COMMAND SAT_DEPUTY CS_RECOMPUTE_BASELINE_APP BIG_ENDIAN "Software bus telecomman
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 37 "dispatch function code (RecomputeBaselineAppCmd)"
       STATE "RecomputeBaselineAppCmd" 37
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER NAME 160 STRING "App name to perform a command on"
+  APPEND_PARAMETER NAME 160 STRING "" "App name to perform a command on"
 
 COMMAND SAT_DEPUTY CS_RECOMPUTE_BASELINE_EEPROM BIG_ENDIAN "Software bus telecommand interface - RecomputeBaselineEepromCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6303 "CCSDS packet ID (=MsgId 0x189F)"
@@ -1549,7 +1549,7 @@ COMMAND SAT_DEPUTY CS_RECOMPUTE_BASELINE_TABLE BIG_ENDIAN "Software bus telecomm
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 31 "dispatch function code (RecomputeBaselineTableCmd)"
       STATE "RecomputeBaselineTableCmd" 31
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER NAME 320 STRING "Table name to perform a command on"
+  APPEND_PARAMETER NAME 320 STRING "" "Table name to perform a command on"
 
 COMMAND SAT_DEPUTY CS_REPORT_BASELINE_APP BIG_ENDIAN "Software bus telecommand interface - ReportBaselineAppCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6303 "CCSDS packet ID (=MsgId 0x189F)"
@@ -1560,7 +1560,7 @@ COMMAND SAT_DEPUTY CS_REPORT_BASELINE_APP BIG_ENDIAN "Software bus telecommand i
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 36 "dispatch function code (ReportBaselineAppCmd)"
       STATE "ReportBaselineAppCmd" 36
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER NAME 160 STRING "App name to perform a command on"
+  APPEND_PARAMETER NAME 160 STRING "" "App name to perform a command on"
 
 COMMAND SAT_DEPUTY CS_REPORT_BASELINE_ENTRY_ID_EEPROM BIG_ENDIAN "Software bus telecommand interface - ReportBaselineEntryIDEepromCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6303 "CCSDS packet ID (=MsgId 0x189F)"
@@ -1593,7 +1593,7 @@ COMMAND SAT_DEPUTY CS_REPORT_BASELINE_TABLE BIG_ENDIAN "Software bus telecommand
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 30 "dispatch function code (ReportBaselineTableCmd)"
       STATE "ReportBaselineTableCmd" 30
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER NAME 320 STRING "Table name to perform a command on"
+  APPEND_PARAMETER NAME 320 STRING "" "Table name to perform a command on"
 
 COMMAND SAT_DEPUTY CS_SEND_HK BIG_ENDIAN "Send telemetry command interface"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6304 "CCSDS packet ID (=MsgId 0x18A0)"
@@ -1699,7 +1699,7 @@ COMMAND SAT_DEPUTY DS_SET_DEST_BASE BIG_ENDIAN "DS Ground Commands Message ID - 
       STATE "SetDestBaseCmd" 9
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
   APPEND_PARAMETER FILE_TABLE_INDEX 16 UINT 0 65535 0 "Index into Destination File Table" LITTLE_ENDIAN
-  APPEND_PARAMETER BASENAME 160 STRING "Base portion of filename"
+  APPEND_PARAMETER BASENAME 160 STRING "" "Base portion of filename"
 
 COMMAND SAT_DEPUTY DS_SET_DEST_COUNT BIG_ENDIAN "DS Ground Commands Message ID - SetDestCountCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6331 "CCSDS packet ID (=MsgId 0x18BB)"
@@ -1724,7 +1724,7 @@ COMMAND SAT_DEPUTY DS_SET_DEST_EXT BIG_ENDIAN "DS Ground Commands Message ID - S
       STATE "SetDestExtCmd" 10
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
   APPEND_PARAMETER FILE_TABLE_INDEX 16 UINT 0 65535 0 "Index into Destination File Table" LITTLE_ENDIAN
-  APPEND_PARAMETER EXTENSION 64 STRING "Path portion of filename"
+  APPEND_PARAMETER EXTENSION 64 STRING "" "Path portion of filename"
 
 COMMAND SAT_DEPUTY DS_SET_DEST_PATH BIG_ENDIAN "DS Ground Commands Message ID - SetDestPathCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6331 "CCSDS packet ID (=MsgId 0x18BB)"
@@ -1736,7 +1736,7 @@ COMMAND SAT_DEPUTY DS_SET_DEST_PATH BIG_ENDIAN "DS Ground Commands Message ID - 
       STATE "SetDestPathCmd" 8
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
   APPEND_PARAMETER FILE_TABLE_INDEX 16 UINT 0 65535 0 "Index into Destination File Table" LITTLE_ENDIAN
-  APPEND_PARAMETER PATHNAME 512 STRING "Path portion of filename"
+  APPEND_PARAMETER PATHNAME 512 STRING "" "Path portion of filename"
 
 COMMAND SAT_DEPUTY DS_SET_DEST_SIZE BIG_ENDIAN "DS Ground Commands Message ID - SetDestSizeCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6331 "CCSDS packet ID (=MsgId 0x18BB)"
@@ -1918,8 +1918,8 @@ COMMAND SAT_DEPUTY FCS_CFDP_DOWN BIG_ENDIAN "Request one file to CFDP downlink"
   APPEND_PARAMETER PAD_0 8 UINT 0 255 0 "explicit alignment filler" LITTLE_ENDIAN
   APPEND_PARAMETER PAD_1 8 UINT 0 255 0 "explicit alignment filler" LITTLE_ENDIAN
   APPEND_PARAMETER PAD_2 8 UINT 0 255 0 "explicit alignment filler" LITTLE_ENDIAN
-  APPEND_PARAMETER SRC_PATH 512 STRING "onboard path, e.g. /cf/img/img_0007.png (NUL-terminated)"
-  APPEND_PARAMETER DST_NAME 512 STRING "the name the ground receives it under (NUL-terminated)"
+  APPEND_PARAMETER SRC_PATH 512 STRING "" "onboard path, e.g. /cf/img/img_0007.png (NUL-terminated)"
+  APPEND_PARAMETER DST_NAME 512 STRING "" "the name the ground receives it under (NUL-terminated)"
 
 COMMAND SAT_DEPUTY FCS_CMD BIG_ENDIAN "Software bus telecommand interface"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6344 "CCSDS packet ID (=MsgId 0x18C8)"
@@ -2049,9 +2049,9 @@ COMMAND SAT_DEPUTY FM_CONCAT_FILES BIG_ENDIAN "Software bus telecommand interfac
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 9 "dispatch function code (ConcatFilesCmd)"
       STATE "ConcatFilesCmd" 9
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER SOURCE_PATH1 512 STRING "Path to source file 1"
-  APPEND_PARAMETER SOURCE_PATH2 512 STRING "Path to source file 2"
-  APPEND_PARAMETER TARGET_PATH 512 STRING "Path to target file"
+  APPEND_PARAMETER SOURCE_PATH1 512 STRING "" "Path to source file 1"
+  APPEND_PARAMETER SOURCE_PATH2 512 STRING "" "Path to source file 2"
+  APPEND_PARAMETER TARGET_PATH 512 STRING "" "Path to target file"
 
 COMMAND SAT_DEPUTY FM_COPY_FILE BIG_ENDIAN "Software bus telecommand interface - CopyFileCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2063,8 +2063,8 @@ COMMAND SAT_DEPUTY FM_COPY_FILE BIG_ENDIAN "Software bus telecommand interface -
       STATE "CopyFileCmd" 2
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
   APPEND_PARAMETER OVERWRITE 16 UINT 0 65535 0 "Allow overwrite" LITTLE_ENDIAN
-  APPEND_PARAMETER SOURCE_PATH 512 STRING "Path to source file"
-  APPEND_PARAMETER TARGET_PATH 512 STRING "Path to target file"
+  APPEND_PARAMETER SOURCE_PATH 512 STRING "" "Path to source file"
+  APPEND_PARAMETER TARGET_PATH 512 STRING "" "Path to target file"
 
 COMMAND SAT_DEPUTY FM_CREATE_DIRECTORY BIG_ENDIAN "Software bus telecommand interface - CreateDirectoryCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2075,7 +2075,7 @@ COMMAND SAT_DEPUTY FM_CREATE_DIRECTORY BIG_ENDIAN "Software bus telecommand inte
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 12 "dispatch function code (CreateDirectoryCmd)"
       STATE "CreateDirectoryCmd" 12
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER PATH 512 STRING "Command Payload"
+  APPEND_PARAMETER PATH 512 STRING "" "Command Payload"
 
 COMMAND SAT_DEPUTY FM_DECOMPRESS_FILE BIG_ENDIAN "Software bus telecommand interface - DecompressFileCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2086,8 +2086,8 @@ COMMAND SAT_DEPUTY FM_DECOMPRESS_FILE BIG_ENDIAN "Software bus telecommand inter
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 8 "dispatch function code (DecompressFileCmd)"
       STATE "DecompressFileCmd" 8
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER SOURCE_PATH 512 STRING "Path to source file"
-  APPEND_PARAMETER TARGET_PATH 512 STRING "Path to target file"
+  APPEND_PARAMETER SOURCE_PATH 512 STRING "" "Path to source file"
+  APPEND_PARAMETER TARGET_PATH 512 STRING "" "Path to target file"
 
 COMMAND SAT_DEPUTY FM_DELETE_ALL_FILES BIG_ENDIAN "Software bus telecommand interface - DeleteAllFilesCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2098,7 +2098,7 @@ COMMAND SAT_DEPUTY FM_DELETE_ALL_FILES BIG_ENDIAN "Software bus telecommand inte
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 7 "dispatch function code (DeleteAllFilesCmd)"
       STATE "DeleteAllFilesCmd" 7
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER PATH 512 STRING "Command Payload"
+  APPEND_PARAMETER PATH 512 STRING "" "Command Payload"
 
 COMMAND SAT_DEPUTY FM_DELETE_DIRECTORY BIG_ENDIAN "Software bus telecommand interface - DeleteDirectoryCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2109,7 +2109,7 @@ COMMAND SAT_DEPUTY FM_DELETE_DIRECTORY BIG_ENDIAN "Software bus telecommand inte
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 13 "dispatch function code (DeleteDirectoryCmd)"
       STATE "DeleteDirectoryCmd" 13
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER PATH 512 STRING "Command Payload"
+  APPEND_PARAMETER PATH 512 STRING "" "Command Payload"
 
 COMMAND SAT_DEPUTY FM_DELETE_FILE BIG_ENDIAN "Software bus telecommand interface - DeleteFileCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2120,7 +2120,7 @@ COMMAND SAT_DEPUTY FM_DELETE_FILE BIG_ENDIAN "Software bus telecommand interface
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 5 "dispatch function code (DeleteFileCmd)"
       STATE "DeleteFileCmd" 5
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER PATH 512 STRING "Command Payload"
+  APPEND_PARAMETER PATH 512 STRING "" "Command Payload"
 
 COMMAND SAT_DEPUTY FM_GET_DIR_LIST_FILE BIG_ENDIAN "Software bus telecommand interface - GetDirListFileCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2131,8 +2131,8 @@ COMMAND SAT_DEPUTY FM_GET_DIR_LIST_FILE BIG_ENDIAN "Software bus telecommand int
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 14 "dispatch function code (GetDirListFileCmd)"
       STATE "GetDirListFileCmd" 14
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER DIRECTORY_PATH 512 STRING "Path to directory to output"
-  APPEND_PARAMETER OUTPUT_FILE_PATH 512 STRING "Path to file that holds output"
+  APPEND_PARAMETER DIRECTORY_PATH 512 STRING "" "Path to directory to output"
+  APPEND_PARAMETER OUTPUT_FILE_PATH 512 STRING "" "Path to file that holds output"
   APPEND_PARAMETER GET_SIZE_TIME_MODE 8 UINT 0 255 0 "Option to query size, time, and mode of files (CPU intensive)" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 24 UINT 0 16777215 0 "alignment padding"
 
@@ -2145,7 +2145,7 @@ COMMAND SAT_DEPUTY FM_GET_DIR_LIST_PKT BIG_ENDIAN "Software bus telecommand inte
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 15 "dispatch function code (GetDirListPktCmd)"
       STATE "GetDirListPktCmd" 15
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER PATH 512 STRING "Path to directory to output"
+  APPEND_PARAMETER PATH 512 STRING "" "Path to directory to output"
   APPEND_PARAMETER OFFSET 32 UINT 0 4294967295 0 "Index of first entry to put in packet" LITTLE_ENDIAN
   APPEND_PARAMETER GET_SIZE_TIME_MODE 8 UINT 0 255 0 "Option to query size, time, and mode of files (CPU intensive)" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 24 UINT 0 16777215 0 "alignment padding"
@@ -2159,7 +2159,7 @@ COMMAND SAT_DEPUTY FM_GET_FILE_INFO BIG_ENDIAN "Software bus telecommand interfa
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 10 "dispatch function code (GetFileInfoCmd)"
       STATE "GetFileInfoCmd" 10
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER PATH 512 STRING "Path to file"
+  APPEND_PARAMETER PATH 512 STRING "" "Path to file"
   APPEND_PARAMETER CRC_METHOD 32 UINT 0 4294967295 0 "CRC method" LITTLE_ENDIAN
 
 COMMAND SAT_DEPUTY FM_MOVE_FILE BIG_ENDIAN "Software bus telecommand interface - MoveFileCmd"
@@ -2172,8 +2172,8 @@ COMMAND SAT_DEPUTY FM_MOVE_FILE BIG_ENDIAN "Software bus telecommand interface -
       STATE "MoveFileCmd" 3
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
   APPEND_PARAMETER OVERWRITE 16 UINT 0 65535 0 "Allow overwrite" LITTLE_ENDIAN
-  APPEND_PARAMETER SOURCE_PATH 512 STRING "Path to source file"
-  APPEND_PARAMETER TARGET_PATH 512 STRING "Path to target file"
+  APPEND_PARAMETER SOURCE_PATH 512 STRING "" "Path to source file"
+  APPEND_PARAMETER TARGET_PATH 512 STRING "" "Path to target file"
 
 COMMAND SAT_DEPUTY FM_RENAME_FILE BIG_ENDIAN "Software bus telecommand interface - RenameFileCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2184,8 +2184,8 @@ COMMAND SAT_DEPUTY FM_RENAME_FILE BIG_ENDIAN "Software bus telecommand interface
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 4 "dispatch function code (RenameFileCmd)"
       STATE "RenameFileCmd" 4
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER SOURCE_PATH 512 STRING "Path to source file"
-  APPEND_PARAMETER TARGET_PATH 512 STRING "Path to target file"
+  APPEND_PARAMETER SOURCE_PATH 512 STRING "" "Path to source file"
+  APPEND_PARAMETER TARGET_PATH 512 STRING "" "Path to target file"
 
 COMMAND SAT_DEPUTY FM_SET_PERMISSIONS BIG_ENDIAN "Software bus telecommand interface - SetPermissionsCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6284 "CCSDS packet ID (=MsgId 0x188C)"
@@ -2196,7 +2196,7 @@ COMMAND SAT_DEPUTY FM_SET_PERMISSIONS BIG_ENDIAN "Software bus telecommand inter
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 19 "dispatch function code (SetPermissionsCmd)"
       STATE "SetPermissionsCmd" 19
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER PATH 512 STRING "Path to the file whose permissions are to be set"
+  APPEND_PARAMETER PATH 512 STRING "" "Path to the file whose permissions are to be set"
   APPEND_PARAMETER PERMISSIONS 32 UINT 0 4294967295 0 "Permissions for the file" LITTLE_ENDIAN
 
 COMMAND SAT_DEPUTY FM_SET_TABLE_STATE BIG_ENDIAN "Software bus telecommand interface - SetTableStateCmd"
@@ -2450,7 +2450,7 @@ COMMAND SAT_DEPUTY MD_JAM_DWELL BIG_ENDIAN "Software bus telecommand interface -
   APPEND_PARAMETER FIELD_LENGTH 16 UINT 0 65535 0 "Length of Dwell Field: 0, 1, 2, or 4" LITTLE_ENDIAN
   APPEND_PARAMETER DWELL_DELAY 16 UINT 0 65535 0 "Dwell Delay (number of task wakeup calls before following dwell)" LITTLE_ENDIAN
   APPEND_PARAMETER OFFSET 64 UINT 0 18446744073709551615 0 "Optional offset that is used as the absolute address if the SymName string is NUL" LITTLE_ENDIAN
-  APPEND_PARAMETER SYM_NAME 512 STRING "Symbol name string"
+  APPEND_PARAMETER SYM_NAME 512 STRING "" "Symbol name string"
 
 COMMAND SAT_DEPUTY MD_SET_SIGNATURE BIG_ENDIAN "Software bus telecommand interface - SetSignatureCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6288 "CCSDS packet ID (=MsgId 0x1890)"
@@ -2463,7 +2463,7 @@ COMMAND SAT_DEPUTY MD_SET_SIGNATURE BIG_ENDIAN "Software bus telecommand interfa
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
   APPEND_PARAMETER TABLE_ID 16 UINT 0 65535 0 "Table Id: 1..MD_INTERFACE_NUM_DWELL_TABLES" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 16 UINT 0 65535 0 "Padding" LITTLE_ENDIAN
-  APPEND_PARAMETER SIGNATURE 256 STRING "Signature"
+  APPEND_PARAMETER SIGNATURE 256 STRING "" "Signature"
 
 COMMAND SAT_DEPUTY MD_START_DWELL BIG_ENDIAN "Software bus telecommand interface - StartDwellCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6288 "CCSDS packet ID (=MsgId 0x1890)"
@@ -2542,7 +2542,7 @@ COMMAND SAT_DEPUTY MM_DUMP_IN_EVENT BIG_ENDIAN "Software bus telecommand interfa
   APPEND_PARAMETER NUM_OF_BYTES 8 UINT 0 255 0 "Number of bytes to be dumped" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 24 UINT 0 16777215 0 "alignment padding"
   APPEND_PARAMETER OFFSET 64 UINT 0 18446744073709551615 0 "Integer type used for CPU memory addresses, sizes and offsets" LITTLE_ENDIAN
-  APPEND_PARAMETER SYM_NAME 512 STRING "Symbol name string"
+  APPEND_PARAMETER SYM_NAME 512 STRING "" "Symbol name string"
 
 COMMAND SAT_DEPUTY MM_DUMP_MEM_TO_FILE BIG_ENDIAN "Software bus telecommand interface - DumpMemToFileCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6280 "CCSDS packet ID (=MsgId 0x1888)"
@@ -2556,8 +2556,8 @@ COMMAND SAT_DEPUTY MM_DUMP_MEM_TO_FILE BIG_ENDIAN "Software bus telecommand inte
   APPEND_PARAMETER MEM_TYPE 32 UINT 0 4294967295 0 "Memory dump type" LITTLE_ENDIAN
   APPEND_PARAMETER NUM_OF_BYTES 32 UINT 0 4294967295 0 "Number of bytes to be dumped" LITTLE_ENDIAN
   APPEND_PARAMETER OFFSET 64 UINT 0 18446744073709551615 0 "Integer type used for CPU memory addresses, sizes and offsets" LITTLE_ENDIAN
-  APPEND_PARAMETER SYM_NAME 512 STRING "Symbol name string"
-  APPEND_PARAMETER FILE_NAME 512 STRING "Name of memory dump file"
+  APPEND_PARAMETER SYM_NAME 512 STRING "" "Symbol name string"
+  APPEND_PARAMETER FILE_NAME 512 STRING "" "Name of memory dump file"
 
 COMMAND SAT_DEPUTY MM_EEPROM_WRITE_DIS BIG_ENDIAN "Software bus telecommand interface - EepromWriteDisCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6280 "CCSDS packet ID (=MsgId 0x1888)"
@@ -2596,7 +2596,7 @@ COMMAND SAT_DEPUTY MM_FILL_MEM BIG_ENDIAN "Software bus telecommand interface - 
   APPEND_PARAMETER FILL_PATTERN 32 UINT 0 4294967295 0 "Fill pattern to use" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 32 UINT 0 4294967295 0 "alignment padding"
   APPEND_PARAMETER OFFSET 64 UINT 0 18446744073709551615 0 "Integer type used for CPU memory addresses, sizes and offsets" LITTLE_ENDIAN
-  APPEND_PARAMETER SYM_NAME 512 STRING "Symbol name string"
+  APPEND_PARAMETER SYM_NAME 512 STRING "" "Symbol name string"
 
 COMMAND SAT_DEPUTY MM_LOAD_MEM_FROM_FILE BIG_ENDIAN "Software bus telecommand interface - LoadMemFromFileCmd"
   HAZARDOUS "Writes flight computer memory from a file"
@@ -2608,7 +2608,7 @@ COMMAND SAT_DEPUTY MM_LOAD_MEM_FROM_FILE BIG_ENDIAN "Software bus telecommand in
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 6 "dispatch function code (LoadMemFromFileCmd)"
       STATE "LoadMemFromFileCmd" 6
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILE_NAME 512 STRING "Name of memory load file"
+  APPEND_PARAMETER FILE_NAME 512 STRING "" "Name of memory load file"
 
 COMMAND SAT_DEPUTY MM_LOAD_MEM_WID BIG_ENDIAN "Software bus telecommand interface - LoadMemWIDCmd"
   HAZARDOUS "Writes flight computer memory"
@@ -2624,8 +2624,8 @@ COMMAND SAT_DEPUTY MM_LOAD_MEM_WID BIG_ENDIAN "Software bus telecommand interfac
   APPEND_PARAMETER PADDING 24 UINT 0 16777215 0 "alignment padding"
   APPEND_PARAMETER CRC 32 UINT 0 4294967295 0 "Data check value" LITTLE_ENDIAN
   APPEND_PARAMETER OFFSET 64 UINT 0 18446744073709551615 0 "Integer type used for CPU memory addresses, sizes and offsets" LITTLE_ENDIAN
-  APPEND_PARAMETER SYM_NAME 512 STRING "Symbol name string"
-  APPEND_PARAMETER DATA_ARRAY 1600 BLOCK "Data to be loaded"
+  APPEND_PARAMETER SYM_NAME 512 STRING "" "Symbol name string"
+  APPEND_PARAMETER DATA_ARRAY 1600 BLOCK "" "Data to be loaded"
 
 COMMAND SAT_DEPUTY MM_LOOKUP_SYM BIG_ENDIAN "Software bus telecommand interface - LookupSymCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6280 "CCSDS packet ID (=MsgId 0x1888)"
@@ -2636,7 +2636,7 @@ COMMAND SAT_DEPUTY MM_LOOKUP_SYM BIG_ENDIAN "Software bus telecommand interface 
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 9 "dispatch function code (LookupSymCmd)"
       STATE "LookupSymCmd" 9
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER SYM_NAME 512 STRING "Symbol name string"
+  APPEND_PARAMETER SYM_NAME 512 STRING "" "Symbol name string"
 
 COMMAND SAT_DEPUTY MM_PEEK BIG_ENDIAN "Software bus telecommand interface - PeekCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6280 "CCSDS packet ID (=MsgId 0x1888)"
@@ -2650,7 +2650,7 @@ COMMAND SAT_DEPUTY MM_PEEK BIG_ENDIAN "Software bus telecommand interface - Peek
   APPEND_PARAMETER DATA_SIZE 32 UINT 0 4294967295 0 "Size of the data to be read" LITTLE_ENDIAN
   APPEND_PARAMETER MEM_TYPE 32 UINT 0 4294967295 0 "Memory type to peek data from" LITTLE_ENDIAN
   APPEND_PARAMETER OFFSET 64 UINT 0 18446744073709551615 0 "Integer type used for CPU memory addresses, sizes and offsets" LITTLE_ENDIAN
-  APPEND_PARAMETER SYM_NAME 512 STRING "Symbol name string"
+  APPEND_PARAMETER SYM_NAME 512 STRING "" "Symbol name string"
 
 COMMAND SAT_DEPUTY MM_POKE BIG_ENDIAN "Software bus telecommand interface - PokeCmd"
   HAZARDOUS "Writes flight computer memory"
@@ -2667,7 +2667,7 @@ COMMAND SAT_DEPUTY MM_POKE BIG_ENDIAN "Software bus telecommand interface - Poke
   APPEND_PARAMETER DATA 32 UINT 0 4294967295 0 "Data to be written" LITTLE_ENDIAN
   APPEND_PARAMETER PADDING 32 UINT 0 4294967295 0 "alignment padding"
   APPEND_PARAMETER OFFSET 64 UINT 0 18446744073709551615 0 "Integer type used for CPU memory addresses, sizes and offsets" LITTLE_ENDIAN
-  APPEND_PARAMETER SYM_NAME 512 STRING "Symbol name string"
+  APPEND_PARAMETER SYM_NAME 512 STRING "" "Symbol name string"
 
 COMMAND SAT_DEPUTY MM_SYM_TBL_TO_FILE BIG_ENDIAN "Software bus telecommand interface - SymTblToFileCmd"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6280 "CCSDS packet ID (=MsgId 0x1888)"
@@ -2678,7 +2678,7 @@ COMMAND SAT_DEPUTY MM_SYM_TBL_TO_FILE BIG_ENDIAN "Software bus telecommand inter
   APPEND_ID_PARAMETER FUNCCODE 8 UINT 0 255 10 "dispatch function code (SymTblToFileCmd)"
       STATE "SymTblToFileCmd" 10
   APPEND_PARAMETER CHECKSUM 8 UINT 0 255 0 "Checksum, calculated by ground system"
-  APPEND_PARAMETER FILE_NAME 512 STRING "Name of symbol dump file"
+  APPEND_PARAMETER FILE_NAME 512 STRING "" "Name of symbol dump file"
 
 COMMAND SAT_DEPUTY MM_SEND_HK BIG_ENDIAN "Send telemetry command interface"
   APPEND_ID_PARAMETER PKTID 16 UINT 0 65535 6281 "CCSDS packet ID (=MsgId 0x1889)"
