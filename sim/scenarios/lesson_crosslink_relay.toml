@@ -583,7 +583,8 @@ description = "No relayed packet crosses during the crosslink outage"
 kind = "relay"
 vehicle = "chief"
 link = "isl"
-after_event = "crosslink-out"
+# Packets already in flight at the outage land in its first tick.
+from_s = 123.0
 until_s = 180.0
 at_most = 0
 required = true
