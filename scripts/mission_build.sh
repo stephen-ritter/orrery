@@ -13,7 +13,9 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNTIME="${RUNTIME:-docker}"
-CFS_IMAGE="${CFS_IMAGE:-orrery-firmware:dev}"
+# shellcheck source=scripts/settings.sh
+source "$REPO/scripts/settings.sh"
+CFS_IMAGE="${CFS_IMAGE:-$(image_name firmware)}"
 VERB="${1:-all}"
 
 case "$VERB" in

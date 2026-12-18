@@ -30,7 +30,7 @@ services:
       retries: 60
 
   keycloak-setup:
-    image: orrery-app:dev
+    image: ${ORRERY_REGISTRY:+${ORRERY_REGISTRY}/}orrery-app:${ORRERY_TAG:-dev}
     restart: "no"
     command:
       - python

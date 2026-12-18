@@ -86,6 +86,12 @@ scripts/compose.sh build      # after flight-software or EDS changes
 scripts/mission_build.sh      # compile the flight software with the firmware image's toolchain
 ```
 
+The images are named `orrery-app:dev`, `orrery-fsw:dev`, `orrery-firmware:dev` and
+`orrery-render:dev`. `ORRERY_REGISTRY` (e.g. `ghcr.io/example`, no trailing slash)
+and `ORRERY_TAG` rename them, so `docker compose build` and `docker compose push`
+target a registry. Settings can live in a `.env` file beside `compose.yml`;
+`.env.example` lists them, and the environment overrides them.
+
 ### Sign-in
 
 `scripts/compose.sh` starts a development Keycloak (`compose.auth.yml`) and turns sign-in

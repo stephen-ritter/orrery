@@ -19,7 +19,7 @@
 name: orrery
 
 x-app: &app
-  image: ${ORRERY_REGISTRY:-}orrery-app:${ORRERY_TAG:-dev}
+  image: ${ORRERY_REGISTRY:+${ORRERY_REGISTRY}/}orrery-app:${ORRERY_TAG:-dev}
   build:
     context: .
     dockerfile: docker/orrery.Dockerfile
@@ -44,7 +44,7 @@ x-health: &health
   start_period: 10s
 
 x-fsw: &fsw
-  image: ${ORRERY_REGISTRY:-}orrery-fsw:${ORRERY_TAG:-dev}
+  image: ${ORRERY_REGISTRY:+${ORRERY_REGISTRY}/}orrery-fsw:${ORRERY_TAG:-dev}
   build:
     context: .
     dockerfile: docker/orrery.Dockerfile
@@ -95,7 +95,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8470/api/health')"]
 
   firmware:
-    image: ${ORRERY_REGISTRY:-}orrery-firmware:${ORRERY_TAG:-dev}
+    image: ${ORRERY_REGISTRY:+${ORRERY_REGISTRY}/}orrery-firmware:${ORRERY_TAG:-dev}
     build:
       context: .
       dockerfile: docker/orrery.Dockerfile
@@ -139,7 +139,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8493/health')"]
 
   render:
-    image: ${ORRERY_REGISTRY:-}orrery-render:${ORRERY_TAG:-dev}
+    image: ${ORRERY_REGISTRY:+${ORRERY_REGISTRY}/}orrery-render:${ORRERY_TAG:-dev}
     build:
       context: .
       dockerfile: docker/render.Dockerfile
