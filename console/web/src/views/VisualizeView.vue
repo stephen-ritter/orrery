@@ -117,7 +117,7 @@ const options = reactive<SceneOptions>({
 const showRic = ref(saved.ric ?? true)
 const ricCollapsed = ref(saved.ricCollapsed ?? false)
 const showLegend = ref(saved.legend ?? true)
-/** Options of the RIC 3D and RIC-2D views. */
+/** Options of the RIC 3D and RIC 2D views. */
 const ricOptions = reactive({ grid: saved.ricGrid ?? true, equal: saved.equal ?? false })
 /** Spacecraft left out of the RIC panel, plots and frames. */
 const ricHidden = ref<number[]>([])
@@ -144,17 +144,17 @@ type View = 'globe' | 'space' | 'ric2d'
 const VIEWS: { value: View; label: string; title: string }[] = [
   { value: 'globe', label: 'Globe', title: 'The Earth and every spacecraft (1)' },
   { value: 'space', label: 'RIC 3D', title: 'The formation in 3D around the selected spacecraft, without the Earth (2)' },
-  { value: 'ric2d', label: 'RIC-2D', title: 'One RIC plane full screen: I–R, I–C or R–C (3)' },
+  { value: 'ric2d', label: 'RIC 2D', title: 'One RIC plane full screen: I–R, I–C or R–C (3)' },
 ]
 const route = useRoute()
 const router = useRouter()
 const view = computed<View>(() => {
   const asked = route.query.view
-  // `?view=ir` and `?view=ic` name a plane of the RIC-2D view.
+  // `?view=ir` and `?view=ic` name a plane of the RIC 2D view.
   if (asPlane(asked)) return 'ric2d'
   return VIEWS.find((v) => v.value === asked)?.value ?? 'globe'
 })
-/** The plane the RIC-2D view shows. */
+/** The plane the RIC 2D view shows. */
 const plane = computed<Plane>(() => asPlane(route.query.plane) ?? asPlane(route.query.view) ?? 'ir')
 const planeChoice = computed({
   get: () => plane.value,
@@ -165,7 +165,7 @@ const multi = computed(() => (track.value?.header.spacecraft.length ?? 0) > 1)
 const activeView = computed<View>(() => (multi.value ? view.value : 'globe'))
 const planeView = computed(() => (activeView.value === 'ric2d' ? plane.value : null))
 
-/** Show a view; RIC-2D keeps its plane unless given one. */
+/** Show a view; RIC 2D keeps its plane unless given one. */
 function setView(next: View, nextPlane?: Plane): void {
   const kept = next === 'ric2d' ? (nextPlane ?? plane.value) : undefined
   void router.replace({ query: { ...route.query, view: next === 'globe' ? undefined : next, plane: kept } })
@@ -673,7 +673,7 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
     >
       <div class="stage-head">
         <span class="stage-title">
-          RIC-2D
+          RIC 2D
           <SelectBox v-model="planeChoice" class="plane-select" :options="planeOptions" aria-label="RIC plane" />
           relative to <strong>{{ referenceName }}</strong>
         </span>

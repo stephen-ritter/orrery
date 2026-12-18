@@ -140,10 +140,10 @@ with no end. It has three views, switched in the top bar or with keys 1 to 3:
   in-track and cross-track directions, and the directions to the Sun, the
   Moon and along each of its cameras' boresights. The natural Earth is lit
   from the simulation's Sun at the sim time shown. A collapsible panel draws
-  the I–R, I–C and R–C planes small; each opens in RIC-2D.
+  the I–R, I–C and R–C planes small; each opens in RIC 2D.
 - **RIC 3D**: the formation around the selected spacecraft with no Earth, its
   radial, in-track and cross-track axes and an in-track/cross-track grid.
-- **RIC-2D**: one plane full screen, picked from a list: I–R (in-track and
+- **RIC 2D**: one plane full screen, picked from a list: I–R (in-track and
   radial), I–C (in-track and cross-track) or R–C (cross-track and radial).
 
 During a live run the bottom bar keeps the run apart from the view. Its Run
