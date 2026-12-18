@@ -24,6 +24,8 @@ One set for every service, in the environment:
 | `ORRERY_OIDC_CLI_CLIENT` | `orrery-cli` | Client id `control login` uses. |
 
 `GET /api/auth/config` answers these, without a token, so clients find the issuer.
+`GET /api/auth/me` names the caller and the orrery roles the server grants it; with
+sign-in off it grants every role.
 `GET /api/health` answers without a token from loopback only, for Docker's health check.
 
 ## Roles
@@ -50,6 +52,7 @@ control, which checks again.
   the token in `~/.cache/orrery/tokens.json` (mode 600) and refreshes it;
   `python -m control logout` forgets it.
 - **People, browser:** authorization code with PKCE on `orrery-console` (public client).
+  See [the web console](#the-web-console).
 - **Machines:** client credentials, one confidential client per automation, holding only
   the roles it needs. The CLI and scripts read `ORRERY_CLIENT_ID` with either
   `ORRERY_CLIENT_SECRET` or `ORRERY_CLIENT_KEY` (a PEM RSA key for `private_key_jwt`).
@@ -61,6 +64,26 @@ resource server's audience on its own.
 The audit trail names the caller: instructor commands, pace changes and stops log
 `by <user> via <client>`, and a run's record keeps `started_by`.
 
+## The web console
+
+With sign-in on, the console sends the browser to the issuer before it loads, and
+Keycloak returns it to `/auth/callback` and then to the page it was opened at. The
+console uses [oidc-client-ts](https://github.com/authts/oidc-client-ts) for the code
+flow, PKCE and token refresh, and keeps the tokens in the tab's session storage.
+
+- **API calls** carry the access token. A 401 starts sign-in again; a 403 says which
+  role the action needs.
+- **Live streams** use a `fetch` that carries the token and resumes with
+  `Last-Event-ID`, since a browser `EventSource` cannot send one. Camera frames load the
+  same way, as blob URLs; no token travels in a URL.
+- **What it shows** follows `GET /api/auth/me`: the scenario library and editor for
+  authors, run controls, faults, link modes and grades for instructors, and slot reset
+  for admins. The APIs still decide each call.
+- **Sign out** ends the session at Keycloak.
+
+With sign-in off, the console behaves as it does without a provider: no sign-in, every
+action shown.
+
 ## A development Keycloak
 
 ```bash
@@ -71,14 +94,18 @@ ORRERY_CLIENT_ID=orrery-automation ORRERY_CLIENT_SECRET=orrery-dev-secret python
 
 `compose.auth.yml` starts Keycloak on port 8180 and a one-shot `keycloak-setup` that
 creates the `orrery` realm, the demo users and the `orrery-automation` client. Every
-credential in it is public: development only.
+credential in it is public: development only. The console client accepts the console at
+`http://localhost:8470` and the Vite dev server at `http://localhost:5173`.
 
 ## A site's Keycloak
 
 ```bash
 KEYCLOAK_ADMIN_PASSWORD=... scripts/keycloak_setup.sh --url https://sso.example.org --realm space-ops \
-    --automation nightly-campaign:instructor
+    --console-url https://orrery.example.org --automation nightly-campaign:instructor
 ```
+
+`--console-url`, once per address browsers open the console at, sets the console
+client's redirect URIs, post-sign-out URIs and web origins.
 
 The script imports `auth/orrery-clients.json` into the realm, skipping clients and roles
 that exist, creates any `--automation` client and prints its secret, then prints the

@@ -86,10 +86,10 @@ scripts/mission_build.sh      # compile the flight software with the firmware im
 ### Sign-in
 
 With `ORRERY_OIDC_ISSUER` unset the APIs are open: keep the ports on a trusted network.
-`compose.auth.yml` adds a development Keycloak and turns sign-in on; then
-`python -m control login` signs in from the terminal, and automation sets
-`ORRERY_CLIENT_ID` and `ORRERY_CLIENT_SECRET`. A site's own Keycloak and realm work
-the same way ([sign-in and roles](docs/auth.md)).
+`compose.auth.yml` adds a development Keycloak and turns sign-in on; then the console
+signs people in through it, `python -m control login` signs in from the terminal, and
+automation sets `ORRERY_CLIENT_ID` and `ORRERY_CLIENT_SECRET`. A site's own Keycloak and
+realm work the same way ([sign-in and roles](docs/auth.md)).
 
 ## Services
 
