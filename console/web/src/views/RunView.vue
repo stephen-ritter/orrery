@@ -297,7 +297,7 @@ async function showSnapshot(): Promise<void> {
         <div class="actions">
           <RouterLink :to="`/runs/${encodeURIComponent(run.id)}/visualize`" class="btn btn-primary"><Orbit />Visualize</RouterLink>
           <button class="btn" @click="showSnapshot"><FileCode2 />Flown scenario</button>
-          <RouterLink :to="`/scenarios/${run.scenario_id}`" class="btn">Open in editor</RouterLink>
+          <RouterLink v-if="session.can('author')" :to="`/scenarios/${run.scenario_id}`" class="btn">Open in editor</RouterLink>
           <TimeControls v-if="active && session.can('instructor')" :run="run" @updated="updated" />
           <button v-if="active && session.can('instructor')" class="btn btn-danger" :disabled="stopping || run.status === 'finishing'" @click="stop">
             <Square />Stop

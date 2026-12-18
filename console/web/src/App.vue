@@ -34,7 +34,7 @@ const who = computed(() => `${sessionState.actor ?? 'signed in'}: ${sessionState
 <template>
   <div class="shell">
     <nav class="rail" aria-label="Main">
-      <RouterLink to="/scenarios" class="brand" aria-label="orrery console home">
+      <RouterLink to="/" class="brand" aria-label="orrery console home">
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <circle cx="16" cy="16" r="5" fill="var(--accent)" />
           <ellipse
