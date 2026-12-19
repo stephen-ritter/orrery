@@ -253,7 +253,7 @@ says what the trainee must achieve. Lessons in `sim/scenarios/`:
 | `lesson_crosslink_relay` | A spacecraft out of ground contact whose telemetry is relayed over a crosslink; a crosslink outage |
 | `fault_protection_overspeed`, `module_telemetry` | LC fault protection; telemetry from any Basilisk module |
 | `articulated_bodies` | An array deployed by a hinge motor, an antenna gimbal and a boom, commanded to new targets from the ground, graded from their telemetry and seen moving by an inspection camera |
-| `docking` | A chaser flying to a station's port and captured by the joint, then undocked and re-armed from the ground and captured again, graded from the joint's status |
+| `docking` | A chaser flying to a station's port and captured by the joint, then undocked and re-armed from the ground and captured again, graded from the joint's status and seen by a camera on each vehicle |
 
 ### Grading and debrief
 

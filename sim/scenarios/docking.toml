@@ -7,8 +7,10 @@
 # guidance, with an ideal approach force, not cFS. The ground sees the joint as telemetry
 # set dock_status (SAT_CHASER MODULE_DOCK_STATUS, 1 while docked) and commands it through
 # set dock_command (MODULE_DOCK_COMMAND: 0 undocks and disarms capture, 1 arms capture).
+# Each vehicle has a camera on its port face, storing a frame every 5 s: the station's
+# looks out along its port axis at the chaser, the chaser's looks ahead at the station.
 #
-#   uv run python -m control run docking
+#   uv run python -m control run docking   (the render service starts scryer)
 
 # [[events]], [[objectives]], [[telemetry]] and [[commands]] belong to orrery; bskforge skips them.
 external_sections = ["events", "objectives", "telemetry", "commands"]
@@ -49,10 +51,14 @@ position = [-1.501336e11, 3.251692e9, 1.410326e9]
 type = "centered_dipole"
 
 # --- vehicle 0: the station, the joint's parent ------------------------------
-# No actuators: it flies free, and the docked chaser rides on it.
+# No actuators: it flies free, and the docked chaser rides on it. Its +x port points
+# along-track, across the sunline, so neither camera looks into the Sun.
 
 [[spacecraft]]
 name = "station"  # COSMOS target SAT_STATION
+
+[spacecraft.viz]
+model_key = "deputy"  # docker/render-assets/deputy.obj, 2 m along x
 
 [spacecraft.hub]
 mass = 2000.0
@@ -65,19 +71,24 @@ izz = 2000.0
 [spacecraft.orbit]
 type = "rv"
 
+# On the Sun's side of Earth for the whole run, so both cameras see a lit scene.
 [spacecraft.orbit.rv]
-position = [7.0e6, 0.0, 0.0]
+position = [-7.0e6, 0.0, 0.0]
 # m/s: circular at r = 7000 km is sqrt(mu/r) = 7546.05 m/s.
-velocity = [0.0, 7546.05, 0.0]
+velocity = [0.0, -7546.05, 0.0]
 
+# Body +x along inertial +y: 90 deg about z.
 [spacecraft.attitude.initial]
-sigma_BN = [0.0, 0.0, 0.0]
+sigma_BN = [0.0, 0.0, 0.414214]
 omega_BN_B = [0.0, 0.0, 0.0]
 
 # --- vehicle 1: the chaser, the joint's child ---------------------------------
 
 [[spacecraft]]
 name = "chaser"  # COSMOS target SAT_CHASER
+
+[spacecraft.viz]
+model_key = "chief"  # docker/render-assets/chief.obj, 2 m along x
 
 [spacecraft.hub]
 mass = 200.0
@@ -90,12 +101,13 @@ izz = 80.0
 [spacecraft.orbit]
 type = "rv"
 
+# 20 m behind the station along-track and 3 m above it.
 [spacecraft.orbit.rv]
-position = [7.000003e6, -20.0, 0.0]
-velocity = [0.0, 7546.05, 0.0]
+position = [-7.000003e6, 20.0, 0.0]
+velocity = [0.0, -7546.05, 0.0]
 
 [spacecraft.attitude.initial]
-sigma_BN = [0.05, -0.03, 0.02]
+sigma_BN = [0.05, -0.03, 0.46]
 omega_BN_B = [0.0, 0.0, 0.0]
 
 [[spacecraft.effectors]]
@@ -150,12 +162,12 @@ members = ["station", "chaser"]
 relative_to = "station"
 
 # Open at the start; closes when the chaser's port is within 5 cm, 2 deg, 5 cm/s and
-# 0.5 deg/s of its place on the station's +x port.
+# 0.5 deg/s of its place on the station's +x port. The ports are the two hulls' end faces.
 [[constraints]]
 name = "dock"
 parent = "station"
 child = "chaser"
-parent_point_B = [2.0, 0.0, 0.0]
+parent_point_B = [1.0, 0.0, 0.0]
 child_point_B = [-1.0, 0.0, 0.0]
 docked = false
 
@@ -164,6 +176,49 @@ distance_m = 0.05
 angle_deg = 2.0
 speed_mps = 0.05
 rate_degps = 0.5
+
+# --- cameras --------------------------------------------------------------------
+# Each sits 0.6 m above its port face, body +z up in the image.
+
+[visualization]
+enabled = true
+no_display = true
+
+# Looks along station +x, out of its port.
+[[camera]]
+parent = "station"
+camera_id = 1
+render_rate = 5.0
+resolution = [512, 512]
+field_of_view = 0.8726646  # 50 deg
+sky_box = "black"
+camera_pos_B = [0.9, 0.0, 0.6]
+sigma_CB = [-0.333333, 0.333333, -0.333333]
+record_rate = 1
+
+# Looks along chaser -x, ahead of its port.
+[[camera]]
+parent = "chaser"
+camera_id = 2
+render_rate = 5.0
+resolution = [512, 512]
+field_of_view = 0.8726646
+sky_box = "black"
+camera_pos_B = [-0.9, 0.0, 0.6]
+sigma_CB = [-0.333333, -0.333333, 0.333333]
+record_rate = 1
+
+[[store]]
+parent = "station"
+payload = "cam"
+capacity_bytes = 67108864
+capacity_files = 512
+
+[[store]]
+parent = "chaser"
+payload = "cam"
+capacity_bytes = 67108864
+capacity_files = 512
 
 # --- the joint on the ground ---------------------------------------------------
 

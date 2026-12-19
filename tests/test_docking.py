@@ -26,6 +26,15 @@ def _doc() -> dict[str, Any]:
     return tomllib.loads(DOCKING.read_text(encoding="utf-8"))
 
 
+def _unrendered(tmp_path: Path) -> Path:
+    """A copy without ``no_display``, which makes initialization wait for a renderer."""
+    text = DOCKING.read_text(encoding="utf-8")
+    assert "no_display = true\n" in text, "docking.toml no longer sets no_display"
+    path = tmp_path / "docking.toml"
+    path.write_text(text.replace("no_display = true\n", ""), encoding="utf-8")
+    return path
+
+
 def test_a_joint_is_named_by_its_joint_name_on_either_vehicle() -> None:
     """Both vehicles of a joint reach its switch; a vehicle outside it does not."""
     doc = _doc()
@@ -75,9 +84,9 @@ def test_an_integer_field_takes_only_whole_numbers() -> None:
         mc.fill(cset, messaging.DeviceStatusMsgPayload(), [0.5])
 
 
-def test_a_dock_translation_leaves_the_nozzles_to_the_ground() -> None:
+def test_a_dock_translation_leaves_the_nozzles_to_the_ground(tmp_path: Path) -> None:
     """The dock approach owns no effector orrery hands over; the wheels follow its control."""
-    world = fz.ForgeFleet(DOCKING, lockstep=False)
+    world = fz.ForgeFleet(_unrendered(tmp_path), lockstep=False)
     try:
         station, chaser = world.bodies
         assert chaser.authority == {"wheels": fz.AUTHORITY_ONBOARD}, chaser.authority
@@ -86,9 +95,9 @@ def test_a_dock_translation_leaves_the_nozzles_to_the_ground() -> None:
         world.close()
 
 
-def test_the_chaser_docks_undocks_on_command_and_docks_again() -> None:
+def test_the_chaser_docks_undocks_on_command_and_docks_again(tmp_path: Path) -> None:
     """Captured by 400 s; free after the ground's 0; captured again after its 1."""
-    world = fz.ForgeFleet(DOCKING, lockstep=False)
+    world = fz.ForgeFleet(_unrendered(tmp_path), lockstep=False)
     station, chaser = world.bodies
     status = chaser._telemetry[0][1]
 
@@ -102,11 +111,11 @@ def test_the_chaser_docks_undocks_on_command_and_docks_again() -> None:
     try:
         assert docked_at(100.0) == 0, "docked before the approach"
         assert docked_at(400.0) == 1, "not captured by 400 s"
-        assert separation() == pytest.approx(3.0, abs=0.01), "the ports do not meet"
+        assert separation() == pytest.approx(2.0, abs=0.01), "the hulls do not meet"
         chaser.apply_module_command(ModuleCommand(400.0, world.frame, 1, (0.0,)))
         assert docked_at(420.0) == 0, "the ground's 0 did not undock"
         world.run_to(540.0)
-        assert separation() == pytest.approx(8.0, abs=0.2), "the chaser did not back out to 5 m"
+        assert separation() == pytest.approx(7.0, abs=0.2), "the chaser did not back out to 5 m"
         assert docked_at(545.0) == 0, "recaptured while disarmed"
         chaser.apply_module_command(ModuleCommand(545.0, world.frame, 1, (1.0,)))
         assert docked_at(850.0) == 1, "not captured again after re-arming"

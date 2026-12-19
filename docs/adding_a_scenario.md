@@ -25,7 +25,7 @@ Copy the nearest file in `sim/scenarios/` and edit it:
 | `lesson_*.toml`, `momentum_unload*.toml`, `power_link_drill.toml` | lessons with `[[events]]` and `[[objectives]]` ([README](../README.md#lessons)) |
 | `module_telemetry.toml` | a Basilisk module added by class, with its outputs as telemetry |
 | `articulated_bodies.toml` | a hinge motor deploying an array, a two-axis gimbal and a sprung boom, with their states as telemetry, ground commands to new targets, and an inspection camera drawing each part |
-| `docking.toml` | a chaser flown to a station's port by bskforge's dock approach, a `[[constraints]]` joint that captures it, and the joint's status and switch on the ground |
+| `docking.toml` | a chaser flown to a station's port by bskforge's dock approach, a `[[constraints]]` joint that captures it, the joint's status and switch on the ground, and a camera on each vehicle's port face |
 
 Every scenario starts with `[simulation]` (duration and time steps), `[world]`
 and `[environment]`, then one `[[spacecraft]]` block per spacecraft. No file
