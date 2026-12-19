@@ -57,6 +57,7 @@ KERNELS_BODIES = {
     "lesson_payload_ops.toml": ["earth", "sun"],
     "module_telemetry.toml": ["earth", "sun"],
     "articulated_bodies.toml": ["earth", "sun"],
+    "docking.toml": ["earth", "moon", "sun"],
     "lesson_lunar_delay.toml": ["earth", "sun"],
     "lesson_health_safety.toml": ["earth", "sun"],
     "lesson_propulsion.toml": ["earth", "sun"],

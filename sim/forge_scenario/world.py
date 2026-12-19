@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 from bskforge import ScenarioRunner
+from bskforge.schema.fsw import HillFrameRelativeTranslation
 from bskforge.schema.sensors import CameraConfig
 
 from sim.crosslinks import CrosslinkError, Link, geometry, pack_geometry
@@ -671,7 +672,7 @@ class ForgeFleet(_ForgeWorld):
         None (no station-keeping algorithm, or target not in the fleet) refuses a handover.
         """
         fsw_cfg = body.bundle.config.fsw
-        if fsw_cfg is None or fsw_cfg.translation is None:
+        if fsw_cfg is None or not isinstance(fsw_cfg.translation, HillFrameRelativeTranslation):
             return None
         named = fsw_cfg.translation.target
         other = next((b for b in self.bodies if b.name == named), None)

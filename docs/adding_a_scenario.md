@@ -25,6 +25,7 @@ Copy the nearest file in `sim/scenarios/` and edit it:
 | `lesson_*.toml`, `momentum_unload*.toml`, `power_link_drill.toml` | lessons with `[[events]]` and `[[objectives]]` ([README](../README.md#lessons)) |
 | `module_telemetry.toml` | a Basilisk module added by class, with its outputs as telemetry |
 | `articulated_bodies.toml` | a hinge motor deploying an array, a two-axis gimbal and a sprung boom, with their states as telemetry, ground commands to new targets, and an inspection camera drawing each part |
+| `docking.toml` | a chaser flown to a station's port by bskforge's dock approach, a `[[constraints]]` joint that captures it, and the joint's status and switch on the ground |
 
 Every scenario starts with `[simulation]` (duration and time steps), `[world]`
 and `[environment]`, then one `[[spacecraft]]` block per spacecraft. No file
@@ -195,6 +196,10 @@ the scenario's COSMOS plugin names the values, `samples.jsonl` keeps them under
 `quantity = "module_value"` and `item = "nav_att.omega_BN_B"` (an array without
 an index is its norm). `sim/scenarios/module_telemetry.toml` flies one.
 
+A set of either vehicle of a `[[constraints]]` joint names the joint by its name:
+`module = "dock"`, `message = "statusOutMsg"`, `fields = ["deviceStatus"]`, which
+reads 1 while the joint holds.
+
 ### Commands to a module input
 
 The ground sets an input message of such a module, or of a hinge or body part,
@@ -222,6 +227,11 @@ one command per set. An `uplink` event sends one with
 `packet = "BSK_LINK_MODULE_COMMAND"` and `SetId`, `ValueCount` and `Values` in its
 args; the plan refuses a set the vehicle lacks or the wrong number of values.
 `sim/scenarios/articulated_bodies.toml` commands its array, gimbal and boom.
+
+A joint's `statusInMsg` takes `deviceStatus`: 0 releases the joint and disarms
+capture, 1 arms capture. Each acts when the value changes, and a value that is
+not a whole number is refused. `sim/scenarios/docking.toml` undocks and re-arms
+its chaser this way.
 
 ## 5. Fly it
 

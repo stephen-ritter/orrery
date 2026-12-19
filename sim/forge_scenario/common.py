@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from bskforge.build.bodies import part_classes
 
 DEFAULT_SCENARIO = Path(__file__).parent.parent / "scenarios" / "detumble_forge.toml"
 
@@ -84,3 +85,16 @@ class VehicleBase:
     def _apply_wheel_power(self) -> None:
         """Re-apply every wheel's state when the wheels switch has moved."""
         raise NotImplementedError
+
+
+def module_tag(
+    config: Any,  # noqa: ANN401 - bskforge ScenarioConfig
+    sc_cfg: Any,  # noqa: ANN401 - bskforge SpacecraftSection
+    module: str,
+) -> str:
+    """The ModelTag of the module a telemetry or command set of ``sc_cfg``'s vehicle names."""
+    if module in {m.name for m in sc_cfg.modules} | set(part_classes(sc_cfg)):
+        return f"{sc_cfg.name}_{module}"
+    if any(j.name == module and sc_cfg.name in (j.parent, j.child) for j in config.constraints):
+        return f"{module}_switch"
+    return module

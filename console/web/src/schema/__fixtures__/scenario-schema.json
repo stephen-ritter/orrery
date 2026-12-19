@@ -527,6 +527,47 @@
       "type": "object",
       "x-summary": "``[[camera]]``: a camera whose images the renderer produces."
     },
+    "CaptureConfig": {
+      "additionalProperties": false,
+      "description": "``[constraints.capture]``: when an open joint closes.\n\nThe joint closes once every measure is inside its tolerance, taken\nbetween the ports as the joint holds them.\n\nAttributes:\n    distance_m: Distance between the child's port and its held place.\n    angle_deg: Angle between the relative attitude and the held one.\n    speed_mps: Relative speed of the ports.\n    rate_degps: Relative angular rate.",
+      "properties": {
+        "distance_m": {
+          "default": 0.05,
+          "description": "Port distance [m]",
+          "exclusiveMinimum": 0,
+          "title": "Distance M",
+          "type": "number",
+          "x-doc": "Distance between the child's port and its held place."
+        },
+        "angle_deg": {
+          "default": 2.0,
+          "description": "Relative attitude error [deg]",
+          "exclusiveMinimum": 0,
+          "title": "Angle Deg",
+          "type": "number",
+          "x-doc": "Angle between the relative attitude and the held one."
+        },
+        "speed_mps": {
+          "default": 0.05,
+          "description": "Port relative speed [m/s]",
+          "exclusiveMinimum": 0,
+          "title": "Speed Mps",
+          "type": "number",
+          "x-doc": "Relative speed of the ports."
+        },
+        "rate_degps": {
+          "default": 0.5,
+          "description": "Relative rate [deg/s]",
+          "exclusiveMinimum": 0,
+          "title": "Rate Degps",
+          "type": "number",
+          "x-doc": "Relative angular rate."
+        }
+      },
+      "title": "CaptureConfig",
+      "type": "object",
+      "x-summary": "``[constraints.capture]``: when an open joint closes."
+    },
     "CelestialTwoBodyPointGuidance": {
       "additionalProperties": false,
       "description": "Two-body constrained pointing: ``type = \"celestialTwoBodyPoint\"``.\n\nPoints at ``target_body`` while keeping the ``constraint_body`` (the\nsun by default) in a safe cone; both bodies need SPICE ephemerides.",
@@ -611,6 +652,250 @@
       "title": "ClassicalElements",
       "type": "object",
       "x-summary": "Classical Keplerian orbit elements; angles in degrees."
+    },
+    "CmgDevice": {
+      "additionalProperties": false,
+      "description": "One variable-speed control moment gyro: a spinning wheel on a gimbal.\n\nAttributes:\n    name: Optional device label.\n    gimbal_axis_B: Gimbal axis in the body frame.\n    spin_axis_B: Wheel spin axis at zero gimbal angle; perpendicular to\n        ``gimbal_axis_B``.\n    position_B: Gimbal frame origin in the body frame.\n    wheel_speed_rpm: Initial wheel speed, and the nominal speed the\n        steering law weighs against.\n    gimbal_angle_deg: Initial gimbal angle.\n    max_wheel_speed_rpm: Wheel speed limit.\n    max_wheel_torque: Wheel motor torque limit; unlimited when unset.\n    max_gimbal_torque: Gimbal motor torque limit; unlimited when unset.\n    wheel_inertia: Wheel inertia about its spin, transverse and gimbal axes.\n    gimbal_inertia: Gimbal frame inertia about its spin, transverse and\n        gimbal axes.\n    wheel_mass: Wheel mass.\n    gimbal_mass: Gimbal mass.\n    params: Extra ``VSCMGConfigMsgPayload`` fields (e.g. ``U_s``, ``U_d``,\n        ``VSCMGModel``).",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object",
+          "x-doc": "Extra ``VSCMGConfigMsgPayload`` fields (e.g. ``U_s``, ``U_d``, ``VSCMGModel``)."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name",
+          "x-doc": "Optional device label."
+        },
+        "gimbal_axis_B": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Gimbal Axis B",
+          "type": "array",
+          "x-doc": "Gimbal axis in the body frame."
+        },
+        "spin_axis_B": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Spin Axis B",
+          "type": "array",
+          "x-doc": "Wheel spin axis at zero gimbal angle; perpendicular to ``gimbal_axis_B``."
+        },
+        "position_B": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Position B",
+          "type": "array",
+          "x-doc": "Gimbal frame origin in the body frame."
+        },
+        "wheel_speed_rpm": {
+          "default": 2000.0,
+          "description": "Initial wheel speed [rpm]",
+          "title": "Wheel Speed Rpm",
+          "type": "number",
+          "x-doc": "Initial wheel speed, and the nominal speed the steering law weighs against."
+        },
+        "gimbal_angle_deg": {
+          "default": 0.0,
+          "description": "Initial gimbal angle [deg]",
+          "title": "Gimbal Angle Deg",
+          "type": "number",
+          "x-doc": "Initial gimbal angle."
+        },
+        "max_wheel_speed_rpm": {
+          "default": 6000.0,
+          "description": "Wheel speed limit [rpm]",
+          "exclusiveMinimum": 0,
+          "title": "Max Wheel Speed Rpm",
+          "type": "number",
+          "x-doc": "Wheel speed limit."
+        },
+        "max_wheel_torque": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Wheel torque limit [N*m]",
+          "title": "Max Wheel Torque",
+          "x-doc": "Wheel motor torque limit; unlimited when unset."
+        },
+        "max_gimbal_torque": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Gimbal torque limit [N*m]",
+          "title": "Max Gimbal Torque",
+          "x-doc": "Gimbal motor torque limit; unlimited when unset."
+        },
+        "wheel_inertia": {
+          "default": [
+            0.1,
+            0.05,
+            0.05
+          ],
+          "description": "Wheel inertia, spin/transverse/gimbal [kg*m^2]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Wheel Inertia",
+          "type": "array",
+          "x-doc": "Wheel inertia about its spin, transverse and gimbal axes."
+        },
+        "gimbal_inertia": {
+          "default": [
+            0.1,
+            0.2,
+            0.3
+          ],
+          "description": "Gimbal inertia, spin/transverse/gimbal [kg*m^2]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Gimbal Inertia",
+          "type": "array",
+          "x-doc": "Gimbal frame inertia about its spin, transverse and gimbal axes."
+        },
+        "wheel_mass": {
+          "default": 6.0,
+          "description": "Wheel mass [kg]",
+          "exclusiveMinimum": 0,
+          "title": "Wheel Mass",
+          "type": "number",
+          "x-doc": "Wheel mass."
+        },
+        "gimbal_mass": {
+          "default": 6.0,
+          "description": "Gimbal mass [kg]",
+          "exclusiveMinimum": 0,
+          "title": "Gimbal Mass",
+          "type": "number",
+          "x-doc": "Gimbal mass."
+        }
+      },
+      "required": [
+        "gimbal_axis_B",
+        "spin_axis_B"
+      ],
+      "title": "CmgDevice",
+      "type": "object",
+      "x-summary": "One variable-speed control moment gyro: a spinning wheel on a gimbal."
+    },
+    "CmgSteeringAllocation": {
+      "additionalProperties": false,
+      "description": "Steer control moment gyros to the commanded torque: ``type = \"cmgSteering\"``.\n\n``vscmgVelocitySteering`` turns the torque into wheel accelerations and\ngimbal rates, weighting the wheels up near a gimbal singularity;\n``vscmgGimbalRateServo`` turns those into motor torques.\n\nAttributes:\n    mu: Singularity weighting rate; larger shifts effort to the wheels sooner.\n    wheel_weight: Wheel-acceleration weight away from a singularity.\n    gimbal_weight: Gimbal-rate weight.\n    gimbal_rate_gain: Servo gain on the gimbal-rate error [1/s].",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "type": {
+          "const": "cmgSteering",
+          "default": "cmgSteering",
+          "title": "Type",
+          "type": "string"
+        },
+        "mu": {
+          "default": 1e-09,
+          "description": "Singularity weighting rate [-]",
+          "minimum": 0,
+          "title": "Mu",
+          "type": "number",
+          "x-doc": "Singularity weighting rate; larger shifts effort to the wheels sooner."
+        },
+        "wheel_weight": {
+          "default": 200.0,
+          "description": "Wheel weight [-]",
+          "exclusiveMinimum": 0,
+          "title": "Wheel Weight",
+          "type": "number",
+          "x-doc": "Wheel-acceleration weight away from a singularity."
+        },
+        "gimbal_weight": {
+          "default": 1.0,
+          "description": "Gimbal weight [-]",
+          "exclusiveMinimum": 0,
+          "title": "Gimbal Weight",
+          "type": "number",
+          "x-doc": "Gimbal-rate weight."
+        },
+        "gimbal_rate_gain": {
+          "default": 1.0,
+          "description": "K_gammaDot [1/s]",
+          "exclusiveMinimum": 0,
+          "title": "Gimbal Rate Gain",
+          "type": "number",
+          "x-doc": "Servo gain on the gimbal-rate error [1/s]."
+        }
+      },
+      "title": "CmgSteeringAllocation",
+      "type": "object",
+      "x-summary": "Steer control moment gyros to the commanded torque: ``type = \"cmgSteering\"``."
+    },
+    "CmgsConfig": {
+      "additionalProperties": false,
+      "description": "Control moment gyro set: ``type = \"cmgs\"``.\n\nSteered by an ``allocation = { type = \"cmgSteering\" }``, or by commands\nwritten to the effector's ``cmdsInMsg``.\n\nAttributes:\n    devices: Individual gyros of this set.\n    recorder: Recorder for the wheel speeds and gimbal angles.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "type": {
+          "const": "cmgs",
+          "default": "cmgs",
+          "title": "Type",
+          "type": "string"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/CmgDevice"
+          },
+          "title": "Devices",
+          "type": "array",
+          "x-doc": "Individual gyros of this set."
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig",
+          "x-doc": "Recorder for the wheel speeds and gimbal angles."
+        }
+      },
+      "title": "CmgsConfig",
+      "type": "object",
+      "x-summary": "Control moment gyro set: ``type = \"cmgs\"``."
     },
     "CoarseSunSensorConfig": {
       "additionalProperties": false,
@@ -764,6 +1049,173 @@
       "title": "CoarseSunSensorConfig",
       "type": "object",
       "x-summary": "Coarse sun sensor: ``type = \"coarseSunSensor\"``."
+    },
+    "ConstraintConfig": {
+      "additionalProperties": false,
+      "description": "``[[constraints]]``: a stiff joint holding two spacecraft together.\n\n``constraintDynamicEffector`` holds a point on each vehicle together and\ntheir relative attitude fixed, as a docked stack does. A joint that\nstarts ``docked`` places the child: its position, velocity, attitude and\nrate follow from the parent's, so the child declares no ``orbit`` or\n``attitude.initial``. Placement uses each hub's center of mass; effector\nmasses off the hub's center start the joint slightly open, and it closes\nin the first steps. An open joint leaves the child on its own orbit and\ncloses on ``capture``. The joined vehicles integrate together with an\nadaptive step (RKF45).\n\nThe ``<name>_switch`` module drives the joint. A ``DeviceStatusMsg`` on its\n``statusInMsg`` acts when its value changes: ``0`` releases the joint and\ndisarms capture, ``1`` arms capture. Its ``statusOutMsg`` reads ``1``\nwhile the joint holds.\n\nAttributes:\n    name: Constraint ModelTag; unique within the scenario.\n    parent: Spacecraft hosting the first joint point; listed before\n        ``child`` in ``[[spacecraft]]``.\n    child: Spacecraft hosting the second joint point.\n    parent_point_B: Joint point (the port) on the parent, parent body frame.\n    child_point_B: Joint point (the port) on the child, child body frame.\n    offset_B: Held separation from the parent's point to the child's,\n        parent body frame; zero for a closed joint.\n    sigma_child_parent: Held attitude of the child relative to the parent\n        (MRP).\n    alpha: Joint stiffness tuning; the spring gains are ``alpha**2``.\n    beta: Joint damping tuning; the damping gains are ``2*beta``.\n    docked: Whether the joint holds at the start.\n    capture: Tolerances at which an open, armed joint closes; without it\n        an open joint never closes.\n    release_at_s: Simulation time a holding joint lets go; it then stays\n        open until a ``1`` on ``statusInMsg`` re-arms capture.\n    abs_tol: Integrator absolute tolerance.\n    rel_tol: Integrator relative tolerance.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string",
+          "x-doc": "Constraint ModelTag; unique within the scenario."
+        },
+        "parent": {
+          "title": "Parent",
+          "type": "string",
+          "x-doc": "Spacecraft hosting the first joint point; listed before ``child`` in ``[[spacecraft]]``."
+        },
+        "child": {
+          "title": "Child",
+          "type": "string",
+          "x-doc": "Spacecraft hosting the second joint point."
+        },
+        "parent_point_B": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Parent Point B",
+          "type": "array",
+          "x-doc": "Joint point (the port) on the parent, parent body frame."
+        },
+        "child_point_B": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Child Point B",
+          "type": "array",
+          "x-doc": "Joint point (the port) on the child, child body frame."
+        },
+        "offset_B": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Offset B",
+          "type": "array",
+          "x-doc": "Held separation from the parent's point to the child's, parent body frame; zero for a closed joint."
+        },
+        "sigma_child_parent": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Sigma Child Parent",
+          "type": "array",
+          "x-doc": "Held attitude of the child relative to the parent (MRP)."
+        },
+        "alpha": {
+          "default": 100.0,
+          "description": "Stiffness tuning [1/s]",
+          "exclusiveMinimum": 0,
+          "title": "Alpha",
+          "type": "number",
+          "x-doc": "Joint stiffness tuning; the spring gains are ``alpha**2``."
+        },
+        "beta": {
+          "default": 1000.0,
+          "description": "Damping tuning [1/s]",
+          "exclusiveMinimum": 0,
+          "title": "Beta",
+          "type": "number",
+          "x-doc": "Joint damping tuning; the damping gains are ``2*beta``."
+        },
+        "docked": {
+          "default": true,
+          "title": "Docked",
+          "type": "boolean",
+          "x-doc": "Whether the joint holds at the start."
+        },
+        "capture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CaptureConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-doc": "Tolerances at which an open, armed joint closes; without it an open joint never closes."
+        },
+        "release_at_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Release time [s]",
+          "title": "Release At S",
+          "x-doc": "Simulation time a holding joint lets go; it then stays open until a ``1`` on ``statusInMsg`` re-arms capture."
+        },
+        "abs_tol": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "RKF45 absolute tolerance",
+          "title": "Abs Tol",
+          "x-doc": "Integrator absolute tolerance."
+        },
+        "rel_tol": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "RKF45 relative tolerance",
+          "title": "Rel Tol",
+          "x-doc": "Integrator relative tolerance."
+        }
+      },
+      "required": [
+        "name",
+        "parent",
+        "child"
+      ],
+      "title": "ConstraintConfig",
+      "type": "object",
+      "x-summary": "``[[constraints]]``: a stiff joint holding two spacecraft together."
     },
     "CrosslinkConfig": {
       "additionalProperties": false,
@@ -939,6 +1391,150 @@
       "title": "DipoleMappingAllocation",
       "type": "object",
       "x-summary": "Map commanded torque to MTB dipoles: ``type = \"dipoleMapping\"``."
+    },
+    "DockAlignGuidance": {
+      "additionalProperties": false,
+      "description": "Hold the docked attitude toward a joint's parent: ``type = \"dockAlign\"``.\n\nThe reference is the parent's attitude turned by the joint's\n``sigma_child_parent``, turning at the parent's rate, read from the\nvehicles' states. The vehicle is the joint's child.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "type": {
+          "const": "dockAlign",
+          "default": "dockAlign",
+          "title": "Type",
+          "type": "string"
+        },
+        "constraint": {
+          "title": "Constraint",
+          "type": "string",
+          "x-doc": "The ``[[constraints]]`` joint to dock with."
+        }
+      },
+      "required": [
+        "constraint"
+      ],
+      "title": "DockAlignGuidance",
+      "type": "object",
+      "x-summary": "Hold the docked attitude toward a joint's parent: ``type = \"dockAlign\"``."
+    },
+    "DockTranslation": {
+      "additionalProperties": false,
+      "description": "Fly a joint's child to its port and in: ``type = \"dock\"``.\n\nThe vehicle holds ``standoff_m`` out from the parent's port along\n``approach_axis_B``, then from ``approach_at_s`` closes at\n``closing_speed`` until its port reaches the parent's, where the joint's\ncapture closes it. ``hillFrameRelativeControl`` follows the moving point\nin the parent's Hill frame and applies an ideal force. It stops while the\njoint holds; after a release it backs out to the standoff and holds while\ncapture is disarmed, and closes again once re-armed. Pair it with\n``dockAlign`` guidance.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with; the vehicle\n        is its child.\n    standoff_m: Hold distance out from the parent's port.\n    closing_speed: Approach speed from the standoff to the port.\n    approach_at_s: Time the approach leaves the standoff.\n    approach_axis_B: Direction out of the parent's port, parent body\n        frame; along ``parent_point_B`` when unset.\n    k: Position gain.\n    p: Rate gain; damping ratio is ``p / (2 * sqrt(k))``.\n    max_force: Force ceiling.\n    mu: Central-body gravitational parameter; taken from the world when unset.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "type": {
+          "const": "dock",
+          "default": "dock",
+          "title": "Type",
+          "type": "string"
+        },
+        "constraint": {
+          "title": "Constraint",
+          "type": "string",
+          "x-doc": "The ``[[constraints]]`` joint to dock with; the vehicle is its child."
+        },
+        "standoff_m": {
+          "default": 10.0,
+          "description": "Standoff distance [m]",
+          "minimum": 0,
+          "title": "Standoff M",
+          "type": "number",
+          "x-doc": "Hold distance out from the parent's port."
+        },
+        "closing_speed": {
+          "default": 0.02,
+          "description": "Approach speed [m/s]",
+          "exclusiveMinimum": 0,
+          "title": "Closing Speed",
+          "type": "number",
+          "x-doc": "Approach speed from the standoff to the port."
+        },
+        "approach_at_s": {
+          "default": 0.0,
+          "description": "Approach start [s]",
+          "minimum": 0,
+          "title": "Approach At S",
+          "type": "number",
+          "x-doc": "Time the approach leaves the standoff."
+        },
+        "approach_axis_B": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approach Axis B",
+          "x-doc": "Direction out of the parent's port, parent body frame; along ``parent_point_B`` when unset."
+        },
+        "k": {
+          "default": 0.004,
+          "description": "position gain [1/s^2]",
+          "exclusiveMinimum": 0,
+          "title": "K",
+          "type": "number",
+          "x-doc": "Position gain."
+        },
+        "p": {
+          "default": 0.13,
+          "description": "rate gain [1/s]",
+          "exclusiveMinimum": 0,
+          "title": "P",
+          "type": "number",
+          "x-doc": "Rate gain; damping ratio is ``p / (2 * sqrt(k))``."
+        },
+        "max_force": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "force ceiling [N]",
+          "title": "Max Force",
+          "x-doc": "Force ceiling."
+        },
+        "mu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "central-body mu [m^3/s^2]",
+          "title": "Mu",
+          "x-doc": "Central-body gravitational parameter; taken from the world when unset."
+        }
+      },
+      "required": [
+        "constraint"
+      ],
+      "title": "DockTranslation",
+      "type": "object",
+      "x-summary": "Fly a joint's child to its port and in: ``type = \"dock\"``."
     },
     "DownlinkConfig": {
       "additionalProperties": false,
@@ -1436,6 +2032,7 @@
           "discriminator": {
             "mapping": {
               "celestialTwoBodyPoint": "#/$defs/CelestialTwoBodyPointGuidance",
+              "dockAlign": "#/$defs/DockAlignGuidance",
               "hillPoint": "#/$defs/HillPointGuidance",
               "inertial3D": "#/$defs/Inertial3DGuidance",
               "locationPointing": "#/$defs/LocationPointingGuidance",
@@ -1470,6 +2067,9 @@
             },
             {
               "$ref": "#/$defs/WaypointReferenceGuidance"
+            },
+            {
+              "$ref": "#/$defs/DockAlignGuidance"
             }
           ],
           "title": "Guidance",
@@ -1486,7 +2086,7 @@
     },
     "FswSection": {
       "additionalProperties": false,
-      "description": "``[spacecraft.fsw]``: the per-vehicle flight-software stack.\n\nAttributes:\n    guidance: Attitude reference generator.\n    modes: Named pointing modes, each with its own guidance; replaces\n        ``guidance``.\n    default_mode: The mode active at start; required with ``modes``.\n    estimator: Attitude estimate feeding the control law.\n    control: Attitude control law producing a commanded body torque.\n    deadband: Pointing deadband in front of the control law.\n    allocation: Maps the commanded torque onto effector commands.\n    translation: Holds a point in another vehicle's Hill frame.\n    momentum_management: Wheel momentum dumping through thrusters or MTBs.\n    desaturation: Wheel-speed null-space steering.",
+      "description": "``[spacecraft.fsw]``: the per-vehicle flight-software stack.\n\nAttributes:\n    guidance: Attitude reference generator.\n    modes: Named pointing modes, each with its own guidance; replaces\n        ``guidance``.\n    default_mode: The mode active at start; required with ``modes``.\n    estimator: Attitude estimate feeding the control law.\n    control: Attitude control law producing a commanded body torque.\n    deadband: Pointing deadband in front of the control law.\n    allocation: Maps the commanded torque onto effector commands.\n    translation: Holds a point in another vehicle's Hill frame.\n    momentum_management: Wheel momentum dumping through thrusters or MTBs.\n    desaturation: Wheel-speed null-space steering.\n    mass_properties: ``\"configured\"`` gives the flight software the hub's\n        mass and inertia; ``\"live\"`` gives it the whole vehicle's as they\n        change, through ``simpleMassProps``, so draining fuel, slosh and\n        moving parts reach the modules that read them every step.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -1500,6 +2100,7 @@
               "discriminator": {
                 "mapping": {
                   "celestialTwoBodyPoint": "#/$defs/CelestialTwoBodyPointGuidance",
+                  "dockAlign": "#/$defs/DockAlignGuidance",
                   "hillPoint": "#/$defs/HillPointGuidance",
                   "inertial3D": "#/$defs/Inertial3DGuidance",
                   "locationPointing": "#/$defs/LocationPointingGuidance",
@@ -1534,6 +2135,9 @@
                 },
                 {
                   "$ref": "#/$defs/WaypointReferenceGuidance"
+                },
+                {
+                  "$ref": "#/$defs/DockAlignGuidance"
                 }
               ]
             },
@@ -1651,6 +2255,7 @@
             {
               "discriminator": {
                 "mapping": {
+                  "cmgSteering": "#/$defs/CmgSteeringAllocation",
                   "dipoleMapping": "#/$defs/DipoleMappingAllocation",
                   "rwMotorTorque": "#/$defs/RwMotorTorqueAllocation",
                   "thrusterTorque": "#/$defs/ThrusterTorqueAllocation"
@@ -1666,6 +2271,9 @@
                 },
                 {
                   "$ref": "#/$defs/DipoleMappingAllocation"
+                },
+                {
+                  "$ref": "#/$defs/CmgSteeringAllocation"
                 }
               ]
             },
@@ -1682,6 +2290,7 @@
             {
               "discriminator": {
                 "mapping": {
+                  "dock": "#/$defs/DockTranslation",
                   "hillFrameRelative": "#/$defs/HillFrameRelativeTranslation"
                 },
                 "propertyName": "type"
@@ -1689,6 +2298,9 @@
               "oneOf": [
                 {
                   "$ref": "#/$defs/HillFrameRelativeTranslation"
+                },
+                {
+                  "$ref": "#/$defs/DockTranslation"
                 }
               ]
             },
@@ -1749,6 +2361,16 @@
           "default": null,
           "title": "Desaturation",
           "x-doc": "Wheel-speed null-space steering."
+        },
+        "mass_properties": {
+          "default": "configured",
+          "enum": [
+            "configured",
+            "live"
+          ],
+          "title": "Mass Properties",
+          "type": "string",
+          "x-doc": "``\"configured\"`` gives the flight software the hub's mass and inertia; ``\"live\"`` gives it the whole vehicle's as they change, through ``simpleMassProps``, so draining fuel, slosh and moving parts reach the modules that read them every step."
         }
       },
       "title": "FswSection",
@@ -1757,7 +2379,7 @@
     },
     "FuelTankConfig": {
       "additionalProperties": false,
-      "description": "Optional propellant tank feeding the thruster set.\n\nThe tank drains as the set fires; without one the set never runs dry.\n\nAttributes:\n    radius_m: Constant-volume tank radius; the load stays centered, so only\n        mass (not CoM migration) enters the dynamics.\n    position_B: Tank center in the body frame [m].",
+      "description": "Optional propellant tank feeding the thruster set.\n\nThe tank drains as the set fires; without one the set never runs dry.\n\nAttributes:\n    radius_m: Constant-volume tank radius; the load stays centered, so only\n        mass (not CoM migration) enters the dynamics.\n    position_B: Tank center in the body frame [m].\n    slosh: Sloshing masses that move inside the tank.",
       "properties": {
         "fuel_mass": {
           "description": "Propellant load [kg]",
@@ -1785,6 +2407,28 @@
           "title": "Position B",
           "type": "array",
           "x-doc": "Tank center in the body frame [m]."
+        },
+        "slosh": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "pendulum": "#/$defs/PendulumSlosh",
+                "spring": "#/$defs/SpringSlosh"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SpringSlosh"
+              },
+              {
+                "$ref": "#/$defs/PendulumSlosh"
+              }
+            ]
+          },
+          "title": "Slosh",
+          "type": "array",
+          "x-doc": "Sloshing masses that move inside the tank."
         }
       },
       "required": [
@@ -4122,6 +4766,61 @@
       "type": "object",
       "x-summary": "How the renderer draws one moving part: ``viz`` on a hinge or body stage."
     },
+    "PendulumSlosh": {
+      "additionalProperties": false,
+      "description": "Slosh mass on a spherical pendulum about the tank center: ``type = \"pendulum\"``.\n\nAttributes:\n    mass: Sloshing propellant mass, carried in addition to ``fuel_mass``.\n    length: Distance from the tank center to the pendulum mass.\n    damping: Damping about each pendulum axis.\n    phi_dot_init: Initial rate about the first swing axis.\n    theta_dot_init: Initial rate about the second swing axis.",
+      "properties": {
+        "type": {
+          "const": "pendulum",
+          "default": "pendulum",
+          "title": "Type",
+          "type": "string"
+        },
+        "mass": {
+          "description": "Slosh mass [kg]",
+          "exclusiveMinimum": 0,
+          "title": "Mass",
+          "type": "number",
+          "x-doc": "Sloshing propellant mass, carried in addition to ``fuel_mass``."
+        },
+        "length": {
+          "description": "Pendulum length [m]",
+          "exclusiveMinimum": 0,
+          "title": "Length",
+          "type": "number",
+          "x-doc": "Distance from the tank center to the pendulum mass."
+        },
+        "damping": {
+          "default": 0.0,
+          "description": "Damping [N*s/m]",
+          "minimum": 0,
+          "title": "Damping",
+          "type": "number",
+          "x-doc": "Damping about each pendulum axis."
+        },
+        "phi_dot_init": {
+          "default": 0.0,
+          "description": "Initial swing rate [rad/s]",
+          "title": "Phi Dot Init",
+          "type": "number",
+          "x-doc": "Initial rate about the first swing axis."
+        },
+        "theta_dot_init": {
+          "default": 0.0,
+          "description": "Initial swing rate [rad/s]",
+          "title": "Theta Dot Init",
+          "type": "number",
+          "x-doc": "Initial rate about the second swing axis."
+        }
+      },
+      "required": [
+        "mass",
+        "length"
+      ],
+      "title": "PendulumSlosh",
+      "type": "object",
+      "x-summary": "Slosh mass on a spherical pendulum about the tank center: ``type = \"pendulum\"``."
+    },
     "PointingDeadbandConfig": {
       "additionalProperties": false,
       "description": "``[spacecraft.fsw.deadband]``: pointing deadband with hysteresis.\n\nControl switches off inside both inner bounds and back on once an outer\nbound is crossed.",
@@ -5059,6 +5758,7 @@
           "items": {
             "discriminator": {
               "mapping": {
+                "cmgs": "#/$defs/CmgsConfig",
                 "mtb": "#/$defs/MtbConfig",
                 "reactionWheels": "#/$defs/ReactionWheelsConfig",
                 "thrusters": "#/$defs/ThrustersConfig"
@@ -5074,6 +5774,9 @@
               },
               {
                 "$ref": "#/$defs/MtbConfig"
+              },
+              {
+                "$ref": "#/$defs/CmgsConfig"
               }
             ]
           },
@@ -5559,6 +6262,90 @@
       "title": "SpinningBodyTwoDOFConfig",
       "type": "object",
       "x-summary": "``spinningBodyTwoDOFStateEffector``: two stages, the second on the first."
+    },
+    "SpringSlosh": {
+      "additionalProperties": false,
+      "description": "Slosh mass on a spring along one axis: ``type = \"spring\"``.\n\nAttributes:\n    mass: Sloshing propellant mass, carried in addition to ``fuel_mass``.\n    k: Spring stiffness along ``direction_B``.\n    c: Damping along ``direction_B``.\n    position_B: Equilibrium position in the body frame; the tank center\n        when unset.\n    direction_B: Slosh axis in the body frame.\n    rho_init: Initial displacement along the axis.\n    rho_dot_init: Initial rate along the axis.",
+      "properties": {
+        "type": {
+          "const": "spring",
+          "default": "spring",
+          "title": "Type",
+          "type": "string"
+        },
+        "mass": {
+          "description": "Slosh mass [kg]",
+          "exclusiveMinimum": 0,
+          "title": "Mass",
+          "type": "number",
+          "x-doc": "Sloshing propellant mass, carried in addition to ``fuel_mass``."
+        },
+        "k": {
+          "description": "Spring stiffness [N/m]",
+          "exclusiveMinimum": 0,
+          "title": "K",
+          "type": "number",
+          "x-doc": "Spring stiffness along ``direction_B``."
+        },
+        "c": {
+          "default": 0.0,
+          "description": "Damping [N*s/m]",
+          "minimum": 0,
+          "title": "C",
+          "type": "number",
+          "x-doc": "Damping along ``direction_B``."
+        },
+        "position_B": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position B",
+          "x-doc": "Equilibrium position in the body frame; the tank center when unset."
+        },
+        "direction_B": {
+          "default": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Direction B",
+          "type": "array",
+          "x-doc": "Slosh axis in the body frame."
+        },
+        "rho_init": {
+          "default": 0.0,
+          "description": "Initial displacement [m]",
+          "title": "Rho Init",
+          "type": "number",
+          "x-doc": "Initial displacement along the axis."
+        },
+        "rho_dot_init": {
+          "default": 0.0,
+          "description": "Initial rate [m/s]",
+          "title": "Rho Dot Init",
+          "type": "number",
+          "x-doc": "Initial rate along the axis."
+        }
+      },
+      "required": [
+        "mass",
+        "k"
+      ],
+      "title": "SpringSlosh",
+      "type": "object",
+      "x-summary": "Slosh mass on a spring along one axis: ``type = \"spring\"``."
     },
     "SrpFacet": {
       "additionalProperties": false,
@@ -6298,6 +7085,20 @@
           "title": "Model",
           "type": "string",
           "x-doc": "``simIncludeThruster`` preset name (e.g. ``\"MOOG_Monarc_5\"``); ``\"Blank_Thruster\"`` takes its characteristics from the knobs and ``params`` below."
+        },
+        "cutoff_frequency": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Thrust rise and decay rate [rad/s]; firstOrder sets only",
+          "title": "Cutoff Frequency"
         }
       },
       "title": "ThrusterDevice",
@@ -6383,7 +7184,7 @@
     },
     "ThrustersConfig": {
       "additionalProperties": false,
-      "description": "Thruster set: ``type = \"thrusters\"``.\n\nAttributes:\n    thrusters: Individual thruster devices of this set.\n    fuel_tank: Optional propellant tank; without one the set never runs dry.",
+      "description": "Thruster set: ``type = \"thrusters\"``.\n\nAttributes:\n    thrusters: Individual thruster devices of this set.\n    fuel_tank: Optional propellant tank; without one the set never runs dry.\n    dynamics: ``\"instant\"`` switches thrust on and off with the command;\n        ``\"firstOrder\"`` makes it rise and decay at each device's\n        ``cutoff_frequency``.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -6416,6 +7217,16 @@
           ],
           "default": null,
           "x-doc": "Optional propellant tank; without one the set never runs dry."
+        },
+        "dynamics": {
+          "default": "instant",
+          "enum": [
+            "instant",
+            "firstOrder"
+          ],
+          "title": "Dynamics",
+          "type": "string",
+          "x-doc": "``\"instant\"`` switches thrust on and off with the command; ``\"firstOrder\"`` makes it rise and decay at each device's ``cutoff_frequency``."
         }
       },
       "title": "ThrustersConfig",
@@ -8922,6 +9733,13 @@
         "$ref": "#/$defs/FormationConfig"
       },
       "title": "Formations",
+      "type": "array"
+    },
+    "constraints": {
+      "items": {
+        "$ref": "#/$defs/ConstraintConfig"
+      },
+      "title": "Constraints",
       "type": "array"
     },
     "logging": {

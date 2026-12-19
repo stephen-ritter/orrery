@@ -9,10 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from bskforge.build.bodies import part_classes
-
 from sim.eds_link import encode_container
-from sim.forge_scenario.common import ForgeError, VehicleBase
+from sim.forge_scenario.common import ForgeError, VehicleBase, module_tag
 from sim.module_telemetry import (
     CONTAINER,
     MAX_VALUES,
@@ -37,9 +35,8 @@ class TelemetryMixin(VehicleBase):
     ) -> None:
         """Find each set's module by ModelTag and check its fields against a live payload."""
         self._telemetry = []
-        own = {m.name for m in sc_cfg.modules} | set(part_classes(sc_cfg))
         for tset in sets:
-            tag = f"{self.name}_{tset.module}" if tset.module in own else tset.module
+            tag = module_tag(ctx.config, sc_cfg, tset.module)
             module = ctx.modules_by_tag.get(tag)
             if module is None:
                 raise ForgeError(f"{self.name}: telemetry set {tset.name!r}: no module {tag!r}")

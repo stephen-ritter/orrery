@@ -1,0 +1,245 @@
+# docking: a chaser 20 m behind a station flies to a point 5 m off the station's +x port,
+# turns to the station's attitude, closes at 3 cm/s from t = 120 s and is captured as the
+# ports meet. The ground undocks it, the chaser backs out to 5 m, and the ground re-arms
+# the joint; the chaser closes again and is captured a second time.
+#
+# The chaser's approach and pointing are bskforge's dock translation and dockAlign
+# guidance, with an ideal approach force, not cFS. The ground sees the joint as telemetry
+# set dock_status (SAT_CHASER MODULE_DOCK_STATUS, 1 while docked) and commands it through
+# set dock_command (MODULE_DOCK_COMMAND: 0 undocks and disarms capture, 1 arms capture).
+#
+#   uv run python -m control run docking
+
+# [[events]], [[objectives]], [[telemetry]] and [[commands]] belong to orrery; bskforge skips them.
+external_sections = ["events", "objectives", "telemetry", "commands"]
+
+[simulation]
+name = "docking: approach, capture, undock and re-dock"
+duration = 900.0
+
+[simulation.dt]
+dynamics = 0.1
+# Flight software tick and lockstep rate; an integer multiple of dynamics.
+# Changing it changes every recorded digest.
+fsw = 1.0
+
+[world]
+central_body = "earth"
+epoch = "2026-09-22 00:00:00.0 TDB"
+
+[world.spice]
+enabled = true
+
+[[world.gravities]]
+name = "earth"
+central = true
+
+[[world.gravities]]
+name = "moon"
+
+[[world.gravities]]
+name = "sun"
+
+[world.sun]
+position = [-1.501336e11, 3.251692e9, 1.410326e9]
+
+[environment]
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+# --- vehicle 0: the station, the joint's parent ------------------------------
+# No actuators: it flies free, and the docked chaser rides on it.
+
+[[spacecraft]]
+name = "station"  # COSMOS target SAT_STATION
+
+[spacecraft.hub]
+mass = 2000.0
+
+[spacecraft.hub.inertia]
+ixx = 3000.0
+iyy = 3000.0
+izz = 2000.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+position = [7.0e6, 0.0, 0.0]
+# m/s: circular at r = 7000 km is sqrt(mu/r) = 7546.05 m/s.
+velocity = [0.0, 7546.05, 0.0]
+
+[spacecraft.attitude.initial]
+sigma_BN = [0.0, 0.0, 0.0]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+# --- vehicle 1: the chaser, the joint's child ---------------------------------
+
+[[spacecraft]]
+name = "chaser"  # COSMOS target SAT_CHASER
+
+[spacecraft.hub]
+mass = 200.0
+
+[spacecraft.hub.inertia]
+ixx = 100.0
+iyy = 100.0
+izz = 80.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+position = [7.000003e6, -20.0, 0.0]
+velocity = [0.0, 7546.05, 0.0]
+
+[spacecraft.attitude.initial]
+sigma_BN = [0.05, -0.03, 0.02]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.05
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 0.5
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 0.5
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 0.5
+jitter_model = "none"
+
+[spacecraft.fsw.estimator]
+type = "simpleNav"
+
+# The station's attitude, turned by the joint's held relative attitude.
+[spacecraft.fsw.guidance]
+type = "dockAlign"
+constraint = "dock"
+
+[spacecraft.fsw.control]
+type = "mrpFeedback"
+k = 2.0
+p = 40.0
+
+[spacecraft.fsw.allocation]
+type = "rwMotorTorque"
+
+[spacecraft.fsw.translation]
+type = "dock"
+constraint = "dock"
+standoff_m = 5.0
+approach_at_s = 120.0
+closing_speed = 0.03
+
+# The dock approach follows the chaser in the station's Hill frame.
+[[formations]]
+name = "pair"
+members = ["station", "chaser"]
+relative_to = "station"
+
+# Open at the start; closes when the chaser's port is within 5 cm, 2 deg, 5 cm/s and
+# 0.5 deg/s of its place on the station's +x port.
+[[constraints]]
+name = "dock"
+parent = "station"
+child = "chaser"
+parent_point_B = [2.0, 0.0, 0.0]
+child_point_B = [-1.0, 0.0, 0.0]
+docked = false
+
+[constraints.capture]
+distance_m = 0.05
+angle_deg = 2.0
+speed_mps = 0.05
+rate_degps = 0.5
+
+# --- the joint on the ground ---------------------------------------------------
+
+[[telemetry.chaser]]
+name = "dock_status"
+module = "dock"
+message = "statusOutMsg"
+fields = ["deviceStatus"]
+
+[[commands.chaser]]
+name = "dock_command"
+module = "dock"
+message = "statusInMsg"
+fields = ["deviceStatus"]
+
+# SetId is the set's place in [[commands.chaser]]: 0 undocks and disarms capture.
+[[events]]
+id = "undock"
+at = 450.0
+
+[events.action]
+kind = "uplink"
+vehicle = "chaser"
+packet = "BSK_LINK_MODULE_COMMAND"
+
+[events.action.args]
+SetId = 1
+ValueCount = 1
+Values = [0.0]
+
+# 1 arms capture; the chaser closes again from its standoff.
+[[events]]
+id = "rearm"
+at = 560.0
+
+[events.action]
+kind = "uplink"
+vehicle = "chaser"
+packet = "BSK_LINK_MODULE_COMMAND"
+
+[events.action.args]
+SetId = 1
+ValueCount = 1
+Values = [1.0]
+
+[[objectives]]
+id = "captured"
+description = "The joint holds the chaser from t = 400 s to the undock"
+kind = "limit"
+vehicle = "chaser"
+quantity = "module_value"
+item = "dock_status.deviceStatus"
+at_least = 0.5
+from_s = 400.0
+until_s = 449.0
+required = true
+
+[[objectives]]
+id = "undocked"
+description = "The chaser is free from t = 455 s until it is re-armed"
+kind = "limit"
+vehicle = "chaser"
+quantity = "module_value"
+item = "dock_status.deviceStatus"
+at_most = 0.5
+from_s = 455.0
+until_s = 560.0
+required = true
+
+[[objectives]]
+id = "redocked"
+description = "The joint holds the chaser again from t = 850 s on"
+kind = "limit"
+vehicle = "chaser"
+quantity = "module_value"
+item = "dock_status.deviceStatus"
+at_least = 0.5
+from_s = 850.0
+required = true

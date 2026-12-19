@@ -226,6 +226,14 @@ def fill(
         if isinstance(current, list | tuple):
             setattr(payload, name, [float(v) for v in values[position : position + len(current)]])
             position += len(current)
+        elif isinstance(current, int):
+            value = float(values[position])
+            if not value.is_integer():
+                raise CommandError(
+                    f"set {cset.name!r}: field {name!r} takes a whole number, not {value:g}"
+                )
+            setattr(payload, name, int(value))
+            position += 1
         else:
             setattr(payload, name, float(values[position]))
             position += 1

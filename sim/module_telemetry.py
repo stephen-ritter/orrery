@@ -19,7 +19,9 @@ the per-scenario COSMOS plugin names the values.
 
 A hinge or body part is named as bskforge tags it, without the vehicle: ``array``,
 ``array_motor``, ``gimbal``, ``drive_rotation``. Stage n of a chain is the n-th entry of a
-list output, counting from 0: ``message = "spinningBodyOutMsgs[1]"``.
+list output, counting from 0: ``message = "spinningBodyOutMsgs[1]"``. A ``[[constraints]]``
+joint the vehicle is parent or child of is named by its joint name; its switch reads
+``statusInMsg`` and writes ``statusOutMsg`` (``deviceStatus`` 1 while the joint holds).
 
 An array field of n values becomes items ``field[0]`` .. ``field[n-1]`` (COSMOS
 ``FIELD_0`` ..); a limit or unit on an array field applies to each element.
@@ -50,6 +52,8 @@ PART = "module_telemetry"
 CONTAINER = "BSK_LINK/ModuleTelemetry"
 
 _MESSAGE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[(\d+)\])?$")
+#: Class standing in for a joint's switch, which bskforge builds only with its joint.
+JOINT_SWITCH = "sim.module_telemetry.JointSwitchMessages"
 #: Payload class of each entry of a list output, for a module built without its stages.
 LIST_PAYLOADS = {
     "spinningBodyOutMsgs": "HingedRigidBodyMsgPayload",
@@ -177,14 +181,37 @@ def module_entry(
     parts = body_parts(craft)
     if module in parts:
         return f"{vehicle}_{module}", parts[module]
+    joints = vehicle_joints(doc, vehicle)
+    if module in joints:
+        return f"{module}_switch", JOINT_SWITCH
     own = [str(e.get("name")) for e in craft.get("modules", []) if isinstance(e, Mapping)]
-    own += sorted(parts)
+    own += sorted(parts) + joints
     world = [str(e.get("name")) for e in doc.get("modules", []) if isinstance(e, Mapping)]
     raise TelemetryError(
-        f"[[{section}.{vehicle}]] module {module!r} is not a module, hinge or body part of "
-        f"{vehicle} ({', '.join(own) or 'none'}) or a [[modules]] entry "
+        f"[[{section}.{vehicle}]] module {module!r} is not a module, hinge, body part or "
+        f"joint of {vehicle} ({', '.join(own) or 'none'}) or a [[modules]] entry "
         f"({', '.join(world) or 'none'})"
     )
+
+
+def vehicle_joints(doc: Mapping[str, Any], vehicle: str) -> list[str]:
+    """Names of the ``[[constraints]]`` joints ``vehicle`` is parent or child of."""
+    return [
+        str(joint.get("name"))
+        for joint in doc.get("constraints", [])
+        if isinstance(joint, Mapping) and vehicle in (joint.get("parent"), joint.get("child"))
+    ]
+
+
+class JointSwitchMessages:
+    """The messages of bskforge's joint switch, for reading set layouts without a build."""
+
+    def __init__(self) -> None:
+        """Make the switch's command reader and status message."""
+        from Basilisk.architecture import messaging
+
+        self.statusInMsg = messaging.DeviceStatusMsgReader()
+        self.statusOutMsg = messaging.DeviceStatusMsg()
 
 
 def sections(doc: Mapping[str, Any]) -> dict[str, list[TelemetrySet]]:

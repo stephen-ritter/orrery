@@ -13,10 +13,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from Basilisk.architecture import messaging
-from bskforge.build.bodies import part_classes
 
 from sim.eds_link import ModuleCommand
-from sim.forge_scenario.common import ForgeError, VehicleBase
+from sim.forge_scenario.common import ForgeError, VehicleBase, module_tag
 from sim.module_commands import (
     CommandError,
     CommandSet,
@@ -57,9 +56,8 @@ class CommandMixin(VehicleBase):
         self._command_queue = []
         self._command_frame = 0
         self._command_log = []
-        own = {m.name for m in sc_cfg.modules} | set(part_classes(sc_cfg))
         for cset in sets:
-            tag = f"{self.name}_{cset.module}" if cset.module in own else cset.module
+            tag = module_tag(ctx.config, sc_cfg, cset.module)
             module = ctx.modules_by_tag.get(tag)
             if module is None:
                 raise ForgeError(f"{self.name}: command set {cset.name!r}: no module {tag!r}")

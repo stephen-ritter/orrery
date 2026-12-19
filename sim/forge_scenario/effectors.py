@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 from Basilisk.architecture import messaging
 from Basilisk.utilities import macros
+from bskforge.schema.fsw import HillFrameRelativeTranslation
 
 from sim.eds_link import BurnCommand, ControlModeCommand, encode_container
 from sim.forge_scenario.common import G0, ForgeError, VehicleBase, restore_effector_order
@@ -89,9 +90,10 @@ class EffectorMixin(VehicleBase):
         # The Basilisk FSW algorithms the scenario declared, if any.
         fsw = sc_cfg.fsw
         self._attitude_controller = fsw.control.type if fsw is not None and fsw.control else None
-        self._hold_controller = (
-            fsw.translation.type if fsw is not None and fsw.translation else None
-        )
+        # A dock approach applies its own force and leaves the nozzles to the ground.
+        hold = fsw.translation if fsw is not None else None
+        hold = hold if isinstance(hold, HillFrameRelativeTranslation) else None
+        self._hold_controller = hold.type if hold is not None else None
         self._torque_stats = {"refused_sim_controller": 0, "honoured": 0}
         # Owner of each installed effector; a declared FSW algorithm starts in charge, and a
         # mode command moves ownership at a tick boundary.
@@ -103,9 +105,7 @@ class EffectorMixin(VehicleBase):
             )
             if mounted
         }
-        self._hold_band_m = (
-            float(fsw.translation.outer_m) if fsw is not None and fsw.translation else None
-        )
+        self._hold_band_m = float(hold.outer_m) if hold is not None else None
         # Per-effector command counts for the authority frame; asks = honoured + refused.
         self._authority_table: dict[str, dict[str, int]] = {
             group: {"asks": 0, "honoured": 0, "refused": 0} for group in self._authority
