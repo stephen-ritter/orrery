@@ -690,9 +690,10 @@ limits, procedures and screens; the `plugin.txt` for OpenC3's CFDP plugin, one
 `CFDP_<NAME>` engine per spacecraft dialling the vehicle's CFDP ground port on
 `link`; and a README listing every port. A trainee reads `SAT_SPARROW`, not
 `SLOT_3`, and procedures, screens and table layouts differ per vehicle, so plugins
-are generated rather than shared. The installer sets the plugin's `ground_host`
-variable to the address COSMOS reaches orrery at, and puts the same address in the
-CFDP `plugin.txt`'s interfaces, since COSMOS reads variables only from a gem's own
+are generated rather than shared. The installer sets the plugin's `link_host`
+variable to the address COSMOS reaches the link service at and `truth_host` to the
+address it reaches the truth gateway at, and puts the link address in the CFDP
+`plugin.txt`'s interfaces, since COSMOS reads variables only from a gem's own
 `plugin.txt`.
 
 Target names are the installer's too. Each target's name is a plugin variable

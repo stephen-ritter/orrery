@@ -8,7 +8,8 @@
 # Each target's name is a variable: give a target a name no other installed plugin
 # uses. cfdp_<name> names the spacecraft's engine in the CFDP plugin.
 
-VARIABLE ground_host host.docker.internal
+VARIABLE link_host link.orrery.svc.cluster.local
+VARIABLE truth_host world.orrery.svc.cluster.local
 VARIABLE sat_chief SAT_CHIEF
 VARIABLE truth_chief TRUTH_CHIEF
 VARIABLE cfdp_chief CFDP_CHIEF
@@ -18,24 +19,24 @@ VARIABLE cfdp_deputy CFDP_DEPUTY
 
 # chief: slot 0
 TARGET SAT_CHIEF <%= sat_chief %>
-INTERFACE <%= sat_chief %>_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5051 5050 10.0 10.0
+INTERFACE <%= sat_chief %>_INT openc3/interfaces/tcpip_client_interface.py <%= link_host %> 5051 5050 10.0 10.0
   MAP_TARGET <%= sat_chief %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 True None
 TARGET TRUTH_CHIEF <%= truth_chief %>
-INTERFACE <%= truth_chief %>_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5150 5150 10.0 10.0
+INTERFACE <%= truth_chief %>_INT openc3/interfaces/tcpip_client_interface.py <%= truth_host %> 5150 5150 10.0 10.0
   MAP_TARGET <%= truth_chief %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 16 16 4 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 16 16 4 1 BIG_ENDIAN 0 nil 65535 True None
 
 # deputy: slot 1
 TARGET SAT_DEPUTY <%= sat_deputy %>
-INTERFACE <%= sat_deputy %>_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5053 5052 10.0 10.0
+INTERFACE <%= sat_deputy %>_INT openc3/interfaces/tcpip_client_interface.py <%= link_host %> 5053 5052 10.0 10.0
   MAP_TARGET <%= sat_deputy %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 True None
 TARGET TRUTH_DEPUTY <%= truth_deputy %>
-INTERFACE <%= truth_deputy %>_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5152 5152 10.0 10.0
+INTERFACE <%= truth_deputy %>_INT openc3/interfaces/tcpip_client_interface.py <%= truth_host %> 5152 5152 10.0 10.0
   MAP_TARGET <%= truth_deputy %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 16 16 4 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 16 16 4 1 BIG_ENDIAN 0 nil 65535 True None

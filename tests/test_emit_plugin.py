@@ -46,8 +46,8 @@ def test_targets_and_interfaces_are_named_for_the_vehicles(tmp_path: Path) -> No
     names = [v.name.upper() for v in vehicles]
     assert targets == sorted([f"SAT_{n}" for n in names] + [f"TRUTH_{n}" for n in names])
     raw = (tmp_path / "plugin.txt").read_text()
-    text = emit_plugin.fill(raw.replace("<%= ground_host %>", "GROUND"), raw)
-    ports = dict(re.findall(r"^INTERFACE (\S+) \S+ GROUND (\d+) \d+", text, re.M))
+    text = emit_plugin.fill(raw.replace("<%= link_host %>", "LINK").replace("<%= truth_host %>", "TRUTH"), raw)
+    ports = dict(re.findall(r"^INTERFACE (\S+) \S+ (?:LINK|TRUTH) (\d+) \d+", text, re.M))
     for v in vehicles:
         assert ports[f"{v.cosmos_target}_INT"] == str(v.ports.uplink)
         assert ports[f"{v.truth_target}_INT"] == str(v.ports.truth_tcp)

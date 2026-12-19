@@ -21,7 +21,8 @@ from sim.fleet import GROUND_ENTITY, Vehicle, cfdp_route, flight_interface, trut
 
 CFDP_GEM_FILE = "openc3-cosmos-cfdp-0.1.0.gem"
 CFDP_TXT = "cfdp-plugin.txt"
-HOST = emit_plugin.GROUND_HOST
+LINK_HOST = emit_plugin.LINK_HOST
+TRUTH_HOST = emit_plugin.TRUTH_HOST
 
 
 def readme(stem: str, gem: str, vehicles: list[Vehicle], truth: bool) -> str:
@@ -52,22 +53,24 @@ names, give its targets new names, such as SAT_CHIEF_B.
 1. Install the orrery plugin
    In COSMOS Admin > Plugins, upload
      {gem}
-   Set the ground_host variable to the address this COSMOS reaches orrery at
-   ({HOST} suits a COSMOS in Docker on orrery's machine), rename any
-   target that clashes with an installed one, then install. Plugins for other
-   runs stay installed; to reinstall this one, upgrade or uninstall it first.
+   Set the link_host variable to the address this COSMOS reaches the link service at
+   ({LINK_HOST} by default) and truth_host to the address it reaches the truth gateway
+   at ({TRUTH_HOST} by default), rename any target that clashes with an installed one,
+   then install. Plugins for other runs stay installed; to reinstall this one,
+   upgrade or uninstall it first.
 
 2. Install the CFDP plugin (for file transfers; skip it to fly without them)
    Upload OpenC3's {CFDP_GEM_FILE}, which orrery does not ship. Set
    source_entity_id to {GROUND_ENTITY} and replace its plugin.txt with the contents
-   of {CFDP_TXT}. In every INTERFACE line, change {HOST} to the
-   address you gave ground_host. If you renamed a cfdp_<name> variable, rename
+   of {CFDP_TXT}. In every INTERFACE line, change {LINK_HOST} to the
+   address you gave link_host. If you renamed a cfdp_<name> variable, rename
    that spacecraft's CFDP_<NAME> and /cfdp-<name> the same way, then install.
 
 3. Fly
    Press Fly in the orrery console. COSMOS connects once the spacecraft boot.
 
-COSMOS dials these ports at ground_host; each must be reachable from COSMOS:
+COSMOS dials these ports (link_host for SAT targets, truth_host for TRUTH and CFDP);
+each must be reachable from COSMOS:
 {chr(10).join(rows)}
 
 Between flights: COSMOS keeps each item's limits state, and the CFDP engines keep

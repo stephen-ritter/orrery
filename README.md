@@ -61,12 +61,13 @@ orrery does not install anything in COSMOS. The Fly dialog builds the flight
 software, then downloads the scenario's COSMOS setup as a zip: a plugin with
 `SAT_<vehicle>` and `TRUTH_<vehicle>` targets, limits and procedures, the
 `plugin.txt` for OpenC3's CFDP plugin, and a README with the install steps and
-every port COSMOS dials. Install it in your COSMOS, setting the plugin's
-`ground_host` variable to the address your COSMOS reaches orrery at, then fly.
-Each target's name is a plugin variable too (`sat_<vehicle>`, `truth_<vehicle>`,
-`cfdp_<vehicle>`), defaulting to the names above. COSMOS refuses a target name
-another installed plugin holds, so when two runs fly spacecraft of the same name,
-give the second run's targets new names at install, such as `SAT_CHIEF_B`.
+every port COSMOS dials. Install it in your COSMOS, setting the plugin's `link_host`
+variable to the address your COSMOS reaches the link service at and `truth_host` to
+the address it reaches the truth gateway at, then fly. Each target's name is a
+plugin variable too (`sat_<vehicle>`, `truth_<vehicle>`, `cfdp_<vehicle>`),
+defaulting to the names above. COSMOS refuses a target name another installed plugin
+holds, so when two runs fly spacecraft of the same name, give the second run's
+targets new names at install, such as `SAT_CHIEF_B`.
 `python -m codegen.cosmos_bundle SCENARIO OUT.zip` writes the same zip.
 
 COSMOS's CFDP route (file uplink and playback) needs OpenC3's

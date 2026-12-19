@@ -368,7 +368,8 @@ async function launch(): Promise<void> {
         <PortsTable v-if="reservation" :rows="reservation.vehicles" :truth="cosmosTruth" hide-slot />
         <p class="hint faint">
           The zip holds the plugin, the CFDP setup and a README with the install steps and the ports COSMOS dials.
-          Set the plugin's <code>ground_host</code> to where your COSMOS reaches orrery when you install it. Skip this
+          Set the plugin's <code>link_host</code> and <code>truth_host</code> to where your COSMOS reaches the link
+          service and truth gateway when you install it. Skip this
           step to fly without COSMOS.
         </p>
         <div class="step-action">
