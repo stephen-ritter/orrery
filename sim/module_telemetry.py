@@ -160,7 +160,9 @@ def _vehicles(doc: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return [s for s in doc.get("spacecraft", []) if isinstance(s, Mapping)]
 
 
-def module_entry(doc: Mapping[str, Any], vehicle: str, module: str) -> tuple[str, str]:
+def module_entry(
+    doc: Mapping[str, Any], vehicle: str, module: str, section: str = SECTION
+) -> tuple[str, str]:
     """Return ``(ModelTag, class path)`` of the module a set names; raises TelemetryError.
 
     The vehicle's own ``[[spacecraft.modules]]`` come first, then the world's ``[[modules]]``.
@@ -179,7 +181,7 @@ def module_entry(doc: Mapping[str, Any], vehicle: str, module: str) -> tuple[str
     own += sorted(parts)
     world = [str(e.get("name")) for e in doc.get("modules", []) if isinstance(e, Mapping)]
     raise TelemetryError(
-        f"[[telemetry.{vehicle}]] module {module!r} is not a module, hinge or body part of "
+        f"[[{section}.{vehicle}]] module {module!r} is not a module, hinge or body part of "
         f"{vehicle} ({', '.join(own) or 'none'}) or a [[modules]] entry "
         f"({', '.join(world) or 'none'})"
     )

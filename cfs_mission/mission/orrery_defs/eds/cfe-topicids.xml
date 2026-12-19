@@ -234,6 +234,7 @@
     <!-- Time sync: TIME SET moves MET only in FREEZE, forward only (see bsk_link_time.c). -->
     <Define name="BSK_LINK_TIME_SET_TOPICID"          value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 217" />
     <Define name="BSK_LINK_TIME_SYNC_TOPICID"         value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 218" />
+    <Define name="BSK_LINK_MODULE_COMMAND_TOPICID"    value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 235" />
 
     <!-- gs_tcp: GS_TCP_CMD carries NOOP and SEND_VCC; GS_TCP_RESYNC takes its baseline from the frame's GCC tag. -->
     <Define name="GS_TCP_CMD_TOPICID"                 value="${CFE_MISSION/TELECOMMAND_BASE_TOPICID} + 219"/>

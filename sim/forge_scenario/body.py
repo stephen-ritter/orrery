@@ -11,6 +11,7 @@ from Basilisk.architecture import messaging
 from sim.detumble_scenario import GYRO_BIAS_RADS, GYRO_NOISE_SIGMA_RADS
 from sim.eds_link import encode_equipment_manifest
 from sim.forge_scenario.camera import CameraMixin
+from sim.forge_scenario.commands import CommandMixin
 from sim.forge_scenario.common import ForgeError, restore_effector_order
 from sim.forge_scenario.effectors import AUTHORITY_ONBOARD, EffectorMixin
 from sim.forge_scenario.equipment import EQUIPMENT_HASH, EQUIPMENT_ROWS
@@ -22,6 +23,7 @@ from sim.forge_scenario.pdu import PduMixin
 from sim.forge_scenario.telemetry import TelemetryMixin
 from sim.forge_scenario.torquers import TorquerMixin
 from sim.lockstep import Truth
+from sim.module_commands import CommandSet
 from sim.module_telemetry import PART as TELEMETRY_PART
 from sim.module_telemetry import TelemetrySet
 from sim.parts import declared_id_masks, declared_mask, declared_types_mask, mount_rule_violations
@@ -39,6 +41,7 @@ class ForgeBody(
     PduMixin,
     PayloadMixin,
     TelemetryMixin,
+    CommandMixin,
 ):
     """One bskforge-built vehicle: commands in, sensor frames and truth out.
 
@@ -57,12 +60,14 @@ class ForgeBody(
         pdu: Pdu | None = None,
         payload: Payload | None = None,
         telemetry: list[TelemetrySet] | None = None,
+        commands: list[CommandSet] | None = None,
     ) -> None:
         """Fix effector order and subscribe to the vehicle's messages.
 
-        The simulation must be built but not yet initialized. ``pdu``, ``payload`` and
-        ``telemetry`` are the vehicle's ``[pdu.<vehicle>]``, ``[payload.<vehicle>]`` and
-        ``[[telemetry.<vehicle>]]`` sections, if declared.
+        The simulation must be built but not yet initialized. ``pdu``, ``payload``,
+        ``telemetry`` and ``commands`` are the vehicle's ``[pdu.<vehicle>]``,
+        ``[payload.<vehicle>]``, ``[[telemetry.<vehicle>]]`` and ``[[commands.<vehicle>]]``
+        sections, if declared.
         """
         bundle = ctx.bundles[sc_cfg.name]
         self.name = sc_cfg.name
@@ -135,6 +140,7 @@ class ForgeBody(
         self._wire_pdu(ctx, sc_cfg, pdu)
         self._wire_payload(ctx, payload, pdu)
         self._wire_module_telemetry(ctx, sc_cfg, telemetry or [])
+        self._wire_module_commands(ctx, sc_cfg, commands or [])
         if self._telemetry:
             self._instance_ids[TELEMETRY_PART] = self.telemetry_set_ids
 
@@ -146,6 +152,7 @@ class ForgeBody(
         """
         self.pdu_boundary()
         self.payload_boundary()
+        self.module_command_boundary()
         values = torque.astype(float).tolist()
         if self._authority.get("wheels") == AUTHORITY_ONBOARD:
             # An onboard algorithm owns the wheels; count the ignored command.

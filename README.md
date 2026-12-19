@@ -252,7 +252,7 @@ says what the trainee must achieve. Lessons in `sim/scenarios/`:
 | `lesson_memory_upset` | A bit flip in a flight table: CS miscompares, MM inspection, table reload |
 | `lesson_crosslink_relay` | A spacecraft out of ground contact whose telemetry is relayed over a crosslink; a crosslink outage |
 | `fault_protection_overspeed`, `module_telemetry` | LC fault protection; telemetry from any Basilisk module |
-| `articulated_bodies` | An array deployed by a hinge motor, an antenna gimbal and a boom, graded from their telemetry and seen moving by an inspection camera |
+| `articulated_bodies` | An array deployed by a hinge motor, an antenna gimbal and a boom, commanded to new targets from the ground, graded from their telemetry and seen moving by an inspection camera |
 
 ### Grading and debrief
 

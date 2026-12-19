@@ -31,6 +31,8 @@ from sim.lockstep import (
 )
 from sim.memory import MemorySectionError
 from sim.memory import load as load_memory
+from sim.module_commands import CommandError
+from sim.module_commands import load as load_commands
 from sim.module_telemetry import TelemetryError
 from sim.module_telemetry import load as load_telemetry
 from sim.payload import PayloadError
@@ -157,6 +159,7 @@ class _ForgeWorld:
             self.pdus: dict[str, Pdu] = load_pdus(scenario_path)
             self.payloads = load_payloads(scenario_path)
             self.telemetry = load_telemetry(scenario_path)
+            self.commands = load_commands(scenario_path)
             load_memory(scenario_path)
             self.crosslinks = load_crosslinks(scenario_path)
         except (
@@ -164,6 +167,7 @@ class _ForgeWorld:
             PduError,
             PayloadError,
             TelemetryError,
+            CommandError,
             MemorySectionError,
         ) as exc:
             raise ForgeError(f"{scenario_path}: {exc}") from exc
@@ -302,6 +306,9 @@ class _ForgeWorld:
             "dipole_sink": body.apply_dipoles if body.has_torquers else None,
             "pdu_sink": body.apply_pdu_command if body.has_pdu else None,
             "payload_sink": body.apply_payload_command if body.has_payload else None,
+            "module_command_sink": (
+                body.apply_module_command if body.has_module_commands else None
+            ),
             "equipment_provider": equipment_provider(
                 body,
                 self._clock,
@@ -420,6 +427,7 @@ class ForgeScenario(_ForgeWorld):
             pdu=self.pdus.get(sc_cfg.name),
             payload=self.payloads.get(sc_cfg.name),
             telemetry=self.telemetry.get(sc_cfg.name),
+            commands=self.commands.get(sc_cfg.name),
         )
         self.bundle = self.body.bundle
 
@@ -556,6 +564,7 @@ class ForgeFleet(_ForgeWorld):
                 pdu=self.pdus.get(sc_cfg.name),
                 payload=self.payloads.get(sc_cfg.name),
                 telemetry=self.telemetry.get(sc_cfg.name),
+                commands=self.commands.get(sc_cfg.name),
             )
             for index, sc_cfg in enumerate(config.spacecraft)
         ]

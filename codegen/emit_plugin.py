@@ -27,7 +27,14 @@ import tarfile
 import tomllib
 from pathlib import Path
 
-from codegen import emit_commands, emit_limits, emit_module_tlm, emit_procedures, emit_screens
+from codegen import (
+    emit_commands,
+    emit_limits,
+    emit_module_cmd,
+    emit_module_tlm,
+    emit_procedures,
+    emit_screens,
+)
 from codegen.emit_screens import PLUGIN
 from sim.crosslinks import CrosslinkError, Relay, links
 from sim.fleet import (
@@ -37,6 +44,8 @@ from sim.fleet import (
     scenario_vehicles,
 )
 from sim.light_time import CfdpTimers, cfdp_timers, max_round_trip_s
+from sim.module_commands import CommandError
+from sim.module_commands import vehicle_layouts as command_layouts
 from sim.module_telemetry import TelemetryError, vehicle_layouts
 
 GEM_NAME = "openc3-cosmos-orrery"
@@ -301,7 +310,8 @@ def write_plugin(
     doc = tomllib.loads(scenario.read_text(encoding="utf-8"))
     try:
         layouts = {v.name: vehicle_layouts(doc, v.name) for v in vehicles}
-    except TelemetryError as exc:
+        commands = {v.name: command_layouts(doc, v.name) for v in vehicles}
+    except (TelemetryError, CommandError) as exc:
         raise PluginError(f"{scenario.name}: {exc}") from exc
     critical = emit_commands.load_registry()
     targets = out / "targets"
@@ -315,6 +325,10 @@ def write_plugin(
         sat_cmd = rename(defs["sat_cmd"], REFERENCE_SAT, v.cosmos_target)
         essential = emit_commands.essential_slots(doc, v.name)
         sat_cmd = emit_commands.apply_prerequisites(sat_cmd, critical, essential)
+        try:
+            sat_cmd = emit_module_cmd.apply(sat_cmd, v.cosmos_target, commands[v.name])
+        except emit_module_cmd.ModuleCmdError as exc:
+            raise PluginError(str(exc)) from exc
         (sat / "cmd_tlm" / f"{stem}_cmd_def.txt").write_text(sat_cmd, encoding="utf-8")
         for name, text in emit_commands.validator_files().items():
             (sat / "lib" / name).write_text(text, encoding="utf-8")

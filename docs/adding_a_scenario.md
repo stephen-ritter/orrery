@@ -24,7 +24,7 @@ Copy the nearest file in `sim/scenarios/` and edit it:
 | `downlink_probe.toml` | one spacecraft, one ground site and one queue (2e6 bits over a 47 s pass); the only scenario with `[[downlinks]]` |
 | `lesson_*.toml`, `momentum_unload*.toml`, `power_link_drill.toml` | lessons with `[[events]]` and `[[objectives]]` ([README](../README.md#lessons)) |
 | `module_telemetry.toml` | a Basilisk module added by class, with its outputs as telemetry |
-| `articulated_bodies.toml` | a hinge motor deploying an array, a two-axis gimbal and a sprung boom, with their states as telemetry and an inspection camera drawing each part |
+| `articulated_bodies.toml` | a hinge motor deploying an array, a two-axis gimbal and a sprung boom, with their states as telemetry, ground commands to new targets, and an inspection camera drawing each part |
 
 Every scenario starts with `[simulation]` (duration and time steps), `[world]`
 and `[environment]`, then one `[[spacecraft]]` block per spacecraft. No file
@@ -194,6 +194,34 @@ the scenario's COSMOS plugin names the values, `samples.jsonl` keeps them under
 `modules`, the debrief plots them, and objectives grade them with
 `quantity = "module_value"` and `item = "nav_att.omega_BN_B"` (an array without
 an index is its norm). `sim/scenarios/module_telemetry.toml` flies one.
+
+### Commands to a module input
+
+The ground sets an input message of such a module, or of a hinge or body part,
+through a `[[commands.<vehicle>]]` set (list `"commands"` in `external_sections`):
+
+```toml
+[[commands.chief]]
+name = "array_target"            # COSMOS command SAT_CHIEF MODULE_ARRAY_TARGET
+module = "array_motor"           # a part as bskforge tags it, without the vehicle
+message = "hingedBodyStateReferenceInMsg"   # chain stage n: "spinningBodyRefInMsgs[n]"
+fields = ["theta"]               # numbers or 1-D arrays, in the order they are sent
+
+[commands.chief.units]
+theta = "rad"
+```
+
+Each set travels as `BSK_LINK_MODULE_COMMAND` with its 1-based `SetId`, which
+bsk_link checks (set 1-8, 1-32 finite values) and forwards. The world applies it
+at the tick boundary after the frame bsk_link stamped: the first command of a set
+subscribes the input to a message of the world's own, and every command writes a
+fresh payload, the set's fields from the command and every other field zero.
+Until then the input keeps what the scenario connected, such as a motor profile.
+The firmware does not change with the sets; the scenario's COSMOS plugin offers
+one command per set. An `uplink` event sends one with
+`packet = "BSK_LINK_MODULE_COMMAND"` and `SetId`, `ValueCount` and `Values` in its
+args; the plan refuses a set the vehicle lacks or the wrong number of values.
+`sim/scenarios/articulated_bodies.toml` commands its array, gimbal and boom.
 
 ## 5. Fly it
 

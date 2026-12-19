@@ -44,6 +44,12 @@
         </DimensionList>
       </ArrayDataType>
 
+      <ArrayDataType dataTypeRef="uint8" name="Bytes6" shortDescription="explicit filler: the wire is sequential">
+        <DimensionList>
+          <Dimension size="6" />
+        </DimensionList>
+      </ArrayDataType>
+
       <ArrayDataType dataTypeRef="uint8" name="Bytes7" shortDescription="explicit filler: the wire is sequential">
         <DimensionList>
           <Dimension size="7" />
@@ -1039,6 +1045,35 @@
         </EntryList>
       </ContainerDataType>
 
+      <!-- Ground -> cFS -> Basilisk: values for one [[commands.<vehicle>]] set. The scenario's COSMOS
+           plugin names the values of each SetId; bsk_link checks the frame and forwards it. -->
+      <ContainerDataType name="ModuleCommandCmd" baseType="CFE_HDR/CommandHeader">
+      </ContainerDataType>
+      <ContainerDataType name="ModuleCommandRequest" shortDescription="values for a Basilisk module input the scenario names">
+        <EntryList>
+          <Entry name="SetId" type="BASE_TYPES/uint8" shortDescription="command set, 1-based in the scenario's order" />
+          <Entry name="ValueCount" type="BASE_TYPES/uint8" shortDescription="values filled in Values" />
+          <Entry name="Pad" type="Bytes6" shortDescription="explicit filler: the wire is sequential" />
+          <Entry name="Values" type="ModuleValueVector" shortDescription="the set's values in field order; unfilled slots are zero" />
+        </EntryList>
+      </ContainerDataType>
+      <ContainerDataType name="ModuleCommandPkt" baseType="ModuleCommandCmd">
+        <EntryList>
+          <Entry name="Payload" type="ModuleCommandRequest" />
+        </EntryList>
+      </ContainerDataType>
+      <!-- cFS -> Basilisk: a checked ModuleCommandRequest stamped with the newest sensor frame.
+           Applied at the tick boundary after the successor of Frame, as PayloadCommand. -->
+      <ContainerDataType name="ModuleCommand" shortDescription="Values for a Basilisk module input, as bsk_link forwards them">
+        <EntryList>
+          <Entry name="SimTimeS" type="float64" shortDescription="sim time of the newest sensor frame bsk_link had seen [s]" />
+          <Entry name="Frame" type="uint64" shortDescription="that sensor frame" />
+          <Entry name="SetId" type="uint64" shortDescription="command set, 1-based in the scenario's order" />
+          <Entry name="ValueCount" type="uint64" shortDescription="values filled in Values" />
+          <Entry name="Values" type="ModuleValueVector" shortDescription="the set's values in field order; unfilled slots are zero" />
+        </EntryList>
+      </ContainerDataType>
+
     </DataTypeSet>
 
     <ComponentSet>
@@ -1204,6 +1239,11 @@
               <GenericTypeMap name="TelecommandDataType" type="TimeSyncPkt" />
             </GenericTypeMapSet>
           </Interface>
+          <Interface name="MODULE_COMMAND" shortDescription="Values for a Basilisk module input the scenario names, by command set" type="CFE_SB/Telecommand">
+            <GenericTypeMapSet>
+              <GenericTypeMap name="TelecommandDataType" type="ModuleCommandPkt" />
+            </GenericTypeMapSet>
+          </Interface>
         </RequiredInterfaceSet>
         <Implementation>
           <VariableSet>
@@ -1239,6 +1279,7 @@
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="EquipmentStateTlmTopicId" initialValue="${CFE_MISSION/BSK_LINK_EQUIPMENT_STATE_TLM_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="TimeSetTopicId" initialValue="${CFE_MISSION/BSK_LINK_TIME_SET_TOPICID}" />
             <Variable type="BASE_TYPES/uint16" readOnly="true" name="TimeSyncTopicId" initialValue="${CFE_MISSION/BSK_LINK_TIME_SYNC_TOPICID}" />
+            <Variable type="BASE_TYPES/uint16" readOnly="true" name="ModuleCommandTopicId" initialValue="${CFE_MISSION/BSK_LINK_MODULE_COMMAND_TOPICID}" />
           </VariableSet>
           <ParameterMapSet>
             <ParameterMap interface="SENSOR_FRAME_TLM" parameter="TopicId" variableRef="SensorFrameTlmTopicId" />
@@ -1273,6 +1314,7 @@
             <ParameterMap interface="EQUIPMENT_STATE_TLM" parameter="TopicId" variableRef="EquipmentStateTlmTopicId" />
             <ParameterMap interface="TIME_SET" parameter="TopicId" variableRef="TimeSetTopicId" />
             <ParameterMap interface="TIME_SYNC" parameter="TopicId" variableRef="TimeSyncTopicId" />
+            <ParameterMap interface="MODULE_COMMAND" parameter="TopicId" variableRef="ModuleCommandTopicId" />
           </ParameterMapSet>
         </Implementation>
       </Component>

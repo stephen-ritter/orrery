@@ -600,6 +600,36 @@ typedef struct
 
 _Static_assert(sizeof(BskTimeSync_Payload_t) == 1, "TimeSync payload drift vs bsk_link.xml");
 
+/* MODULE COMMAND (ground -> bsk_link): values for one [[commands.<vehicle>]] set. bsk_link checks
+ * it and forwards BskModuleCommand_Payload_t to the simulation, stamped with the newest frame. */
+#define BSK_LINK_MODULE_COMMAND_SETS 8u
+
+typedef struct
+{
+    uint8  SetId;                                         /* 1-based in the scenario's order */
+    uint8  ValueCount;                                    /* values filled in Values         */
+    uint8  Pad[6];
+    double Values[CFE_MISSION_BSK_LINK_MAX_MODULE_VALUES]; /* field order; unfilled are zero  */
+} __attribute__((packed)) BskModuleCommandReq_Payload_t;
+
+typedef struct
+{
+    CFE_MSG_CommandHeader_t       CommandHeader;
+    BskModuleCommandReq_Payload_t Payload;
+} BskModuleCommandCmd_t;
+
+typedef struct
+{
+    double SimTimeS;                                      /* newest sensor frame's time [s] */
+    uint64 Frame;                                         /* that frame                     */
+    uint64 SetId;
+    uint64 ValueCount;
+    double Values[CFE_MISSION_BSK_LINK_MAX_MODULE_VALUES];
+} __attribute__((packed)) BskModuleCommand_Payload_t;
+
+_Static_assert(sizeof(BskModuleCommandReq_Payload_t) == 264, "ModuleCommandRequest payload drift vs bsk_link.xml");
+_Static_assert(sizeof(BskModuleCommand_Payload_t) == 288, "ModuleCommand payload drift vs bsk_link.xml");
+
 /* SC wakeup (bsk_link -> sc, internal): sent on each sensor frame with that frame's simulation time,
  * so ATS timing follows the simulation rather than the wall clock between frames.
  * Mirrors sc's SC_WakeupCmd_t: 8-byte command header, then CFE_TIME_SysTime_t. */

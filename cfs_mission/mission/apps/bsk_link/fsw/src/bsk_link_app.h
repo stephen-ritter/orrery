@@ -51,6 +51,9 @@
 /** ZMQ topic of a payload command (egress); each frame is applied exactly once. */
 #define BSK_LINK_PAYLOAD_TOPIC "PAYLOAD"
 
+/** ZMQ topic of a ground module command (egress); each frame is applied exactly once. */
+#define BSK_LINK_MODULE_COMMAND_TOPIC "MODULE_CMD"
+
 /** ZMQ topic of the watchdog state HS keeps (egress), sent ahead of every step ack. */
 #define BSK_LINK_WATCHDOG_TOPIC "WATCHDOG"
 
@@ -195,6 +198,8 @@ typedef struct
     uint32 PduDropCount;               /* wrong length or egress failed: command lost    */
     uint32 PayloadFwdCount;            /* payload commands written to the sim            */
     uint32 PayloadDropCount;           /* wrong length or egress failed: command lost    */
+    uint32 ModuleCmdFwdCount;          /* ground module commands written to the sim      */
+    uint32 ModuleCmdRejectCount;       /* refused by its checks, or egress failed        */
     /* Reassembly of the sim's IMG chunks into one open /cf/img file. */
     osal_id_t StoreFd;         /* OSAL id of the open .part, UNDEFINED idle    */
     uint64 StoreCam;           /* capture identity of the open stream            */

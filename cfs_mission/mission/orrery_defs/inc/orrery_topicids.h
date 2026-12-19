@@ -40,6 +40,7 @@
 #define CFE_MISSION_BSK_LINK_BURN_COMMAND_TLM_TOPICID 215
 #define CFE_MISSION_BSK_LINK_TIME_SET_TOPICID 217 /* ground sets MET in FREEZE */
 #define CFE_MISSION_BSK_LINK_TIME_SYNC_TOPICID 218 /* FOLLOW the frame or FREEZE */
+#define CFE_MISSION_BSK_LINK_MODULE_COMMAND_TOPICID 235 /* values for a module input set */
 
 /* Installed-equipment report from bsk_link for obc_hk to mirror; bus-internal, not downlinked. */
 #define CFE_MISSION_BSK_LINK_EQUIPMENT_STATE_TLM_TOPICID 217

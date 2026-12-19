@@ -24,6 +24,8 @@ from sim.crosslinks import CrosslinkError, Link, links
 from sim.faults import catalogue
 from sim.fleet import Ports, scenario_vehicles
 from sim.fsw_tables import TableError
+from sim.module_commands import CommandError
+from sim.module_commands import vehicle_layouts as command_layouts
 from sim.module_telemetry import TelemetryError, check_item, vehicle_layouts
 from sim.parts import Part, load_registry
 from sim.payload import PayloadError
@@ -109,6 +111,7 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
         raise PlanError(f"{path.name}: {exc}") from exc
     _check_events(doc, path)
     _check_telemetry(doc, path, [v.name for v in vehicles])
+    _check_commands(doc, path, [v.name for v in vehicles])
     try:
         crosslinks = [
             replace(x, tx_instance=port_base + x.tx_instance, rx_instance=port_base + x.rx_instance)
@@ -191,6 +194,34 @@ def _check_telemetry(doc: dict[str, Any], path: Path, vehicles: list[str]) -> No
         why = check_item(layouts.get(str(vehicle), []), str(objective.get("item")))
         if why is not None:
             raise PlanError(f"{path.name} objective {objective.get('id')!r}: {why}")
+
+
+def _check_commands(doc: dict[str, Any], path: Path, vehicles: list[str]) -> None:
+    """Refuse command sets that do not resolve, and uplinks of a set the vehicle lacks."""
+    try:
+        layouts = {name: command_layouts(doc, name) for name in vehicles}
+    except CommandError as exc:
+        raise PlanError(f"{path.name}: {exc}") from exc
+    for event in doc.get("events", []):
+        action = event.get("action") if isinstance(event, dict) else None
+        if not isinstance(action, dict) or action.get("packet") != "BSK_LINK_MODULE_COMMAND":
+            continue
+        sets = layouts.get(str(action.get("vehicle")), [])
+        args = action.get("args") or {}
+        set_id = args.get("SetId")
+        where = f"{path.name} event {event.get('id')!r}"
+        if not isinstance(set_id, int) or not 1 <= set_id <= len(sets):
+            raise PlanError(
+                f"{where}: SetId {set_id!r} is not one of the {len(sets)} "
+                f"[[commands.{action.get('vehicle')}]] sets"
+            )
+        cset, items = sets[set_id - 1]
+        values = args.get("Values") or []
+        if args.get("ValueCount") != len(items) or len(values) != len(items):
+            raise PlanError(
+                f"{where}: set {cset.name!r} takes ValueCount = {len(items)} and that many "
+                f"Values ({', '.join(i.name for i in items)})"
+            )
 
 
 def _vehicle(

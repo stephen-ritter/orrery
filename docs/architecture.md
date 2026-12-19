@@ -533,6 +533,16 @@ frame per tick (at most 32 values, 8 sets per spacecraft). The firmware does
 not change with the sets; the scenario's COSMOS plugin names the values
 ([adding a scenario](adding_a_scenario.md#telemetry-from-a-module-added-by-class)).
 
+### Module commands
+
+A `[[commands.<vehicle>]]` set names an input message of the same modules and
+parts. The ground sends `BSK_LINK_MODULE_COMMAND` with the set's id and values;
+bsk_link checks its shape and forwards it as one `BSK_LINK/ModuleCommand` frame,
+stamped with the newest sensor frame, and the world writes it to the input at the
+next tick boundary. The firmware does not change with the sets; the scenario's
+COSMOS plugin has one `MODULE_<SET>` command per set
+([adding a scenario](adding_a_scenario.md#commands-to-a-module-input)).
+
 ## Ground link
 
 Services find each other by name (`world`, `link`, `render`, `fsw-0`, …). The

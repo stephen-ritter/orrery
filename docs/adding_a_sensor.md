@@ -36,6 +36,7 @@ needs fixing.
 | simulation timing frames (rates, the lockstep handshake, the torque frame) | no | these frames are fixed in code |
 | data only the ground may see, such as navigation truth | no | the truth gateway; its container has no topic, so no flight packet can carry it |
 | a Basilisk module's output the ground should see | no | a `[[telemetry.<vehicle>]]` set ([adding a scenario](adding_a_scenario.md#telemetry-from-a-module-added-by-class)) |
+| a Basilisk module's input the ground should set | no | a `[[commands.<vehicle>]]` set ([adding a scenario](adding_a_scenario.md#commands-to-a-module-input)) |
 
 Rules:
 

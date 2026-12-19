@@ -1,9 +1,11 @@
 /*
  * bsk_link command forwarding: torque, step acks and the watchdog state, camera configs,
- * control modes and burns leave the bus for the sim on the egress PUSH socket. */
+ * control modes, burns and ground module commands leave the bus for the sim on the egress
+ * PUSH socket. */
 
 #include "bsk_link_internal.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "bsk_link_events.h"
@@ -386,5 +388,73 @@ void BSK_Link_ForwardPayload(const CFE_SB_Buffer_t *BufPtr)
                           "payload command dropped: no egress capacity (%s); action %llu not applied",
                           BSK_Link_CmdEndpoint(), (unsigned long long)Body.Action);
         BSK_LinkAppData.PayloadDropCount++;
+    }
+}
+
+/* --------------------------------------------------------------------------
+ */
+
+/**
+ * MODULE COMMAND (ground): check one set's values and forward them, stamped with the newest
+ * sensor frame. The simulation knows what each set id names; bsk_link checks only the shape. */
+void BSK_Link_HandleModuleCommand(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize)
+{
+    const BskModuleCommandCmd_t *Cmd     = (const BskModuleCommandCmd_t *)BufPtr;
+    CFE_MSG_FcnCode_t            FcnCode = 0;
+    BskModuleCommand_Payload_t   Body;
+    uint32                       i;
+
+    if (MsgSize != sizeof(BskModuleCommandCmd_t))
+    {
+        BSK_LinkAppData.ModuleCmdRejectCount++;
+        CFE_EVS_SendEvent(BSK_LINK_MODULE_COMMAND_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "MODULE COMMAND bad length %u, expected %u: refused", (unsigned int)MsgSize,
+                          (unsigned int)sizeof(BskModuleCommandCmd_t));
+        return;
+    }
+    CFE_MSG_GetFcnCode(&BufPtr->Msg, &FcnCode);
+    if (FcnCode != 0 || Cmd->Payload.SetId < 1 || Cmd->Payload.SetId > BSK_LINK_MODULE_COMMAND_SETS ||
+        Cmd->Payload.ValueCount < 1 || Cmd->Payload.ValueCount > CFE_MISSION_BSK_LINK_MAX_MODULE_VALUES)
+    {
+        BSK_LinkAppData.ModuleCmdRejectCount++;
+        CFE_EVS_SendEvent(BSK_LINK_MODULE_COMMAND_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "MODULE COMMAND fc=%u set %u with %u values: refused (sets 1-%u, values 1-%u)",
+                          (unsigned int)FcnCode, (unsigned int)Cmd->Payload.SetId,
+                          (unsigned int)Cmd->Payload.ValueCount, (unsigned int)BSK_LINK_MODULE_COMMAND_SETS,
+                          (unsigned int)CFE_MISSION_BSK_LINK_MAX_MODULE_VALUES);
+        return;
+    }
+
+    memset(&Body, 0, sizeof(Body));
+    for (i = 0; i < Cmd->Payload.ValueCount; i++)
+    {
+        if (!isfinite(Cmd->Payload.Values[i]))
+        {
+            BSK_LinkAppData.ModuleCmdRejectCount++;
+            CFE_EVS_SendEvent(BSK_LINK_MODULE_COMMAND_ERR_EID, CFE_EVS_EventType_ERROR,
+                              "MODULE COMMAND set %u value %u is not finite: refused",
+                              (unsigned int)Cmd->Payload.SetId, (unsigned int)(i + 1));
+            return;
+        }
+        Body.Values[i] = Cmd->Payload.Values[i];
+    }
+    Body.SimTimeS   = BSK_LinkAppData.LastSimTimeS;
+    Body.Frame      = BSK_LinkAppData.LastFrame;
+    Body.SetId      = Cmd->Payload.SetId;
+    Body.ValueCount = Cmd->Payload.ValueCount;
+
+    if (BSK_Link_EgressFrame(&Body, sizeof(Body), BSK_LINK_MODULE_COMMAND_TOPIC))
+    {
+        BSK_LinkAppData.ModuleCmdFwdCount++;
+        CFE_EVS_SendEvent(BSK_LINK_MODULE_COMMAND_INF_EID, CFE_EVS_EventType_INFORMATION,
+                          "module command forwarded: set %u, %u values, frame %llu", (unsigned int)Body.SetId,
+                          (unsigned int)Body.ValueCount, (unsigned long long)Body.Frame);
+    }
+    else
+    {
+        BSK_LinkAppData.ModuleCmdRejectCount++;
+        CFE_EVS_SendEvent(BSK_LINK_EGRESS_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "module command dropped: no egress capacity (%s); set %u not applied",
+                          BSK_Link_CmdEndpoint(), (unsigned int)Body.SetId);
     }
 }

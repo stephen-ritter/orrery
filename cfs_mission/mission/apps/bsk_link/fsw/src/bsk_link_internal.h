@@ -48,6 +48,7 @@ void BSK_Link_ForwardPointing(const CFE_SB_Buffer_t *BufPtr);
 void BSK_Link_ForwardDipole(const CFE_SB_Buffer_t *BufPtr);
 void BSK_Link_ForwardPdu(const CFE_SB_Buffer_t *BufPtr);
 void BSK_Link_ForwardPayload(const CFE_SB_Buffer_t *BufPtr);
+void BSK_Link_HandleModuleCommand(const CFE_SB_Buffer_t *BufPtr, size_t MsgSize);
 void BSK_Link_ForwardBurn(const CFE_SB_Buffer_t *BufPtr);
 /** \} */
 

@@ -144,6 +144,14 @@ static int32 BSK_Link_AppInit(void)
                           "TIME SYNC subscribe failed, status=%08x; the clock stays with the frame",
                           (unsigned int)Status);
     }
+    /* Ground module commands: reported, not fatal; without them no module input is commanded. */
+    Status = CFE_SB_Subscribe(CFE_SB_ValueToMsgId(BSK_LINK_MODULE_COMMAND_MID), BSK_LinkAppData.CmdPipe);
+    if (Status != CFE_SUCCESS)
+    {
+        CFE_EVS_SendEvent(BSK_LINK_SUBSCRIBE_ERR_EID, CFE_EVS_EventType_ERROR,
+                          "MODULE COMMAND subscribe failed, status=%08x; module inputs keep the scenario's values",
+                          (unsigned int)Status);
+    }
     /* CF transfer request and EOT records: reported, not fatal; without them no file is deleted. */
     Status = CFE_SB_Subscribe(CFE_SB_ValueToMsgId(CF_CMD_MID), BSK_LinkAppData.CmdPipe);
     if (Status != CFE_SUCCESS)
@@ -271,6 +279,10 @@ void BSK_LINK_AppMain(void)
                     else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_TIME_SYNC_MID)
                     {
                         BSK_Link_HandleTimeSync(BufPtr, MsgSize);
+                    }
+                    else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)BSK_LINK_MODULE_COMMAND_MID)
+                    {
+                        BSK_Link_HandleModuleCommand(BufPtr, MsgSize);
                     }
                     else if (MsgIdValue == (CFE_SB_MsgId_Atom_t)CF_CMD_MID)
                     {

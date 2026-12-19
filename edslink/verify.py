@@ -362,6 +362,17 @@ CASES: dict[str, tuple[str, dict[str, tuple[float, ...] | float | int]]] = {
             "Values": (0.01, -0.02, 0.03, 7.5) + (0.0,) * 28,
         },
     ),
+    # A ground command for set 1: a hinge motor's reference angle, forwarded by bsk_link.
+    "ModuleCommand": (
+        "<dQQQ32d",
+        {
+            "SimTimeS": 120.0,
+            "Frame": 120,
+            "SetId": 1,
+            "ValueCount": 1,
+            "Values": (0.7854,) + (0.0,) * 31,
+        },
+    ),
     # The payload app frees a downlinked product's data from partition 1.
     "PayloadCommand": (
         "<dQQQd",
