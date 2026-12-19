@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import struct
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 16
 TRIANGLE = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
 
 
-def _floats(rows: list[tuple[float, ...]]) -> bytes:
+def _floats(rows: Sequence[Sequence[float]]) -> bytes:
     return b"".join(struct.pack(f"<{len(r)}f", *r) for r in rows)
 
 

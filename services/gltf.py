@@ -187,7 +187,7 @@ def _srgb(linear: float) -> float:
 def _triangles(mode: int, indices: list[int]) -> list[tuple[int, int, int]]:
     """Return counter-clockwise triangles for a primitive's ``mode``."""
     if mode == 4:
-        return [tuple(indices[i : i + 3]) for i in range(0, len(indices) - 2, 3)]  # type: ignore[misc]
+        return [(indices[i], indices[i + 1], indices[i + 2]) for i in range(0, len(indices) - 2, 3)]
     if mode == 5:
         return [
             (indices[i], indices[i + 1], indices[i + 2])
