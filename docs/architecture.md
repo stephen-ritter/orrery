@@ -189,6 +189,9 @@ removes them before validating the rest.
 ### Spacecraft models
 
 `[spacecraft.viz] model_key` names the model a spacecraft's cameras see it as.
+A hinge or body stage with its own `viz` table (`model`, `offset`,
+`rotation_deg`, `scale`, `color`) is drawn as a part of its spacecraft, at the
+pose the simulation gives it; a part without one is not drawn.
 The render service keeps a model store (`services/models.py`) in its volume:
 
 - **Uploads** come from the console's Models page or the block form, as one

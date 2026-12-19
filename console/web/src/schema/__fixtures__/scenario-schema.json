@@ -2194,7 +2194,7 @@
     },
     "HingeConfig": {
       "additionalProperties": false,
-      "description": "One hinged appendage: ``[[spacecraft.hinge]]``.\n\nAttributes:\n    name: Hinge name; the state stream is ``{vehicle}.hinge_{name}``.\n    sigma_HB: MRP of the hinge frame relative to the body.\n    inertia_kg_m2: Diagonal of the hinged body's inertia about its own\n        center of mass, in the hinge frame.\n    stiffness_Nm_per_rad: Torsional stiffness; zero lets the panel swing free.\n    angle_ref_deg: Angle the spring pulls the hinge toward.\n    motor: A motor that drives the hinge to a target angle.",
+      "description": "One hinged appendage: ``[[spacecraft.hinge]]``.\n\nAttributes:\n    name: Hinge name; the state stream is ``{vehicle}.hinge_{name}``.\n    sigma_HB: MRP of the hinge frame relative to the body.\n    inertia_kg_m2: Diagonal of the hinged body's inertia about its own\n        center of mass, in the hinge frame.\n    stiffness_Nm_per_rad: Torsional stiffness; zero lets the panel swing free.\n    angle_ref_deg: Angle the spring pulls the hinge toward.\n    motor: A motor that drives the hinge to a target angle.\n    viz: How the renderer draws the panel; absent draws nothing.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -2232,7 +2232,7 @@
         },
         "com_distance_m": {
           "default": 0.0,
-          "description": "hinge-to-CoM [m] along s1",
+          "description": "hinge-to-CoM [m] along -s1",
           "minimum": 0,
           "title": "Com Distance M",
           "type": "number"
@@ -2293,6 +2293,18 @@
           ],
           "default": null,
           "x-doc": "A motor that drives the hinge to a target angle."
+        },
+        "viz": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartViz"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-doc": "How the renderer draws the panel; absent draws nothing."
         },
         "recorder": {
           "$ref": "#/$defs/RecorderConfig"
@@ -3972,6 +3984,17 @@
           "description": "thetaDotInit [deg/s]",
           "title": "Angle Rate Init Dps",
           "type": "number"
+        },
+        "viz": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartViz"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -3982,6 +4005,122 @@
       "title": "Panel",
       "type": "object",
       "x-summary": "One panel of a hinged chain: mass, CoM distance from its hinge, spring."
+    },
+    "PartViz": {
+      "additionalProperties": false,
+      "description": "How the renderer draws one moving part: ``viz`` on a hinge or body stage.\n\nThe part is sent to the renderer as a child of its spacecraft, placed at the\npart's center of mass with the attitude of its stage frame, and drawn with\nthis model through ``vizSupport.createCustomModel``. A part without ``viz`` is\nnot drawn.\n\nAttributes:\n    model: Obj path, renderer model name, or ``CUBE``, ``CYLINDER``, ``SPHERE``.\n    offset: Model origin from the part's center of mass, in the stage frame [m].\n    rotation_deg: 3-2-1 Euler angles of the model in the stage frame [deg].\n    scale: Scale along the stage frame axes.\n    color: RGBA, 0-255 each.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string",
+          "x-doc": "Obj path, renderer model name, or ``CUBE``, ``CYLINDER``, ``SPHERE``."
+        },
+        "offset": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Offset",
+          "type": "array",
+          "x-doc": "Model origin from the part's center of mass, in the stage frame [m]."
+        },
+        "rotation_deg": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Rotation Deg",
+          "type": "array",
+          "x-doc": "3-2-1 Euler angles of the model in the stage frame [deg]."
+        },
+        "scale": {
+          "default": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Scale",
+          "type": "array",
+          "x-doc": "Scale along the stage frame axes."
+        },
+        "color": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Color",
+          "x-doc": "RGBA, 0-255 each."
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "PartViz",
+      "type": "object",
+      "x-summary": "How the renderer draws one moving part: ``viz`` on a hinge or body stage."
     },
     "PointingDeadbandConfig": {
       "additionalProperties": false,
@@ -4188,6 +4327,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/TranslationProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "viz": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartViz"
             },
             {
               "type": "null"
@@ -5262,6 +5412,17 @@
           "description": "hold the stage fixed (motorLockInMsg)",
           "title": "Locked",
           "type": "boolean"
+        },
+        "viz": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartViz"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -6422,6 +6583,17 @@
           "description": "hold the stage fixed (motorLockInMsg)",
           "title": "Locked",
           "type": "boolean"
+        },
+        "viz": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartViz"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

@@ -1,9 +1,11 @@
 # articulated_bodies: chief deploys a solar array on a hinge motor, turns a two-axis antenna
 # gimbal and extends a boom on a spring, all bskforge articulated bodies. Their states reach
 # cFS, COSMOS and the grade as [[telemetry.chief]] sets: COSMOS shows SAT_CHIEF
-# MODULE_ARRAY, MODULE_GIMBAL_AZ, MODULE_GIMBAL_EL and MODULE_BOOM.
+# MODULE_ARRAY, MODULE_GIMBAL_AZ, MODULE_GIMBAL_EL and MODULE_BOOM. An inspection camera
+# mounted 5.4 m off the bus stores a frame every 2 s of the bus and its moving parts, each
+# drawn by its [...viz] model.
 #
-#   uv run python -m control run articulated_bodies
+#   uv run python -m control run articulated_bodies   (the render service starts scryer)
 
 # [[events]], [[objectives]] and [[telemetry]] belong to orrery; bskforge skips them.
 external_sections = ["events", "objectives", "telemetry"]
@@ -44,6 +46,9 @@ type = "centered_dipole"
 [[spacecraft]]
 name = "chief"  # COSMOS target SAT_CHIEF
 
+[spacecraft.viz]
+model_key = "CUBE"  # a 1 m bus, so the parts are not hidden in the default model
+
 [spacecraft.hub]
 mass = 300.0
 
@@ -55,10 +60,11 @@ izz = 540.0
 [spacecraft.orbit]
 type = "rv"
 
+# On the Sun's side of Earth for the whole run, so the camera sees the parts lit.
 [spacecraft.orbit.rv]
-position = [7.0e6, 0.0, 0.0]
+position = [-7.0e6, 0.0, 0.0]
 # m/s, not km/s: circular at r = 7000 km is sqrt(mu/r) = 7546 m/s.
-velocity = [0.0, 7546.1, 0.0]
+velocity = [0.0, -7546.1, 0.0]
 
 [spacecraft.attitude.initial]
 sigma_BN = [0.05, -0.08, 0.11]
@@ -149,13 +155,21 @@ sample_time = 1.0
 
 # --- articulated bodies -------------------------------------------------------
 
-# Deploys from 0 to 90 deg between t = 20 s and t = 80 s.
+# Deploys from 0 to 90 deg between t = 20 s and t = 80 s. The panel lies along the hinge
+# frame's -s1 axis; sigma_HB turns s1 to body -x, so it starts out along body +x.
 [[spacecraft.hinge]]
 name = "array"
 mass_kg = 8.0
 hinge_location_B = [0.6, 0.0, 0.0]
+sigma_HB = [0.0, 0.0, 1.0]
 com_distance_m = 0.8
 inertia_kg_m2 = [0.5, 0.5, 0.5]
+
+# A 1.6 m x 0.6 m panel centred on its center of mass.
+[spacecraft.hinge.viz]
+model = "CUBE"
+scale = [1.6, 0.6, 0.03]
+color = [30, 50, 140, 255]
 
 [spacecraft.hinge.motor]
 kp_Nm_per_rad = 4.0
@@ -182,6 +196,11 @@ stiffness_Nm_per_rad = 0.5
 damping_Nm_s_per_rad = 1.0
 angle_ref_deg = 40.0
 
+[spacecraft.bodies.axes.viz]
+model = "CYLINDER"
+scale = [0.25, 0.25, 0.2]
+color = [190, 190, 190, 255]
+
 [[spacecraft.bodies.axes]]
 mass_kg = 1.0
 inertia_kg_m2 = [0.02, 0.02, 0.02]
@@ -191,6 +210,12 @@ stiffness_Nm_per_rad = 0.2
 damping_Nm_s_per_rad = 0.3
 angle_ref_deg = 25.0
 
+# The antenna dish face, normal along the stage's x axis.
+[spacecraft.bodies.axes.viz]
+model = "CUBE"
+scale = [0.05, 0.6, 0.6]
+color = [220, 180, 40, 255]
+
 [[spacecraft.bodies]]
 type = "linearTranslationOneDOF"
 name = "boom"
@@ -198,11 +223,39 @@ name = "boom"
 [spacecraft.bodies.axis]
 mass_kg = 2.0
 inertia_kg_m2 = [0.05, 0.05, 0.05]
-location = [0.0, -0.6, 0.0]
-axis_P = [0.0, -1.0, 0.0]
+location = [0.0, 0.0, -0.6]
+axis_P = [0.0, 0.0, -1.0]
 stiffness_N_per_m = 4.0
 damping_N_s_per_m = 4.0
 offset_ref_m = 0.4
+
+[spacecraft.bodies.axis.viz]
+model = "CUBE"
+scale = [0.08, 0.08, 0.8]
+color = [180, 60, 60, 255]
+
+# --- inspection camera ----------------------------------------------------------
+[visualization]
+enabled = true
+no_display = true
+
+# At body (-1.5, 4.5, 2.0) on the sunlit side, looking at (0.6, -0.2, 0.4), body +z up.
+[[camera]]
+parent = "chief"
+camera_id = 1
+render_rate = 2.0
+resolution = [512, 512]
+field_of_view = 0.8
+sky_box = "black"
+camera_pos_B = [-1.5, 4.5, 2.0]
+sigma_CB = [-0.149454, 0.700857, -0.516095]
+record_rate = 1
+
+[[store]]
+parent = "chief"
+payload = "cam"
+capacity_bytes = 67108864
+capacity_files = 512
 
 [[telemetry.chief]]
 name = "array"
