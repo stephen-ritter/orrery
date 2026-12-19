@@ -77,6 +77,8 @@ class _Flight:
     world_started: bool = False
     link_started: bool = False
     render_started: bool = False
+    #: The renderer's record: scryer's identity and the models the run pinned.
+    renderer: dict[str, Any] = field(default_factory=dict)
     followers: list[asyncio.Task[None]] = field(default_factory=list)
     #: Lines of the world's events file already acted on.
     events_seen: int = 0
@@ -420,6 +422,7 @@ class ServicesBackend:
             state = await self._render(ctx).start(plan.models)
             flight.render_started = True
             renderer = state.get("record") or {}
+            flight.renderer = renderer
             self._follow(ctx, flight, self._render(ctx).log_url(), "render")
             ctx.log(
                 "control",
@@ -647,6 +650,9 @@ class ServicesBackend:
             spacecraft=spacecraft,
         )
         (out / "firmware.json").write_text(json.dumps(flight.stamps, indent=2), encoding="utf-8")
+        if flight.renderer:
+            renderer = {k: v for k, v in flight.renderer.items() if k != "port"}
+            (out / "renderer.json").write_text(json.dumps(renderer, indent=2), encoding="utf-8")
         payload["grade"] = grade_flight(out)
         write_report(out, payload)
         ctx.log("control", f"flight record: {out}")

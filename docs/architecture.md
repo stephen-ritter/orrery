@@ -203,7 +203,8 @@ The render service keeps a model store (`services/models.py`) in its volume:
   starts the renderer. A key the store lacks refuses the run. A run naming an
   upload gets its own assets directory holding copies of those sets, with a
   `MANIFEST` written for them, so replacing an upload mid-run changes nothing.
-  Each model's library and hash go in the flight manifest's `renderer` record.
+  The flight record's `renderer.json` names scryer's build and each model's
+  library and hash.
 
 Coordinates are metres in body axes. scryer mirrors every OBJ through `y = 0`
 when it loads it, and the console's preview draws it the same way.
@@ -223,6 +224,7 @@ A record, `flights/<scenario>-<time>/` in `control`'s volume, holds:
 | `events.jsonl` | every instructor and scenario command, with its tick |
 | `samples.jsonl` | each spacecraft's truth, FCS and pointing mode, pointing error, momentum, module telemetry, every tick (`sim/samples.py`) |
 | `onboard/<vehicle>.log`, `link/<vehicle>.log` | flight software and link logs |
+| `firmware.json`, `renderer.json` | each spacecraft's firmware stamp; scryer's build and the spacecraft models the run pinned |
 | `downlink/<vehicle>/` | files the ground station received over CFDP |
 | track, world log, frames | the flight track, the world's log, camera frames |
 
