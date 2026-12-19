@@ -191,7 +191,8 @@ removes them before validating the rest.
 `[spacecraft.viz] model_key` names the model a spacecraft's cameras see it as.
 A hinge or body stage with its own `viz` table (`model`, `offset`,
 `rotation_deg`, `scale`, `color`) is drawn as a part of its spacecraft, at the
-pose the simulation gives it; a part without one is not drawn.
+pose the simulation gives it; a part without one is not drawn. Its `model` is
+a name from the same store.
 The render service keeps a model store (`services/models.py`) in its volume:
 
 - **Uploads** come from the console's Models page or the block form, as one
@@ -200,10 +201,10 @@ The render service keeps a model store (`services/models.py`) in its volume:
   set lacks, bad faces, more than 64 MiB) and warns of a size that suggests
   millimetres. It keeps each set by content hash, with a name pointing at it.
 - **Examples** are the `.obj` files in `docker/render-assets/`, built into the
-  render image and listed read-only; scryer's own `bsksat`, `6usat` and `3usat`
-  need no file.
-- **A run pins its models.** `control` sends the scenario's model keys when it
-  starts the renderer. A key the store lacks refuses the run. A run naming an
+  render image and listed read-only; scryer's own `bsksat`, `6usat`, `3usat`
+  and the `cube`, `cylinder` and `sphere` primitives need no file.
+- **A run pins its models.** `control` sends the scenario's model keys and part
+  models when it starts the renderer. A key the store lacks refuses the run. A run naming an
   upload gets its own assets directory holding copies of those sets, with a
   `MANIFEST` written for them, so replacing an upload mid-run changes nothing.
   The flight record's `renderer.json` names scryer's build and each model's

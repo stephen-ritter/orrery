@@ -250,6 +250,35 @@ def test_scenario_model_keys_are_listed_once_each() -> None:
     assert model_keys(doc) == ["chief", "my_sat"]
 
 
+def test_part_models_are_listed_with_their_spacecraft_model() -> None:
+    """A hinge's, a stage's and a panel's ``viz.model`` reach the run plan, once each."""
+    doc = {
+        "spacecraft": [
+            {
+                "viz": {"model_key": "bus"},
+                "hinge": [{"name": "array", "viz": {"model": "panel"}}],
+                "bodies": [
+                    {"name": "gimbal", "axes": [{"viz": {"model": "cube"}}, {}]},
+                    {"name": "arm", "panels": [{"viz": {"model": "panel"}}]},
+                    {"name": "antenna", "viz": {"model": "dish"}},
+                ],
+            }
+        ]
+    }
+    assert model_keys(doc) == ["bus", "panel", "cube", "dish"]
+
+
+def test_scryer_primitives_resolve_as_its_own_models(tmp_path: Path) -> None:
+    """CUBE, CYLINDER and SPHERE need no upload: scryer draws them itself."""
+    store = models.ModelStore(tmp_path / "models", _examples(tmp_path))
+    resolved = store.resolve(["CUBE", "cylinder", "Sphere"])
+    assert [(r.name, r.library) for r in resolved] == [
+        ("cube", "builtin"),
+        ("cylinder", "builtin"),
+        ("sphere", "builtin"),
+    ]
+
+
 def test_control_relays_uploads_and_previews_to_the_render_service(tmp_path: Path) -> None:
     """An upload through control lands in the store; a file and a refusal come back as sent."""
     from tests.test_control_api import FakeBackend, _settings

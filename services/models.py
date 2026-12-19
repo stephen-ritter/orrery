@@ -31,8 +31,8 @@ NAME = re.compile(r"^[a-z][a-z0-9_-]{0,47}$")
 FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 #: scryer refuses a mesh file larger than this.
 MAX_BYTES = 64 * 1024 * 1024
-#: Keys scryer draws from its own geometry, with no file.
-BUILTIN = ("bsksat", "6usat", "3usat")
+#: Keys scryer draws from its own geometry, with no file: its satellites and primitives.
+BUILTIN = ("bsksat", "6usat", "3usat", "cube", "cylinder", "sphere")
 TEXTURES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff"}
 EXTENSIONS = {".obj", ".mtl", *TEXTURES}
 #: MTL statements whose last word names a texture file.

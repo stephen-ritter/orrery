@@ -132,14 +132,27 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
 
 
 def model_keys(doc: dict[str, Any]) -> list[str]:
-    """Return the model keys the scenario's spacecraft name, once each, in order."""
-    keys = []
+    """Return the models the scenario's spacecraft and their parts name, once each, in order."""
+    keys: list[str] = []
     for craft in doc.get("spacecraft", []):
-        viz = craft.get("viz") if isinstance(craft, dict) else None
-        key = viz.get("model_key") if isinstance(viz, dict) else None
-        if isinstance(key, str) and key and key not in keys:
-            keys.append(key)
+        if not isinstance(craft, dict):
+            continue
+        viz = craft.get("viz")
+        names = [viz.get("model_key") if isinstance(viz, dict) else None]
+        names += _part_models([craft.get("hinge"), craft.get("bodies")])
+        keys += [n for n in dict.fromkeys(names) if isinstance(n, str) and n and n not in keys]
     return keys
+
+
+def _part_models(node: object) -> list[object]:
+    """Return every ``viz.model`` under a spacecraft's hinges and bodies, depth first."""
+    if isinstance(node, list):
+        return [model for item in node for model in _part_models(item)]
+    if not isinstance(node, dict):
+        return []
+    viz = node.get("viz")
+    found = [viz.get("model")] if isinstance(viz, dict) else []
+    return found + [m for key, value in node.items() if key != "viz" for m in _part_models(value)]
 
 
 def _check_events(doc: dict[str, Any], path: Path) -> None:
