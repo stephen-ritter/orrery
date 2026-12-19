@@ -51,9 +51,17 @@ def _as(user: str, *roles: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token(roles, preferred_username=user)}"}
 
 
-INSTRUCTOR = _as("ines", "instructor", "observer", "author")
-ADA = _as("ada", "trainee")
-BOB = _as("bob", "trainee")
+# Minted per request: a token minted at import expires before a long suite reaches it.
+def _instructor() -> dict[str, str]:
+    return _as("ines", "instructor", "observer", "author")
+
+
+def _ada() -> dict[str, str]:
+    return _as("ada", "trainee")
+
+
+def _bob() -> dict[str, str]:
+    return _as("bob", "trainee")
 
 
 @pytest.fixture()
@@ -76,14 +84,14 @@ def _fly(client: TestClient, **extra: Any) -> dict[str, Any]:  # noqa: ANN401 - 
         "duration": 5,
         **extra,
     }
-    started = client.post("/api/runs", json=body, headers=INSTRUCTOR)
+    started = client.post("/api/runs", json=body, headers=_instructor())
     assert started.status_code == 201, started.text
     return started.json()
 
 
 def _ended(client: TestClient, run_id: str) -> dict[str, Any]:
     for _ in range(100):
-        record = client.get(f"/api/runs/{run_id}", headers=INSTRUCTOR).json()
+        record = client.get(f"/api/runs/{run_id}", headers=_instructor()).json()
         if record["status"] in ("succeeded", "failed", "stopped"):
             return record
         time.sleep(0.05)
@@ -148,13 +156,13 @@ def test_a_result_scores_only_the_crews_spacecraft() -> None:
 def test_a_trainee_sees_only_runs_they_are_crew_on(secured: TestClient) -> None:
     """Ada sees her run with her spacecraft; Bob sees nothing and gets 404 for it."""
     run = _fly(secured, crew={"ada": ["deputy"]})
-    mine = secured.get("/api/me/runs", headers=ADA).json()["runs"]
+    mine = secured.get("/api/me/runs", headers=_ada()).json()["runs"]
     assert [r["id"] for r in mine] == [run["id"]]
     assert mine[0]["vehicles"] == ["deputy"]
     assert mine[0]["targets"] == {"deputy": "SAT_DEPUTY"}
-    assert secured.get("/api/me/runs", headers=BOB).json()["runs"] == []
+    assert secured.get("/api/me/runs", headers=_bob()).json()["runs"] == []
     for path in ("", "/briefing", "/result", "/events"):
-        answer = secured.get(f"/api/me/runs/{run['id']}{path}", headers=BOB)
+        answer = secured.get(f"/api/me/runs/{run['id']}{path}", headers=_bob())
         assert answer.status_code == 404, f"{path}: {answer.status_code}"
 
 
@@ -162,7 +170,7 @@ def test_a_trainee_view_carries_no_paths_logs_or_instructor_settings(secured: Te
     """The record a trainee reads has no flight directory, options, links, crew or errors."""
     run = _fly(secured, crew={"ada": []})
     _ended(secured, run["id"])
-    seen = secured.get(f"/api/me/runs/{run['id']}", headers=ADA).json()
+    seen = secured.get(f"/api/me/runs/{run['id']}", headers=_ada()).json()
     hidden = {"flight_dir", "options", "links", "delays", "crew", "error", "firmware", "builds"}
     assert not hidden & set(seen), sorted(hidden & set(seen))
     assert seen["vehicles"] == ["chief", "deputy"]
@@ -172,15 +180,15 @@ def test_trainees_cannot_reach_the_observer_routes(secured: TestClient) -> None:
     """Runs, logs, timelines, frames and flights stay closed to the trainee role."""
     run = _fly(secured, crew={"ada": []})
     for path in ("/api/runs", f"/api/runs/{run['id']}", f"/api/runs/{run['id']}/timeline"):
-        assert secured.get(path, headers=ADA).status_code == 403, path
-    assert secured.get("/api/flights", headers=ADA).status_code == 403
+        assert secured.get(path, headers=_ada()).status_code == 403, path
+    assert secured.get("/api/flights", headers=_ada()).status_code == 403
 
 
 def test_the_status_stream_carries_status_only(secured: TestClient) -> None:
     """A trainee's stream of an ended run replays status events, without log lines."""
     run = _fly(secured, crew={"ada": ["chief"]})
     _ended(secured, run["id"])
-    text = secured.get(f"/api/me/runs/{run['id']}/events", headers=ADA).text
+    text = secured.get(f"/api/me/runs/{run['id']}/events", headers=_ada()).text
     kinds = {line.split(": ", 1)[1] for line in text.splitlines() if line.startswith("event: ")}
     assert "status" in kinds and kinds <= {"status", "end"}, kinds
     assert "world up" not in text and "flight_dir" not in text
@@ -195,10 +203,10 @@ def test_the_result_waits_for_the_end_and_scores_the_crews_spacecraft(tmp_path: 
     )
     with TestClient(app) as client:
         run = _fly(client, crew={"ada": ["deputy"]})
-        assert client.get(f"/api/me/runs/{run['id']}/result", headers=ADA).status_code == 409
-        client.post(f"/api/runs/{run['id']}/stop", headers=INSTRUCTOR)
+        assert client.get(f"/api/me/runs/{run['id']}/result", headers=_ada()).status_code == 409
+        client.post(f"/api/runs/{run['id']}/stop", headers=_instructor())
         _ended(client, run["id"])
-        result = client.get(f"/api/me/runs/{run['id']}/result", headers=ADA).json()
+        result = client.get(f"/api/me/runs/{run['id']}/result", headers=_ada()).json()
     assert [r["id"] for r in result["objectives"]] == ["c"]
     assert result["passed"] is True
 
@@ -206,17 +214,18 @@ def test_the_result_waits_for_the_end_and_scores_the_crews_spacecraft(tmp_path: 
 def test_an_instructor_sets_the_crew_after_launch(secured: TestClient) -> None:
     """A crew set after the run starts admits Bob; a trainee cannot set it."""
     run = _fly(secured)
-    assert secured.get("/api/me/runs", headers=BOB).json()["runs"] == []
-    refused = secured.put(f"/api/runs/{run['id']}/crew", json={"crew": {}}, headers=BOB)
+    assert secured.get("/api/me/runs", headers=_bob()).json()["runs"] == []
+    refused = secured.put(f"/api/runs/{run['id']}/crew", json={"crew": {}}, headers=_bob())
     assert refused.status_code == 403
     _ended(secured, run["id"])
     answer = secured.put(
-        f"/api/runs/{run['id']}/crew", json={"crew": {"bob": ["chief"]}}, headers=INSTRUCTOR
+        f"/api/runs/{run['id']}/crew", json={"crew": {"bob": ["chief"]}}, headers=_instructor()
     )
     assert answer.status_code == 200, answer.text
     assert answer.json()["crew"] == {"bob": ["chief"]}
-    assert [r["id"] for r in secured.get("/api/me/runs", headers=BOB).json()["runs"]] == [run["id"]]
+    mine = secured.get("/api/me/runs", headers=_bob()).json()["runs"]
+    assert [r["id"] for r in mine] == [run["id"]]
     bad = secured.put(
-        f"/api/runs/{run['id']}/crew", json={"crew": {"bob": ["ghost"]}}, headers=INSTRUCTOR
+        f"/api/runs/{run['id']}/crew", json={"crew": {"bob": ["ghost"]}}, headers=_instructor()
     )
     assert bad.status_code == 400 and "ghost" in bad.json()["detail"]
