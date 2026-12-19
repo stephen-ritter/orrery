@@ -512,6 +512,8 @@ export interface FlightTimeline {
 /** What the model store read from a set: its files, geometry and size in metres. */
 export interface ModelSummary {
   obj?: string
+  /** The glTF the OBJ was converted from, kept in the set. */
+  source?: string
   files?: Record<string, number>
   bytes?: number
   textures?: string[]

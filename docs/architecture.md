@@ -196,10 +196,16 @@ a name from the same store.
 The render service keeps a model store (`services/models.py`) in its volume:
 
 - **Uploads** come from the console's Models page or the block form, as one
-  `.obj` with the `.mtl` files and textures it names, side by side. The store
+  `.obj` with the `.mtl` files and textures it names, or one glTF 2.0 model
+  (`.glb`, or `.gltf` with its `.bin` and images), side by side. The store
   refuses a set scryer cannot draw (a path in `mtllib` or `map_Kd`, a file the
   set lacks, bad faces, more than 64 MiB) and warns of a size that suggests
   millimetres. It keeps each set by content hash, with a name pointing at it.
+- **glTF is converted to OBJ on upload** (`services/gltf.py`), and the glTF
+  stays in the set beside the result. Node transforms are applied, and glTF's
+  +Y up becomes body +Z. Base colour, metal, roughness, normal and emissive
+  maps go into the MTL. Compressed meshes (Draco, meshopt) are refused;
+  occlusion maps, animations and skins are left out with a warning.
 - **Examples** are the `.obj` files in `docker/render-assets/`, built into the
   render image and listed read-only; scryer's own `bsksat`, `6usat`, `3usat`
   and the `cube`, `cylinder` and `sphere` primitives need no file.
@@ -212,6 +218,12 @@ The render service keeps a model store (`services/models.py`) in its volume:
 
 Coordinates are metres in body axes. scryer mirrors every OBJ through `y = 0`
 when it loads it, and the console's preview draws it the same way.
+
+scryer draws each material with its `Kd` colour or `map_Kd` image. A material
+declaring `Pr` or `Pm` (roughness, metalness) or their maps is shaded with
+glTF's metal-roughness model under the sun. A `norm` map, or a colour
+`map_Bump`, bends the surface normal. `Ke` and `map_Ke` glow, even in eclipse.
+A material with none of these is lit by its diffuse colour alone.
 
 `GET /api/models` lists the store; `GET /api/models/<name>` and
 `/api/models/<name>/files/<file>` serve one model and its files;

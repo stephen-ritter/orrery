@@ -23,6 +23,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
+from services import gltf
 from services.agent import HttpError
 
 #: A model name as a scenario's ``model_key`` gives it; scryer matches names lower-cased.
@@ -34,7 +35,7 @@ MAX_BYTES = 64 * 1024 * 1024
 #: Keys scryer draws from its own geometry, with no file: its satellites and primitives.
 BUILTIN = ("bsksat", "6usat", "3usat", "cube", "cylinder", "sphere")
 TEXTURES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff"}
-EXTENSIONS = {".obj", ".mtl", *TEXTURES}
+EXTENSIONS = {".obj", ".mtl", *TEXTURES, *gltf.SOURCES}
 #: MTL statements whose last word names a texture file.
 MAPS = (
     "map_kd",
@@ -47,6 +48,9 @@ MAPS = (
     "disp",
     "decal",
     "norm",
+    "map_pr",
+    "map_pm",
+    "map_ke",
 )
 #: Widest a model may be, in metres, before the summary warns of a unit mistake.
 WIDEST_M = 1000.0
@@ -166,22 +170,41 @@ def _check_mtl(name: str, data: bytes, files: dict[str, bytes], check: Check) ->
         elif directive == "map_kd":
             check.problems.append(why)
         else:
-            check.warnings.append(f"{why}; scryer draws only map_Kd, so it is not drawn")
+            check.warnings.append(f"{why}; that map is not drawn")
     return named
 
 
 def check_set(files: dict[str, bytes]) -> Check:
-    """Check one model's files for scryer: one OBJ, flat references, sane geometry."""
+    """Check one model's files for scryer: one OBJ, flat references, sane geometry.
+
+    A set holding a glTF is converted first: the OBJ, MTL and textures made from it are
+    added to ``files``, and the glTF's own files stay.
+    """
     check = Check()
+    source = next((n for n in sorted(files) if n.lower().endswith((".glb", ".gltf"))), None)
+    if source is not None:
+        try:
+            converted = gltf.convert(files)
+        except gltf.GltfError as exc:
+            check.problems.append(str(exc))
+            return check
+        files.update(converted.files)
+        check.warnings += converted.warnings
+        check.summary["source"] = source
     total = sum(len(data) for data in files.values())
-    if total > MAX_BYTES:
-        check.problems.append(f"the set is {total} bytes; the most scryer reads is {MAX_BYTES}")
+    drawn = sum(
+        len(data) for name, data in files.items() if not name.lower().endswith(gltf.SOURCES)
+    )
+    if drawn > MAX_BYTES:
+        check.problems.append(f"the model is {drawn} bytes; the most scryer reads is {MAX_BYTES}")
     for name in files:
         suffix = Path(name).suffix.lower()
         if not FILE.match(name):
             check.problems.append(f"{name!r}: name files with letters, digits, '.', '_' and '-'")
         elif suffix not in EXTENSIONS:
-            check.problems.append(f"{name}: only .obj, .mtl, .png and .jpg files make a model")
+            check.problems.append(
+                f"{name}: a model is .obj, .mtl, .png and .jpg files, or a .glb or .gltf"
+            )
         elif suffix in TEXTURES and not files[name].startswith(TEXTURES[suffix]):
             check.problems.append(f"{name} is not a {suffix[1:].upper()} image")
     objs = sorted(n for n in files if n.lower().endswith(".obj"))
@@ -194,6 +217,8 @@ def check_set(files: dict[str, bytes]) -> Check:
         used.add(library)
         if library.lower().endswith(".mtl"):
             used.update(_check_mtl(library, files[library], files, check))
+    if source is not None:
+        used |= {n for n in files if n.lower().endswith(gltf.SOURCES)}
     for unused in sorted(set(files) - used):
         check.warnings.append(f"{unused} is named by no file of the set and is not drawn")
     check.summary.update(

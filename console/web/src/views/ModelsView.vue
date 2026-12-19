@@ -129,6 +129,10 @@ watch(selectedName, (name) => {
         <dl v-if="selected.summary.obj" class="facts">
           <dt>Size</dt>
           <dd class="mono">{{ size(selected) }}</dd>
+          <template v-if="selected.summary.source">
+            <dt>Converted from</dt>
+            <dd class="mono">{{ selected.summary.source }}</dd>
+          </template>
           <dt>Triangles</dt>
           <dd class="mono">{{ selected.summary.triangles?.toLocaleString() }}</dd>
           <dt>Files</dt>

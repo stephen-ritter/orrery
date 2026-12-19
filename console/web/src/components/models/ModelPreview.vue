@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * A model drawn as scryer draws it: the OBJ mirrored through y = 0, in body axes, with its
- * bounding box. Files come through the API with the caller's token, as blob URLs.
+ * bounding box, and metal-roughness materials shaded as PBR. Files come through the API with
+ * the caller's token, as blob URLs.
  */
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -40,13 +41,47 @@ function clear(): void {
       mesh.geometry?.dispose()
       const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []
       for (const m of materials) {
-        ;(m as THREE.MeshPhongMaterial).map?.dispose()
+        const maps = m as THREE.MeshStandardMaterial
+        for (const map of [maps.map, maps.normalMap, maps.roughnessMap, maps.metalnessMap, maps.emissiveMap]) {
+          map?.dispose()
+        }
         m.dispose()
       }
     })
   }
   for (const url of urls) URL.revokeObjectURL(url)
   urls = []
+}
+
+/** A material's MTL terms, keyed by lower-case directive, as MTLLoader keeps them. */
+type MtlInfo = Record<string, string | number[] | undefined>
+
+/** `phong` as a PBR material when its MTL declares metal or roughness, as scryer shades it. */
+function pbr(phong: THREE.MeshPhongMaterial, info: MtlInfo | undefined, textures: THREE.TextureLoader): THREE.Material {
+  if (!info || !['pr', 'pm', 'map_pr', 'map_pm'].some((key) => key in info)) return phong
+  const factor = (key: string, fallback: number) => {
+    const value = Number(Array.isArray(info[key]) ? (info[key] as number[])[0] : info[key])
+    return Number.isFinite(value) ? value : fallback
+  }
+  const map = (key: string) => {
+    const file = info[key]
+    return typeof file === 'string' ? textures.load(file.split(/\s+/).pop() ?? file) : null
+  }
+  // three.js reads roughness from green and metalness from blue, as glTF packs them.
+  const standard = new THREE.MeshStandardMaterial({
+    name: phong.name,
+    color: phong.color,
+    map: phong.map,
+    normalMap: phong.normalMap,
+    emissive: phong.emissive,
+    emissiveMap: phong.emissiveMap,
+    roughness: factor('pr', 1),
+    metalness: factor('pm', 'map_pm' in info ? 1 : 0),
+    roughnessMap: map('map_pr'),
+    metalnessMap: map('map_pm'),
+  })
+  phong.dispose()
+  return standard
 }
 
 /** Body axes from the origin, each as long as the model is wide. */
@@ -72,7 +107,8 @@ async function load(model: ModelEntry | null): Promise<void> {
   try {
     const blobs = new Map<string, string>()
     const texts = new Map<string, string>()
-    for (const file of files) {
+    // The glTF a set was converted from is kept beside it but not drawn.
+    for (const file of files.filter((f) => !/\.(glb|gltf|bin)$/i.test(f))) {
       const blob = await api.modelFile(model.name, file)
       if (/\.(obj|mtl)$/i.test(file)) texts.set(file, await blob.text())
       else {
@@ -87,15 +123,24 @@ async function load(model: ModelEntry | null): Promise<void> {
     const loader = new OBJLoader(manager)
     const objText = texts.get(obj) ?? ''
     const library = /^mtllib\s+(\S+)/m.exec(objText)?.[1]
+    let infos: Record<string, MtlInfo> = {}
     if (library && texts.has(library)) {
       const materials = new MTLLoader(manager).parse(texts.get(library)!, '')
       materials.preload()
       loader.setMaterials(materials)
+      infos = materials.materialsInfo as Record<string, MtlInfo>
     }
     const mesh = loader.parse(objText)
+    const textures = new THREE.TextureLoader(manager)
     mesh.traverse((node) => {
-      const m = (node as THREE.Mesh).material as THREE.Material | undefined
-      if (m) m.side = THREE.DoubleSide
+      const part = node as THREE.Mesh
+      if (!part.material) return
+      const shade = (m: THREE.Material) => {
+        const out = m instanceof THREE.MeshPhongMaterial ? pbr(m, infos[m.name], textures) : m
+        out.side = THREE.DoubleSide
+        return out
+      }
+      part.material = Array.isArray(part.material) ? part.material.map(shade) : shade(part.material)
     })
     // scryer mirrors each OBJ through y = 0 into body axes.
     mesh.scale.set(1, -1, 1)

@@ -25,7 +25,8 @@ watch(
   },
 )
 
-const objs = computed(() => files.value.filter((f) => /\.obj$/i.test(f.name)))
+/** The file a model is read from: an OBJ, or a glTF converted to one on upload. */
+const sources = computed(() => files.value.filter((f) => /\.(obj|glb|gltf)$/i.test(f.name)))
 const taken = computed(() => {
   const found = models.find(name.value)
   return found && !found.writable ? `${name.value} is a built-in model; pick another name` : null
@@ -36,7 +37,7 @@ const nameProblem = computed(() => {
   if (!NAME.test(name.value)) return "Lower-case letters, digits, '_' and '-', starting with a letter"
   return taken.value
 })
-const ready = computed(() => objs.value.length === 1 && NAME.test(name.value) && !taken.value && !busy.value)
+const ready = computed(() => sources.value.length === 1 && NAME.test(name.value) && !taken.value && !busy.value)
 
 /** A model name from a file name, as the store's rule allows. */
 function nameFrom(file: string): string {
@@ -48,7 +49,7 @@ function choose(event: Event): void {
   const input = event.target as HTMLInputElement
   files.value = [...(input.files ?? [])]
   problems.value = []
-  if (!name.value && objs.value.length === 1) name.value = nameFrom(objs.value[0].name)
+  if (!name.value && sources.value.length === 1) name.value = nameFrom(sources.value[0].name)
 }
 
 async function submit(): Promise<void> {
@@ -74,20 +75,21 @@ async function submit(): Promise<void> {
         id="model-files"
         type="file"
         multiple
-        accept=".obj,.mtl,.png,.jpg,.jpeg"
+        accept=".obj,.mtl,.png,.jpg,.jpeg,.glb,.gltf,.bin"
         :disabled="busy"
         @change="choose"
       />
       <p class="small faint">
-        Choose the <code>.obj</code> with its <code>.mtl</code> and textures. The files sit side by side, so
-        <code>mtllib</code> and <code>map_Kd</code> name them by file name, not by path. Coordinates are metres in
-        the spacecraft's body axes; scryer mirrors the OBJ through y = 0, as the preview shows.
+        Choose a <code>.glb</code>, a <code>.gltf</code> with its <code>.bin</code> and images, or an
+        <code>.obj</code> with its <code>.mtl</code> and textures. The files sit side by side and name each other by
+        file name, not by path. Coordinates are metres in the spacecraft's body axes; a glTF's +Y up becomes body +Z.
+        A glTF is converted to OBJ on upload, keeping its colour, metal, roughness, normal and emissive maps.
       </p>
       <ul v-if="files.length" class="files small mono">
         <li v-for="f in files" :key="f.name">{{ f.name }} <span class="faint">{{ (f.size / 1024).toFixed(1) }} KiB</span></li>
       </ul>
-      <p v-if="files.length && objs.length !== 1" class="issue">
-        A model is one .obj file; {{ objs.length }} chosen.
+      <p v-if="files.length && sources.length !== 1" class="issue">
+        A model is one .obj, .glb or .gltf file; {{ sources.length }} chosen.
       </p>
 
       <label class="label" for="model-name">Name</label>
