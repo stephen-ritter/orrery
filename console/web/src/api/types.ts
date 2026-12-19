@@ -508,3 +508,28 @@ export interface FlightTimeline {
   limits: Record<string, Record<string, DebriefLimit>>
   error?: string
 }
+
+/** What the model store read from a set: its files, geometry and size in metres. */
+export interface ModelSummary {
+  obj?: string
+  files?: Record<string, number>
+  bytes?: number
+  textures?: string[]
+  vertices?: number
+  faces?: number
+  triangles?: number
+  size_m?: [number, number, number]
+  bounds_m?: { min: [number, number, number]; max: [number, number, number] }
+}
+
+/** A spacecraft model a scenario's `model_key` may name. */
+export interface ModelEntry {
+  name: string
+  /** `mine` for uploads, `examples` for the render image's, `builtin` for scryer's own geometry. */
+  library: 'mine' | 'examples' | 'builtin'
+  writable: boolean
+  sha256: string
+  uploaded?: number
+  summary: ModelSummary
+  warnings?: string[]
+}

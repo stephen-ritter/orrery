@@ -356,9 +356,9 @@ class Render:
         """Stop every scryer."""
         return await _call(self.client, "POST", f"{self.url}/reset", timeout=60)
 
-    async def start(self) -> dict[str, Any]:
-        """Start a fresh scryer for the bound run; returns once it listens."""
-        return await _call(self.client, "PUT", self.base, timeout=60)
+    async def start(self, models: list[str] | None = None) -> dict[str, Any]:
+        """Start the bound run's scryer with ``models`` pinned; returns once it listens."""
+        return await _call(self.client, "PUT", self.base, timeout=60, json={"models": models or []})
 
     async def stop(self) -> dict[str, Any]:
         """Stop the bound run's scryer."""

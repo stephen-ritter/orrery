@@ -3,7 +3,8 @@
 scryer keeps its scene and its dump directory for its lifetime, so each run starts
 a fresh scryer on an empty frame directory and its own scene port, from
 ``ORRERY_SCENE_PORT`` up, ``ORRERY_RENDER_SCENES`` of them. Readiness is a listening socket in
-``/proc/net/tcp``: a probe connection would break the world's first request.
+``/proc/net/tcp``: a probe connection would break the world's first request. A run that names
+uploaded models (``services/models.py``) gets its own assets directory holding copies of them.
 
     python3 -m services.render
 """
@@ -32,10 +33,17 @@ from services.agent import (
     env_int,
     lines_reply,
 )
+from services.models import ModelStore, Resolved, build_assets, decode_upload
 
 log = logging.getLogger("orrery.render")
 
 FRAME = re.compile(r"^\d+-cam-?\d+\.png$")
+#: A model name in a path; the store refuses names its own rule does not allow.
+MODEL = r"(?P<model>[A-Za-z0-9_-]{1,64})"
+#: A file of a model's set in a path.
+MODEL_FILE = r"(?P<file>[A-Za-z0-9][A-Za-z0-9._-]{0,99})"
+#: What a model file is served as, by suffix.
+MODEL_TYPES = {".obj": "text/plain", ".mtl": "text/plain", ".png": "image/png"}
 #: A run id, as control names runs.
 RUN_ID = r"(?P<run>[A-Za-z0-9][A-Za-z0-9_-]{0,63})"
 #: Finished runs kept for collection; older ones are removed when a run starts.
@@ -107,12 +115,20 @@ def identity(settings: Settings) -> dict[str, Any]:
 class Renderer:
     """The scryer process of one run, on its own scene port and frame directory."""
 
-    def __init__(self, settings: Settings, root: Path, port: int, record: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        root: Path,
+        port: int,
+        record: dict[str, Any],
+        models: list[Resolved] | None = None,
+    ) -> None:
         """Keep the run's frames and log under ``root``; scryer binds ``port``."""
         self.settings = settings
         self.root = root
         self.port = port
-        self.record = {**record, "port": port}
+        self.models = models or []
+        self.record = {**record, "port": port, "models": {m.name: m.record() for m in self.models}}
         self.process: Process | None = None
         self.started = time.time()
 
@@ -130,6 +146,10 @@ class Renderer:
         """Start scryer on an empty frame directory and wait until it listens."""
         shutil.rmtree(self.root, ignore_errors=True)
         self.frames.mkdir(parents=True)
+        assets = self.settings.assets
+        uploads = [m for m in self.models if m.directory is not None]
+        if uploads:
+            assets = build_assets(assets, self.root / "assets", uploads)
         port = self.port
         if listening(port):
             raise HttpError(HTTPStatus.CONFLICT, f"tcp/{port} already has a listener")
@@ -138,7 +158,7 @@ class Renderer:
             [
                 str(self.settings.scryer),
                 *("--bind", f"tcp://0.0.0.0:{port}"),
-                *("--assets", str(self.settings.assets)),
+                *("--assets", str(assets)),
                 *("--dump-images", str(self.frames)),
             ],
             cwd=self.root,
@@ -193,6 +213,7 @@ class RenderService:
         self.runs: dict[str, Renderer] = {}
         self.lock = threading.Lock()
         self._identity: dict[str, Any] | None = None
+        self.models = ModelStore(settings.work / "models", settings.assets)
 
     def get(self, run_id: str) -> Renderer:
         """Return a run's renderer, refusing with 404 when there is none by that id."""
@@ -205,8 +226,11 @@ class RenderService:
         """Return the ids of the runs whose scryer runs."""
         return [k for k, r in self.runs.items() if r.running]
 
-    def start(self, run_id: str, timeout: float = 30) -> dict[str, Any]:
-        """Start a scryer for ``run_id`` on the lowest free scene port."""
+    def start(
+        self, run_id: str, models: list[str] | None = None, timeout: float = 30
+    ) -> dict[str, Any]:
+        """Start a scryer for ``run_id`` on the lowest free scene port, with ``models`` pinned."""
+        resolved = self.models.resolve(models or [])
         with self.lock:
             if run_id in self.rendering():
                 raise HttpError(HTTPStatus.CONFLICT, f"run {run_id} is already rendering")
@@ -228,7 +252,7 @@ class RenderService:
             if self._identity is None:
                 self._identity = identity(self.settings)
             renderer = Renderer(
-                self.settings, self.settings.work / "runs" / run_id, port, self._identity
+                self.settings, self.settings.work / "runs" / run_id, port, self._identity, resolved
             )
             self.runs[run_id] = renderer
             return renderer.start(timeout)
@@ -276,7 +300,10 @@ def build_server(service: RenderService) -> Server:
 
     @server.route("PUT", base)
     def start(request: Request) -> Reply:
-        return Reply(json=service.start(request.params["run"]))
+        models = request.json().get("models", [])
+        if not isinstance(models, list) or not all(isinstance(m, str) for m in models):
+            raise HttpError(HTTPStatus.BAD_REQUEST, "models must be a list of model names")
+        return Reply(json=service.start(request.params["run"], models))
 
     @server.route("GET", base)
     def show(request: Request) -> Reply:
@@ -305,6 +332,30 @@ def build_server(service: RenderService) -> Server:
         if not path.is_file():
             raise HttpError(HTTPStatus.NOT_FOUND, "no such frame")
         return Reply(file=path, content_type="image/png")
+
+    @server.route("GET", "/models")
+    def models(_: Request) -> Reply:
+        return Reply(json={"models": service.models.entries()})
+
+    @server.route("GET", f"/models/{MODEL}")
+    def model(request: Request) -> Reply:
+        return Reply(json=service.models.get(request.params["model"]))
+
+    @server.route("PUT", f"/models/{MODEL}")
+    def upload(request: Request) -> Reply:
+        files = decode_upload(request.json())
+        return Reply(json=service.models.put(request.params["model"], files))
+
+    @server.route("DELETE", f"/models/{MODEL}")
+    def delete(request: Request) -> Reply:
+        service.models.delete(request.params["model"])
+        return Reply(json={"removed": request.params["model"]})
+
+    @server.route("GET", f"/models/{MODEL}/files/{MODEL_FILE}")
+    def model_file(request: Request) -> Reply:
+        path = service.models.file(request.params["model"], request.params["file"])
+        kind = MODEL_TYPES.get(path.suffix.lower(), "image/jpeg")
+        return Reply(file=path, content_type=kind)
 
     return server
 

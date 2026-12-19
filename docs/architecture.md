@@ -31,7 +31,7 @@ flowchart TB
 | `fsw-<i>` | `orrery-fsw` | A flight computer: up to `ORRERY_FSW_SLOTS` cFS cores, each in its own workspace. |
 | `world` | `orrery-app` | The Basilisk world of each run, and one truth gateway per spacecraft. |
 | `link` | `orrery-app` | One link emulator per spacecraft (`sim/link_emulator.py`): the space link between COSMOS and the spacecraft's `gs_tcp` and `cf_tcp`. |
-| `render` | `orrery-render` | One scryer per run with cameras, each on its own scene port. |
+| `render` | `orrery-render` | One scryer per run with cameras, each on its own scene port; keeps the spacecraft model store. |
 
 Every service except `console` and `control` runs an agent (`services/`): a
 small stdlib HTTP server that starts, supervises and stops that service's
@@ -185,6 +185,33 @@ command is written to the world log and to `events.jsonl` with its tick and
 them with the events not yet fired. bskforge never sees `[[events]]` or
 `[[objectives]]`: a scenario lists them in `external_sections`, and orrery
 removes them before validating the rest.
+
+### Spacecraft models
+
+`[spacecraft.viz] model_key` names the model a spacecraft's cameras see it as.
+The render service keeps a model store (`services/models.py`) in its volume:
+
+- **Uploads** come from the console's Models page or the block form, as one
+  `.obj` with the `.mtl` files and textures it names, side by side. The store
+  refuses a set scryer cannot draw (a path in `mtllib` or `map_Kd`, a file the
+  set lacks, bad faces, more than 64 MiB) and warns of a size that suggests
+  millimetres. It keeps each set by content hash, with a name pointing at it.
+- **Examples** are the `.obj` files in `docker/render-assets/`, built into the
+  render image and listed read-only; scryer's own `bsksat`, `6usat` and `3usat`
+  need no file.
+- **A run pins its models.** `control` sends the scenario's model keys when it
+  starts the renderer. A key the store lacks refuses the run. A run naming an
+  upload gets its own assets directory holding copies of those sets, with a
+  `MANIFEST` written for them, so replacing an upload mid-run changes nothing.
+  Each model's library and hash go in the flight manifest's `renderer` record.
+
+Coordinates are metres in body axes. scryer mirrors every OBJ through `y = 0`
+when it loads it, and the console's preview draws it the same way.
+
+`GET /api/models` lists the store; `GET /api/models/<name>` and
+`/api/models/<name>/files/<file>` serve one model and its files;
+`PUT /api/models/<name>` with `{"files": {name: base64}}` stores a set, and
+`DELETE` removes it. Changing the store needs the author role.
 
 ### Flight records
 

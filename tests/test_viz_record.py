@@ -6,6 +6,7 @@ socket or renderer is needed.
 
 from __future__ import annotations
 
+import json
 import struct
 from itertools import pairwise
 from pathlib import Path
@@ -175,6 +176,12 @@ def test_manifest_certifies_the_decoder_generations(
         "sha256": "f493094a3cb61e4c",
         "note": "the .bin ages with this generator",
     }
+
+    # The models the run pinned are copied with it.
+    pinned = {"my_sat": {"library": "mine", "sha256": "ab" * 32}}
+    record.write_text(json.dumps({"name": "scryer", "models": pinned}))
+    write_manifest(bin_path, SCENARIO, 20.0, completed=True)
+    assert read_manifest(bin_path)["renderer"]["models"] == pinned
 
     # An unreadable record also gives unknown.
     monkeypatch.setenv("ORRERY_RENDERER_RECORD", str(tmp_path / "gone.json"))

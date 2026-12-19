@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
+import httpx
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
@@ -280,11 +281,13 @@ def create_app(
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         yield
         await runs.shutdown()
+        await app.state.models_client.aclose()
 
     app = FastAPI(title="orrery control", lifespan=lifespan)
     install(app, auth=auth)
     app.state.settings = settings
     app.state.runs = runs
+    app.state.models_client = httpx.AsyncClient(base_url=settings.render_url, timeout=120)
 
     @app.exception_handler(RunError)
     async def _run_error(_request: Request, exc: RunError) -> JSONResponse:
@@ -293,6 +296,33 @@ def create_app(
     @app.get("/api/health", dependencies=[loopback_or(*ANY_ROLE)])
     def health() -> dict[str, Any]:
         return {"ok": True, "service": "control", "backend": services.name}
+
+    # ---- the spacecraft model store, kept by the render service ----------------------
+
+    async def relay_models(request: Request, path: str) -> Response:
+        """Pass a model request to the render service and return its answer."""
+        client: httpx.AsyncClient = app.state.models_client
+        try:
+            answer = await client.request(request.method, path, content=await request.body())
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"the render service does not answer: {exc}") from exc
+        kind = answer.headers.get("content-type", "application/json")
+        if kind.startswith("application/json") and answer.status_code >= 400:
+            detail = answer.json().get("error", answer.text)
+            return JSONResponse({"detail": detail}, status_code=answer.status_code)
+        return Response(answer.content, status_code=answer.status_code, media_type=kind)
+
+    @app.get("/api/models", dependencies=[OBSERVER])
+    async def list_models(request: Request) -> Response:
+        return await relay_models(request, "/models")
+
+    @app.get("/api/models/{rest:path}", dependencies=[OBSERVER])
+    async def read_model(request: Request, rest: str) -> Response:
+        return await relay_models(request, f"/models/{rest}")
+
+    @app.api_route("/api/models/{name}", methods=["PUT", "DELETE"], dependencies=[AUTHOR])
+    async def change_model(request: Request, name: str) -> Response:
+        return await relay_models(request, f"/models/{name}")
 
     # ---- runs ----------------------------------------------------------------------
 

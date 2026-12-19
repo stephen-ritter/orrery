@@ -17,6 +17,7 @@ import type {
   PathQuery,
   TrackSummary,
   Library,
+  ModelEntry,
   Registry,
   Report,
   RunComponents,
@@ -123,6 +124,14 @@ async function float64s(url: string): Promise<{ values: Float64Array }> {
   return { values: new Float64Array(await response.arrayBuffer()) }
 }
 
+/** A file's contents as base64, for a JSON upload. */
+async function base64Of(file: Blob): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(text)
+}
+
 function scenarioUrl(id: string): string {
   const [library, stem] = id.split('/')
   return `/api/scenarios/${enc(library)}/${enc(stem)}`
@@ -160,6 +169,23 @@ export const api = {
     if (!response.ok) throw await failure(response)
     return response.blob()
   },
+
+  /** Every model a scenario may name: uploads, then examples, then scryer's own. */
+  models: () => request<{ models: ModelEntry[] }>('GET', '/api/models'),
+  modelFileUrl: (name: string, file: string) => `/api/models/${enc(name)}/files/${enc(file)}`,
+  /** Fetch one file of a model's set, for the preview. */
+  modelFile: async (name: string, file: string): Promise<Blob> => {
+    const response = await authFetch(`/api/models/${enc(name)}/files/${enc(file)}`)
+    if (!response.ok) throw await failure(response)
+    return response.blob()
+  },
+  /** Store an OBJ with its MTL and textures under `name`, replacing an upload of that name. */
+  uploadModel: async (name: string, files: File[]) => {
+    const body: Record<string, string> = {}
+    for (const file of files) body[file.name] = await base64Of(file)
+    return request<ModelEntry>('PUT', `/api/models/${enc(name)}`, { files: body })
+  },
+  deleteModel: (name: string) => request<{ removed: string }>('DELETE', `/api/models/${enc(name)}`),
 
   runs: () => request<{ runs: RunRecord[] }>('GET', '/api/runs'),
   run: (id: string) => request<RunRecord>('GET', `/api/runs/${enc(id)}`),

@@ -81,6 +81,8 @@ class RunPlan:
     cameras: int
     world_options: dict[str, str]
     crosslinks: list[Link] = field(default_factory=list)
+    #: Each spacecraft's ``[spacecraft.viz] model_key``, for the renderer to pin.
+    models: list[str] = field(default_factory=list)
 
 
 def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
@@ -125,7 +127,19 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
         cameras=len(doc.get("camera", [])),
         world_options=options,
         crosslinks=crosslinks,
+        models=model_keys(doc),
     )
+
+
+def model_keys(doc: dict[str, Any]) -> list[str]:
+    """Return the model keys the scenario's spacecraft name, once each, in order."""
+    keys = []
+    for craft in doc.get("spacecraft", []):
+        viz = craft.get("viz") if isinstance(craft, dict) else None
+        key = viz.get("model_key") if isinstance(viz, dict) else None
+        if isinstance(key, str) and key and key not in keys:
+            keys.append(key)
+    return keys
 
 
 def _check_events(doc: dict[str, Any], path: Path) -> None:

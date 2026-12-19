@@ -389,6 +389,18 @@ def create_app(
     async def release(request: Request, rest: str) -> Response:
         return await forward(request, f"/api/reservations/{rest}")
 
+    @app.api_route("/api/models", methods=["GET"], dependencies=[SIGNED_IN])
+    async def list_models(request: Request) -> Response:
+        return await forward(request, "/api/models")
+
+    @app.api_route("/api/models/{rest:path}", methods=["GET"], dependencies=[SIGNED_IN])
+    async def read_model(request: Request, rest: str) -> Response:
+        return await forward(request, f"/api/models/{rest}")
+
+    @app.api_route("/api/models/{name}", methods=["PUT", "DELETE"], dependencies=[AUTHOR])
+    async def change_model(request: Request, name: str) -> Response:
+        return await forward(request, f"/api/models/{name}")
+
     @app.api_route("/api/ports", methods=["GET"], dependencies=[SIGNED_IN])
     async def ground_ports(request: Request) -> Response:
         return await forward(request, "/api/ports")

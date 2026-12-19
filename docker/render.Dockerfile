@@ -55,9 +55,10 @@ RUN printf 'version=%s\ncommit=%s\nrepository=%s\n' \
 # registered in MANIFEST by hash; its material and texture need no entry.
 RUN install -d /opt/scryer && cp -r /src/scryer/assets /opt/scryer/assets
 COPY docker/render-assets/ /opt/scryer/assets/
-RUN for spacecraft in chief deputy; do \
+RUN for obj in /opt/scryer/assets/*.obj; do \
+    spacecraft="$(basename "$obj" .obj)"; \
     printf '%s\t%s.obj\t%s\tMIT\torrery\t-\n' \
-        "$spacecraft" "$spacecraft" "$(sha256sum "/opt/scryer/assets/$spacecraft.obj" | cut -d' ' -f1)" \
+        "$spacecraft" "$spacecraft" "$(sha256sum "$obj" | cut -d' ' -f1)" \
         >> /opt/scryer/assets/MANIFEST; \
     done
 

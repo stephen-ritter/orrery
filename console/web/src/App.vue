@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Boxes, Cable, ClipboardList, LogOut, Moon, PlaneTakeoff, Server, Sun, UserRound } from 'lucide-vue-next'
+import { Box, Boxes, Cable, ClipboardList, LogOut, Moon, PlaneTakeoff, Server, Sun, UserRound } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
 import ToastHost from '@/components/ui/ToastHost.vue'
@@ -24,6 +24,7 @@ onMounted(() => {
 
 const items: { to: string; label: string; icon: unknown; role?: Role }[] = [
   { to: '/scenarios', label: 'Scenarios', icon: Boxes, role: 'author' },
+  { to: '/models', label: 'Models', icon: Box, role: 'author' },
   { to: '/runs', label: 'Runs', icon: PlaneTakeoff, role: 'observer' },
   { to: '/mine', label: 'My runs', icon: ClipboardList, role: 'trainee' },
   { to: '/ports', label: 'Ports', icon: Cable, role: 'observer' },

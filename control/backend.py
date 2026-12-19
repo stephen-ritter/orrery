@@ -417,7 +417,7 @@ class ServicesBackend:
     async def _boot(self, ctx: RunContext, plan: RunPlan, flight: _Flight) -> None:
         renderer: dict[str, Any] | None = None
         if plan.cameras:
-            state = await self._render(ctx).start()
+            state = await self._render(ctx).start(plan.models)
             flight.render_started = True
             renderer = state.get("record") or {}
             self._follow(ctx, flight, self._render(ctx).log_url(), "render")

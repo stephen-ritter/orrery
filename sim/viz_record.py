@@ -27,7 +27,7 @@ import sys
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # checking a recording does not need bskforge
     from bskforge.schema.root import ScenarioConfig
@@ -417,7 +417,7 @@ def _git_stamp() -> str:
         return "unknown"
 
 
-def _renderer_stamp() -> dict[str, str]:
+def _renderer_stamp() -> dict[str, Any]:
     """Renderer identity from the JSON at ``ORRERY_RENDERER_RECORD``, else ``unknown``.
 
     The world service writes that file from the render service's identity.
@@ -429,13 +429,17 @@ def _renderer_stamp() -> dict[str, str]:
         except (OSError, ValueError):
             facts = {}
         if isinstance(facts, dict) and facts.get("name"):
-            return {
+            stamp: dict[str, Any] = {
                 "name": str(facts["name"]),
                 "version": str(facts.get("version", "unknown")),
                 "commit": str(facts.get("commit", "unknown"))[:12],
                 "sha256": str(facts.get("sha256", "unknown"))[:16],
                 "note": "the .bin ages with this generator",
             }
+            # Each spacecraft model the run pinned, by name: its library and content hash.
+            if isinstance(facts.get("models"), dict) and facts["models"]:
+                stamp["models"] = facts["models"]
+            return stamp
     return {
         "name": "unknown",
         "version": "unknown",
