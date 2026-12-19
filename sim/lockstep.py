@@ -14,7 +14,7 @@ import signal
 import struct
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -1051,7 +1051,7 @@ STOP_SIGNALS = frozenset({signal.SIGINT, signal.SIGTERM})
 
 
 @contextlib.contextmanager
-def stop_signals_held() -> Iterator[None]:
+def stop_signals_held() -> Generator[None]:
     """Hold SIGINT and SIGTERM; one that arrives meanwhile is handled on leaving.
 
     A signal must not interrupt a Basilisk step: vizInterface reads an interrupted
