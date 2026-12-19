@@ -11,7 +11,7 @@ red limit (fcs_table_load). Fails when a wheel is red, so a caller can stop on i
 
 from openc3.script import get_limits, tlm  # ty: ignore[missing-module-member]
 
-TARGET = "SAT_CHIEF"
+TARGET = "<%= sat_chief %>"
 
 
 def say(msg: str) -> None:

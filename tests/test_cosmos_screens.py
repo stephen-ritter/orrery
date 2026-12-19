@@ -10,13 +10,21 @@ from pathlib import Path
 
 import pytest
 
+from codegen import emit_plugin
+
 REPO = Path(__file__).resolve().parents[1]
 TARGETS = REPO / "cosmos_plugin" / "targets"
+PLUGIN_TXT = (REPO / "cosmos_plugin" / "plugin.txt").read_text(encoding="utf-8")
 
 # `LABELVALUE TARGET PACKET ITEM ["label"] [options...]`: the only packet-referencing widget in use.
 LABELVALUE = re.compile(r"^\s*LABELVALUE\s+([A-Z0-9_]+)\s+([A-Z0-9_]+)\s+([A-Z0-9_.]+)")
 TELEMETRY = re.compile(r"^TELEMETRY\s+([A-Z0-9_]+)\s+([A-Z0-9_]+)\b")
 ITEM = re.compile(r"^\s*APPEND_(?:ID_)?(?:PARAMETER|ITEM)\s+([A-Z0-9_]+)\b")
+
+
+def installed(screen: Path) -> str:
+    """Return a screen with its target names filled from the plugin's defaults."""
+    return emit_plugin.fill(screen.read_text(encoding="utf-8"), PLUGIN_TXT)
 
 
 def def_index(target: str) -> dict[str, set[str]]:
@@ -74,7 +82,7 @@ def test_every_screen_row_resolves(defs_by_target: dict[str, dict[str, set[str]]
     unknown: list[str] = []
     rows = 0
     for screen in screen_files():
-        for line in screen.read_text(encoding="utf-8").splitlines():
+        for line in installed(screen).splitlines():
             hit = LABELVALUE.match(line)
             if not hit:
                 continue
@@ -126,7 +134,7 @@ def test_the_command_count_screen_is_the_account(
         assert screen.is_file(), (
             f"{target} has no command_count screen: the count is invisible to operators"
         )
-        text = screen.read_text(encoding="utf-8")
+        text = installed(screen)
         shown = {
             hit.group(3)
             for hit in (LABELVALUE.match(line) for line in text.splitlines())
@@ -165,7 +173,7 @@ def test_screens_stay_the_indicator() -> None:
     )
     offenders: list[str] = []
     for screen in screen_files():
-        for number, line in enumerate(screen.read_text(encoding="utf-8").splitlines(), start=1):
+        for number, line in enumerate(installed(screen).splitlines(), start=1):
             if acting.match(line):
                 offenders.append(f"{screen.name}:{number}: {line.strip()[:60]}")
     assert not offenders, "screens that act need their own safety rule first:\n  " + "\n  ".join(
@@ -190,9 +198,7 @@ def test_the_link_contact_screen_is_the_indicator(
         assert screen.is_file(), f"{target} has no link_contact screen"
         shown = {
             hit.group(3)
-            for hit in (
-                LABELVALUE.match(line) for line in screen.read_text(encoding="utf-8").splitlines()
-            )
+            for hit in (LABELVALUE.match(line) for line in installed(screen).splitlines())
             if hit and hit.group(2) == "LINK_STATE_TLM"
         }
         assert wanted <= shown, f"{target}: the link screen lost {wanted - shown}"

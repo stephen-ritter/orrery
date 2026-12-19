@@ -14,34 +14,34 @@ SCREEN AUTO AUTO 1.0
 
   HORIZONTALBOX
     TBOX "Handshake (three views, one result)"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM EQUIPMENT_STATUS "result 0none 1match 2silent 3denied 4stale"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM EQUIPMENT_BUILT_HASH "registry digest this firmware was BUILT with"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM EQUIPMENT_WORLD_HASH "registry digest the WORLD runs (equal = one catalog)"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM EQUIPMENT_STATUS "result 0none 1match 2silent 3denied 4stale"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM EQUIPMENT_BUILT_HASH "registry digest this firmware was BUILT with"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM EQUIPMENT_WORLD_HASH "registry digest the WORLD runs (equal = one catalog)"
     END
     TBOX "Frame-row masks (bit = registry row)"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM EQUIPMENT_DECLARED_BITS "rows the world declares"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM EQUIPMENT_STREAMED_BITS "rows the bus streamed"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM EQUIPMENT_SILENT_BITS "claimed, never streamed (absence, named)"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM EQUIPMENT_DENIED_BITS "streamed, never claimed (alarm)"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM EQUIPMENT_DECLARED_BITS "rows the world declares"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM EQUIPMENT_STREAMED_BITS "rows the bus streamed"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM EQUIPMENT_SILENT_BITS "claimed, never streamed (absence, named)"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM EQUIPMENT_DENIED_BITS "streamed, never claimed (alarm)"
     END
   END
 
   HORIZONTALBOX
     TBOX "Hardware presence (finer than any row: a bundle row claims one frame for four instruments)"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM INSTALLED_CAMERA "camera"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM INSTALLED_COARSE_SUN_SENSOR "coarse sun sensor"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM INSTALLED_FUEL_TANK "fuel tank"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM INSTALLED_GPS_RECEIVER "GNSS receiver"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM INSTALLED_MAGNETOMETER "magnetometer"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM INSTALLED_REACTION_WHEELS "reaction wheels"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM INSTALLED_STAR_TRACKER "star tracker"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM INSTALLED_CAMERA "camera"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM INSTALLED_COARSE_SUN_SENSOR "coarse sun sensor"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM INSTALLED_FUEL_TANK "fuel tank"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM INSTALLED_GPS_RECEIVER "GNSS receiver"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM INSTALLED_MAGNETOMETER "magnetometer"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM INSTALLED_REACTION_WHEELS "reaction wheels"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM INSTALLED_STAR_TRACKER "star tracker"
     END
     TBOX "Staleness (world frames on one shared watermark)"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_SENSOR_TICKS "rate feed: ticks since last frame"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_ONBOARD_TICKS "onboard bundle: ticks since last frame"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_EQUIPMENT_TICKS "equipment report: ticks since it last spoke (silence is normal)"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM AGE_MAX_FRAME "the frame the ages were measured against"
-      LABELVALUE SAT_DEPUTY OBC_HK_TLM MISSION_CLOCK_S "mission clock (HK keeps flowing = spacecraft alive)"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM AGE_SENSOR_TICKS "rate feed: ticks since last frame"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM AGE_ONBOARD_TICKS "onboard bundle: ticks since last frame"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM AGE_EQUIPMENT_TICKS "equipment report: ticks since it last spoke (silence is normal)"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM AGE_MAX_FRAME "the frame the ages were measured against"
+      LABELVALUE <%= sat_deputy %> OBC_HK_TLM MISSION_CLOCK_S "mission clock (HK keeps flowing = spacecraft alive)"
     END
   END
 

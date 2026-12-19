@@ -45,8 +45,9 @@ def test_targets_and_interfaces_are_named_for_the_vehicles(tmp_path: Path) -> No
     targets = sorted(p.name for p in (tmp_path / "targets").iterdir())
     names = [v.name.upper() for v in vehicles]
     assert targets == sorted([f"SAT_{n}" for n in names] + [f"TRUTH_{n}" for n in names])
-    text = (tmp_path / "plugin.txt").read_text()
-    ports = dict(re.findall(r"^INTERFACE (\S+) \S+ <%= ground_host %> (\d+) \d+", text, re.M))
+    raw = (tmp_path / "plugin.txt").read_text()
+    text = emit_plugin.fill(raw.replace("<%= ground_host %>", "GROUND"), raw)
+    ports = dict(re.findall(r"^INTERFACE (\S+) \S+ GROUND (\d+) \d+", text, re.M))
     for v in vehicles:
         assert ports[f"{v.cosmos_target}_INT"] == str(v.ports.uplink)
         assert ports[f"{v.truth_target}_INT"] == str(v.ports.truth_tcp)
@@ -82,9 +83,59 @@ def test_limits_follow_the_flown_vehicles_fuel(tmp_path: Path) -> None:
 def test_procedures_carry_the_vehicles_cfdp_engine(pair: Path) -> None:
     """The deputy's procedures name the deputy's CFDP engine and interface."""
     route = cfdp_route(scenario_vehicles(SCENARIOS / "pair_ops.toml")[1])
-    text = (pair / "targets/SAT_DEPUTY/procedures/fcs_table_load.py").read_text()
+    plugin = (pair / "plugin.txt").read_text()
+    text = emit_plugin.fill(
+        (pair / "targets/SAT_DEPUTY/procedures/fcs_table_load.py").read_text(), plugin
+    )
     assert f"CFDP_INTERFACE = {route.interface!r}" in text
     assert f'CFDP_ENGINE = ["{route.microservice}", "{route.prefix}", {route.port}]' in text
+
+
+def test_every_target_name_is_a_plugin_variable_defaulting_to_the_vehicle_name(
+    pair: Path,
+) -> None:
+    """Targets, interfaces, screens and procedures follow the installer's names."""
+    plugin = (pair / "plugin.txt").read_text()
+    assert "VARIABLE sat_chief SAT_CHIEF" in plugin
+    assert "VARIABLE truth_deputy TRUTH_DEPUTY" in plugin
+    assert "VARIABLE cfdp_deputy CFDP_DEPUTY" in plugin
+    assert "TARGET SAT_CHIEF <%= sat_chief %>" in plugin
+    assert "INTERFACE <%= sat_chief %>_INT " in plugin
+    assert "  MAP_TARGET <%= truth_chief %>" in plugin
+    literal = re.compile(r"\b(SAT|TRUTH|CFDP)_(CHIEF|DEPUTY)\b|/cfdp-(chief|deputy)\b")
+    for path in (pair / "targets").rglob("*"):
+        if path.is_file() and path.parent.name != "cmd_tlm":
+            hit = literal.search(path.read_text())
+            assert hit is None, f"{path.relative_to(pair)} names {hit and hit[0]} literally"
+    renamed = {"sat_deputy": "SAT_DEPUTY_B", "cfdp_deputy": "CFDP_DEPUTY_B"}
+    text = (pair / "targets/SAT_DEPUTY/procedures/playback.py").read_text()
+    text = emit_plugin.fill(text, plugin, **renamed)
+    assert 'TARGET = "SAT_DEPUTY_B"' in text
+    assert "CFDP_INTERFACE = 'CFDP_DEPUTY_B_INT'" in text
+    assert '["CFDP_DEPUTY_B", "/cfdp-deputy-b", ' in text
+
+
+def test_a_target_name_never_matches_inside_a_longer_one(tmp_path: Path) -> None:
+    """SAT_CHIEF and SAT_CHIEF_B are separate variables; _INT follows its target."""
+    scenario = tmp_path / "s.toml"
+    scenario.write_text('[[spacecraft]]\nname = "chief"\n[[spacecraft]]\nname = "chief_b"\n')
+    vehicles = scenario_vehicles(scenario)
+    text = "SAT_CHIEF|SAT_CHIEF_B|SAT_CHIEF_INT|SAT_CHIEF_B_INT|SAT_CHIEF_HK|CFDP_CHIEF_B"
+    assert emit_plugin.templatize(text, vehicles).split("|") == [
+        "<%= sat_chief %>",
+        "<%= sat_chief_b %>",
+        "<%= sat_chief %>_INT",
+        "<%= sat_chief_b %>_INT",
+        "SAT_CHIEF_HK",
+        "<%= cfdp_chief_b %>",
+    ]
+
+
+def test_each_run_packs_a_gem_of_its_own_name() -> None:
+    """COSMOS keeps one version per gem name, so a scenario's runs on other slots differ."""
+    assert emit_plugin.gem_name("pair_ops", 0) != emit_plugin.gem_name("pair_ops", 3)
+    assert emit_plugin.gem_name("pair_ops", 0) != emit_plugin.gem_name("fuel", 0)
+    assert emit_plugin.gem_name("Pair_Ops", 3).startswith(emit_plugin.GEM_NAME + "-")
 
 
 def test_the_digest_follows_content_not_the_scenario_path(pair: Path, tmp_path: Path) -> None:

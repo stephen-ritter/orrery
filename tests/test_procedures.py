@@ -1,8 +1,9 @@
 """The plugin's Script Runner procedures, run against a fake COSMOS script API.
 
-Each test runs a generated SAT_CHIEF or SAT_DEPUTY procedure file as Script Runner
-would, with `openc3.script`, the bucket and the CFDP client replaced by fakes that
-answer from a telemetry table and record every command.
+Each test runs a generated SAT_CHIEF or SAT_DEPUTY procedure file, its target names
+filled from the plugin's defaults as COSMOS installs it, as Script Runner would, with
+`openc3.script`, the bucket and the CFDP client replaced by fakes that answer from a
+telemetry table and record every command.
 """
 
 from __future__ import annotations
@@ -13,19 +14,37 @@ import re
 import runpy
 import sys
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from codegen import emit_procedures
+from codegen import emit_plugin, emit_procedures
+from sim.fleet import scenario_vehicles
 from sim.fsw_tables import LIMITS, table_file
 
 REPO = Path(__file__).resolve().parents[1]
-TARGETS = REPO / "cosmos_plugin" / "targets"
+COMMITTED = REPO / "cosmos_plugin" / "targets"
+#: The committed procedures as COSMOS installs them; set by the ``installed`` fixture.
+TARGETS = COMMITTED
 OPS = {"==": operator.eq, "!=": operator.ne, ">": operator.gt, "<": operator.lt}
 CHECK = re.compile(r"^(\S+) (\S+) (\S+) (==|!=|>|<) (.+)$")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def installed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """Fill every committed procedure's target names from the plugin's defaults."""
+    global TARGETS
+    root = tmp_path_factory.mktemp("installed")
+    plugin = (COMMITTED.parent / "plugin.txt").read_text(encoding="utf-8")
+    for path in COMMITTED.glob("*/procedures/*.py"):
+        dest = root / path.relative_to(COMMITTED)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(emit_plugin.fill(path.read_text(encoding="utf-8"), plugin))
+    TARGETS = root
+    yield root
+    TARGETS = COMMITTED
 
 
 class CheckFailed(AssertionError):
@@ -89,9 +108,10 @@ def run(
     name: str,
     monkeypatch: pytest.MonkeyPatch,
     cfdp: bool = True,
-    targets: Path = TARGETS,
+    targets: Path | None = None,
 ) -> None:
     """Run one generated procedure with the fakes in place of COSMOS."""
+    targets = targets or TARGETS
     bucket = types.ModuleType("openc3.utilities.bucket")
 
     class Client:
@@ -137,12 +157,15 @@ def fcs(**values: Any) -> dict[str, Any]:  # noqa: ANN401 - telemetry is any typ
 
 def test_procedures_are_their_own_golden() -> None:
     """Each committed procedure equals the generator output for the regen scenario, undated."""
-    expected = emit_procedures.render_scenario(REPO / "sim" / "scenarios" / "pair_ops.toml")
+    scenario = REPO / "sim" / "scenarios" / "pair_ops.toml"
+    expected = emit_procedures.render_scenario(scenario)
+    vehicles = scenario_vehicles(scenario)
     templates = sorted(p.name for p in emit_procedures.TEMPLATES.glob("*.py"))
     for target in ("SAT_CHIEF", "SAT_DEPUTY"):
-        shipped = sorted(p.name for p in (TARGETS / target / "procedures").glob("*.py"))
+        shipped = sorted(p.name for p in (COMMITTED / target / "procedures").glob("*.py"))
         assert shipped == templates, f"{target}: procedures out of step with the templates"
     for path, text in expected.items():
+        text = emit_plugin.templatize(text, vehicles)
         assert path.read_text(encoding="utf-8") == text, f"{path.relative_to(REPO)} is stale"
         assert not re.search(r"\b20\d{2}-\d{2}-\d{2}[T ]\d{2}:\d{2}", text), f"{path} is dated"
 

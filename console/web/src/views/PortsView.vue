@@ -77,7 +77,7 @@ onBeforeUnmount(() => window.clearInterval(timer))
             <th class="num">Slot</th>
             <th>Held by</th>
             <th>Spacecraft</th>
-            <th>COSMOS target</th>
+            <th title="The plugin installer may rename it">Default COSMOS target</th>
             <th class="num" title="COSMOS reads telemetry here">Downlink</th>
             <th class="num" title="COSMOS sends commands here">Uplink</th>
             <th class="num" title="COSMOS's CFDP engine for this spacecraft">CFDP</th>

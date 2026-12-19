@@ -27,17 +27,18 @@ def test_the_zip_holds_the_gem_the_cfdp_plugin_txt_and_the_readme() -> None:
     z = zipfile.ZipFile(io.BytesIO(cosmos_bundle.bundle(PAIR)))
     names = z.namelist()
     gems = [n for n in names if n.endswith(".gem")]
-    assert len(gems) == 1 and gems[0].startswith("openc3-cosmos-orrery-"), names
+    assert len(gems) == 1 and gems[0].startswith("openc3-cosmos-orrery-pair_ops-slot0-"), names
     assert {"cfdp-plugin.txt", "README.txt"} <= set(names), names
     plugin = _plugin_txt(z.read(gems[0]))
     assert "VARIABLE ground_host host.docker.internal" in plugin
     assert "tcpip_client_interface.py <%= ground_host %> 5051 5050" in plugin
-    assert "TARGET TRUTH_CHIEF TRUTH_CHIEF" in plugin
+    assert "TARGET TRUTH_CHIEF <%= truth_chief %>" in plugin
     cfdp = z.read("cfdp-plugin.txt").decode()
     assert "tcpip_client_interface.rb host.docker.internal 5060 5060" in cfdp, cfdp
     readme = z.read("README.txt").decode()
     assert "Set the ground_host variable" in readme
     assert "SAT_CHIEF_INT            5051 (commands), 5050 (telemetry)" in readme
+    assert "sat_chief                SAT_CHIEF" in readme
 
 
 def test_without_truth_the_plugin_and_readme_carry_flight_targets_only() -> None:

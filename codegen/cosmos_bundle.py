@@ -33,27 +33,36 @@ def readme(stem: str, gem: str, vehicles: list[Vehicle], truth: bool) -> str:
         if truth:
             rows.append(f"  {truth_interface(v):<24} {p.truth_tcp}")
         rows.append(f"  {cfdp_route(v).interface:<24} {p.cfdp}")
-    targets = ", ".join(
-        t for v in vehicles for t in (v.cosmos_target, v.truth_target)[: 2 if truth else 1]
-    )
+    names = []
+    for v in vehicles:
+        var = emit_plugin.variables(v)
+        names.append(f"  {var['sat']:<24} {v.cosmos_target}")
+        if truth:
+            names.append(f"  {var['truth']:<24} {v.truth_target}")
+        names.append(f"  {var['cfdp']:<24} {cfdp_route(v).target} (in the CFDP plugin)")
     return f"""COSMOS setup for {stem}
 {"=" * (17 + len(stem))}
 
-Targets: {targets}.
+Target names, as plugin variables with their defaults:
+{chr(10).join(names)}
+Each interface takes its target's name plus _INT. COSMOS refuses a target name
+another installed plugin uses, so for a second run with the same spacecraft
+names, give its targets new names, such as SAT_CHIEF_B.
 
 1. Install the orrery plugin
    In COSMOS Admin > Plugins, upload
      {gem}
    Set the ground_host variable to the address this COSMOS reaches orrery at
-   ({HOST} suits a COSMOS in Docker on orrery's machine), then install.
-   It replaces any earlier openc3-cosmos-orrery plugin; uninstall that first if
-   COSMOS keeps both.
+   ({HOST} suits a COSMOS in Docker on orrery's machine), rename any
+   target that clashes with an installed one, then install. Plugins for other
+   runs stay installed; to reinstall this one, upgrade or uninstall it first.
 
 2. Install the CFDP plugin (for file transfers; skip it to fly without them)
    Upload OpenC3's {CFDP_GEM_FILE}, which orrery does not ship. Set
    source_entity_id to {GROUND_ENTITY} and replace its plugin.txt with the contents
    of {CFDP_TXT}. In every INTERFACE line, change {HOST} to the
-   address you gave ground_host, then install.
+   address you gave ground_host. If you renamed a cfdp_<name> variable, rename
+   that spacecraft's CFDP_<NAME> and /cfdp-<name> the same way, then install.
 
 3. Fly
    Press Fly in the orrery console. COSMOS connects once the spacecraft boot.
@@ -72,7 +81,7 @@ def bundle(scenario: Path, truth: bool = True, slot_base: int = 0) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "plugin"
         vehicles = emit_plugin.write_plugin(scenario, out, truth=truth, port_base=slot_base)
-        gem = emit_plugin.build_gem(out, Path(tmp))
+        gem = emit_plugin.build_gem(out, Path(tmp), emit_plugin.gem_name(scenario.stem, slot_base))
         timers = emit_plugin.scenario_cfdp_timers(scenario)
         cfdp = emit_plugin.cfdp_plugin_lines(vehicles, timers=timers)
         buffer = io.BytesIO()

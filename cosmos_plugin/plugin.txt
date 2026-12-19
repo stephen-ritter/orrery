@@ -5,29 +5,37 @@
 # tcpip_client_interface.py takes (host, write_port, read_port, write_timeout,
 # read_timeout). CCSDS framing: 16-bit length at bit 32, total = field + 7; truth
 # framing: 16-bit length at bit 16, total = field + 4.
+# Each target's name is a variable: give a target a name no other installed plugin
+# uses. cfdp_<name> names the spacecraft's engine in the CFDP plugin.
 
 VARIABLE ground_host host.docker.internal
+VARIABLE sat_chief SAT_CHIEF
+VARIABLE truth_chief TRUTH_CHIEF
+VARIABLE cfdp_chief CFDP_CHIEF
+VARIABLE sat_deputy SAT_DEPUTY
+VARIABLE truth_deputy TRUTH_DEPUTY
+VARIABLE cfdp_deputy CFDP_DEPUTY
 
 # chief: slot 0
-TARGET SAT_CHIEF SAT_CHIEF
-INTERFACE SAT_CHIEF_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5051 5050 10.0 10.0
-  MAP_TARGET SAT_CHIEF
+TARGET SAT_CHIEF <%= sat_chief %>
+INTERFACE <%= sat_chief %>_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5051 5050 10.0 10.0
+  MAP_TARGET <%= sat_chief %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 True None
-TARGET TRUTH_CHIEF TRUTH_CHIEF
-INTERFACE TRUTH_CHIEF_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5150 5150 10.0 10.0
-  MAP_TARGET TRUTH_CHIEF
+TARGET TRUTH_CHIEF <%= truth_chief %>
+INTERFACE <%= truth_chief %>_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5150 5150 10.0 10.0
+  MAP_TARGET <%= truth_chief %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 16 16 4 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 16 16 4 1 BIG_ENDIAN 0 nil 65535 True None
 
 # deputy: slot 1
-TARGET SAT_DEPUTY SAT_DEPUTY
-INTERFACE SAT_DEPUTY_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5053 5052 10.0 10.0
-  MAP_TARGET SAT_DEPUTY
+TARGET SAT_DEPUTY <%= sat_deputy %>
+INTERFACE <%= sat_deputy %>_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5053 5052 10.0 10.0
+  MAP_TARGET <%= sat_deputy %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 32 16 7 1 BIG_ENDIAN 0 nil 65535 True None
-TARGET TRUTH_DEPUTY TRUTH_DEPUTY
-INTERFACE TRUTH_DEPUTY_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5152 5152 10.0 10.0
-  MAP_TARGET TRUTH_DEPUTY
+TARGET TRUTH_DEPUTY <%= truth_deputy %>
+INTERFACE <%= truth_deputy %>_INT openc3/interfaces/tcpip_client_interface.py <%= ground_host %> 5152 5152 10.0 10.0
+  MAP_TARGET <%= truth_deputy %>
   PROTOCOL READ openc3/interfaces/protocols/length_protocol.py 16 16 4 1 BIG_ENDIAN 0 nil 65535 False None
   PROTOCOL WRITE openc3/interfaces/protocols/length_protocol.py 16 16 4 1 BIG_ENDIAN 0 nil 65535 True None

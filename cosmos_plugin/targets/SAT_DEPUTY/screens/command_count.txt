@@ -12,7 +12,7 @@
 # the uplink is closed still spend their count.
 #
 # THE CURE: resync, then send.
-#     cmd("SAT_DEPUTY", "GS_TCP_RESYNC")      from COSMOS or a procedure (contact_pass)
+#     cmd("<%= sat_deputy %>", "GS_TCP_RESYNC")      from COSMOS or a procedure (contact_pass)
 #     python -m control resync deputy        from the instructor's terminal
 # The station numbers the resync like any command and the spacecraft takes that count as
 # its baseline; the next command is obeyed. It needs the uplink open.
@@ -26,22 +26,22 @@ SCREEN AUTO AUTO 1.0
 
   HORIZONTALBOX
     TBOX "The window (what the spacecraft will obey next)"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM VCC "last ground count obeyed"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM STATION_NEXT "a valid station would be writing THIS number now"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM ENFORCEMENT "1 = strict: obey iff gcc == vcc + 1"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM RESYNCS "re-baselines granted since boot"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM MET_SECS_AT_BOOT "MET when this boot's window opened"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM VCC "last ground count obeyed"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM STATION_NEXT "a valid station would be writing THIS number now"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM ENFORCEMENT "1 = strict: obey iff gcc == vcc + 1"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM RESYNCS "re-baselines granted since boot"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM MET_SECS_AT_BOOT "MET when this boot's window opened"
     END
     TBOX "The bill (who owes for the refusals)"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM ACCEPTED "stamped frames obeyed since boot"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM GCC_LOST "refused OUT OF WINDOW: no stamper would save these"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM GCC_STATION "refused for WANT of a number: the station's bill"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM REJECTED_TAGGED "all numbered refusals"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM REJECTED_BARE "all unnumbered refusals"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM ACCEPTED "stamped frames obeyed since boot"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM GCC_LOST "refused OUT OF WINDOW: no stamper would save these"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM GCC_STATION "refused for WANT of a number: the station's bill"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM REJECTED_TAGGED "all numbered refusals"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM REJECTED_BARE "all unnumbered refusals"
     END
     TBOX "The newest refusal (which one of mine died?)"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM LAST_BAD_GCC "the count that frame carried"
-      LABELVALUE SAT_DEPUTY GS_TCP_VCC_TLM LAST_BAD_MSG_ID "the message it carried (decimal; the console says 0x...)"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM LAST_BAD_GCC "the count that frame carried"
+      LABELVALUE <%= sat_deputy %> GS_TCP_VCC_TLM LAST_BAD_MSG_ID "the message it carried (decimal; the console says 0x...)"
     END
   END
 

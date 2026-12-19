@@ -17,10 +17,10 @@ import os
 
 from openc3.script import cmd, tlm, wait, wait_check  # ty: ignore[missing-module-member]
 
-TARGET = "SAT_DEPUTY"
+TARGET = "<%= sat_deputy %>"
 # begin generated: per-vehicle CFDP route, tables, pointing modes, SAFE mode, actionpoints
-CFDP_INTERFACE = 'CFDP_DEPUTY_INT'
-CFDP_ENGINE = ["CFDP_DEPUTY", "/cfdp-deputy", 2911]
+CFDP_INTERFACE = '<%= cfdp_deputy %>_INT'
+CFDP_ENGINE = ["<%= cfdp_deputy %>", "/<%= cfdp_deputy.downcase.tr('_', '-') %>", 2911]
 CF_ENTITY = 25
 GROUND_ENTITY = 23
 TABLES: dict[str, dict] = {

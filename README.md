@@ -63,6 +63,10 @@ software, then downloads the scenario's COSMOS setup as a zip: a plugin with
 `plugin.txt` for OpenC3's CFDP plugin, and a README with the install steps and
 every port COSMOS dials. Install it in your COSMOS, setting the plugin's
 `ground_host` variable to the address your COSMOS reaches orrery at, then fly.
+Each target's name is a plugin variable too (`sat_<vehicle>`, `truth_<vehicle>`,
+`cfdp_<vehicle>`), defaulting to the names above. COSMOS refuses a target name
+another installed plugin holds, so when two runs fly spacecraft of the same name,
+give the second run's targets new names at install, such as `SAT_CHIEF_B`.
 `python -m codegen.cosmos_bundle SCENARIO OUT.zip` writes the same zip.
 
 COSMOS's CFDP route (file uplink and playback) needs OpenC3's

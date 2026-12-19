@@ -695,6 +695,17 @@ variable to the address COSMOS reaches orrery at, and puts the same address in t
 CFDP `plugin.txt`'s interfaces, since COSMOS reads variables only from a gem's own
 `plugin.txt`.
 
+Target names are the installer's too. Each target's name is a plugin variable
+(`sat_<name>`, `truth_<name>`, `cfdp_<name>`) defaulting to `SAT_<NAME>`,
+`TRUTH_<NAME>` and `CFDP_<NAME>`, and an interface is its target's name plus `_INT`.
+COSMOS parses the cmd/tlm definitions under the installed name; screens, procedures
+and libraries name targets through ERB, which COSMOS fills at install. The CFDP
+`plugin.txt` is pasted text, so its names are renamed by hand to match `cfdp_<name>`.
+COSMOS refuses a target name another plugin holds and keeps one version per gem
+name, so each run's gem is named for its scenario and slot block
+(`openc3-cosmos-orrery-<scenario>-slot<base>`): two runs install side by side, and
+reinstalling one run upgrades it.
+
 The gem version ends in a digest of the generated files. CF numbers its
 transactions from 1 at every boot, so each engine accepts a reused transaction id;
 restarting the CFDP microservices between flights clears transactions an earlier

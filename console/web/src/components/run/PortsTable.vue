@@ -19,7 +19,7 @@ const showSlot = computed(() => !props.hideSlot && props.rows.some((r) => r.slot
     <thead>
       <tr>
         <th>Spacecraft</th>
-        <th>COSMOS target</th>
+        <th title="The plugin installer may rename it">Default COSMOS target</th>
         <th v-if="showSlot" class="num">Slot</th>
         <th class="num" title="COSMOS reads telemetry here">Downlink</th>
         <th class="num" title="COSMOS sends commands here">Uplink</th>

@@ -14,7 +14,7 @@
 
 from openc3.script import cmd, get_out_of_limits, tlm, wait_check, wait_packet  # ty: ignore[missing-module-member]
 
-TARGET = "SAT_DEPUTY"
+TARGET = "<%= sat_deputy %>"
 TIMEOUT_S = 30.0
 
 

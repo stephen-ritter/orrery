@@ -25,6 +25,12 @@ Targets, per spacecraft:
   not in this directory's history; the Fly dialog's download carries the
   `plugin.txt` to install it with ([README](../README.md#ground-station-optional)).
 
+Each target's name is a plugin variable (`sat_<name>`, `truth_<name>`, `cfdp_<name>`)
+with the names above as defaults, so a second run with the same spacecraft names can
+install beside the first under new names. Screens, procedures and libraries name
+targets through ERB (`<%= sat_chief %>`); the cmd/tlm defs keep the literal names,
+which COSMOS replaces with the installed name when it parses them.
+
 The `SAT_CHIEF` and `TRUTH_CHIEF` cmd/tlm defs are the reference: `codegen/eds2cosmos`
 writes them from the EDS and every other vehicle's defs are the same text under its
 own target name. Each target's limits (`cmd_tlm/<target>_tlm_limits.txt`, from
