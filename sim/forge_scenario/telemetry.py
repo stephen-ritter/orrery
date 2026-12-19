@@ -1,12 +1,15 @@
 """The ``ForgeBody`` part that reads ``[[telemetry.<vehicle>]]`` sets from module outputs.
 
 Each set reads one output message of a module bskforge built from ``[[modules]]`` or
-``[[spacecraft.modules]]`` and becomes one ``BSK_LINK/ModuleTelemetry`` frame per tick.
+``[[spacecraft.modules]]``, or of a hinge or body part, and becomes one
+``BSK_LINK/ModuleTelemetry`` frame per tick.
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+from bskforge.build.bodies import part_classes
 
 from sim.eds_link import encode_container
 from sim.forge_scenario.common import ForgeError, VehicleBase
@@ -15,6 +18,7 @@ from sim.module_telemetry import (
     MAX_VALUES,
     TelemetryError,
     TelemetrySet,
+    output_message,
     read_values,
     sample,
 )
@@ -33,14 +37,14 @@ class TelemetryMixin(VehicleBase):
     ) -> None:
         """Find each set's module by ModelTag and check its fields against a live payload."""
         self._telemetry = []
-        own = {m.name for m in sc_cfg.modules}
+        own = {m.name for m in sc_cfg.modules} | set(part_classes(sc_cfg))
         for tset in sets:
             tag = f"{self.name}_{tset.module}" if tset.module in own else tset.module
             module = ctx.modules_by_tag.get(tag)
             if module is None:
                 raise ForgeError(f"{self.name}: telemetry set {tset.name!r}: no module {tag!r}")
-            message = getattr(module, tset.message, None)
-            if message is None or not hasattr(message, "read"):
+            message = output_message(module, tset.message)
+            if message is None:
                 raise ForgeError(
                     f"{self.name}: telemetry set {tset.name!r}: {tag} has no output message "
                     f"{tset.message!r}"

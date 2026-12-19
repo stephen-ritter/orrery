@@ -24,6 +24,7 @@ Copy the nearest file in `sim/scenarios/` and edit it:
 | `downlink_probe.toml` | one spacecraft, one ground site and one queue (2e6 bits over a 47 s pass); the only scenario with `[[downlinks]]` |
 | `lesson_*.toml`, `momentum_unload*.toml`, `power_link_drill.toml` | lessons with `[[events]]` and `[[objectives]]` ([README](../README.md#lessons)) |
 | `module_telemetry.toml` | a Basilisk module added by class, with its outputs as telemetry |
+| `articulated_bodies.toml` | a hinge motor deploying an array, a two-axis gimbal and a sprung boom, with their states as telemetry |
 
 Every scenario starts with `[simulation]` (duration and time steps), `[world]`
 and `[environment]`, then one `[[spacecraft]]` block per spacecraft. No file

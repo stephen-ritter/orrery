@@ -1,11 +1,12 @@
 """Telemetry from ``[[modules]]`` outputs: the scenario's ``[[telemetry.<vehicle>]]`` sets.
 
 A set names one output message of a Basilisk module the scenario adds by class
-(``[[spacecraft.modules]]`` of that vehicle, or ``[[modules]]``) and the payload fields to
-carry. Every tick the world packs each set into one ``BSK_LINK/ModuleTelemetry`` frame: the
-set's 1-based id and its values flattened in field order. bsk_link puts the frame on the bus
-like any other part, so it reaches the ground, the recorder and the samples. The firmware
-holds no knowledge of a set: the per-scenario COSMOS plugin names the values.
+(``[[spacecraft.modules]]`` of that vehicle, or ``[[modules]]``), or of one of the vehicle's
+hinges and articulated bodies, and the payload fields to carry. Every tick the world packs
+each set into one ``BSK_LINK/ModuleTelemetry`` frame: the set's 1-based id and its values
+flattened in field order. bsk_link puts the frame on the bus like any other part, so it
+reaches the ground, the recorder and the samples. The firmware holds no knowledge of a set:
+the per-scenario COSMOS plugin names the values.
 
     [[telemetry.chief]]
     name = "nav_att"                  # COSMOS packet MODULE_NAV_ATT
@@ -15,6 +16,10 @@ holds no knowledge of a set: the per-scenario COSMOS plugin names the values.
     units = { omega_BN_B = "rad/s" }
     # [red_low, yellow_low, yellow_high, red_high]
     limits = { omega_BN_B = [-0.05, -0.02, 0.02, 0.05] }
+
+A hinge or body part is named as bskforge tags it, without the vehicle: ``array``,
+``array_motor``, ``gimbal``, ``drive_rotation``. Stage n of a chain is the n-th entry of a
+list output, counting from 0: ``message = "spinningBodyOutMsgs[1]"``.
 
 An array field of n values becomes items ``field[0]`` .. ``field[n-1]`` (COSMOS
 ``FIELD_0`` ..); a limit or unit on an array field applies to each element.
@@ -44,6 +49,18 @@ PART = "module_telemetry"
 #: The container one set travels in.
 CONTAINER = "BSK_LINK/ModuleTelemetry"
 
+_MESSAGE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[(\d+)\])?$")
+#: Payload class of each entry of a list output, for a module built without its stages.
+LIST_PAYLOADS = {
+    "spinningBodyOutMsgs": "HingedRigidBodyMsgPayload",
+    "dualHingedRigidBodyOutMsgs": "HingedRigidBodyMsgPayload",
+    "nHingedRigidBodyOutMsgs": "HingedRigidBodyMsgPayload",
+    "translatingBodyOutMsgs": "LinearTranslationRigidBodyMsgPayload",
+    "spinningBodyConfigLogOutMsgs": "SCStatesMsgPayload",
+    "dualHingedRigidBodyConfigLogOutMsgs": "SCStatesMsgPayload",
+    "nHingedRigidBodyConfigLogOutMsgs": "SCStatesMsgPayload",
+    "translatingBodyConfigLogOutMsgs": "SCStatesMsgPayload",
+}
 _ITEM = re.compile(r"^([a-z][a-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)(?:\[(\d+)\])?$")
 
 
@@ -69,7 +86,7 @@ class TelemetrySet(_Strict):
 
     name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,23}$")
     module: str = Field(min_length=1)
-    message: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    message: str = Field(pattern=_MESSAGE.pattern)
     fields: list[str] = Field(default_factory=list)
     units: dict[str, str] = Field(default_factory=dict)
     limits: dict[str, tuple[float, float, float, float]] = Field(default_factory=dict)
@@ -107,6 +124,38 @@ class Item:
         return base if self.index is None else f"{base}_{self.index}"
 
 
+def split_message(message: str) -> tuple[str, int | None]:
+    """Split ``outMsg`` or ``outMsgs[i]`` into the attribute and the list index."""
+    match = _MESSAGE.match(message)
+    if match is None:
+        raise TelemetryError(f"message {message!r} is not 'name' or 'name[i]'")
+    index = match.group(2)
+    return match.group(1), None if index is None else int(index)
+
+
+def output_message(module: Any, message: str) -> Any:  # noqa: ANN401 - SWIG objects
+    """The message object ``message`` names on a built module, or None when it has none."""
+    attr, index = split_message(message)
+    found = getattr(module, attr, None)
+    if found is not None and index is not None:
+        found = found[index] if index < len(found) else None
+    return found if found is not None and hasattr(found, "read") else None
+
+
+def body_parts(craft: Mapping[str, Any]) -> dict[str, str]:
+    """The vehicle's hinge and body parts by name, as class paths; empty when it has none."""
+    if not craft.get("hinge") and not craft.get("bodies"):
+        return {}
+    from bskforge.build.bodies import part_classes
+    from bskforge.schema.spacecraft import SpacecraftSection
+
+    try:
+        section = SpacecraftSection.model_validate(dict(craft))
+    except ValidationError:
+        return {}
+    return part_classes(section)
+
+
 def _vehicles(doc: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return [s for s in doc.get("spacecraft", []) if isinstance(s, Mapping)]
 
@@ -123,10 +172,14 @@ def module_entry(doc: Mapping[str, Any], vehicle: str, module: str) -> tuple[str
     for entry in doc.get("modules", []):
         if isinstance(entry, Mapping) and entry.get("name") == module:
             return module, str(entry.get("module"))
+    parts = body_parts(craft)
+    if module in parts:
+        return f"{vehicle}_{module}", parts[module]
     own = [str(e.get("name")) for e in craft.get("modules", []) if isinstance(e, Mapping)]
+    own += sorted(parts)
     world = [str(e.get("name")) for e in doc.get("modules", []) if isinstance(e, Mapping)]
     raise TelemetryError(
-        f"[[telemetry.{vehicle}]] module {module!r} is not a [[spacecraft.modules]] of "
+        f"[[telemetry.{vehicle}]] module {module!r} is not a module, hinge or body part of "
         f"{vehicle} ({', '.join(own) or 'none'}) or a [[modules]] entry "
         f"({', '.join(world) or 'none'})"
     )
@@ -250,10 +303,15 @@ def output_payload(class_path: str, message: str) -> Any:  # noqa: ANN401 - a SW
     except (ImportError, AttributeError) as exc:
         raise TelemetryError(f"cannot load module class {class_path!r}: {exc}") from None
     instance = cls()
-    msg = getattr(instance, message, None)
-    if msg is None or not hasattr(msg, "read"):
-        raise TelemetryError(f"{class_path} has no output message {message!r}")
-    return msg.read()
+    attr, index = split_message(message)
+    msg = output_message(instance, message)
+    if msg is not None:
+        return msg.read()
+    if index is not None and attr in LIST_PAYLOADS and hasattr(instance, attr):
+        from Basilisk.architecture import messaging
+
+        return getattr(messaging, LIST_PAYLOADS[attr])()
+    raise TelemetryError(f"{class_path} has no output message {message!r}")
 
 
 def layout(doc: Mapping[str, Any], vehicle: str, tset: TelemetrySet) -> list[Item]:

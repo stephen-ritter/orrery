@@ -233,14 +233,25 @@ def test_the_offset_mass_adds_its_parallel_axis_term_to_the_beat(tmp_path: Path)
     )
 
 
-def test_the_declared_reference_angle_moves_nothing(tmp_path: Path) -> None:
-    """``angle_ref_deg`` has no effect because no ``hingedRigidBodyMotor`` is built."""
-    quiet = _hinge_block(mass_kg=MASS_KG, angle_init_deg=10.0, angle_ref_deg=0.0)
-    far = _hinge_block(mass_kg=MASS_KG, angle_init_deg=10.0, angle_ref_deg=45.0)
-    held, _held_rate, _held_hub = _fly_held(tmp_path, "ref_held", quiet)
-    pulled, _pulled_rate, _pulled_hub = _fly_held(tmp_path, "ref_far", far)
-    gap = max(abs(pulled[i] - held[i]) for i in range(len(held)))
-    assert gap == 0.0, (
-        f"a declared reference of 45 deg moved the swing by {gap:.3e} deg: this seat "
-        "exists to be deleted when a motor stage is built"
+def test_a_sprung_hinge_settles_at_its_reference_angle(tmp_path: Path) -> None:
+    """With a spring, ``angle_ref_deg`` is where the damped joint comes to rest."""
+    block = _hinge_block(
+        mass_kg=MASS_KG,
+        angle_init_deg=10.0,
+        angle_ref_deg=30.0,
+        stiffness_Nm_per_rad=0.5,
+        damping_Nm_s_per_rad=0.5,
     )
+    theta, _rate, _hub = _fly_held(tmp_path, "ref_sprung", block)
+    assert abs(theta[-1] - 30.0) < 0.1, f"the sprung hinge rested at {theta[-1]:.3f} deg"
+
+
+def test_a_hinge_motor_drives_the_joint_to_its_target(tmp_path: Path) -> None:
+    """A ``[spacecraft.hinge.motor]`` holds the joint at its target and turns the bus back."""
+    block = _hinge_block(mass_kg=MASS_KG, angle_init_deg=0.0) + (
+        "\n[spacecraft.hinge.motor]\nkp_Nm_per_rad = 0.5\nkd_Nm_s_per_rad = 1.0\n"
+        "angle_deg = -20.0\n"
+    )
+    theta, _rate, hub = _fly_held(tmp_path, "motor", block)
+    assert abs(theta[-1] + 20.0) < 0.1, f"the motor left the hinge at {theta[-1]:.3f} deg"
+    assert max(rate[1] for rate in hub) > 0.0, "the bus never turned against the motor"

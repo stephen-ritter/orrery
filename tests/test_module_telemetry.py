@@ -226,3 +226,46 @@ def test_debrief_plots_each_set_and_marks_its_limit_crossings() -> None:
     assert "module:nav_att.omega_BN_B" in limits, f"limits {sorted(limits)}"
     entries = limit_entries("chief", [0.0, 1.0, 2.0], rows, limits)
     assert [(e["t"], e["severity"]) for e in entries] == [(1.0, "warning"), (2.0, "info")]
+
+
+BODIES = REPO / "sim" / "scenarios" / "articulated_bodies.toml"
+
+
+def test_sets_name_hinges_bodies_and_the_stages_of_a_chain() -> None:
+    """A set may name a hinge or body part, and index a chain's list output by stage."""
+    doc = tomllib.loads(BODIES.read_text(encoding="utf-8"))
+    layouts = {
+        tset.name: [i.name for i in items] for tset, items in mt.vehicle_layouts(doc, "chief")
+    }
+    assert layouts == {
+        "array": ["theta", "thetaDot"],
+        "gimbal_az": ["theta", "thetaDot"],
+        "gimbal_el": ["theta", "thetaDot"],
+        "boom": ["rho", "rhoDot"],
+    }, f"layouts {layouts}"
+    assert mt.module_entry(doc, "chief", "array_motor")[0] == "chief_array_motor"
+
+
+def test_a_set_naming_no_part_lists_the_parts_it_could_name() -> None:
+    """The refusal names the vehicle's hinge and body parts."""
+    doc = tomllib.loads(BODIES.read_text(encoding="utf-8"))
+    with pytest.raises(mt.TelemetryError, match="array_motor"):
+        mt.module_entry(doc, "chief", "mast")
+
+
+def test_the_world_streams_body_states_from_the_live_effectors() -> None:
+    """Built bodies feed their sets: each stage of the gimbal is its own set."""
+    config = load_scenario(BODIES)
+    ctx = fz.ScenarioRunner(config).build().context
+    (sc_cfg,) = config.spacecraft
+    body = fz.ForgeBody(
+        ctx,
+        sc_cfg,
+        seed=7,
+        gyro_noise_sigma_rads=0.0,
+        gyro_bias_rads=np.zeros(3),
+        telemetry=mt.load(BODIES)["chief"],
+    )
+    assert body.telemetry_set_ids == {1, 2, 3, 4}
+    sample = body.module_sample()
+    assert sample is not None and set(sample) == {"array", "gimbal_az", "gimbal_el", "boom"}

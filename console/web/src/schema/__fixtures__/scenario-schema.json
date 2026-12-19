@@ -1149,6 +1149,76 @@
       "type": "object",
       "x-summary": "Task rates for the simulation processes."
     },
+    "DualHingedRigidBodyConfig": {
+      "additionalProperties": false,
+      "description": "``dualHingedRigidBodyStateEffector``: a panel on the bus, one on that panel.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        },
+        "type": {
+          "const": "dualHingedRigidBody",
+          "title": "Type",
+          "type": "string"
+        },
+        "hinge_location_B": {
+          "description": "r_H1B_B [m]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Hinge Location B",
+          "type": "array"
+        },
+        "sigma_HB": {
+          "description": "MRP",
+          "items": {
+            "type": "number"
+          },
+          "title": "Sigma Hb",
+          "type": "array"
+        },
+        "hinge_spacing_m": {
+          "description": "l1: first hinge to second [m]",
+          "exclusiveMinimum": 0,
+          "title": "Hinge Spacing M",
+          "type": "number"
+        },
+        "second_hinge_offset_deg": {
+          "default": 0.0,
+          "description": "thetaH2S1 [deg]",
+          "title": "Second Hinge Offset Deg",
+          "type": "number"
+        },
+        "panels": {
+          "items": {
+            "$ref": "#/$defs/Panel"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Panels",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "hinge_spacing_m",
+        "panels"
+      ],
+      "title": "DualHingedRigidBodyConfig",
+      "type": "object",
+      "x-summary": "``dualHingedRigidBodyStateEffector``: a panel on the bus, one on that panel."
+    },
     "EclipseConfig": {
       "additionalProperties": false,
       "description": "Planet shadow model: ``[environment.eclipse]``.\n\nFeeds ``sunEclipseInMsg`` on sun-facing sensors and SRP effectors.",
@@ -2124,7 +2194,7 @@
     },
     "HingeConfig": {
       "additionalProperties": false,
-      "description": "One hinged appendage: ``[[spacecraft.hinge]]``.\n\nAttributes:\n    name: Hinge name; the state stream is ``{vehicle}.hinge_{name}``.\n    sigma_HB: MRP of the hinge frame relative to the body.\n    inertia_kg_m2: Diagonal of the hinged body's inertia about the hinge\n        point, in the hinge frame.\n    stiffness_Nm_per_rad: Torsional stiffness; zero lets the panel swing free.\n    angle_ref_deg: Angle the spring pulls the hinge toward.",
+      "description": "One hinged appendage: ``[[spacecraft.hinge]]``.\n\nAttributes:\n    name: Hinge name; the state stream is ``{vehicle}.hinge_{name}``.\n    sigma_HB: MRP of the hinge frame relative to the body.\n    inertia_kg_m2: Diagonal of the hinged body's inertia about its own\n        center of mass, in the hinge frame.\n    stiffness_Nm_per_rad: Torsional stiffness; zero lets the panel swing free.\n    angle_ref_deg: Angle the spring pulls the hinge toward.\n    motor: A motor that drives the hinge to a target angle.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -2176,7 +2246,7 @@
           "minItems": 3,
           "title": "Inertia Kg M2",
           "type": "array",
-          "x-doc": "Diagonal of the hinged body's inertia about the hinge point, in the hinge frame."
+          "x-doc": "Diagonal of the hinged body's inertia about its own center of mass, in the hinge frame."
         },
         "stiffness_Nm_per_rad": {
           "default": 0.0,
@@ -2211,6 +2281,18 @@
           "title": "Angle Ref Deg",
           "type": "number",
           "x-doc": "Angle the spring pulls the hinge toward."
+        },
+        "motor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-doc": "A motor that drives the hinge to a target angle."
         },
         "recorder": {
           "$ref": "#/$defs/RecorderConfig"
@@ -2665,6 +2747,117 @@
       "title": "LandmarkConfig",
       "type": "object",
       "x-summary": "A fixed landmark on the camera's target body."
+    },
+    "LinearProfile": {
+      "additionalProperties": false,
+      "description": "A ramp from one angle to another: Basilisk's ``hingedBodyLinearProfiler``.",
+      "properties": {
+        "start_s": {
+          "description": "startTime [s]",
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "description": "endTime [s]",
+          "title": "End S",
+          "type": "number"
+        },
+        "start_deg": {
+          "description": "startTheta [deg]",
+          "title": "Start Deg",
+          "type": "number"
+        },
+        "end_deg": {
+          "description": "endTheta [deg]",
+          "title": "End Deg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start_s",
+        "end_s",
+        "start_deg",
+        "end_deg"
+      ],
+      "title": "LinearProfile",
+      "type": "object",
+      "x-summary": "A ramp from one angle to another: Basilisk's ``hingedBodyLinearProfiler``."
+    },
+    "LinearTranslationNDOFConfig": {
+      "additionalProperties": false,
+      "description": "``linearTranslationNDOFStateEffector``: a chain of sliding stages.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        },
+        "type": {
+          "const": "linearTranslationNDOF",
+          "title": "Type",
+          "type": "string"
+        },
+        "axes": {
+          "items": {
+            "$ref": "#/$defs/TranslatingAxis"
+          },
+          "minItems": 1,
+          "title": "Axes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "axes"
+      ],
+      "title": "LinearTranslationNDOFConfig",
+      "type": "object",
+      "x-summary": "``linearTranslationNDOFStateEffector``: a chain of sliding stages."
+    },
+    "LinearTranslationOneDOFConfig": {
+      "additionalProperties": false,
+      "description": "``linearTranslationOneDOFStateEffector``: one body sliding along an axis.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        },
+        "type": {
+          "const": "linearTranslationOneDOF",
+          "title": "Type",
+          "type": "string"
+        },
+        "axis": {
+          "$ref": "#/$defs/TranslatingAxis"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "axis"
+      ],
+      "title": "LinearTranslationOneDOFConfig",
+      "type": "object",
+      "x-summary": "``linearTranslationOneDOFStateEffector``: one body sliding along an axis."
     },
     "LoadsConfig": {
       "additionalProperties": false,
@@ -3238,6 +3431,86 @@
       "type": "object",
       "x-summary": "``[monte_carlo]``: repeat the scenario with dispersed initial states."
     },
+    "MotorConfig": {
+      "additionalProperties": false,
+      "description": "A motor that holds a hinge or a one-axis spinning body at a target angle.\n\n``hingedRigidBodyMotor`` runs in the dynamics task; setting ``ki`` uses the\nflight-software ``hingedRigidBodyPIDMotor`` instead, which has no torque\nlimit. The target is ``angle_deg`` or a ramp in ``profile``.",
+      "properties": {
+        "kp_Nm_per_rad": {
+          "description": "K [N m/rad]",
+          "minimum": 0,
+          "title": "Kp Nm Per Rad",
+          "type": "number"
+        },
+        "kd_Nm_s_per_rad": {
+          "default": 0.0,
+          "description": "P [N m s/rad]",
+          "minimum": 0,
+          "title": "Kd Nm S Per Rad",
+          "type": "number"
+        },
+        "ki_Nm_per_rad_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "I [N m/(rad s)]; set to use hingedRigidBodyPIDMotor",
+          "title": "Ki Nm Per Rad S"
+        },
+        "max_torque_Nm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "uMax [N m]",
+          "title": "Max Torque Nm"
+        },
+        "angle_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "fixed target angle [deg]",
+          "title": "Angle Deg"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LinearProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        }
+      },
+      "required": [
+        "kp_Nm_per_rad"
+      ],
+      "title": "MotorConfig",
+      "type": "object",
+      "x-summary": "A motor that holds a hinge or a one-axis spinning body at a target angle."
+    },
     "MotorThermalConfig": {
       "additionalProperties": false,
       "description": "One wheel's motor heat: ``[[spacecraft.thermal.motors]]``.\n\nHeats from the wheel's commanded torque, so it stays at ambient unless the\ncontrol torque is allocated to the wheels.\n\nAttributes:\n    wheel: Label of the wheel whose state message drives this node.\n    efficiency: Motor efficiency; the losses heat the motor.",
@@ -3515,6 +3788,62 @@
       "type": "object",
       "x-summary": "Dump RW momentum through MTBs: ``type = \"mtbMomentumManagementSimple\"``."
     },
+    "NHingedRigidBodyConfig": {
+      "additionalProperties": false,
+      "description": "``nHingedRigidBodyStateEffector``: panels end to end on parallel hinges.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        },
+        "type": {
+          "const": "nHingedRigidBody",
+          "title": "Type",
+          "type": "string"
+        },
+        "hinge_location_B": {
+          "description": "r_HB_B [m]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Hinge Location B",
+          "type": "array"
+        },
+        "sigma_HB": {
+          "description": "MRP",
+          "items": {
+            "type": "number"
+          },
+          "title": "Sigma Hb",
+          "type": "array"
+        },
+        "panels": {
+          "items": {
+            "$ref": "#/$defs/Panel"
+          },
+          "minItems": 1,
+          "title": "Panels",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "panels"
+      ],
+      "title": "NHingedRigidBodyConfig",
+      "type": "object",
+      "x-summary": "``nHingedRigidBodyStateEffector``: panels end to end on parallel hinges."
+    },
     "OmegaDispersion": {
       "additionalProperties": false,
       "description": "Gaussian initial body rate: ``quantity = \"omega_BN_B\"``.",
@@ -3593,6 +3922,66 @@
       "title": "OrbitElementsDispersion",
       "type": "object",
       "x-summary": "Randomize the initial orbit: ``quantity = \"orbit_elements\"``."
+    },
+    "Panel": {
+      "additionalProperties": false,
+      "description": "One panel of a hinged chain: mass, CoM distance from its hinge, spring.",
+      "properties": {
+        "mass_kg": {
+          "description": "mass [kg]",
+          "exclusiveMinimum": 0,
+          "title": "Mass Kg",
+          "type": "number"
+        },
+        "com_distance_m": {
+          "description": "d: hinge to panel CoM [m]",
+          "minimum": 0,
+          "title": "Com Distance M",
+          "type": "number"
+        },
+        "inertia_kg_m2": {
+          "description": "IPntS_S about the panel CoM [kg m^2]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Inertia Kg M2",
+          "type": "array"
+        },
+        "stiffness_Nm_per_rad": {
+          "default": 0.0,
+          "description": "k [N m/rad]",
+          "minimum": 0,
+          "title": "Stiffness Nm Per Rad",
+          "type": "number"
+        },
+        "damping_Nm_s_per_rad": {
+          "default": 0.0,
+          "description": "c [N m s/rad]",
+          "minimum": 0,
+          "title": "Damping Nm S Per Rad",
+          "type": "number"
+        },
+        "angle_init_deg": {
+          "default": 0.0,
+          "description": "thetaInit [deg]",
+          "title": "Angle Init Deg",
+          "type": "number"
+        },
+        "angle_rate_init_dps": {
+          "default": 0.0,
+          "description": "thetaDotInit [deg/s]",
+          "title": "Angle Rate Init Dps",
+          "type": "number"
+        }
+      },
+      "required": [
+        "mass_kg",
+        "com_distance_m",
+        "inertia_kg_m2"
+      ],
+      "title": "Panel",
+      "type": "object",
+      "x-summary": "One panel of a hinged chain: mass, CoM distance from its hinge, spring."
     },
     "PointingDeadbandConfig": {
       "additionalProperties": false,
@@ -3719,6 +4108,103 @@
       "title": "PowerSection",
       "type": "object",
       "x-summary": "``[spacecraft.power]``: the electrical system of one vehicle."
+    },
+    "PrescribedMotionConfig": {
+      "additionalProperties": false,
+      "description": "``prescribedMotionStateEffector``: a body moved along a set path on its mount.\n\nThe mount frame M sits at ``mount_location_B`` with attitude ``sigma_MB``;\n``rotation`` and ``translation`` profile the body's frame P inside it.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        },
+        "type": {
+          "const": "prescribedMotion",
+          "title": "Type",
+          "type": "string"
+        },
+        "mass_kg": {
+          "description": "mass [kg]",
+          "exclusiveMinimum": 0,
+          "title": "Mass Kg",
+          "type": "number"
+        },
+        "inertia_kg_m2": {
+          "description": "IPntPc_P about the body CoM [kg m^2]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Inertia Kg M2",
+          "type": "array"
+        },
+        "mount_location_B": {
+          "description": "r_MB_B [m]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Mount Location B",
+          "type": "array"
+        },
+        "sigma_MB": {
+          "description": "MRP",
+          "items": {
+            "type": "number"
+          },
+          "title": "Sigma Mb",
+          "type": "array"
+        },
+        "com_P": {
+          "description": "r_PcP_P [m]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Com P",
+          "type": "array"
+        },
+        "rotation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RotationProfile"
+            },
+            {
+              "$ref": "#/$defs/Rotation2DOFProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rotation"
+        },
+        "translation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TranslationProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "mass_kg",
+        "inertia_kg_m2"
+      ],
+      "title": "PrescribedMotionConfig",
+      "type": "object",
+      "x-summary": "``prescribedMotionStateEffector``: a body moved along a set path on its mount."
     },
     "RVOrbit": {
       "additionalProperties": false,
@@ -3984,6 +4470,118 @@
       "type": "object",
       "x-summary": "Rejects ``type = \"downlink\"`` with a message naming the replacement."
     },
+    "Rotation2DOFProfile": {
+      "additionalProperties": false,
+      "description": "``prescribedRot2DOF``: a turn built from two successive axis rotations.",
+      "properties": {
+        "type": {
+          "const": "rotation2DOF",
+          "title": "Type",
+          "type": "string"
+        },
+        "axis1_M": {
+          "description": "rotAxis1_M",
+          "items": {
+            "type": "number"
+          },
+          "title": "Axis1 M",
+          "type": "array"
+        },
+        "axis2_P1": {
+          "description": "rotAxis2_P1",
+          "items": {
+            "type": "number"
+          },
+          "title": "Axis2 P1",
+          "type": "array"
+        },
+        "angle1_ref_deg": {
+          "description": "first reference angle [deg]",
+          "title": "Angle1 Ref Deg",
+          "type": "number"
+        },
+        "angle2_ref_deg": {
+          "description": "second reference angle [deg]",
+          "title": "Angle2 Ref Deg",
+          "type": "number"
+        },
+        "max_accel_dps2": {
+          "description": "phiDDotMax [deg/s^2]",
+          "exclusiveMinimum": 0,
+          "title": "Max Accel Dps2",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "axis1_M",
+        "axis2_P1",
+        "angle1_ref_deg",
+        "angle2_ref_deg",
+        "max_accel_dps2"
+      ],
+      "title": "Rotation2DOFProfile",
+      "type": "object",
+      "x-summary": "``prescribedRot2DOF``: a turn built from two successive axis rotations."
+    },
+    "RotationProfile": {
+      "additionalProperties": false,
+      "description": "``prescribedRotation1DOF``: a bang-coast-bang turn about one axis.",
+      "properties": {
+        "type": {
+          "const": "rotation1DOF",
+          "default": "rotation1DOF",
+          "title": "Type",
+          "type": "string"
+        },
+        "axis_M": {
+          "description": "rotHat_M",
+          "items": {
+            "type": "number"
+          },
+          "title": "Axis M",
+          "type": "array"
+        },
+        "angle_init_deg": {
+          "default": 0.0,
+          "description": "thetaInit [deg]",
+          "title": "Angle Init Deg",
+          "type": "number"
+        },
+        "angle_ref_deg": {
+          "description": "target angle [deg]",
+          "title": "Angle Ref Deg",
+          "type": "number"
+        },
+        "max_accel_dps2": {
+          "description": "thetaDDotMax [deg/s^2]",
+          "exclusiveMinimum": 0,
+          "title": "Max Accel Dps2",
+          "type": "number"
+        },
+        "coast_bang_s": {
+          "default": 0.0,
+          "description": "coastOptionBangDuration [s]",
+          "minimum": 0,
+          "title": "Coast Bang S",
+          "type": "number"
+        },
+        "smoothing_s": {
+          "default": 0.0,
+          "description": "smoothingDuration [s]",
+          "minimum": 0,
+          "title": "Smoothing S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "angle_ref_deg",
+        "max_accel_dps2"
+      ],
+      "title": "RotationProfile",
+      "type": "object",
+      "x-summary": "``prescribedRotation1DOF``: a bang-coast-bang turn about one axis."
+    },
     "RwMotorTorqueAllocation": {
       "additionalProperties": false,
       "description": "Map commanded torque to RW motor torques: ``type = \"rwMotorTorque\"``.",
@@ -4211,7 +4809,7 @@
     },
     "SpacecraftSection": {
       "additionalProperties": false,
-      "description": "``[[spacecraft]]``: one complete space vehicle.\n\nAttributes:\n    name: Unique vehicle name (used as Basilisk ModelTag prefix).\n    hub: Rigid-body hub.\n    orbit: Translational initial state.\n    attitude: Rotational initial state.\n    sensors: Sensor payload list.\n    css_constellations: CSS groups feeding sunline estimators.\n    effectors: Control effector list.\n    hinge: Hinged appendages, each a flexible structure element.\n    disturbances: Environmental disturbance effectors.\n    fsw: Flight-software stack.\n    environment: Per-vehicle override of the global ``[environment]``.\n    logging: Recorder switches for this vehicle.\n    viz: Per-vehicle scene appearance hints.\n    ground_stations: ``[[ground_station]]`` names to compute access for.\n    link: RF links to ground stations, one per station.\n    power: Electrical system; absent builds no power modules.\n    thermal: Thermal nodes and gauges; absent builds no thermal modules.\n    modules: Basilisk modules named by class, owned by this vehicle.",
+      "description": "``[[spacecraft]]``: one complete space vehicle.\n\nAttributes:\n    name: Unique vehicle name (used as Basilisk ModelTag prefix).\n    hub: Rigid-body hub.\n    orbit: Translational initial state.\n    attitude: Rotational initial state.\n    sensors: Sensor payload list.\n    css_constellations: CSS groups feeding sunline estimators.\n    effectors: Control effector list.\n    hinge: Hinged appendages, each a flexible structure element.\n    bodies: Articulated bodies: spinning, translating, hinged chains and\n        prescribed motion.\n    disturbances: Environmental disturbance effectors.\n    fsw: Flight-software stack.\n    environment: Per-vehicle override of the global ``[environment]``.\n    logging: Recorder switches for this vehicle.\n    viz: Per-vehicle scene appearance hints.\n    ground_stations: ``[[ground_station]]`` names to compute access for.\n    link: RF links to ground stations, one per station.\n    power: Electrical system; absent builds no power modules.\n    thermal: Thermal nodes and gauges; absent builds no thermal modules.\n    modules: Basilisk modules named by class, owned by this vehicle.",
       "properties": {
         "name": {
           "title": "Name",
@@ -4340,6 +4938,52 @@
           "title": "Hinge",
           "type": "array",
           "x-doc": "Hinged appendages, each a flexible structure element."
+        },
+        "bodies": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "dualHingedRigidBody": "#/$defs/DualHingedRigidBodyConfig",
+                "linearTranslationNDOF": "#/$defs/LinearTranslationNDOFConfig",
+                "linearTranslationOneDOF": "#/$defs/LinearTranslationOneDOFConfig",
+                "nHingedRigidBody": "#/$defs/NHingedRigidBodyConfig",
+                "prescribedMotion": "#/$defs/PrescribedMotionConfig",
+                "spinningBodyNDOF": "#/$defs/SpinningBodyNDOFConfig",
+                "spinningBodyOneDOF": "#/$defs/SpinningBodyOneDOFConfig",
+                "spinningBodyTwoDOF": "#/$defs/SpinningBodyTwoDOFConfig"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SpinningBodyOneDOFConfig"
+              },
+              {
+                "$ref": "#/$defs/SpinningBodyTwoDOFConfig"
+              },
+              {
+                "$ref": "#/$defs/SpinningBodyNDOFConfig"
+              },
+              {
+                "$ref": "#/$defs/LinearTranslationOneDOFConfig"
+              },
+              {
+                "$ref": "#/$defs/LinearTranslationNDOFConfig"
+              },
+              {
+                "$ref": "#/$defs/DualHingedRigidBodyConfig"
+              },
+              {
+                "$ref": "#/$defs/NHingedRigidBodyConfig"
+              },
+              {
+                "$ref": "#/$defs/PrescribedMotionConfig"
+              }
+            ]
+          },
+          "title": "Bodies",
+          "type": "array",
+          "x-doc": "Articulated bodies: spinning, translating, hinged chains and prescribed motion."
         },
         "disturbances": {
           "items": {
@@ -4521,6 +5165,239 @@
       "title": "SpiceConfig",
       "type": "object",
       "x-summary": "SPICE ephemerides: ``[world.spice]``."
+    },
+    "SpinningAxis": {
+      "additionalProperties": false,
+      "description": "One rotating stage of a spinning body.\n\nAttributes:\n    location: Joint origin in the parent frame: the body frame for the first\n        stage, the previous stage's frame for the next (``r_SB_B`` or ``r_SP_P``).\n    sigma_S0P: MRP of the stage frame at zero angle relative to its parent.",
+      "properties": {
+        "mass_kg": {
+          "description": "mass [kg]",
+          "exclusiveMinimum": 0,
+          "title": "Mass Kg",
+          "type": "number"
+        },
+        "inertia_kg_m2": {
+          "description": "ISPntSc_S about the stage CoM [kg m^2]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Inertia Kg M2",
+          "type": "array"
+        },
+        "location": {
+          "description": "[m]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Location",
+          "type": "array",
+          "x-doc": "Joint origin in the parent frame: the body frame for the first stage, the previous stage's frame for the next (``r_SB_B`` or ``r_SP_P``)."
+        },
+        "com_S": {
+          "description": "r_ScS_S [m]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Com S",
+          "type": "array"
+        },
+        "axis_S": {
+          "description": "sHat_S",
+          "items": {
+            "type": "number"
+          },
+          "title": "Axis S",
+          "type": "array"
+        },
+        "sigma_S0P": {
+          "description": "MRP",
+          "items": {
+            "type": "number"
+          },
+          "title": "Sigma S0P",
+          "type": "array",
+          "x-doc": "MRP of the stage frame at zero angle relative to its parent."
+        },
+        "stiffness_Nm_per_rad": {
+          "default": 0.0,
+          "description": "k [N m/rad]",
+          "minimum": 0,
+          "title": "Stiffness Nm Per Rad",
+          "type": "number"
+        },
+        "damping_Nm_s_per_rad": {
+          "default": 0.0,
+          "description": "c [N m s/rad]",
+          "minimum": 0,
+          "title": "Damping Nm S Per Rad",
+          "type": "number"
+        },
+        "angle_init_deg": {
+          "default": 0.0,
+          "description": "thetaInit [deg]",
+          "title": "Angle Init Deg",
+          "type": "number"
+        },
+        "angle_rate_init_dps": {
+          "default": 0.0,
+          "description": "thetaDotInit [deg/s]",
+          "title": "Angle Rate Init Dps",
+          "type": "number"
+        },
+        "angle_ref_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "reference angle the spring pulls toward [deg]",
+          "title": "Angle Ref Deg"
+        },
+        "locked": {
+          "default": false,
+          "description": "hold the stage fixed (motorLockInMsg)",
+          "title": "Locked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mass_kg",
+        "inertia_kg_m2"
+      ],
+      "title": "SpinningAxis",
+      "type": "object",
+      "x-summary": "One rotating stage of a spinning body."
+    },
+    "SpinningBodyNDOFConfig": {
+      "additionalProperties": false,
+      "description": "``spinningBodyNDOFStateEffector``: a chain of rotating stages.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        },
+        "type": {
+          "const": "spinningBodyNDOF",
+          "title": "Type",
+          "type": "string"
+        },
+        "axes": {
+          "items": {
+            "$ref": "#/$defs/SpinningAxis"
+          },
+          "minItems": 1,
+          "title": "Axes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "axes"
+      ],
+      "title": "SpinningBodyNDOFConfig",
+      "type": "object",
+      "x-summary": "``spinningBodyNDOFStateEffector``: a chain of rotating stages."
+    },
+    "SpinningBodyOneDOFConfig": {
+      "additionalProperties": false,
+      "description": "``spinningBodyOneDOFStateEffector``: one rotating stage, maybe on a motor.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        },
+        "type": {
+          "const": "spinningBodyOneDOF",
+          "title": "Type",
+          "type": "string"
+        },
+        "axis": {
+          "$ref": "#/$defs/SpinningAxis"
+        },
+        "motor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "axis"
+      ],
+      "title": "SpinningBodyOneDOFConfig",
+      "type": "object",
+      "x-summary": "``spinningBodyOneDOFStateEffector``: one rotating stage, maybe on a motor."
+    },
+    "SpinningBodyTwoDOFConfig": {
+      "additionalProperties": false,
+      "description": "``spinningBodyTwoDOFStateEffector``: two stages, the second on the first.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        },
+        "type": {
+          "const": "spinningBodyTwoDOF",
+          "title": "Type",
+          "type": "string"
+        },
+        "axes": {
+          "items": {
+            "$ref": "#/$defs/SpinningAxis"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Axes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "axes"
+      ],
+      "title": "SpinningBodyTwoDOFConfig",
+      "type": "object",
+      "x-summary": "``spinningBodyTwoDOFStateEffector``: two stages, the second on the first."
     },
     "SrpFacet": {
       "additionalProperties": false,
@@ -5447,6 +6324,165 @@
       "title": "TorquePulseDisturbance",
       "type": "object",
       "x-summary": "Torque arriving in pulses: ``type = \"torquePulse\"``."
+    },
+    "TranslatingAxis": {
+      "additionalProperties": false,
+      "description": "One sliding stage of a translating body.\n\nAttributes:\n    location: Stage origin at zero offset in the parent frame (``r_F0B_B`` or\n        ``r_F0P_P``).\n    axis_P: Sliding direction in the parent frame (``fHat_B`` or ``fHat_P``).\n    sigma_FP: MRP of the stage frame relative to its parent.",
+      "properties": {
+        "mass_kg": {
+          "description": "mass [kg]",
+          "exclusiveMinimum": 0,
+          "title": "Mass Kg",
+          "type": "number"
+        },
+        "inertia_kg_m2": {
+          "description": "IPntFc_F about the stage CoM [kg m^2]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Inertia Kg M2",
+          "type": "array"
+        },
+        "location": {
+          "description": "[m]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Location",
+          "type": "array",
+          "x-doc": "Stage origin at zero offset in the parent frame (``r_F0B_B`` or ``r_F0P_P``)."
+        },
+        "com_F": {
+          "description": "r_FcF_F [m]",
+          "items": {
+            "type": "number"
+          },
+          "title": "Com F",
+          "type": "array"
+        },
+        "axis_P": {
+          "description": "fHat",
+          "items": {
+            "type": "number"
+          },
+          "title": "Axis P",
+          "type": "array",
+          "x-doc": "Sliding direction in the parent frame (``fHat_B`` or ``fHat_P``)."
+        },
+        "sigma_FP": {
+          "description": "MRP",
+          "items": {
+            "type": "number"
+          },
+          "title": "Sigma Fp",
+          "type": "array",
+          "x-doc": "MRP of the stage frame relative to its parent."
+        },
+        "stiffness_N_per_m": {
+          "default": 0.0,
+          "description": "k [N/m]",
+          "minimum": 0,
+          "title": "Stiffness N Per M",
+          "type": "number"
+        },
+        "damping_N_s_per_m": {
+          "default": 0.0,
+          "description": "c [N s/m]",
+          "minimum": 0,
+          "title": "Damping N S Per M",
+          "type": "number"
+        },
+        "offset_init_m": {
+          "default": 0.0,
+          "description": "rhoInit [m]",
+          "title": "Offset Init M",
+          "type": "number"
+        },
+        "rate_init_m_s": {
+          "default": 0.0,
+          "description": "rhoDotInit [m/s]",
+          "title": "Rate Init M S",
+          "type": "number"
+        },
+        "offset_ref_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "reference offset the spring pulls toward [m]",
+          "title": "Offset Ref M"
+        },
+        "locked": {
+          "default": false,
+          "description": "hold the stage fixed (motorLockInMsg)",
+          "title": "Locked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mass_kg",
+        "inertia_kg_m2"
+      ],
+      "title": "TranslatingAxis",
+      "type": "object",
+      "x-summary": "One sliding stage of a translating body."
+    },
+    "TranslationProfile": {
+      "additionalProperties": false,
+      "description": "``prescribedLinearTranslation``: a bang-coast-bang slide along one axis.",
+      "properties": {
+        "axis_M": {
+          "description": "transHat_M",
+          "items": {
+            "type": "number"
+          },
+          "title": "Axis M",
+          "type": "array"
+        },
+        "offset_init_m": {
+          "default": 0.0,
+          "description": "transPosInit [m]",
+          "title": "Offset Init M",
+          "type": "number"
+        },
+        "offset_ref_m": {
+          "description": "target offset [m]",
+          "title": "Offset Ref M",
+          "type": "number"
+        },
+        "max_accel_m_s2": {
+          "description": "transAccelMax [m/s^2]",
+          "exclusiveMinimum": 0,
+          "title": "Max Accel M S2",
+          "type": "number"
+        },
+        "coast_bang_s": {
+          "default": 0.0,
+          "description": "coastOptionBangDuration [s]",
+          "minimum": 0,
+          "title": "Coast Bang S",
+          "type": "number"
+        },
+        "smoothing_s": {
+          "default": 0.0,
+          "description": "smoothingDuration [s]",
+          "minimum": 0,
+          "title": "Smoothing S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset_ref_m",
+        "max_accel_m_s2"
+      ],
+      "title": "TranslationProfile",
+      "type": "object",
+      "x-summary": "``prescribedLinearTranslation``: a bang-coast-bang slide along one axis."
     },
     "VehiclePointGuidance": {
       "additionalProperties": false,

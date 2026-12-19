@@ -330,8 +330,8 @@ consumer = "bsk_link"
 subscribers = []
 instances = { hinge = 2 }              # cap shared by container, screens and forge mount check
 # No [part.declared]: joint angle and rate are simulation states with no sensor
-# error. tests/test_hinge_dynamics.py checks the period, damping and hub reaction;
-# angle_ref_deg has no effect because no hinge motor is built.
+# error. tests/test_hinge_dynamics.py checks the period, damping, hub reaction, the spring's
+# reference angle and the hinge motor.
 
 [[part]]
 name = "downlink"

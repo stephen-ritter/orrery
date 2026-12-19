@@ -259,10 +259,9 @@ the row has no check. `tests/test_hinge_dynamics.py` checks the physics:
   of mass, not the hinge;
 - damping decays the envelope with time constant `2I/c`;
 - the hub's counter-rotation matches momentum conservation,
-  `I_panel · thetaDot / I_yy`, so panel motion is visible in rate data.
-
-`angle_ref_deg` has no effect: Basilisk's effector ignores it and no motor is
-built.
+  `I_panel · thetaDot / I_yy`, so panel motion is visible in rate data;
+- with a spring, the joint comes to rest at `angle_ref_deg`;
+- a `[spacecraft.hinge.motor]` drives the joint to its target angle.
 
 ### Downlink traffic flows only in contact
 
