@@ -206,7 +206,7 @@ def bind_link(
     """Bind the simulation sockets: PUB sensor/truth/echo, PULL commands.
 
     The PULL carries FSW torque commands and barrier acks; ``echo`` publishes the
-    torque actually applied.
+    torque actually applied; ``peers`` reports peers the sensor socket accepts.
     """
     context = zmq.Context.instance()
     bound = {
@@ -216,9 +216,18 @@ def bind_link(
         "echo": context.socket(zmq.PUB),
     }
     endpoints = (sensor_endpoint, cmd_endpoint, truth_endpoint, echo_endpoint)
+    # Watch before binding: an FSW already retrying its connect is accepted at once.
+    peers = watch_peers(bound["sensor"])
     for sock, endpoint in zip(bound.values(), endpoints, strict=True):
         sock.bind(endpoint)
-    return bound
+    return {**bound, "peers": peers}
+
+
+def watch_peers(sock: zmq.Socket) -> zmq.Socket:
+    """Return a monitor socket that receives an event for each peer ``sock`` accepts."""
+    return sock.get_monitor_socket(
+        events=zmq.EVENT_ACCEPTED, addr=f"inproc://orrery-peers-{id(sock)}"
+    )
 
 
 @dataclass
@@ -505,11 +514,11 @@ class LockstepDriver:
                     break
 
     def _await_subscribers(self, timeout_s: float = SUBSCRIBER_WAIT_S) -> list[str]:
-        """Wait up to ``timeout_s`` for every sensor socket to accept a peer.
+        """Wait up to ``timeout_s``, or until a stop request, for each sensor socket to get a peer.
 
-        Re-sending cannot reach an FSW that connected before the socket was bound, so
-        the first tick waits for a real accepted connection. Returns the names of the
-        channels no peer dialed; the barrier then raises if their ack never arrives.
+        A sensor socket from :func:`bind_link` counts peers accepted since its bind.
+        Returns the names of the channels no peer dialed; the barrier then raises if
+        their ack never arrives.
         """
         monitors: dict[zmq.Socket, tuple[str, zmq.Socket]] = {}
         poller = zmq.Poller()
@@ -518,13 +527,12 @@ class LockstepDriver:
                 sensor = ch.sockets.get("sensor")
                 if sensor is None:
                     continue
-                endpoint = f"inproc://orrery-peer-check-{id(ch)}"
-                monitor = sensor.get_monitor_socket(events=zmq.EVENT_ACCEPTED, addr=endpoint)
+                monitor = ch.sockets.pop("peers", None) or watch_peers(sensor)
                 monitors[monitor] = (ch.name, sensor)
                 poller.register(monitor, zmq.POLLIN)
             waiting = set(monitors)
             deadline = time.monotonic() + timeout_s
-            while waiting:
+            while waiting and not self._stop.is_set():
                 left_ms = int((deadline - time.monotonic()) * 1000)
                 if left_ms <= 0:
                     break

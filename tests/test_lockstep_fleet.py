@@ -486,7 +486,7 @@ def test_await_subscribers_names_every_channel_without_a_peer() -> None:
             SimpleNamespace(name=name, sockets={"sensor": sock})
             for name, sock in zip(("a", "b", "c"), socks, strict=True)
         ]
-        driver = cast("LockstepDriver", SimpleNamespace(channels=channels))
+        driver = cast("LockstepDriver", SimpleNamespace(channels=channels, _stop=threading.Event()))
         dial = threading.Timer(0.2, peer.connect, args=(f"tcp://127.0.0.1:{ports[1]}",))
         dial.start()
         silent = LockstepDriver._await_subscribers(driver, 1.5)
@@ -496,6 +496,66 @@ def test_await_subscribers_names_every_channel_without_a_peer() -> None:
         peer.close(linger=0)
         for sock in socks:
             sock.close(linger=0)
+
+
+def test_await_subscribers_counts_a_peer_accepted_before_the_wait(tmp_path: Path) -> None:
+    """An FSW that connects between the bind and the first tick is not reported silent."""
+    import threading
+    from types import SimpleNamespace
+    from typing import cast
+
+    import zmq
+
+    from sim.lockstep import LockstepDriver
+
+    sockets = bind_link(
+        *(f"ipc://{tmp_path}/{name}" for name in ("sensor", "cmd", "truth", "echo"))
+    )
+    peer = zmq.Context.instance().socket(zmq.SUB)
+    try:
+        peer.connect(f"ipc://{tmp_path}/sensor")
+        time.sleep(0.3)
+        channel = SimpleNamespace(name="a", sockets=sockets)
+        driver = cast(
+            "LockstepDriver", SimpleNamespace(channels=[channel], _stop=threading.Event())
+        )
+        silent = LockstepDriver._await_subscribers(driver, 1.0)
+        assert silent == [], f"expected the connected peer to count, got silent channels {silent}"
+        assert "peers" not in sockets, "the wait closes the peer monitor it used"
+    finally:
+        peer.close(linger=0)
+        for sock in sockets.values():
+            sock.close(linger=0)
+
+
+def test_a_stop_request_ends_the_subscriber_wait() -> None:
+    """A stop request during the first-tick wait returns at once instead of after the timeout."""
+    import threading
+    from types import SimpleNamespace
+    from typing import cast
+
+    import zmq
+
+    from sim.lockstep import LockstepDriver
+
+    sock = zmq.Context.instance().socket(zmq.PUB)
+    try:
+        sock.bind_to_random_port("tcp://127.0.0.1")
+        stop = threading.Event()
+        driver = cast(
+            "LockstepDriver",
+            SimpleNamespace(
+                channels=[SimpleNamespace(name="a", sockets={"sensor": sock})], _stop=stop
+            ),
+        )
+        threading.Timer(0.2, stop.set).start()
+        started = time.monotonic()
+        silent = LockstepDriver._await_subscribers(driver, 30.0)
+        waited = time.monotonic() - started
+        assert waited < 2.0, f"expected the wait to end on the stop request, it took {waited:.1f} s"
+        assert silent == ["a"], f"expected channel a reported without a peer, got {silent}"
+    finally:
+        sock.close(linger=0)
 
 
 def test_a_tick_hands_over_only_the_newest_link_state(tmp_path: Path) -> None:
