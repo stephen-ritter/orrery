@@ -45,8 +45,10 @@ class FakeFirmware:
         return {"id": vehicle, "stamp": f"{vehicle}-stamp", "state": state, "error": "boom"}
 
 
-def _plan(*names: str) -> RunPlan:
-    vehicles = [VehiclePlan(n, i, ports(i), [], "", "", "") for i, n in enumerate(names)]
+def _plan(*names: str, applists: dict[str, str] | None = None) -> RunPlan:
+    """A plan whose spacecraft each have their own app list unless ``applists`` says otherwise."""
+    lists = applists or {n: n for n in names}
+    vehicles = [VehiclePlan(n, i, ports(i), [], lists[n], "", "") for i, n in enumerate(names)]
     return RunPlan("s", vehicles, "", 0, {})
 
 
@@ -96,3 +98,20 @@ def test_a_failed_build_is_reported_as_failed(tmp_path: Path) -> None:
             )
         )
     assert seen[-1] == ("a", "failed"), f"last state reported: {seen}"
+
+
+def test_spacecraft_with_the_same_inputs_share_one_build(tmp_path: Path) -> None:
+    """Alike spacecraft make one build request and every one of them gets its stamp and states."""
+    firmware = FakeFirmware({"a": ["queued", "building", "ready"], "c": ["ready"]})
+    seen: list[tuple[str, str]] = []
+    plan = _plan("a", "b", "c", applists={"a": "same", "b": "same", "c": "other"})
+    stamps = asyncio.run(
+        _backend(tmp_path, firmware).build(
+            plan, lambda _line: None, None, lambda v, s: seen.append((v, s))
+        )
+    )
+    assert sorted(firmware.polls) == ["a", "c"], f"build requests went to {sorted(firmware.polls)}"
+    assert stamps == {"a": "a-stamp", "b": "a-stamp", "c": "c-stamp"}, f"stamps: {stamps}"
+    assert [s for v, s in seen if v == "b"] == [s for v, s in seen if v == "a"], (
+        f"b did not follow a's build: {seen}"
+    )

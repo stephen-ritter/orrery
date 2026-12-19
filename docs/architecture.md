@@ -219,7 +219,11 @@ tree. A request names a spacecraft and carries its generated inputs: app list,
 store sizes and table defaults from the scenario. The service computes the
 provenance stamp (`scripts/firmware.sh`) over those inputs, the cFS source and pin,
 and the compiler's target and version, builds only when its store has no
-build with that stamp, and answers with the stamp. Builds run one at a time.
+build with that stamp, and answers with the stamp. A build is named by its
+inputs, not by the spacecraft, so spacecraft with the same app list and table
+defaults share one build; the flight slot gives each its name at boot.
+`ORRERY_FIRMWARE_WORKERS` builds (default 2) run at once, each against its own
+copy of the mission sources.
 
 The store holds installed flight software only (`exe/`), never a tree that has
 flown. A slot downloads `GET /firmware/<stamp>.tar.gz` into a fresh workspace,

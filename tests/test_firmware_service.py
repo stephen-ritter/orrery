@@ -28,6 +28,7 @@ from services.firmware import (
     Source,
     Store,
     applist_apps,
+    build_name,
     build_server,
     generated_inputs,
 )
@@ -197,7 +198,11 @@ def test_the_api_answers_stamps_and_serves_stored_builds(tmp_path: Path) -> None
     status, answer = call("POST", "/stamps", body)
     assert status == 200 and isinstance(answer, dict)
     stamp = answer["stamp"]
-    assert stamp == Source(repo).stamp(_inputs(["fcs"]))
+    applist, store = render_applist(["fcs"], "chief"), render_store([], "pair.toml")
+    named = generated_inputs(
+        build_name(applist, store, default_header()), applist, store, default_header()
+    )
+    assert stamp == Source(repo).stamp(named)
     assert answer["stored"] is False and answer["last"] is None
     assert call("GET", f"/firmware/{stamp}.tar.gz")[0] == 404
 
@@ -215,3 +220,68 @@ def test_the_api_answers_stamps_and_serves_stored_builds(tmp_path: Path) -> None
     assert status == 200 and isinstance(job, dict) and job["state"] == "ready", (
         "a stored build was queued to compile again"
     )
+
+
+def test_spacecraft_with_the_same_inputs_share_a_stamp(tmp_path: Path) -> None:
+    """The stamp follows the inputs, not the spacecraft's name; different inputs differ."""
+    builder = Builder(
+        Settings(
+            source=_scratch_tree(tmp_path, git=False), work=tmp_path / "w", keep=4, host="", port=0
+        )
+    )
+    store = render_store([], "train.toml")
+    one = builder.describe_inputs(
+        "sat01", render_applist(["fcs"], "sat01"), store, default_header()
+    )
+    two = builder.describe_inputs(
+        "sat02", render_applist(["fcs"], "sat02"), store, default_header()
+    )
+    cam = builder.describe_inputs(
+        "sat03", render_applist(["fcs", "cam"], "sat03"), store, default_header()
+    )
+    assert one["stamp"] == two["stamp"], "two alike spacecraft were given different builds"
+    assert cam["stamp"] != one["stamp"], "a different app list shared a build"
+
+
+def test_a_second_alike_request_joins_the_queued_build(tmp_path: Path) -> None:
+    """Requests with the same inputs return one job, so the build runs once."""
+    builder = Builder(
+        Settings(
+            source=_scratch_tree(tmp_path, git=False), work=tmp_path / "w", keep=4, host="", port=0
+        )
+    )
+    store = render_store([], "train.toml")
+    jobs = [
+        builder.request(f"sat{n:02d}", render_applist(["fcs"], "x"), store, default_header())
+        for n in range(1, 21)
+    ]
+    assert len({job.id for job in jobs}) == 1, (
+        f"{len({job.id for job in jobs})} builds for 20 alike"
+    )
+    assert jobs[0].vehicle == "sat01" and jobs[0].build.startswith("fw-")
+
+
+def test_a_build_copy_mirrors_the_source_and_holds_the_generated_inputs(tmp_path: Path) -> None:
+    """The copy holds the tracked files and generated inputs, drops stale files, links the core."""
+    repo = _scratch_tree(tmp_path, git=False)
+    core = repo / "cfs_mission" / "cFS"
+    core.mkdir()
+    (core / "keep.c").write_text("core\n", encoding="utf-8")
+    (repo / "edslink").mkdir()
+    builder = Builder(Settings(source=repo, work=tmp_path / "w", keep=4, host="", port=0))
+    generated = _inputs(["fcs"])
+    copy = builder._copy_source("chief", generated)
+    fcs = copy / "cfs_mission/mission/apps/fcs/fcs.c"
+    assert fcs.read_text(encoding="utf-8") == "void fcs(void) {}\n"
+    for rel, text in generated.items():
+        assert (copy / rel).read_text(encoding="utf-8") == text, f"{rel} was not landed"
+    assert (copy / "cfs_mission/cFS").resolve() == core.resolve()
+    assert (copy / "edslink").resolve() == (repo / "edslink").resolve()
+    stale = copy / "cfs_mission/mission/apps/fcs/gone.c"
+    stale.write_text("old\n", encoding="utf-8")
+    before = fcs.stat().st_mtime_ns
+    builder._copy_source("chief", generated)
+    assert not stale.exists(), "a file the source does not have stayed in the copy"
+    assert fcs.stat().st_mtime_ns == before, "an unchanged file was rewritten"
+    assert (core / "keep.c").is_file(), "refreshing the copy touched the shared cFS core"
+    assert Source(copy).stamp(generated) == Source(repo).stamp(generated)

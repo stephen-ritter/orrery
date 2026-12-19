@@ -627,7 +627,7 @@ def vehicle_header(scenario: Path, vehicle: str) -> str:
     craft = next((sc for sc in config.spacecraft if sc.name == vehicle), None)
     return render(
         values,
-        f"{vehicle} in {scenario.name}",
+        scenario.name,
         modes,
         rules,
         safe,

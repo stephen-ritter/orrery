@@ -354,42 +354,58 @@ class ServicesBackend:
         stopping: asyncio.Event | None = None,
         progress: Callable[[str, BuildState], None] = lambda vehicle, state: None,
     ) -> dict[str, str]:
-        """Have the firmware service build every spacecraft's firmware; return the stamps."""
+        """Have the firmware service build every spacecraft's firmware; return the stamps.
+
+        Spacecraft with the same app list and table defaults share one build.
+        """
+        alike: dict[tuple[str, str], list[VehiclePlan]] = {}
+        for v in plan.vehicles:
+            alike.setdefault((v.applist, v.tables_header), []).append(v)
+        groups = list(alike.values())
         results = await asyncio.gather(
-            *(self._build(log, v, plan.store_header, stopping, progress) for v in plan.vehicles),
+            *(self._build(log, group, plan.store_header, stopping, progress) for group in groups),
             return_exceptions=True,
         )
         stamps: dict[str, str] = {}
-        for v, result in zip(plan.vehicles, results, strict=True):
+        for group, result in zip(groups, results, strict=True):
             if isinstance(result, BaseException):
                 raise result
-            stamps[v.name] = result
-        return stamps
+            stamps.update({v.name: result for v in group})
+        return {v.name: stamps[v.name] for v in plan.vehicles}
 
     async def _build(
         self,
         log: Callable[[str], None],
-        v: VehiclePlan,
+        group: list[VehiclePlan],
         store_header: str,
         stopping: asyncio.Event | None,
         progress: Callable[[str, BuildState], None],
     ) -> str:
+        first = group[0]
+        name = first.name if len(group) == 1 else f"{first.name} (+{len(group) - 1} alike)"
+
+        def report(state: BuildState) -> None:
+            for v in group:
+                progress(v.name, state)
+
         try:
-            job = await self.firmware.build(v.name, v.applist, store_header, v.tables_header)
+            job = await self.firmware.build(
+                first.name, first.applist, store_header, first.tables_header
+            )
         except Exception:
-            progress(v.name, "failed")
+            report("failed")
             raise
         stamp = str(job["stamp"])
         if job["state"] == "ready":
-            progress(v.name, "stored")
-            log(f"{v.name}: firmware {stamp[:12]} is in the store")
+            report("stored")
+            log(f"{name}: firmware {stamp[:12]} is in the store")
             return stamp
         state: BuildState = "building" if job["state"] == "building" else "queued"
-        progress(v.name, state)
-        log(f"{v.name}: {state} firmware {stamp[:12]}")
+        report(state)
+        log(f"{name}: {state} firmware {stamp[:12]}")
         follower = asyncio.create_task(
             follow_lines(
-                self.client, self.firmware.log_url(job["id"]), lambda line: log(f"{v.name}: {line}")
+                self.client, self.firmware.log_url(job["id"]), lambda line: log(f"{name}: {line}")
             )
         )
         try:
@@ -399,14 +415,14 @@ class ServicesBackend:
                 await asyncio.sleep(1)
                 job = await self.firmware.job(job["id"])
                 if job["state"] == "building":
-                    progress(v.name, "building")
+                    report("building")
         finally:
             follower.cancel()
         if job["state"] != "ready":
-            progress(v.name, "failed")
-            raise Failed(f"{v.name}: firmware build failed: {job.get('error')}")
-        progress(v.name, "built")
-        log(f"{v.name}: firmware {stamp[:12]} built")
+            report("failed")
+            raise Failed(f"{name}: firmware build failed: {job.get('error')}")
+        report("built")
+        log(f"{name}: firmware {stamp[:12]} built")
         return stamp
 
     def _follow(self, ctx: RunContext, flight: _Flight, url: str, source: str) -> None:

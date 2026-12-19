@@ -1,11 +1,13 @@
 """The firmware service: build a spacecraft's flight software on request and serve it by stamp.
 
 A request carries the spacecraft name and its generated inputs (app-list fragment,
-store header and table defaults header). The stamp is ``scripts/firmware.sh``'s
-provenance hash over the tracked ``cfs_mission/`` sources, those inputs and the compiler, so a
-request whose stamp is in the store builds nothing. Builds run one at a time in a
-per-spacecraft tree, and the store keeps a clean install of each (``exe/``) plus a
-tarball the flight slots fetch.
+store header and table defaults header). A build is named by those inputs, not by the
+spacecraft, so spacecraft with the same inputs share one build. The stamp is
+``scripts/firmware.sh``'s provenance hash over the tracked ``cfs_mission/`` sources, those
+inputs under the build's name and the compiler, so a request whose stamp is in the store
+builds nothing. Up to ``ORRERY_FIRMWARE_WORKERS`` builds run at once, each in the requesting
+spacecraft's tree against its own copy of the mission sources; the store keeps a clean
+install of each (``exe/``) plus a tarball the flight slots fetch.
 
     python -m services.firmware          (environment: see Settings)
 """
@@ -70,6 +72,12 @@ class FirmwareError(RuntimeError):
 def fragment_name(vehicle: str) -> str:
     """Return the app-list fragment file name a vehicle's build reads."""
     return f"mission_applist_{vehicle}.cmake"
+
+
+def build_name(applist: str, store_header: str, tables_header: str) -> str:
+    """Name a build by what it compiles, so spacecraft with the same inputs share it."""
+    digest = hashlib.sha256("\0".join((applist, store_header, tables_header)).encode("utf-8"))
+    return f"fw-{digest.hexdigest()[:16]}"
 
 
 def generated_inputs(
@@ -248,6 +256,7 @@ class Job:
 
     id: str
     vehicle: str
+    build: str
     stamp: str
     applist: str
     store_header: str
@@ -263,6 +272,7 @@ class Job:
         return {
             "id": self.id,
             "vehicle": self.vehicle,
+            "build": self.build,
             "stamp": self.stamp,
             "state": self.state,
             "error": self.error,
@@ -281,21 +291,27 @@ class Settings:
     keep: int
     host: str
     port: int
+    workers: int = 2
 
     @classmethod
     def from_env(cls) -> Settings:
-        """Read ``ORRERY_SOURCE``, ``ORRERY_FIRMWARE_WORK``, ``ORRERY_FIRMWARE_KEEP``, ``PORT``."""
+        """Read the ``ORRERY_SOURCE`` and ``ORRERY_FIRMWARE_*`` settings and ``PORT``."""
         return cls(
             source=Path(os.environ.get("ORRERY_SOURCE", "/opt/orrery")),
             work=Path(os.environ.get("ORRERY_FIRMWARE_WORK", "/var/lib/orrery/firmware")),
             keep=env_int("ORRERY_FIRMWARE_KEEP", 32),
             host=os.environ.get("HOST", "0.0.0.0"),
             port=env_int("PORT", 8480),
+            workers=max(1, env_int("ORRERY_FIRMWARE_WORKERS", 2)),
         )
 
 
 class Builder:
-    """Serialises builds: one worker takes jobs in order and publishes each to the store."""
+    """Runs builds on a pool of workers and publishes each to the store.
+
+    Builds in one spacecraft's tree run one at a time; the edslink database they share is
+    prepared by one build at a time.
+    """
 
     def __init__(self, settings: Settings) -> None:
         """Build from ``settings.source`` into trees and a store under ``settings.work``."""
@@ -305,11 +321,17 @@ class Builder:
         self.jobs: dict[str, Job] = {}
         self._queue: queue.Queue[Job] = queue.Queue()
         self._lock = threading.Lock()
-        self._worker = threading.Thread(target=self._run, name="builder", daemon=True)
+        self._prep = threading.Lock()
+        self._trees: dict[str, threading.Lock] = {}
+        self._workers = [
+            threading.Thread(target=self._run, name=f"builder-{n}", daemon=True)
+            for n in range(settings.workers)
+        ]
 
     def start(self) -> None:
-        """Start the build worker."""
-        self._worker.start()
+        """Start the build workers."""
+        for worker in self._workers:
+            worker.start()
 
     # ---- requests ----------------------------------------------------------------
 
@@ -317,7 +339,7 @@ class Builder:
         self, vehicle: str, applist: str, store_header: str, tables_header: str
     ) -> dict[str, Any]:
         """Return the stamp a request has and whether the store already holds it."""
-        stamp = self.source.stamp(generated_inputs(vehicle, applist, store_header, tables_header))
+        stamp = self.stamp(applist, store_header, tables_header)
         last = self.store.latest(vehicle)
         return {
             "vehicle": vehicle,
@@ -328,13 +350,19 @@ class Builder:
         }
 
     def request(self, vehicle: str, applist: str, store_header: str, tables_header: str) -> Job:
-        """Return the job for these inputs: a finished one when stored, else a queued build."""
-        stamp = self.source.stamp(generated_inputs(vehicle, applist, store_header, tables_header))
+        """Return the job for these inputs: a finished one when stored, else a queued build.
+
+        A request whose stamp is already queued or building joins that job.
+        """
+        build = build_name(applist, store_header, tables_header)
+        stamp = self.stamp(applist, store_header, tables_header)
         with self._lock:
             for job in self.jobs.values():
                 if job.stamp == stamp and job.state in ("queued", "building"):
                     return job
-            job = Job(uuid.uuid4().hex[:12], vehicle, stamp, applist, store_header, tables_header)
+            job = Job(
+                uuid.uuid4().hex[:12], vehicle, build, stamp, applist, store_header, tables_header
+            )
             self.jobs[job.id] = job
             if self.store.entry(stamp) is not None:
                 job.state, job.finished = "ready", time.time()
@@ -342,7 +370,12 @@ class Builder:
         self._queue.put(job)
         return job
 
-    # ---- the worker ----------------------------------------------------------------
+    def stamp(self, applist: str, store_header: str, tables_header: str) -> str:
+        """Return the stamp of the build these inputs name."""
+        build = build_name(applist, store_header, tables_header)
+        return self.source.stamp(generated_inputs(build, applist, store_header, tables_header))
+
+    # ---- the workers ---------------------------------------------------------------
 
     def _run(self) -> None:
         while True:
@@ -357,11 +390,11 @@ class Builder:
             finally:
                 job.finished = time.time()
 
-    def _step(self, job: Job, verb: str, env: dict[str, str]) -> None:
+    def _step(self, job: Job, mission: Path, verb: str, env: dict[str, str]) -> None:
         proc = Process(
             f"build.sh {verb}",
-            ["bash", str(self.settings.source / "cfs_mission" / "build.sh"), verb],
-            cwd=self.settings.source / "cfs_mission",
+            ["bash", str(mission / "build.sh"), verb],
+            cwd=mission,
             env=env,
             log_path=self.settings.work / "logs" / f"{job.id}.log",
         )
@@ -373,17 +406,22 @@ class Builder:
 
     def _build(self, job: Job) -> None:
         """Build ``job`` in its spacecraft's tree, install it cleanly and publish it."""
-        src = self.settings.source
-        fragment = src / DEFS / fragment_name(job.vehicle)
-        header = src / STORE_HEADER
-        tables = src / TABLES_HEADER
-        saved = {path: path.read_bytes() if path.is_file() else None for path in (header, tables)}
+        with self._lock:
+            tree_lock = self._trees.setdefault(job.vehicle, threading.Lock())
+        with tree_lock:
+            self._build_in_tree(job)
+
+    def _build_in_tree(self, job: Job) -> None:
         tree = self.settings.work / "builds" / job.vehicle
         staged = self.settings.work / "store" / f".staging-{job.id}"
+        generated = generated_inputs(job.build, job.applist, job.store_header, job.tables_header)
+        copy = self._copy_source(job.vehicle, generated)
+        mission = copy / "cfs_mission"
         env = {
             **os.environ,
             "HOME": os.environ.get("HOME", "/tmp"),
-            "ORRERY_VEHICLE": job.vehicle,
+            "ORRERY_VEHICLE": job.build,
+            "CFS_DIR": str(self.settings.source / "cfs_mission" / "cFS"),
             "BUILD_DIR": str(tree),
             "EDSLINK_BUILD_DIR": str(self.settings.work / "edslink"),
             "ORRERY_NO_STAMP": "1",
@@ -391,40 +429,66 @@ class Builder:
         pin, core = self.source.cfs_pin(), self.source.core_commit()
         if core != pin:
             raise FirmwareError(f"the cFS core is {core or 'missing'}, not the pin {pin[:12]}")
+        built = Source(copy).stamp(generated)
+        if built != job.stamp:
+            raise FirmwareError(f"the source changed under the request ({built[:12]})")
         try:
-            fragment.write_text(job.applist, encoding="utf-8")
-            header.parent.mkdir(parents=True, exist_ok=True)
-            header.write_text(job.store_header, encoding="utf-8")
-            tables.write_text(job.tables_header, encoding="utf-8")
-            built = self.source.stamp(
-                generated_inputs(job.vehicle, job.applist, job.store_header, job.tables_header)
-            )
-            if built != job.stamp:
-                raise FirmwareError(f"the source changed under the request ({built[:12]})")
-            self._step(job, "prep", env)
-            self._step(job, "build", env)
+            with self._prep:
+                self._step(job, mission, "prep", env)
+            self._step(job, mission, "build", env)
             shutil.rmtree(staged, ignore_errors=True)
             staged.mkdir(parents=True)
-            self._step(job, "install", {**env, "INSTALL_DEST": str(staged)})
+            self._step(job, mission, "install", {**env, "INSTALL_DEST": str(staged)})
             (staged / "exe" / "orrery_firmware.sha").write_text(job.stamp + "\n", encoding="utf-8")
             self.store.publish(
                 staged,
                 {
                     "stamp": job.stamp,
                     "vehicle": job.vehicle,
+                    "build": job.build,
                     "apps": applist_apps(job.applist),
                     "built": time.time(),
                     "cfs_pin": self.source.cfs_pin(),
                 },
             )
         finally:
-            fragment.unlink(missing_ok=True)
-            for path, content in saved.items():
-                if content is None:
-                    path.unlink(missing_ok=True)
-                else:
-                    path.write_bytes(content)
             shutil.rmtree(staged, ignore_errors=True)
+
+    def _copy_source(self, tree: str, generated: dict[str, str]) -> Path:
+        """Bring ``tree``'s copy of the mission sources up to date and land ``generated`` in it.
+
+        The copy keeps its path and unchanged files keep their times, so the tree rebuilds
+        only what changed. The cFS core and edslink are linked, not copied.
+        """
+        copy = self.settings.work / "sources" / tree
+        wanted = {*self.source.tracked(), "cfs_mission/cfs.lock"}
+        for rel in sorted(wanted):
+            src, dest = self.settings.source / rel, copy / rel
+            have = dest.stat() if dest.is_file() else None
+            want = src.stat()
+            if have is None or (have.st_size, have.st_mtime_ns) != (want.st_size, want.st_mtime_ns):
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dest)
+        keep = wanted | set(generated) | {"cfs_mission/cFS"}
+        # os.walk does not follow the cFS link, so nothing under the shared core is touched.
+        for dirpath, dirnames, filenames in os.walk(copy / "cfs_mission", topdown=False):
+            here = Path(dirpath)
+            for name in [*filenames, *(d for d in dirnames if (here / d).is_symlink())]:
+                if (here / name).relative_to(copy).as_posix() not in keep:
+                    (here / name).unlink()
+            if here != copy / "cfs_mission" and not any(here.iterdir()):
+                here.rmdir()
+        for rel, target in (("cfs_mission/cFS", "cfs_mission/cFS"), ("edslink", "edslink")):
+            link = copy / rel
+            if not link.is_symlink():
+                link.unlink(missing_ok=True)
+                link.symlink_to(self.settings.source / target)
+        for rel, text in generated.items():
+            path = copy / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.is_file() or path.read_text(encoding="utf-8") != text:
+                path.write_text(text, encoding="utf-8")
+        return copy
 
     def job(self, job_id: str) -> Job:
         """Return a job by id, refusing an unknown one with 404."""
