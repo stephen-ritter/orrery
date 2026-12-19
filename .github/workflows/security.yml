@@ -59,6 +59,20 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
+      # scan-action reuses a Grype in the tool cache; fetch it with retries so one slow
+      # download from GitHub's releases does not fail the run.
+      - name: Download Grype
+        id: grype-download-1
+        continue-on-error: true
+        uses: anchore/scan-action/download-grype@v7
+      - name: Download Grype, second try
+        id: grype-download-2
+        if: steps.grype-download-1.outcome == 'failure'
+        continue-on-error: true
+        uses: anchore/scan-action/download-grype@v7
+      - name: Download Grype, last try
+        if: steps.grype-download-2.outcome == 'failure'
+        uses: anchore/scan-action/download-grype@v7
       - name: Grype
         id: grype
         uses: anchore/scan-action@v7
@@ -126,6 +140,20 @@ jobs:
         with:
           sarif_file: trivy-${{ matrix.name }}.sarif
           category: trivy-${{ matrix.name }}
+      # scan-action reuses a Grype in the tool cache; fetch it with retries so one slow
+      # download from GitHub's releases does not fail the run.
+      - name: Download Grype
+        id: grype-download-1
+        continue-on-error: true
+        uses: anchore/scan-action/download-grype@v7
+      - name: Download Grype, second try
+        id: grype-download-2
+        if: steps.grype-download-1.outcome == 'failure'
+        continue-on-error: true
+        uses: anchore/scan-action/download-grype@v7
+      - name: Download Grype, last try
+        if: steps.grype-download-2.outcome == 'failure'
+        uses: anchore/scan-action/download-grype@v7
       - name: Grype image report
         id: grype-image
         uses: anchore/scan-action@v7
