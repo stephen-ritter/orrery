@@ -6,6 +6,7 @@ vehicle: gyro() measures, apply_torque() writes, truth_bytes() reports.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import math
 import os
@@ -13,7 +14,7 @@ import signal
 import struct
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -1021,7 +1022,8 @@ class LockstepDriver:
         if resumed_ns and resumed_ns % period_ns == 0 and (horizon is None or resumed_ns < horizon):
             self.control_tick()
         while horizon is None or self.sim.TotalSim.NextTaskTime <= horizon:
-            step_processes(self.sim)
+            with stop_signals_held():
+                step_processes(self.sim)
             current_ns = self.sim.TotalSim.CurrentNanos
             if horizon is not None and current_ns >= horizon:
                 break  # no tick at the horizon itself
@@ -1042,6 +1044,24 @@ class LockstepDriver:
             self._between_ticks()
             if self._stop.is_set():
                 return
+
+
+#: Signals that stop a run.
+STOP_SIGNALS = frozenset({signal.SIGINT, signal.SIGTERM})
+
+
+@contextlib.contextmanager
+def stop_signals_held() -> Iterator[None]:
+    """Hold SIGINT and SIGTERM; one that arrives meanwhile is handled on leaving.
+
+    A signal must not interrupt a Basilisk step: vizInterface reads an interrupted
+    wait on the renderer as a lost reply and raises.
+    """
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
 
 def install_stop_handlers(driver: LockstepDriver) -> None:
