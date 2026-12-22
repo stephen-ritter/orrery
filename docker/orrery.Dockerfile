@@ -12,7 +12,7 @@
 
 ARG WOLFI=cgr.dev/chainguard/wolfi-base:latest@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5
 # The interpreter every stage uses; bsk publishes wheels for 3.12 to 3.14 only.
-ARG PYTHON=python-3.12
+ARG PYTHON=python-3.14
 
 # ---- the toolchain the cFS build and EdsLib need ----------------------------------------
 FROM ${WOLFI} AS toolchain

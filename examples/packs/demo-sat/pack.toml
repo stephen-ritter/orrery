@@ -1,20 +1,20 @@
 # demo-sat: stock cFS, ci_lab/to_lab/sch_lab, a rate-damping app and orrery's link app.
 # build.sh builds flight/fsw.tar.gz and rewrites each sha256 with `python -m packs pin`.
 name = "demo-sat"
-version = "1.3.0"
+version = "1.4.0"
 contract = 1
 description = "Stock cFS with a three-wheel rate damper, flown through orrery_link"
 
 [flight]
 cfs = "7.0.1"
-image = { file = "flight/fsw.tar.gz", sha256 = "9cef4c258401a3ea9d08e3b417e0a4987421d3ddc4c49ec7f7ae3251fce1cd06" }
+image = { file = "flight/fsw.tar.gz", sha256 = "834c9b52d8a1eac1aaa55c770d33c03285af3651817fbd22e3a1e786010b511e" }
 
 # world/build.sh builds the extension wheel against the world's Basilisk and Python.
 [world]
 basilisk = "2.12.2"
-python = "cp312"
+python = "cp314"
 wheels = [
-  { file = "world/dist/demo_ext-1.0.0-cp312-cp312-linux_x86_64.whl", sha256 = "eafceca8511e7828ae6020a561d66c902c8aa8d31960fee530fc8350f990a599" },
+  { file = "world/dist/demo_ext-1.0.0-cp314-cp314-linux_x86_64.whl", sha256 = "fe9082c0190c9d9ab763a55fb7d23fe646eff3713d48748c4cfaabfa6a51ddfa" },
 ]
 
 # A scenario places it with [[spacecraft.modules]] module = "demo_ext.residualTorque.ResidualTorque".

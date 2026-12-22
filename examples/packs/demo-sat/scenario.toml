@@ -147,4 +147,4 @@ sample_time = 1.0
 
 # The chief flies the pack's cFS image in place of orrery's.
 [pack]
-chief = "demo-sat@1.3.0"
+chief = "demo-sat@1.4.0"
