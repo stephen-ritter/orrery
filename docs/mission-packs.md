@@ -62,8 +62,8 @@ mapping = "mapping.toml"        # the default
 
 [world]                         # optional: Basilisk extensions
 basilisk = "2.12.2"             # the release the wheels were built against
-python = "cp312"
-wheels = [{ file = "world/my_ext-1.0-cp312-cp312-linux_x86_64.whl", sha256 = "..." }]
+python = "cp314"
+wheels = [{ file = "world/my_ext-1.0-cp314-cp314-linux_x86_64.whl", sha256 = "..." }]
 
 [[world.effectors]]             # classes the world attaches to the hub
 module = "my_ext.plate.Plate"

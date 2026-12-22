@@ -31,7 +31,7 @@ install `build/demo-sat.zip` from the console's Packs page and fly
 `scenario.toml` from the editor.
 
 `scenario.toml` tumbles a three-wheel spacecraft that flies the pack with
-`[pack] chief = "demo-sat@1.3.0"`. The damper runs from boot, against the
+`[pack] chief = "demo-sat@1.4.0"`. The damper runs from boot, against the
 extension's residual torque placed with
 
 ```toml

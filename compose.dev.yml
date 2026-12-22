@@ -11,25 +11,25 @@ services:
   control:
     volumes:
       - .:/opt/orrery:ro
-      - ../bskforge/src/bskforge:/opt/venv/lib/python3.12/site-packages/bskforge:ro
+      - ../bskforge/src/bskforge:/opt/venv/lib/python3.14/site-packages/bskforge:ro
     environment:
       <<: *dev-env
   console:
     volumes:
       - .:/opt/orrery:ro
-      - ../bskforge/src/bskforge:/opt/venv/lib/python3.12/site-packages/bskforge:ro
+      - ../bskforge/src/bskforge:/opt/venv/lib/python3.14/site-packages/bskforge:ro
     environment:
       <<: *dev-env
   world:
     volumes:
       - .:/opt/orrery:ro
-      - ../bskforge/src/bskforge:/opt/venv/lib/python3.12/site-packages/bskforge:ro
+      - ../bskforge/src/bskforge:/opt/venv/lib/python3.14/site-packages/bskforge:ro
     environment:
       <<: *dev-env
   link:
     volumes:
       - .:/opt/orrery:ro
-      - ../bskforge/src/bskforge:/opt/venv/lib/python3.12/site-packages/bskforge:ro
+      - ../bskforge/src/bskforge:/opt/venv/lib/python3.14/site-packages/bskforge:ro
     environment:
       <<: *dev-env
   render:
