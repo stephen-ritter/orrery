@@ -16,6 +16,7 @@ from bskforge import load_scenario
 from codegen.eds_sources import CFS
 from sim import forge_scenario as fz
 from sim.eds_link import available, decode_nav_state
+from sim.scenario_events import load_config
 from sim.truth_checks import declared_sigmas
 
 pytestmark = [
@@ -128,3 +129,28 @@ def test_rename_cannot_redraw_the_receivers_luck(tmp_path: Path) -> None:
         "receiver luck depends on the vehicle/sensor NAME - reseeded by a rename"
     )
     assert np.array_equal(fix_one.v_bn_n, fix_two.v_bn_n)
+
+
+def test_every_checked_in_receiver_draws_its_own_noise() -> None:
+    """No two receivers in one scenario share a seed, so a pair's relative fix carries an error."""
+    pairs = 0
+    for path in sorted(SCENARIOS.glob("*.toml")):
+        craft = load_config(path)[0].spacecraft
+        seeds = [s.rng_seed for sc in craft for s in sc.sensors if s.type == "gpsReceiver"]
+        pairs += len(seeds) > 1
+        assert len(set(seeds)) == len(seeds), f"{path.name}: receivers share a seed in {seeds}"
+    assert pairs, "no scenario carries two receivers - this test would pass vacuously"
+
+
+def test_two_receivers_give_a_relative_fix_with_an_error(tmp_path: Path) -> None:
+    """Receivers with different seeds disagree about where the pair is relative to each other."""
+    seeded = _receiver_toml("alpha"), _receiver_toml("bravo") + "rng_seed = 2\n"
+    errors = []
+    for body in seeded:
+        world = fz.ForgeScenario(_write(tmp_path, "rx.toml", body))
+        world.run_to(3.0)
+        fix = decode_nav_state(_fix(world.body.nav_state_bytes(world.body.sim_time_s, 0)))
+        errors.append(np.asarray(fix.r_bn_n) - np.asarray(world.body.truth().r_bn_n))
+        world.close()
+    relative = float(np.linalg.norm(errors[1] - errors[0]))
+    assert relative >= 1.0, f"expected a relative error of metres, saw {relative:.3f} m"

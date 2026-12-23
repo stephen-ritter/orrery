@@ -235,6 +235,8 @@ white_noise = 1.0e-4
 [[spacecraft.sensors]]
 type = "gpsReceiver"
 name = "gnss"
+# Its own noise, so the pair's relative navigation carries an error.
+rng_seed = 2
 
 [spacecraft.logging.state]
 sample_time = 1.0

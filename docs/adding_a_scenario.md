@@ -73,6 +73,9 @@ registry row names them; a `[[camera]]` block with `parent = "<vehicle>"` brings
 the camera app). Apps it does not need are not compiled into its firmware
 ([what the scenario decides](what_the_scenario_rules.md)).
 
+Give each GNSS receiver in a scenario its own `rng_seed`. Receivers with the same seed,
+the default, have the same error at every moment, which makes relative navigation exact.
+
 Removing a mount removes its app from that spacecraft's startup table, its
 firmware and its COSMOS dictionary. Limits:
 
