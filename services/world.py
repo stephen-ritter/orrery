@@ -60,6 +60,15 @@ from sim.predict import (
 from sim.run_control import EVENTS_FILE, send_command
 from sim.samples import SAMPLES_FILE, last_sample, link_delays
 from sim.scenario_events import load_document
+from sim.spread import (
+    INSIDE_SIGMAS,
+    MAX_COPIES,
+    MIN_COPIES,
+    PROGRESS_FILE,
+    SPREAD_DIR,
+    SPREAD_FILE,
+    place,
+)
 from sim.track import ACCESS_FILE, HEADER_FILE, ROWS_FILE
 
 log = logging.getLogger("orrery.world")
@@ -166,6 +175,8 @@ class Run:
         self.env: dict[str, str] = {}
         # Each prediction's process, by prediction id.
         self.forecasts: dict[str, Process] = {}
+        # Each spread's process, by the id of the prediction it is about.
+        self.spreads: dict[str, Process] = {}
 
     @property
     def scenario(self) -> Path:
@@ -379,7 +390,7 @@ class World:
     def _remove(self, run_id: str) -> None:
         run = self.runs.pop(run_id, None)
         if run is not None:
-            stop_all([*run.truth.values(), *run.forecasts.values()], 5)
+            stop_all([*run.truth.values(), *run.forecasts.values(), *run.spreads.values()], 5)
             shutil.rmtree(run.root, ignore_errors=True)
 
     def _prune(self) -> None:
@@ -562,6 +573,7 @@ class World:
             "start": plan.get("start", "truth"),
             "plan": plan.get("maneuvers") or [],
             "flight": flown,
+            "spread": _spread(run, ident),
             "snapshot": snapshot,
             "summary": json.loads(summary.read_text(encoding="utf-8")) if state == "done" else None,
             "error": _last_lines(out / "predict.log") if state == "failed" else None,
@@ -584,12 +596,79 @@ class World:
             for name in doomed:
                 if _flying(run.predictions / name) and run.world is not None and run.world.running:
                     self.control(run_id, {"kind": "withdraw", "plan": name})
-                proc = run.forecasts.pop(name, None)
-                if proc is not None and proc.running:
-                    proc.stop(5)
+                for proc in (run.forecasts.pop(name, None), run.spreads.pop(name, None)):
+                    if proc is not None and proc.running:
+                        proc.stop(5)
                 shutil.rmtree(run.predictions / name, ignore_errors=True)
         log.info("world: deleted predictions %s of %s", ", ".join(doomed), run.stem)
         return doomed
+
+    def spread(self, run_id: str, ident: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Start flying many copies of a finished prediction (``sim/spread.py``), one at a time.
+
+        A finished or failed spread of the same prediction is replaced.
+        """
+        run = self.get(run_id)
+        out = run.predictions / ident
+        if not PREDICTION_ID.match(ident) or not (out / STATE_FILE).is_file():
+            raise HttpError(HTTPStatus.NOT_FOUND, f"no prediction {ident}")
+        copies, seed = body.get("copies", 100), body.get("seed", 0)
+        if type(copies) is not int or not MIN_COPIES <= copies <= MAX_COPIES:
+            raise HttpError(HTTPStatus.BAD_REQUEST, f"copies is {MIN_COPIES} to {MAX_COPIES}")
+        if type(seed) is not int or seed < 0:
+            raise HttpError(HTTPStatus.BAD_REQUEST, "seed is a whole number, 0 or more")
+        with self.lock:
+            entry = self._forecast(run, ident)
+            if entry["state"] != "done":
+                raise HttpError(HTTPStatus.BAD_REQUEST, f"{ident} is not a finished prediction")
+            if entry["start"] != "estimate":
+                raise HttpError(
+                    HTTPStatus.BAD_REQUEST,
+                    f"{ident} started from the truth; a spread is about what the ground knows",
+                )
+            if any(p.running for p in run.spreads.values()):
+                raise HttpError(HTTPStatus.CONFLICT, "a spread of this run is running")
+            shutil.rmtree(out / SPREAD_DIR, ignore_errors=True)
+            (out / SPREAD_DIR).mkdir()
+            (out / SPREAD_DIR / PROGRESS_FILE).write_text(
+                json.dumps({"done": 0, "copies": copies}) + "\n", encoding="utf-8"
+            )
+            proc = Process(
+                f"spread-{ident}",
+                [
+                    sys.executable,
+                    "-m",
+                    "sim.spread",
+                    "--scenario",
+                    str(run.scenario),
+                    "--dir",
+                    str(out),
+                    "--copies",
+                    str(copies),
+                    "--seed",
+                    str(seed),
+                ],
+                cwd=Path.cwd(),
+                env=run.env,
+                log_path=out / SPREAD_DIR / "spread.log",
+            )
+            proc.start()
+            run.spreads[ident] = proc
+        log.info("world: spread of %s of %s, %s copies", ident, run.stem, copies)
+        return self._forecast(run, ident)
+
+    def drop_spread(self, run_id: str, ident: str) -> dict[str, Any]:
+        """Delete a prediction's spread, stopping it if it is being flown."""
+        run = self.get(run_id)
+        out = run.predictions / ident / SPREAD_DIR
+        if not PREDICTION_ID.match(ident) or not out.is_dir():
+            raise HttpError(HTTPStatus.NOT_FOUND, f"{ident} has no spread")
+        with self.lock:
+            proc = run.spreads.pop(ident, None)
+            if proc is not None and proc.running:
+                proc.stop(5)
+            shutil.rmtree(out, ignore_errors=True)
+        return self._forecast(run, ident)
 
     def fly(self, run_id: str, ident: str) -> dict[str, Any]:
         """Schedule a finished plan's burns on the flying run, as FCS burn commands."""
@@ -650,14 +729,27 @@ class World:
         return self._forecast(run, ident)
 
     def deviation(self, run_id: str, ident: str) -> dict[str, Any] | None:
-        """How far the live run is from a finished prediction at the live run's newest row."""
+        """How far the live run is from a finished prediction at the live run's newest row.
+
+        With a finished spread, each spacecraft also gets its place in it: ``sigmas`` and
+        whether that is ``inside`` where 99% of the copies are.
+        """
         run = self.get(run_id)
         planned = run.predictions / ident / TRACK_DIR
         if not PREDICTION_ID.match(ident) or not (planned / HEADER_FILE).is_file():
             raise HttpError(HTTPStatus.NOT_FOUND, f"no finished prediction {ident}")
         if not (run.track / HEADER_FILE).is_file():
             return None
-        return deviation(planned, run.track)
+        off = deviation(planned, run.track)
+        spread = run.predictions / ident / SPREAD_DIR / SPREAD_FILE
+        if off is None or not spread.is_file():
+            return off
+        scatter = json.loads(spread.read_text(encoding="utf-8"))
+        for craft in off["spacecraft"]:
+            sigmas = place(scatter, craft["spacecraft"], off["t"], craft["ric_m"])
+            craft["sigmas"] = sigmas
+            craft["inside"] = None if sigmas is None else sigmas <= INSIDE_SIGMAS
+        return off
 
     def prediction_track(self, run_id: str, ident: str) -> Path:
         """A prediction's track directory."""
@@ -700,6 +792,29 @@ def _fired(run: Run, ident: str, offset: float) -> list[dict[str, Any]]:
             }
         )
     return fired
+
+
+def _spread(run: Run, ident: str) -> dict[str, Any] | None:
+    """A prediction's spread for the listing: its progress, then what it found."""
+    out = run.predictions / ident / SPREAD_DIR
+    if not (out / PROGRESS_FILE).is_file():
+        return None
+    progress = json.loads((out / PROGRESS_FILE).read_text(encoding="utf-8"))
+    proc = run.spreads.get(ident)
+    found, error = None, None
+    if proc is not None and proc.running:
+        state = "running"
+    elif (out / SPREAD_FILE).is_file():
+        state = "done"
+        found = json.loads((out / SPREAD_FILE).read_text(encoding="utf-8"))
+        # The scatter over time stays with the world, which places the live run in it.
+        del found["t"]
+        for craft in found["spacecraft"]:
+            del craft["mean_ric_m"], craft["cov_ric_m2"]
+    else:
+        state = "failed"
+        error = _last_lines(out / "spread.log")
+    return {"state": state, **progress, "found": found, "error": error}
 
 
 def _flying(directory: Path) -> bool:
@@ -862,6 +977,14 @@ def build_server(world: World) -> Server:
     def delete_prediction(request: Request) -> Reply:
         deleted = world.delete_prediction(request.params["run"], request.params["id"])
         return Reply(json={"deleted": deleted})
+
+    @server.route("POST", f"{base}/predictions/(?P<id>[a-z0-9_-]+)/spread")
+    def spread(request: Request) -> Reply:
+        return Reply(json=world.spread(request.params["run"], request.params["id"], request.json()))
+
+    @server.route("DELETE", f"{base}/predictions/(?P<id>[a-z0-9_-]+)/spread")
+    def drop_spread(request: Request) -> Reply:
+        return Reply(json=world.drop_spread(request.params["run"], request.params["id"]))
 
     @server.route("POST", f"{base}/predictions/(?P<id>[a-z0-9_-]+)/fly")
     def fly(request: Request) -> Reply:

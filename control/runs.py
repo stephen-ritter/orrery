@@ -315,6 +315,12 @@ class Backend(Protocol):
         """Delete a prediction and the plans based on it; return their ids."""
         ...
 
+    async def spread(
+        self, ctx: RunContext, ident: str, body: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Start a prediction's spread, or delete it when ``body`` is None; return its entry."""
+        ...
+
     async def fly_plan(self, ctx: RunContext, ident: str) -> dict[str, Any]:
         """Schedule a finished plan's burns on the flying world; return its entry."""
         ...
@@ -697,6 +703,15 @@ class RunManager:
             raise RunNotFlying(f"run {run_id} is {record.status}, not flying")
         return ctx
 
+    async def spread(self, run_id: str, ident: str, copies: int, seed: int) -> dict[str, Any]:
+        """Start flying many copies of a finished prediction (``sim/spread.py``)."""
+        body = {"copies": copies, "seed": seed}
+        return await self.backend.spread(self._flying(run_id), ident, body)
+
+    async def drop_spread(self, run_id: str, ident: str) -> dict[str, Any]:
+        """Delete a prediction's spread, stopping it if it is being flown."""
+        return await self.backend.spread(self._flying(run_id), ident, None)
+
     async def fly_plan(self, run_id: str, ident: str) -> dict[str, Any]:
         """Schedule a finished plan's burns on the flying run as FCS burn commands."""
         return await self.backend.fly_plan(self._flying(run_id), ident)
@@ -729,7 +744,12 @@ class RunManager:
             entries = await self.backend.predictions(ctx)
             if entries:
                 return entries
-        return read_entries(self.run_dir(run_id))
+        kept = read_entries(self.run_dir(run_id))
+        for entry in kept:
+            spread = entry.get("spread")
+            if spread and spread["state"] == "running":
+                spread.update(state="failed", error="the run ended before its copies did")
+        return kept
 
     async def timeline(self, run_id: str) -> dict[str, Any]:
         """Return a run's applied commands with their ticks, and its scenario's scheduled events."""

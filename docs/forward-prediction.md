@@ -108,6 +108,56 @@ A plan starts from an earlier prediction's snapshot (`from`), so every plan of o
 is flown from the same state even while the run flies on. Its **base** is the coast
 prediction that took that snapshot, and a plan of a plan has the same base.
 
+## The spread
+
+One copy shows where a plan leads if the ground is right. The **spread**
+([`sim/spread.py`](../sim/spread.py)) shows how far the live run may miss: it flies 10 to
+500 copies (100 by default), each one way the truth may be. A copy draws, about what the
+ground knows and never about the simulation's truth:
+
+| Error | Drawn from |
+| --- | --- |
+| position and velocity | `[ground_model.state]`, else the GNSS receiver's error model |
+| attitude at each burn | the star tracker's error |
+| mass, thrust, specific impulse | `[ground_model]`, about the ground's own numbers |
+
+Each copy then flies the plan's burns as the ground would order them, sized by the ground's
+mass and thrust, so a vehicle that is lighter than believed gets more Δv than was planned.
+A coast has a spread too, from the state alone. A prediction started from the truth has
+none, and neither has a scenario that gives the ground no error.
+
+A GNSS receiver's error here is a random walk held within 3 times its `pos_sigma_m` and
+`vel_sigma_m_s`. Its standard deviation is about twice them, and the copies draw from that
+distribution. Receivers with the same `rng_seed`, the default, share one error on the live
+run, while the copies draw each receiver's alone; give receivers their own seeds where
+relative navigation matters.
+
+The spread does not vary what the ground has no numbers for: attitude control during a
+burn, the simulator's pulse rounding, and injected faults.
+
+It reports, as the 5th percentile, median and 95th percentile of the copies:
+
+- each pair's closest approach, and its **miss**: how far the pair's relative position is
+  from the prediction's at the prediction's closest approach;
+- how far each spacecraft ends from where the prediction puts it;
+- the Δv each burn delivers, and how many copies cut it short;
+- for each `[[keep_out]]` zone, how many copies enter it:
+
+```toml
+[[keep_out]]
+around = "deputy"
+radius_m = 1000.0
+```
+
+The copies' draws depend only on the seed, so the same seed gives the same spread. They fly
+in worker processes at low priority, so the live run keeps its pace: half the processors, at
+most 4, or `ORRERY_SPREAD_WORKERS`. A run flies one spread at a time, beside its predictions,
+and a spread can be cancelled.
+
+Once a plan with a spread flies on the run, the panel also says whether the live run is
+**inside** it: where 99% of the copies are at that moment. A run outside has something acting
+on it that the ground's numbers do not explain.
+
 ## Flying a plan on the run
 
 A finished plan can be flown on the run it was made from. Each maneuver becomes a
@@ -166,7 +216,9 @@ Whoever conducts the run (the `instructor` role) can, while it flies:
 4. with a finished plan shown, press **Fly on the live run**; the panel lists each burn
    as it is sent or refused, the live run's offset from the plan, and **Withdraw burns
    not yet fired**;
-5. delete a prediction; deleting a coast deletes the plans flown from its snapshot.
+5. with a prediction from what the ground knows shown, choose how many copies and press
+   **Fly the spread**; it can be cancelled while it runs;
+6. delete a prediction; deleting a coast deletes the plans flown from its snapshot.
 
 The shown prediction is drawn dashed on the globe (Earth-fixed and inertial frames) and in
 RIC 3D about the selected spacecraft. A plan lists its maneuvers as flown and sets its
@@ -183,9 +235,11 @@ Through control's API:
 | `POST` | `/api/runs/{run}/predictions` | instructor | `{"horizon_s": 5400, "sample_s": 1, "start": "truth"}` for a coast (without `start`: the estimate where the scenario gives one, else the truth), `{"horizon_s": 5400, "from": "p1", "maneuvers": [...]}` for a plan; 400 for a plan the window cannot fly, 409 while one runs |
 | `GET` | `/api/runs/{run}/predictions` | observer | every prediction with its state, base, start, plan, flight and summary |
 | `DELETE` | `/api/runs/{run}/predictions/{id}` | instructor | the prediction and the plans from its snapshot; their ids |
+| `POST` | `/api/runs/{run}/predictions/{id}/spread` | instructor | `{"copies": 100, "seed": 0}`: fly a finished prediction's spread, replacing an earlier one; its progress and findings are the prediction's `spread`; 409 while one runs |
+| `DELETE` | `/api/runs/{run}/predictions/{id}/spread` | instructor | cancel a spread being flown, or delete a finished one |
 | `POST` | `/api/runs/{run}/predictions/{id}/fly` | instructor | schedule a finished plan's burns on the run; 409 while another flies |
 | `DELETE` | `/api/runs/{run}/predictions/{id}/fly` | instructor | drop a flying plan's burns not yet due |
-| `GET` | `/api/runs/{run}/predictions/{id}/deviation` | observer | the live run less the prediction now, or null outside its window |
+| `GET` | `/api/runs/{run}/predictions/{id}/deviation` | observer | the live run less the prediction now, or null outside its window; with a spread, each spacecraft's `sigmas` in it and whether it is `inside` |
 | `GET` | `/api/predictions/{run}.{id}/track[/rows,/access,/path]` | observer | as a run's track |
 
 A run has one prediction flying at a time, a horizon is at most seven days, and a plan
@@ -196,4 +250,8 @@ From a snapshot file:
     uv run python -m sim.predict --scenario S.toml --state state.json --horizon 5400 --out DIR \
         [--plan plan.json] [--start estimate]
 
-where `plan.json` is `{"maneuvers": [...], "base": "p1"}`.
+where `plan.json` is `{"maneuvers": [...], "base": "p1"}`, and then its spread:
+
+    uv run python -m sim.spread --scenario S.toml --dir DIR --copies 100 [--seed 0] [--workers 4]
+
+`DIR` holds the `state.json` the prediction started from.

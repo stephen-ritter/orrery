@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { FlownManeuver, PredictionSummary } from '@/api/types'
-import { compare, flownLine, knowledgeLine, outlook, parseRunTime, when } from '../prediction'
+import type { FlownManeuver, PredictionSummary, SpreadFound } from '@/api/types'
+import { compare, flownLine, keptOut, knowledgeLine, metres, outlook, parseRunTime, scattered, when } from '../prediction'
 
 const summary: PredictionSummary = {
   from: { tick: 100, t: 100 },
@@ -80,5 +80,48 @@ describe('what the ground knows', () => {
   it('names each source, and only the numbers that differ from the true ones', () => {
     const known = { orbit: 'gnss', attitude: 'star tracker', rate: 'gyro', mass: 1, thrust: 0.97, isp: 1.012 }
     expect(knowledgeLine(known)).toBe('orbit GNSS, attitude star tracker, rate gyro, thrust -3.0%, Isp +1.2%')
+  })
+})
+
+describe('a spread', () => {
+  const share = (p50: number) => ({ p05: p50 / 2, p50, p95: p50 * 2 })
+  const found: SpreadFound = {
+    copies: 100,
+    seed: 0,
+    wall_s: 60,
+    spacecraft: [{ spacecraft: 'chief', end_miss_m: share(6000) }],
+    pairs: [
+      {
+        a: 'chief',
+        b: 'deputy',
+        t: 900,
+        range_m: 150,
+        closest_m: { ...share(150), min: 60 },
+        closest_t: share(900),
+        miss_m: share(20),
+        miss_ric_m: [],
+      },
+    ],
+    keep_out: [{ around: 'deputy', radius_m: 100, spacecraft: 'chief', entered: 3 }],
+    maneuvers: [{ spacecraft: 'chief', t: 600, delivered_mps: share(0.4), cut: 0 }],
+  }
+
+  it('gives each distance and burn the range its copies are in', () => {
+    expect(scattered(found)).toEqual([
+      { what: 'closest chief – deputy', low: '75.0 m', mid: '150 m', high: '300 m' },
+      { what: 'miss at T+15:00', low: '10.0 m', mid: '20.0 m', high: '40.0 m' },
+      { what: 'chief off at the end', low: '3000 m', mid: '6000 m', high: '12.00 km' },
+      { what: 'burn 1 chief', low: '0.200 m/s', mid: '0.400 m/s', high: '0.800 m/s' },
+    ])
+  })
+
+  it('counts the copies that enter a keep-out zone', () => {
+    expect(keptOut(found)).toEqual([
+      { line: 'chief comes within 100 m of deputy in 3 of 100 copies', entered: true },
+    ])
+  })
+
+  it('writes centimetres near and kilometres far', () => {
+    expect([metres(0.0512), metres(-12.34), metres(12_345)]).toEqual(['0.051 m', '-12.3 m', '12.35 km'])
   })
 })

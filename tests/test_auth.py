@@ -203,6 +203,8 @@ CONTROL = {
     ("GET", "/api/runs/{run_id}/predictions"): OBS,
     ("GET", "/api/runs/{run_id}/predictions/{prediction_id}/deviation"): OBS,
     ("DELETE", "/api/runs/{run_id}/predictions/{prediction_id}"): INS,
+    ("POST", "/api/runs/{run_id}/predictions/{prediction_id}/spread"): INS,
+    ("DELETE", "/api/runs/{run_id}/predictions/{prediction_id}/spread"): INS,
     ("POST", "/api/runs/{run_id}/predictions/{prediction_id}/fly"): INS,
     ("DELETE", "/api/runs/{run_id}/predictions/{prediction_id}/fly"): INS,
     ("GET", "/api/predictions/{key}/track"): OBS,

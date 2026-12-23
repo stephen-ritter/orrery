@@ -299,6 +299,12 @@ export const api = {
     plan?: { from: string; maneuvers: Maneuver[] },
     start?: PredictionStart,
   ) => request<Prediction>('POST', `/api/runs/${enc(id)}/predictions`, { horizon_s, ...plan, ...(start ? { start } : {}) }),
+  /** Fly `copies` copies of a finished prediction with what the ground may have wrong. */
+  spreadPrediction: (id: string, predictionId: string, copies: number) =>
+    request<Prediction>('POST', `/api/runs/${enc(id)}/predictions/${enc(predictionId)}/spread`, { copies }),
+  /** Delete a prediction's spread, stopping it if it is being flown. */
+  dropSpread: (id: string, predictionId: string) =>
+    request<Prediction>('DELETE', `/api/runs/${enc(id)}/predictions/${enc(predictionId)}/spread`),
   /** Schedule a finished plan's burns on the live run as FCS commands. */
   flyPlan: (id: string, predictionId: string) =>
     request<Prediction>('POST', `/api/runs/${enc(id)}/predictions/${enc(predictionId)}/fly`),

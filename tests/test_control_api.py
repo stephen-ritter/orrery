@@ -143,6 +143,15 @@ class FakeBackend:
         """Delete a kept prediction and the plans based on it."""
         return delete_kept(ctx.run_dir, ident)
 
+    async def spread(
+        self, ctx: RunContext, ident: str, body: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Mark a kept prediction's spread as running, or drop it."""
+        entry = next(e for e in read_entries(ctx.run_dir) if e["id"] == ident)
+        entry["spread"] = {"state": "running", "done": 0, **body} if body else None
+        write_entry(ctx.run_dir, entry)
+        return entry
+
     async def fly_plan(self, ctx: RunContext, ident: str) -> dict[str, Any]:
         """Mark a kept plan as flying."""
         entry = next(e for e in read_entries(ctx.run_dir) if e["id"] == ident)
@@ -493,6 +502,25 @@ def test_an_instructor_flies_a_plan_and_withdraws_it(tmp_path: Path) -> None:
         _wait_status(client, run_id, {"stopped"})
         late = client.post(f"{url}/p1/fly")
         assert late.status_code == 409, f"a stopped run flew a plan: {late.text}"
+
+
+def test_a_spread_runs_beside_the_run_and_ends_with_it(tmp_path: Path) -> None:
+    """A spread starts and drops while the run flies; one cut by the run's end reads failed."""
+    with _app(tmp_path, FakeBackend(hold=True)) as client:
+        run_id = client.post("/api/runs", json=_body()).json()["id"]
+        _wait_status(client, run_id, {"flying"})
+        url = f"/api/runs/{run_id}/predictions"
+        client.post(url, json={"horizon_s": 600})
+        few = client.post(f"{url}/p1/spread", json={"copies": 1})
+        assert few.status_code == 422, f"one copy was accepted: {few.text}"
+        made = client.post(f"{url}/p1/spread", json={"copies": 50, "seed": 4}).json()["spread"]
+        assert made == {"state": "running", "done": 0, "copies": 50, "seed": 4}, made
+        assert client.delete(f"{url}/p1/spread").json()["spread"] is None
+        client.post(f"{url}/p1/spread", json={})
+        client.post(f"/api/runs/{run_id}/stop")
+        _wait_status(client, run_id, {"stopped"})
+        kept = client.get(url).json()["predictions"][0]["spread"]
+        assert kept["state"] == "failed" and "the run ended" in kept["error"], kept
 
 
 def test_a_flying_world_blocks_a_launch(tmp_path: Path) -> None:

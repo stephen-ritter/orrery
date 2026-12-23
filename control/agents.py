@@ -306,6 +306,18 @@ class World:
         reply = await _call(self.client, "DELETE", f"{self.base}/predictions/{ident}", timeout=30)
         return [str(i) for i in reply.get("deleted", [])] if isinstance(reply, dict) else []
 
+    async def spread(self, ident: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Start flying many copies of a finished prediction (``sim/spread.py``)."""
+        return await _call(
+            self.client, "POST", f"{self.base}/predictions/{ident}/spread", json=body, timeout=30
+        )
+
+    async def drop_spread(self, ident: str) -> dict[str, Any]:
+        """Delete a prediction's spread, stopping it if it is being flown."""
+        return await _call(
+            self.client, "DELETE", f"{self.base}/predictions/{ident}/spread", timeout=30
+        )
+
     async def fly(self, ident: str) -> dict[str, Any]:
         """Schedule a finished plan's burns on the flying run."""
         return await _call(self.client, "POST", f"{self.base}/predictions/{ident}/fly", timeout=45)

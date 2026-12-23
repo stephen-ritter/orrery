@@ -69,6 +69,7 @@ from sim.maneuvers import MAX_MANEUVERS
 from sim.pack_devices import TRACE_FILE as DEVICE_TRACE_FILE
 from sim.playback import recorded, summary
 from sim.predict import MAX_HORIZON_S
+from sim.spread import MAX_COPIES, MIN_COPIES
 
 _FLIGHT = FLIGHT_NAME
 STEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -173,6 +174,13 @@ class PredictBody(BaseModel):
     from_: str | None = Field(None, alias="from", pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
     maneuvers: list[ManeuverBody] = Field(default_factory=list, max_length=MAX_MANEUVERS)
     start: Literal["truth", "estimate"] | None = None
+
+
+class SpreadBody(BaseModel):
+    """Fly ``copies`` copies of a prediction, their errors drawn from ``seed``."""
+
+    copies: int = Field(100, ge=MIN_COPIES, le=MAX_COPIES)
+    seed: int = Field(0, ge=0)
 
 
 class PaceBody(BaseModel):
@@ -648,6 +656,16 @@ def create_app(
             maneuvers=[m.model_dump() for m in body.maneuvers],
             start=body.start,
         )
+
+    @app.post("/api/runs/{run_id}/predictions/{prediction_id}/spread", dependencies=[INSTRUCTOR])
+    async def spread_prediction(
+        run_id: str, prediction_id: str, body: SpreadBody
+    ) -> dict[str, Any]:
+        return await runs.spread(run_id, prediction_id, body.copies, body.seed)
+
+    @app.delete("/api/runs/{run_id}/predictions/{prediction_id}/spread", dependencies=[INSTRUCTOR])
+    async def drop_spread(run_id: str, prediction_id: str) -> dict[str, Any]:
+        return await runs.drop_spread(run_id, prediction_id)
 
     @app.post("/api/runs/{run_id}/predictions/{prediction_id}/fly", dependencies=[INSTRUCTOR])
     async def fly_plan(run_id: str, prediction_id: str) -> dict[str, Any]:

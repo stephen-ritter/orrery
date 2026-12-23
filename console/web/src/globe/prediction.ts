@@ -1,5 +1,5 @@
 // What a forward prediction says comes next, as lines for the Visualize panel.
-import type { FlownManeuver, GroundKnowledge, PredictionSummary } from '@/api/types'
+import type { FlownManeuver, GroundKnowledge, PredictionSummary, Share, SpreadFound } from '@/api/types'
 import { formatElapsed } from './time'
 
 /** One line of a prediction's outlook: what happens, to whom, and when in run time. */
@@ -95,6 +95,47 @@ export function compare(plan: PredictionSummary, coast: PredictionSummary): Comp
   rows.push({ what: 'Δv delivered', plan: `${dv.toFixed(3)} m/s`, coast: '0 m/s' })
   if (fuel > 0) rows.push({ what: 'fuel used', plan: `${fuel.toFixed(3)} kg`, coast: '0 kg' })
   return rows
+}
+
+/** Metres to the precision a close approach needs, or kilometres past 10 km. */
+export function metres(m: number): string {
+  const size = Math.abs(m)
+  if (size >= 10_000) return `${(m / 1000).toFixed(2)} km`
+  return `${m.toFixed(size < 1 ? 3 : size < 100 ? 1 : 0)} m`
+}
+
+/** One quantity of a spread: the range 90% of the copies are in, about their median. */
+export interface Scattered {
+  what: string
+  low: string
+  mid: string
+  high: string
+}
+
+/** A spread's distances and burns as rows. */
+export function scattered(found: SpreadFound): Scattered[] {
+  const row = (what: string, share: Share, unit: (v: number) => string): Scattered => ({
+    what,
+    low: unit(share.p05),
+    mid: unit(share.p50),
+    high: unit(share.p95),
+  })
+  return [
+    ...found.pairs.flatMap((p) => [
+      row(`closest ${p.a} – ${p.b}`, p.closest_m, metres),
+      row(`miss at ${formatElapsed(p.t)}`, p.miss_m, metres),
+    ]),
+    ...found.spacecraft.map((c) => row(`${c.spacecraft} off at the end`, c.end_miss_m, metres)),
+    ...found.maneuvers.map((m, i) => row(`burn ${i + 1} ${m.spacecraft}`, m.delivered_mps, (v) => `${v.toFixed(3)} m/s`)),
+  ]
+}
+
+/** What a spread says of each keep-out zone. */
+export function keptOut(found: SpreadFound): { line: string; entered: boolean }[] {
+  return found.keep_out.map((k) => ({
+    line: `${k.spacecraft} comes within ${metres(k.radius_m)} of ${k.around} in ${k.entered} of ${found.copies} copies`,
+    entered: k.entered > 0,
+  }))
 }
 
 /** One spacecraft's state sources, and the ground's numbers that differ from the true ones. */
