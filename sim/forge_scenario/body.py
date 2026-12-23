@@ -245,6 +245,12 @@ class ForgeBody(
             fuel_ticks_throttled=float(fuel["throttled"]),
         )
 
+    def rate_reading(self) -> np.ndarray | None:
+        """Return the gyro's body rate [rad/s] before faults, or None without an IMU."""
+        if self._imu_sub is None:
+            return None
+        return np.asarray(self._imu_sub().AngVelPlatform, dtype=float).reshape(3)
+
     def state(self) -> tuple[list[float], list[float], list[float]]:
         """Return the inertial position, velocity and MRP attitude, with no side effects."""
         payload = self._state_sub()

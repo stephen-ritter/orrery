@@ -18,8 +18,8 @@ export const METHODS: { value: ManeuverMethod; label: string }[] = [
   { value: 'point', label: 'Point, then burn' },
 ]
 export const STARTS: { value: PredictionStart; label: string }[] = [
-  { value: 'truth', label: 'From truth' },
-  { value: 'estimate', label: 'From GNSS fix' },
+  { value: 'estimate', label: 'What the ground knows' },
+  { value: 'truth', label: 'Truth, for analysis' },
 ]
 export const FRAMES = [
   { value: 'ric', label: 'RIC' },
@@ -49,7 +49,7 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
   /** Whether the views show the shown prediction in place of the live run. */
   const stepping = ref(false)
   const horizon = ref(HORIZONS[0].value)
-  const start = ref<PredictionStart>('truth')
+  const start = ref<PredictionStart>('estimate')
   const busy = ref(false)
   const error = ref<string | null>(null)
   /** The plan being written, and the prediction whose snapshot it starts from. */
@@ -200,9 +200,12 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     }
   }
 
-  /** Snapshot the run now and coast a copy `horizon` ahead. */
+  /**
+   * Snapshot the run now and coast a copy `horizon` ahead. The world starts it from the estimate
+   * unless told otherwise, and from the truth in a scenario that gives the ground none.
+   */
   function predictNow(): void {
-    void launch((id) => api.predict(id, horizon.value, undefined, start.value))
+    void launch((id) => api.predict(id, horizon.value, undefined, start.value === 'truth' ? 'truth' : undefined))
   }
 
   /** The plans that go when the shown prediction is deleted. */

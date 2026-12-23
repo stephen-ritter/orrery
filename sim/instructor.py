@@ -254,7 +254,10 @@ class Instructor:
         return {**sent, "mode_id": mode.id, "values": values}
 
     def _burn(self, command: dict[str, Any]) -> dict[str, Any]:
-        """Arm propulsion and command a burn that gives ``dv_N`` at the vehicle's attitude now."""
+        """Arm propulsion and command a burn that gives ``dv_N`` at the vehicle's attitude now.
+
+        ``mass_kg`` and ``thrust_scale`` are the ground's numbers, which size its duration.
+        """
         vehicle = command.get("vehicle")
         if vehicle not in self.index:
             raise Refused(f"no spacecraft {vehicle!r}; this scenario has {', '.join(self.index)}")
@@ -265,7 +268,10 @@ class Instructor:
         longest = float(command.get("max_duration_s", math.inf))
         try:
             force, duration, axis = self.bodies[self.index[vehicle]].burn_order(
-                np.asarray(dv, dtype=float), cap
+                np.asarray(dv, dtype=float),
+                cap,
+                command.get("mass_kg"),
+                float(command.get("thrust_scale", 1.0)),
             )
         except ForgeError as exc:
             raise Refused(str(exc)) from exc

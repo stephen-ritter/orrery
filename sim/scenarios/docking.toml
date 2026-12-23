@@ -12,8 +12,8 @@
 #
 #   uv run python -m control run docking   (the render service starts scryer)
 
-# [[events]], [[objectives]], [[telemetry]] and [[commands]] belong to orrery; bskforge skips them.
-external_sections = ["events", "objectives", "telemetry", "commands"]
+# These sections belong to orrery; bskforge skips them.
+external_sections = ["events", "objectives", "telemetry", "commands", "ground_model"]
 
 [simulation]
 name = "docking: approach, capture, undock and re-dock"
@@ -173,6 +173,19 @@ distance_m = 0.05
 angle_deg = 2.0
 speed_mps = 0.05
 rate_degps = 0.5
+
+# --- what the ground knows ------------------------------------------------------
+# Neither vehicle carries a GNSS receiver: a prediction starts from the station's orbit and
+# the chaser's state relative to it, with these 1-sigma errors per axis.
+
+[ground_model.state.station]
+position_m = 10.0
+velocity_mps = 0.01
+
+[ground_model.state.chaser]
+relative_to = "station"
+position_m = 0.05
+velocity_mps = 0.001
 
 # --- cameras --------------------------------------------------------------------
 # Each sits 0.6 m above its port face, body +z up in the image.

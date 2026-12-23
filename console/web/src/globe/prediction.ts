@@ -1,5 +1,5 @@
 // What a forward prediction says comes next, as lines for the Visualize panel.
-import type { FlownManeuver, PredictionSummary } from '@/api/types'
+import type { FlownManeuver, GroundKnowledge, PredictionSummary } from '@/api/types'
 import { formatElapsed } from './time'
 
 /** One line of a prediction's outlook: what happens, to whom, and when in run time. */
@@ -95,4 +95,13 @@ export function compare(plan: PredictionSummary, coast: PredictionSummary): Comp
   rows.push({ what: 'Δv delivered', plan: `${dv.toFixed(3)} m/s`, coast: '0 m/s' })
   if (fuel > 0) rows.push({ what: 'fuel used', plan: `${fuel.toFixed(3)} kg`, coast: '0 kg' })
   return rows
+}
+
+/** One spacecraft's state sources, and the ground's numbers that differ from the true ones. */
+export function knowledgeLine(known: GroundKnowledge): string {
+  const orbit = known.orbit === 'gnss' ? 'GNSS' : known.orbit
+  const off = (['mass', 'thrust', 'isp'] as const)
+    .filter((k) => known[k] !== 1)
+    .map((k) => `${k === 'isp' ? 'Isp' : k} ${known[k] > 1 ? '+' : ''}${((known[k] - 1) * 100).toFixed(1)}%`)
+  return [`orbit ${orbit}`, `attitude ${known.attitude}`, `rate ${known.rate}`, ...off].join(', ')
 }

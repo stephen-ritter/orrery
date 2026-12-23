@@ -1,11 +1,12 @@
 """Forward prediction: a copy of a flying world, started from its state at a tick and run ahead.
 
 A snapshot (``state.json``) is every vehicle's truth at a tick boundary, taken by the world's
-``snapshot`` run-control command, with the fix of each vehicle's GNSS receiver. A copy starts
-from the truth or, with ``start = "estimate"``, from the fixes: what the ground knows. The
-copy is the run's scenario with its epoch moved to the snapshot and each vehicle starting
-from it. Only a plan (``plan.json``, ``sim/maneuvers.py``)
-commands the copy; without one it coasts: wheels keep their speed, thrusters stay off and the
+``snapshot`` run-control command, with what its GNSS receiver, star tracker and gyro read.
+A copy starts from the truth or, with ``start = "estimate"``, from what the ground knows:
+those readings and the scenario's ``[ground_model]`` (``sim/ground_model.py``). The copy is
+the run's scenario with its epoch moved to the snapshot and each vehicle starting from it.
+Only a plan (``plan.json``, ``sim/maneuvers.py``) commands the copy; without one it coasts:
+wheels keep their speed, thrusters stay off and the
 scenario's ``[[events]]`` do not fire. Cameras, the renderer interface and the
 flight-software link are not built.
 
@@ -27,13 +28,14 @@ import re
 import sys
 import time
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from sim.ground_model import Belief, GroundModel, GroundModelError, belief, section, state_error
 from sim.maneuvers import (
     BURN_TOLERANCE,
     MAX_BURN_S,
@@ -42,6 +44,7 @@ from sim.maneuvers import (
     along,
     inertial_dv,
     parse,
+    pushable,
     ric_basis,
     strongest_axis,
     turned_toward,
@@ -68,7 +71,7 @@ SUMMARY_FILE = "prediction.json"
 TRACK_DIR = "track"
 #: A prediction id: it names a directory, so it is a plain slug.
 PREDICTION_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-#: Where a copy's orbits start: the simulation's truth, or each receiver's fix.
+#: Where a copy starts: the simulation's truth, or what the ground knows.
 STARTS = ("truth", "estimate")
 #: The longest look ahead one prediction may take [s].
 MAX_HORIZON_S = 7 * 86400.0
@@ -100,6 +103,9 @@ class VehicleState:
     #: The GNSS receiver's position and velocity fix, in the frame of ``r_N`` and ``v_N``.
     fix_r_N: list[float] | None = None
     fix_v_N: list[float] | None = None
+    #: The star tracker's attitude and the gyro's rate.
+    fix_sigma_BN: list[float] | None = None
+    fix_omega_BN_B: list[float] | None = None
 
 
 @dataclass(frozen=True)
@@ -115,23 +121,61 @@ class Snapshot:
     t: float
     epoch: str | None
     vehicles: list[VehicleState]
+    #: The ``[[constraints]]`` joints that hold.
+    closed: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Return the snapshot as JSON-ready data."""
         return asdict(self)
 
-    def estimated(self) -> tuple[Snapshot, list[str]]:
-        """Return the snapshot with each fixed orbit in place of the truth, and whose they are."""
-        fixed = [v for v in self.vehicles if v.fix_r_N is not None and v.fix_v_N is not None]
-        if not fixed:
-            raise PredictError("no spacecraft of this scenario carries a GNSS receiver")
-        vehicles = [
-            replace(v, r_N=list(v.fix_r_N), v_N=list(v.fix_v_N))
-            if v.fix_r_N is not None and v.fix_v_N is not None
-            else v
-            for v in self.vehicles
-        ]
-        return replace(self, vehicles=vehicles), [v.name for v in fixed]
+    def estimable(self, model: GroundModel) -> bool:
+        """Whether the ground knows any vehicle's orbit: from a receiver, or as ``model`` states."""
+        return bool(model.state) or any(v.fix_r_N is not None for v in self.vehicles)
+
+    def estimated(self, model: GroundModel) -> tuple[Snapshot, dict[str, dict[str, str]]]:
+        """Return the snapshot as the ground knows it, and each vehicle's sources.
+
+        An orbit ``model`` states is the truth plus its error, else the receiver's fix; the
+        attitude and rate are the sensors' readings. What nothing reads stays the truth.
+        """
+        if not self.estimable(model):
+            raise PredictError(
+                "no spacecraft of this scenario carries a GNSS receiver, and it states no "
+                "[ground_model.state]"
+            )
+        truth = {v.name: v for v in self.vehicles}
+        known: dict[str, VehicleState] = {}
+        sources: dict[str, dict[str, str]] = {}
+        # A relative state adds to the estimate of the vehicle it is relative to.
+        for v in sorted(
+            self.vehicles,
+            key=lambda v: v.name in model.state and model.state[v.name].relative_to is not None,
+        ):
+            r, vel, orbit = v.r_N, v.v_N, "truth"
+            if v.name in model.state:
+                dr, dv = state_error(model, v.name, self.tick)
+                origin = model.state[v.name].relative_to
+                if origin is not None:
+                    dr = dr + np.subtract(known[origin].r_N, truth[origin].r_N)
+                    dv = dv + np.subtract(known[origin].v_N, truth[origin].v_N)
+                r, vel = (np.asarray(r) + dr).tolist(), (np.asarray(vel) + dv).tolist()
+                orbit = "stated" if origin is None else f"stated from {origin}"
+            elif v.fix_r_N is not None and v.fix_v_N is not None:
+                r, vel, orbit = list(v.fix_r_N), list(v.fix_v_N), "gnss"
+            sigma, omega = v.fix_sigma_BN, v.fix_omega_BN_B
+            known[v.name] = replace(
+                v,
+                r_N=r,
+                v_N=vel,
+                sigma_BN=v.sigma_BN if sigma is None else sigma,
+                omega_BN_B=v.omega_BN_B if omega is None else omega,
+            )
+            sources[v.name] = {
+                "orbit": orbit,
+                "attitude": "truth" if sigma is None else "star tracker",
+                "rate": "truth" if omega is None else "gyro",
+            }
+        return replace(self, vehicles=[known[v.name] for v in self.vehicles]), sources
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Snapshot:
@@ -142,6 +186,7 @@ class Snapshot:
             t=float(data["t"]),
             epoch=data.get("epoch"),
             vehicles=[VehicleState(**v) for v in data["vehicles"]],
+            closed=list(data.get("closed") or []),
         )
 
 
@@ -155,6 +200,7 @@ def capture(world: Any) -> Snapshot:  # noqa: ANN401 - ForgeScenario or ForgeFle
         truth = body.truth()
         speeds = body.wheel_speeds
         fix = body.gnss_fix()
+        sigma, omega = body.attitude_reading(), body.rate_reading()
         vehicles.append(
             VehicleState(
                 name=body.name,
@@ -166,6 +212,8 @@ def capture(world: Any) -> Snapshot:  # noqa: ANN401 - ForgeScenario or ForgeFle
                 fuel_kg=body.fuel_remaining_kg(),
                 fix_r_N=None if fix is None else (fix[0] - center_r).tolist(),
                 fix_v_N=None if fix is None else (fix[1] - center_v).tolist(),
+                fix_sigma_BN=None if sigma is None else sigma.tolist(),
+                fix_omega_BN_B=None if omega is None else omega.tolist(),
             )
         )
     elapsed = world.ctx.sim.TotalSim.CurrentNanos * 1e-9
@@ -175,6 +223,11 @@ def capture(world: Any) -> Snapshot:  # noqa: ANN401 - ForgeScenario or ForgeFle
         t=world.clock_offset_s + elapsed,
         epoch=world.config.world.epoch,
         vehicles=vehicles,
+        closed=[
+            joint.name
+            for joint in world.config.constraints or []
+            if world.ctx.modules_by_tag[f"{joint.name}_switch"].docked
+        ],
     )
 
 
@@ -281,6 +334,16 @@ def derive(document: dict[str, Any], snapshot: Snapshot, horizon_s: float) -> di
         if tank is not None and state.fuel_kg is not None:
             tank["fuel_mass"] = max(state.fuel_kg, 1e-9)
     return doc
+
+
+def _close_joints(doc: dict[str, Any], closed: Sequence[str]) -> None:
+    """Start the joints ``closed`` names closed: each places its child, whose own state goes."""
+    for joint in doc.get("constraints") or []:
+        joint["docked"] = joint["name"] in closed
+        if joint["docked"]:
+            child = next(c for c in doc["spacecraft"] if c["name"] == joint["child"])
+            child.pop("orbit", None)
+            child.get("attitude", {}).pop("initial", None)
 
 
 def _shadowed(r: np.ndarray, sun: np.ndarray, radius_m: float) -> tuple[np.ndarray, np.ndarray]:
@@ -489,6 +552,15 @@ class _Burner:
         self.command.write(payload, now_ns)
 
 
+def _believe(bundle: Any, numbers: Belief) -> None:  # noqa: ANN401 - bskforge bundle
+    """Give a vehicle the ground's mass, thrust and Isp; call it before initialization."""
+    bundle.sc.hub.mHub *= numbers.mass
+    if bundle.thruster is not None:
+        for device in bundle.thruster.factory.thrusterList.values():
+            device.MaxThrust *= numbers.thrust
+            device.steadyIsp *= numbers.isp
+
+
 def _clock(t: float) -> str:
     return f"t={t:.1f} s"
 
@@ -519,14 +591,27 @@ def predict(
         raise PredictError(f"a horizon is more than 0 and at most {MAX_HORIZON_S:.0f} s")
     if start not in STARTS:
         raise PredictError(f"a prediction starts from {' or '.join(STARTS)}, not {start!r}")
-    estimated: list[str] = []
+    document = load_document(scenario)
+    rest, _orrery = split(document)
+    beliefs: dict[str, Belief] = {}
+    ground: dict[str, dict[str, Any]] = {}
     if start == "estimate":
-        snapshot, estimated = snapshot.estimated()
-    rest, _orrery = split(load_document(scenario))
-    config = validate_scenario(derive(rest, snapshot, horizon_s), source=f"{scenario} (copy)")
+        try:
+            model = section(document)
+        except GroundModelError as exc:
+            raise PredictError(str(exc)) from exc
+        snapshot, sources = snapshot.estimated(model)
+        beliefs = {v.name: belief(model, v.name) for v in snapshot.vehicles}
+        ground = {name: {**sources[name], **asdict(b)} for name, b in beliefs.items()}
+    derived = derive(rest, snapshot, horizon_s)
+    if start == "estimate":
+        _close_joints(derived, snapshot.closed)
+    config = validate_scenario(derived, source=f"{scenario} (copy)")
     started = time.monotonic()
     built = ScenarioRunner(config).build()
     ctx = built.context
+    for name, numbers in beliefs.items():
+        _believe(ctx.bundles[name], numbers)
     names = [c.name for c in config.spacecraft]
     index = {name: i for i, name in enumerate(names)}
     stations = list(config.ground_station)
@@ -589,9 +674,11 @@ def predict(
                 f"at {_clock(snapshot.t + elapsed)}"
             )
         advance(at)
-        flown.append(
-            _fly(maneuver, burners[maneuver.spacecraft], center, ctx, dt, horizon_s, track)
-        )
+        burner = burners[maneuver.spacecraft]
+        mass = burner.mass_kg()
+        entry = _fly(maneuver, burner, center, ctx, dt, horizon_s, track)
+        rating = beliefs.get(maneuver.spacecraft, Belief()).thrust
+        flown.append({**entry, "mass_kg": mass, "thrust_scale": rating})
         elapsed = ctx.sim.TotalSim.CurrentNanos * 1e-9
     advance(horizon_s)
     track.close()
@@ -604,7 +691,7 @@ def predict(
         "coast": not maneuvers,
         "base": base,
         "start": start,
-        "estimated": estimated,
+        "ground": ground,
         "plan": [m.to_dict() for m in maneuvers],
         "maneuvers": flown,
         "wall_s": round(time.monotonic() - started, 3),
@@ -658,6 +745,8 @@ def _fly(
     else:
         axis_B = None
         C_held = C_BN
+        dv_N = C_held.T @ pushable(burner.directions, C_held @ dv_N)
+        size = float(np.linalg.norm(dv_N))
     held = np.asarray(rbk.C2MRP(C_held)).ravel()
     fuel0 = burner.fuel_kg()
     peak = 0.0
@@ -733,7 +822,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--sample", type=float, default=SAMPLE_S, help="seconds between track rows")
     parser.add_argument("--plan", type=Path, default=None, help="a plan.json of maneuvers")
     parser.add_argument(
-        "--start", choices=STARTS, default="truth", help="start from the truth or the GNSS fixes"
+        "--start",
+        choices=STARTS,
+        default="truth",
+        help="the truth, or what the ground knows",
     )
     args = parser.parse_args(argv)
     snapshot = Snapshot.from_dict(json.loads(args.state.read_text(encoding="utf-8")))

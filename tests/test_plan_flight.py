@@ -1,4 +1,4 @@
-"""Flying a plan on the live run, a copy started from the GNSS fixes, and live-vs-plan deviation."""
+"""Flying a plan on the live run, a copy started from the estimate, and live-vs-plan deviation."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from services.world import FLIGHT_FILE, Run, Settings, World
 from sim import forge_scenario as fz
 from sim.forge_scenario.common import ForgeError
 from sim.fsw_tables import scenario_defaults
+from sim.ground_model import GroundModel, belief
 from sim.predict import (
     PLAN_FILE,
     STATE_FILE,
@@ -23,6 +24,7 @@ from sim.predict import (
     TRACK_DIR,
     PredictError,
     Snapshot,
+    VehicleState,
     capture,
     deviation,
     predict,
@@ -82,7 +84,7 @@ def rendezvous() -> Any:  # noqa: ANN401 - ForgeFleet
 
 
 def test_a_burn_is_sized_at_the_attitude_and_mass_now(rendezvous: Any) -> None:  # noqa: ANN401
-    """The body axis is the Δv in the body frame; the duration gives |Δv| at the force.
+    """The body axis is the Δv in the body frame; force and whole ticks give |Δv|.
 
     A Δv the thrusters cannot push along at the attitude, or a vehicle without them, is refused.
     """
@@ -92,9 +94,21 @@ def test_a_burn_is_sized_at_the_attitude_and_mass_now(rendezvous: Any) -> None: 
     force, duration, axis = chief.burn_order(dv_N, 1000.0)
     assert np.allclose(axis, C_BN @ dv_N / np.linalg.norm(dv_N)), axis
     mass = float(chief.bundle.sc.scMassOutMsg.read().massSC)
-    assert duration == pytest.approx(np.linalg.norm(dv_N) * mass / force), (force, duration)
+    size = np.linalg.norm(dv_N)
+    assert force * duration == pytest.approx(size * mass), (force, duration)
+    tick = chief.control_period_s
+    assert duration / tick == pytest.approx(round(duration / tick)), f"{duration} s is not whole"
+    near = C_BN.T @ np.array([0.3, 0.1, 0.003])
+    _, _, flown = chief.burn_order(near, 1000.0)
+    assert abs(flown[2]) < 1e-9, f"a Δv 0.5 deg off the thrusters' plane is flown in it: {flown}"
+    with pytest.raises(ForgeError, match="cannot push along body"):
+        chief.burn_order(C_BN.T @ np.array([0.3, 0.1, 0.02]), 1000.0)
     capped, longer, _ = chief.burn_order(dv_N, force / 2.0)
-    assert (capped, longer) == pytest.approx((force / 2.0, 2.0 * duration)), (capped, longer)
+    assert capped <= force / 2.0 and longer > duration, (capped, longer)
+    assert capped * longer == pytest.approx(size * mass), (capped, longer)
+    pushed, lasting, _ = chief.burn_order(dv_N, 1000.0, mass_kg=mass * 1.02, thrust_scale=1.03)
+    delivered = pushed * lasting / mass
+    assert delivered / size == pytest.approx(1.02 / 1.03), delivered
     with pytest.raises(ForgeError, match="cannot push along body"):
         chief.burn_order(C_BN.T @ np.array([0.0, 0.0, 0.2]), 1000.0)
     deputy = next(b for b in rendezvous.track_bodies() if b.name == "deputy")
@@ -103,7 +117,10 @@ def test_a_burn_is_sized_at_the_attitude_and_mass_now(rendezvous: Any) -> None: 
 
 
 def test_a_copy_started_from_the_estimate_starts_at_the_gnss_fix(tmp_path: Path) -> None:
-    """With ``start = "estimate"`` the copy's first row is the receiver's fix, not the truth."""
+    """With ``start = "estimate"`` the copy's first row is the receiver's fix, not the truth.
+
+    The attitude and rate are the star tracker's and the gyro's readings.
+    """
     live = fz.ForgeFleet(BURN, lockstep=False)
     live.run_to(20.0)
     snapshot = capture(live)
@@ -112,18 +129,85 @@ def test_a_copy_started_from_the_estimate_starts_at_the_gnss_fix(tmp_path: Path)
     error = np.linalg.norm(np.subtract(fixed.fix_r_N, fixed.r_N))
     assert 0.0 < error < 1000.0, f"fix error {error} m is not a receiver's"
     summary = predict(BURN, snapshot, 30.0, tmp_path / "p1", start="estimate")
-    assert (summary["start"], summary["estimated"]) == ("estimate", [fixed.name]), summary
+    assert summary["start"] == "estimate", summary
+    assert summary["ground"] == {
+        fixed.name: {
+            "orbit": "gnss",
+            "attitude": "star tracker",
+            "rate": "gyro",
+            "mass": 1.0,
+            "thrust": 1.0,
+            "isp": 1.0,
+        }
+    }, summary["ground"]
+    assert fixed.fix_sigma_BN is not None and fixed.fix_omega_BN_B is not None, fixed
+    turned = np.abs(np.subtract(fixed.fix_sigma_BN, fixed.sigma_BN)).max()
+    assert 0.0 < turned < 1e-3, f"star tracker error {turned} is not its noise"
+    drift = np.abs(np.subtract(fixed.fix_omega_BN_B, fixed.omega_BN_B)).max()
+    assert 0.0 < drift < 1e-3, f"gyro error {drift} rad/s is not its bias"
     head = json.loads((tmp_path / "p1" / TRACK_DIR / "track.json").read_text())
     rows = np.fromfile(tmp_path / "p1" / TRACK_DIR / ROWS_FILE, dtype="<f8")
     first = rows[: head["row"]["width"]]
     assert np.allclose(first[LEADING : LEADING + 3], fixed.fix_r_N, atol=1e-3), first
 
 
-def test_an_estimate_needs_a_receiver() -> None:
-    """A snapshot with no GNSS fix refuses to start from the estimate."""
+def test_an_estimate_needs_a_receiver_or_a_stated_state() -> None:
+    """A snapshot with no GNSS fix and no stated state refuses to start from the estimate."""
     bare = Snapshot(1, 1.0, 1.0, None, [])
     with pytest.raises(PredictError, match="GNSS receiver"):
-        bare.estimated()
+        bare.estimated(GroundModel())
+
+
+def test_a_relative_state_rides_on_the_estimate_it_is_relative_to() -> None:
+    """The chaser moves with the station's error; only its own small error parts them."""
+    zero = [0.0, 0.0, 0.0]
+    chaser = VehicleState("chaser", [7e6, 20.0, 0.0], [0.0, 7546.0, 0.0], zero, zero)
+    station = VehicleState("station", [7e6, 0.0, 0.0], [0.0, 7546.0, 0.0], zero, zero)
+    snapshot = Snapshot(9, 9.0, 9.0, None, [chaser, station])
+    model = GroundModel.model_validate(
+        {
+            "state": {
+                "station": {"position_m": 100.0, "velocity_mps": 0.1},
+                "chaser": {"relative_to": "station", "position_m": 0.05, "velocity_mps": 0.001},
+            }
+        }
+    )
+    known, sources = snapshot.estimated(model)
+    assert [v.name for v in known.vehicles] == ["chaser", "station"], known
+    assert sources["chaser"]["orbit"] == "stated from station", sources
+    absolute = np.linalg.norm(np.subtract(known.vehicles[1].r_N, station.r_N))
+    apart = np.subtract(known.vehicles[0].r_N, known.vehicles[1].r_N)
+    relative = np.linalg.norm(apart - [0.0, 20.0, 0.0])
+    assert absolute > 1.0, f"the station's error is {absolute} m"
+    assert 0.0 < relative < 0.3, f"the relative error is {relative} m"
+    assert snapshot.estimated(model)[0] == known, "one snapshot gave two estimates"
+
+
+def test_a_copy_flies_the_grounds_mass_and_thrust(tmp_path: Path, rendezvous: Any) -> None:  # noqa: ANN401
+    """From the estimate the copy has the drawn mass and rating; from the truth, the true ones."""
+    scenario = tmp_path / "rendezvous.toml"
+    scenario.write_text(
+        RENDEZVOUS.read_text() + "\n[ground_model]\nseed = 7\nmass = 0.02\nthrust = 0.03\n"
+    )
+    snapshot = capture(rendezvous)
+    burn = {
+        "spacecraft": "chief",
+        "t": snapshot.t + 5.0,
+        "dv_mps": [0.0, 0.5, 0.0],
+        "method": "point",
+    }
+    flown = {}
+    for start in ("truth", "estimate"):
+        summary = predict(scenario, snapshot, 60.0, tmp_path / start, plan=[burn], start=start)
+        flown[start] = summary["maneuvers"][0]
+    numbers = belief(GroundModel(seed=7, mass=0.02, thrust=0.03), "chief")
+    assert numbers.mass != 1.0 and numbers.thrust != 1.0, numbers
+    true, known = flown["truth"], flown["estimate"]
+    assert true["thrust_scale"] == 1.0 and known["thrust_scale"] == numbers.thrust, flown
+    assert known["thrust_n"] / true["thrust_n"] == pytest.approx(numbers.thrust), flown
+    hub_kg = 150.0
+    added = known["mass_kg"] - true["mass_kg"]
+    assert added == pytest.approx(hub_kg * (numbers.mass - 1.0)), flown
 
 
 def test_the_deviation_is_zero_on_the_plan_and_grows_off_it(
@@ -164,6 +248,8 @@ def _world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[World, list
         out.mkdir(parents=True)
         (out / STATE_FILE).write_text(json.dumps(state))
         flown = [{"spacecraft": "chief", "t": 1200.0, "dv_N": [0.0, 0.2, 0.0]}] if plan else []
+        for burn in flown:
+            burn.update(mass_kg=155.0, thrust_scale=1.03)
         (out / SUMMARY_FILE).write_text(json.dumps({"maneuvers": flown}))
         if plan:
             (out / PLAN_FILE).write_text(json.dumps(plan))
@@ -186,6 +272,8 @@ def test_flying_a_plan_schedules_its_burns_in_run_seconds(
                     "at": 200.0,
                     "vehicle": "chief",
                     "dv_N": [0.0, 0.2, 0.0],
+                    "mass_kg": 155.0,
+                    "thrust_scale": 1.03,
                     "max_force_n": limits["BurnMaxForceN"],
                     "max_duration_s": limits["BurnMaxDurationS"],
                     "maneuver": 1,

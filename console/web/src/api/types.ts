@@ -231,9 +231,9 @@ export interface PredictionSummary {
   base?: string | null
   plan?: Maneuver[]
   maneuvers?: FlownManeuver[]
-  /** Where the copy's orbits started: the truth, or the GNSS fixes of `estimated`. */
+  /** Where the copy started: the truth, or what the ground knows (`ground`, by spacecraft). */
   start?: PredictionStart
-  estimated?: string[]
+  ground?: Record<string, GroundKnowledge>
   wall_s: number
   passes: PredictedPass[]
   eclipses: PredictedEclipse[]
@@ -256,6 +256,16 @@ export interface Prediction {
 }
 
 export type PredictionStart = 'truth' | 'estimate'
+
+/** Where the ground's state of a spacecraft came from, and its numbers as multiples of the true ones. */
+export interface GroundKnowledge {
+  orbit: string
+  attitude: string
+  rate: string
+  mass: number
+  thrust: number
+  isp: number
+}
 
 export interface PlanFlight {
   state: 'flying' | 'withdrawn'

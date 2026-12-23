@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import SelectBox from '@/components/ui/SelectBox.vue'
 import { FRAMES, HORIZONS, MAX_MANEUVERS, METHODS, STARTS, type Predictions } from '@/composables/usePredictions'
-import { flownLine, when } from '@/globe/prediction'
+import { flownLine, knowledgeLine, when } from '@/globe/prediction'
 import { formatElapsed } from '@/globe/time'
 
 const props = defineProps<{
@@ -95,7 +95,7 @@ function confirmDelete(): void {
         v-model="start"
         :options="STARTS"
         aria-label="Where the copy starts"
-        title="Truth: the simulation's state. GNSS fix: each receiver's fix, what the ground knows."
+        title="What the ground knows: the vehicles' sensor readings and the scenario's ground model. Truth: the simulation's state."
       />
       <button class="btn btn-sm" :disabled="busy" title="Snapshot the run now and coast a copy ahead" @click="predictNow">
         <LoaderCircle v-if="busy" class="spin" />
@@ -127,10 +127,16 @@ function confirmDelete(): void {
           commands, wheels hold their speed.
         </template>
         <template v-if="shown.summary.start === 'estimate'">
-          Started from the GNSS fix of {{ shown.summary.estimated?.join(', ') }}.
+          Started from what the ground knows.
         </template>
+        <template v-else>Started from the truth, for analysis.</template>
         {{ stepping ? 'The views show the predicted future; the run flies on.' : 'Dashed on the globe and in RIC 3D.' }}
       </p>
+      <ul v-if="shown.summary.start === 'estimate'" class="list" aria-label="What the ground knows">
+        <li v-for="(known, name) in shown.summary.ground" :key="name">
+          {{ name }}: <span class="faint">{{ knowledgeLine(known) }}</span>
+        </li>
+      </ul>
       <section v-if="shown.flight" class="flight">
         <div class="panel-title">
           {{ shown.flight.state === 'flying' ? 'Flying on the live run' : 'Withdrawn from the live run' }}

@@ -449,6 +449,7 @@ scenario lists in `external_sections`:
 | `[pdu.<vehicle>]` | Power switches for the vehicle's loads ([architecture](docs/architecture.md#power-and-thermal)) |
 | `[recorder.<vehicle>]`, `[payload.<vehicle>]` | Onboard recording and an imager ([architecture](docs/architecture.md#recorder-payload-and-downlink)) |
 | `[[telemetry.<vehicle>]]` | Any Basilisk module's output as COSMOS telemetry ([adding a scenario](docs/adding_a_scenario.md#telemetry-from-a-module-added-by-class)) |
+| `[ground_model]` | The errors of what the ground knows, for predictions and plans ([forward prediction](docs/forward-prediction.md#what-the-ground-knows)) |
 | `[fault_protection.<vehicle>]` | LC fault-protection rules ([architecture](docs/architecture.md#fault-protection)) |
 
 Pointing modes are bskforge's `[[spacecraft.fsw.modes]]`

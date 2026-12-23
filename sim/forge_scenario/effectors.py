@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -275,15 +276,23 @@ class EffectorMixin(VehicleBase):
             },
         )
 
-    def burn_order(self, dv_N: np.ndarray, max_force_n: float) -> tuple[float, float, list[float]]:
+    def burn_order(
+        self,
+        dv_N: np.ndarray,
+        max_force_n: float,
+        mass_kg: float | None = None,
+        thrust_scale: float = 1.0,
+    ) -> tuple[float, float, list[float]]:
         """Return the force, duration and body axis of a burn for ``dv_N`` at the attitude now.
 
         The force is the most the thrusters give exactly along the axis, capped at
-        ``max_force_n``; the duration delivers ``|dv_N|`` at the mass now.
+        ``max_force_n``; the duration delivers ``|dv_N|`` to the mass the ground believes
+        (the true one without ``mass_kg``) if the force is ``thrust_scale`` of what it is.
+        FCS burns whole ticks, so the duration is rounded up to them and the force lowered.
         """
         from Basilisk.utilities import RigidBodyKinematics as rbk
 
-        from sim.maneuvers import along
+        from sim.maneuvers import along, pushable
 
         if self._thruster_dirs is None or self._thruster_umax is None:
             raise ForgeError(f"{self.name} has no thrusters to burn with")
@@ -292,7 +301,9 @@ class EffectorMixin(VehicleBase):
             raise ForgeError("a burn needs a non-zero Δv")
         state = self._state_sub()
         C_BN = np.asarray(rbk.MRP2C(np.asarray(state.sigma_BN, dtype=float).reshape(3)))
-        axis_B = C_BN @ (np.asarray(dv_N, dtype=float) / size)
+        push_B = pushable(self._thruster_dirs, C_BN @ np.asarray(dv_N, dtype=float))
+        size = float(np.linalg.norm(push_B))
+        axis_B = push_B / size
         reach, _ = along(self._thruster_dirs, self._thruster_umax, axis_B, self.control_period_s)
         force = min(reach, float(max_force_n))
         if force <= 0.0:
@@ -300,8 +311,11 @@ class EffectorMixin(VehicleBase):
             raise ForgeError(
                 f"{self.name}'s thrusters cannot push along body [{axis}] at its attitude now"
             )
-        mass = float(self.bundle.sc.scMassOutMsg.read().massSC)
-        return force, size * mass / force, axis_B.tolist()
+        mass = float(self.bundle.sc.scMassOutMsg.read().massSC) if mass_kg is None else mass_kg
+        impulse = size * mass / thrust_scale
+        tick = self.control_period_s
+        duration = max(1, math.ceil(impulse / (force * tick) - 1e-9)) * tick
+        return impulse / duration, duration, axis_B.tolist()
 
     def apply_burn(self, cmd: BurnCommand) -> None:
         """Apply one tick of a burn command; with no fresh command the next tick does not thrust.

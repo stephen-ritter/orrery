@@ -33,6 +33,8 @@ MAX_DV_MPS = 1000.0
 MAX_BURN_S = 3600.0
 #: A burn ends when the Δv it has ordered is within this fraction of the plan's.
 BURN_TOLERANCE = 1e-6
+#: How far a burn may push off its Δv, where the thrusters cannot push exactly along it [rad].
+MAX_OFF_AXIS_RAD = math.radians(1.0)
 
 
 class PlanError(ValueError):
@@ -120,6 +122,22 @@ def strongest_axis(directions_B: np.ndarray, max_thrusts_N: np.ndarray) -> np.nd
         totals[key] = totals.get(key, 0.0) + float(u)
     best = max(totals.items(), key=lambda item: item[1])[0]
     return np.asarray(best, dtype=float)
+
+
+def pushable(directions_B: np.ndarray, vector_B: np.ndarray) -> np.ndarray:
+    """Return the part of ``vector_B`` the thrusters can push along, if it is within tolerance.
+
+    Attitude knowledge is never exact, so a Δv just outside the thrusters' plane is flown in
+    it; one further off than ``MAX_OFF_AXIS_RAD`` is returned as given.
+    """
+    from scipy.optimize import nnls
+
+    weights, _ = nnls(np.asarray(directions_B, dtype=float).T, vector_B)
+    push = np.asarray(directions_B, dtype=float).T @ weights
+    size = float(np.linalg.norm(vector_B))
+    if float(np.linalg.norm(push - vector_B)) > math.sin(MAX_OFF_AXIS_RAD) * size:
+        return vector_B
+    return push
 
 
 def along(

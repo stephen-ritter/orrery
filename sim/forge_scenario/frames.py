@@ -552,6 +552,17 @@ class FrameMixin(VehicleBase):
             np.asarray(msg.v_BN_N, dtype=float).reshape(3),
         )
 
+    def attitude_reading(self) -> np.ndarray | None:
+        """Return the star tracker's attitude before faults as an MRP, or None without one."""
+        if self._st_sub is None:
+            return None
+        quat = np.asarray(self._st_sub().qInrtl2Case, dtype=float).reshape(4)
+        if not np.any(quat):
+            return None
+        from Basilisk.utilities import RigidBodyKinematics as rbk
+
+        return np.asarray(rbk.EP2MRP(quat)).reshape(3)
+
     def nav_state_bytes(self, sim_time_s: float, frame: int) -> bytes | list[bytes]:
         """Pack one ``NavState`` from the GPS receiver's output message; none in a dropout."""
         assert self._gps_sub is not None, "nav_state_bytes without a installed receiver"
