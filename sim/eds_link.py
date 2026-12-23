@@ -660,6 +660,7 @@ class BurnCommand:
     """A decoded ``BSK_LINK/BurnCommand`` frame: one tick of a commanded burn.
 
     ``burn_id`` is the flight software's burn ordinal, used to join both sides' records.
+    ``thrust_s`` is the thrust time within the tick, short only on a burn's last frame.
     """
 
     sim_time_s: float
@@ -667,6 +668,7 @@ class BurnCommand:
     axis_b: tuple[float, float, float]
     frame: int
     burn_id: int
+    thrust_s: float = 1.0
 
 
 def decode_burn_command(payload: bytes) -> BurnCommand:
@@ -679,6 +681,7 @@ def decode_burn_command(payload: bytes) -> BurnCommand:
         axis_b=tuple(obj["AxisB"][i]() for i in range(3)),
         frame=int(obj["Frame"]()),
         burn_id=int(obj["BurnId"]()),
+        thrust_s=float(obj["ThrustS"]()),
     )
 
 
@@ -688,6 +691,7 @@ def encode_burn_command(
     axis_b: tuple[float, float, float],
     frame: int,
     burn_id: int,
+    thrust_s: float = 1.0,
 ) -> Any:  # noqa: ANN401 - stub-less C extension
     """Build a packed ``BSK_LINK/BurnCommand`` (for tests; ``bsk_link`` sends the real ones)."""
     lib = _lib()
@@ -698,6 +702,7 @@ def encode_burn_command(
         obj["AxisB"][index] = value
     obj["Frame"] = frame
     obj["BurnId"] = burn_id
+    obj["ThrustS"] = thrust_s
     return lib.PackedObject(obj)
 
 

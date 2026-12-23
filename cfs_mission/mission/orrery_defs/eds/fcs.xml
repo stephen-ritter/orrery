@@ -322,7 +322,7 @@
           <Entry name="BurnCommandsAccepted" type="BASE_TYPES/uint32" shortDescription="BURN asks accepted (the burn started)" />
           <Entry name="BurnCommandsRefused" type="BASE_TYPES/uint32" shortDescription="BURN/BURNSTOP refused: bad args, or burn already active" />
           <Entry name="BurnFramesForwarded" type="BASE_TYPES/uint32" shortDescription="per-tick burn frames handed to bsk_link since boot" />
-          <Entry name="BurnImpulseReported" type="BSK_LINK/float64" shortDescription="integral of forwarded force x tick [N s], computed by fcs, not measured" />
+          <Entry name="BurnImpulseReported" type="BSK_LINK/float64" shortDescription="integral of forwarded force x thrust time [N s], computed by fcs, not measured" />
           <Entry name="LastBurnForceN" type="BSK_LINK/float64" shortDescription="force of the last accepted burn [N]" />
           <Entry name="LastBurnId" type="BASE_TYPES/uint64" shortDescription="ordinal of the last accepted burn (1-based)" />
           <Entry name="LastBurnAxisB" type="BSK_LINK/Vector3" shortDescription="unit axis of the last accepted burn, body frame" />

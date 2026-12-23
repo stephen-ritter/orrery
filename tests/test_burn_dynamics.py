@@ -175,6 +175,26 @@ def test_saturated_ticks_count_what_the_hardware_could_deliver() -> None:
     assert truth.burn_impulse_applied_ns == pytest.approx(5.0, rel=1e-12)
 
 
+def test_a_short_frame_thrusts_for_its_time_even_when_saturated() -> None:
+    """A 0.4 s frame gives 0.4 s of thrust, at the axis's 5 N when 9 N is asked for."""
+    for asked_n, given_n in ((3.0, 3.0), (9.0, 5.0)):
+        body, _sim = _fly_body(BURN_TOML)
+        body.apply_burn(BurnCommand(0.0, asked_n, (1.0, 0.0, 0.0), 1, 1, thrust_s=0.4))
+        applied = body._burn_stats["impulse_applied_ns"]
+        assert applied == pytest.approx(given_n * 0.4), f"{asked_n} N for 0.4 s gave {applied} N s"
+        on_times = body._burn_msg.read().OnTimeRequest
+        assert max(on_times) <= 0.4 + 1e-12, f"a thruster fires past the frame's 0.4 s: {on_times}"
+
+
+def test_a_frame_with_no_thrust_time_is_refused() -> None:
+    """Zero, negative and non-finite thrust times are refused and counted."""
+    body, _sim = _fly_body(BURN_TOML)
+    for thrust_s in (0.0, -1.0, float("nan"), float("inf")):
+        body.apply_burn(BurnCommand(0.0, 3.0, (1.0, 0.0, 0.0), 1, 1, thrust_s=thrust_s))
+    assert body._burn_stats["refused_bad"] == 4
+    assert body._burn_stats["applied"] == 0
+
+
 def test_a_vehicle_without_thrusters_refuses_out_loud() -> None:
     """A vehicle that declares no thrusters counts burn frames as refused."""
     body, _sim = _fly_body(CHIEF_TOML)
@@ -191,15 +211,16 @@ def test_a_vehicle_without_thrusters_refuses_out_loud() -> None:
 
 
 def test_burn_frame_round_trips_at_its_pinned_length() -> None:
-    """The burn frame round-trips at 56 B, the size orrery_bus_msg.h asserts."""
-    payload = bytes(encode_burn_command(12.0, 3.0, (0.0, 1.0, 0.0), 41, 2))
-    assert len(payload) == 56
+    """The burn frame round-trips at 64 B, the size orrery_bus_msg.h asserts."""
+    payload = bytes(encode_burn_command(12.0, 3.0, (0.0, 1.0, 0.0), 41, 2, 0.42))
+    assert len(payload) == 64
     cmd = decode_burn_command(payload)
     assert cmd.sim_time_s == pytest.approx(12.0)
     assert cmd.force_n == pytest.approx(3.0)
     assert cmd.axis_b == pytest.approx((0.0, 1.0, 0.0))
     assert cmd.frame == 41
     assert cmd.burn_id == 2
+    assert cmd.thrust_s == pytest.approx(0.42)
 
 
 def test_truth_frame_carries_the_applied_log() -> None:

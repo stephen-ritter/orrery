@@ -315,7 +315,7 @@ void BSK_Link_ForwardDipole(const CFE_SB_Buffer_t *BufPtr)
  */
 
 /**
- * Forward one per-tick burn frame to the sim; each frame applies one tick of thrust. */
+ * Forward one per-tick burn frame to the sim; each frame thrusts within one tick. */
 void BSK_Link_ForwardBurn(const CFE_SB_Buffer_t *BufPtr)
 {
     const CFE_MSG_Message_t *Msg    = &BufPtr->Msg;

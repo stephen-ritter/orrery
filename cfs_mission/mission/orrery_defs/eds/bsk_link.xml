@@ -435,7 +435,7 @@
       </ContainerDataType>
 
       <!-- cFS -> Basilisk: one tick of an active burn, forwarded by fcs on its own ZeroMQ topic.
-           Each frame applies exactly one tick of thrust, so thrust stops when the frames stop. -->
+           Each frame thrusts for ThrustS from its tick, so thrust stops when the frames stop. -->
       <ContainerDataType name="BurnCommand" shortDescription="One tick of commanded thrust (apply-once, never held)">
         <EntryList>
           <Entry name="SimTimeS" type="float64" shortDescription="sim time at the command [s]" />
@@ -443,6 +443,7 @@
           <Entry name="AxisB" type="Vector3" shortDescription="unit thrust axis, body frame" />
           <Entry name="Frame" type="uint64" shortDescription="sim frame the command rode" />
           <Entry name="BurnId" type="uint64" shortDescription="ordinal of the burn this frame belongs to (matches fcs HK LastBurnId)" />
+          <Entry name="ThrustS" type="float64" shortDescription="thrust time within this tick [s]; shorter than the tick only on a burn's last frame" />
         </EntryList>
       </ContainerDataType>
 

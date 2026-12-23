@@ -17,6 +17,7 @@ from sim import forge_scenario as fz
 from sim.forge_scenario.common import ForgeError
 from sim.fsw_tables import scenario_defaults
 from sim.ground_model import GroundModel, belief
+from sim.maneuvers import along
 from sim.predict import (
     PLAN_FILE,
     STATE_FILE,
@@ -84,7 +85,7 @@ def rendezvous() -> Any:  # noqa: ANN401 - ForgeFleet
 
 
 def test_a_burn_is_sized_at_the_attitude_and_mass_now(rendezvous: Any) -> None:  # noqa: ANN401
-    """The body axis is the Δv in the body frame; force and whole ticks give |Δv|.
+    """The body axis is the Δv in the body frame; force and duration give |Δv|.
 
     A Δv the thrusters cannot push along at the attitude, or a vehicle without them, is refused.
     """
@@ -96,15 +97,15 @@ def test_a_burn_is_sized_at_the_attitude_and_mass_now(rendezvous: Any) -> None: 
     mass = float(chief.bundle.sc.scMassOutMsg.read().massSC)
     size = np.linalg.norm(dv_N)
     assert force * duration == pytest.approx(size * mass), (force, duration)
-    tick = chief.control_period_s
-    assert duration / tick == pytest.approx(round(duration / tick)), f"{duration} s is not whole"
+    reach, _ = along(chief._thruster_dirs, chief._thruster_umax, axis, chief.control_period_s)
+    assert force == pytest.approx(reach), f"{force} N is not all the thrusters give, {reach} N"
     near = C_BN.T @ np.array([0.3, 0.1, 0.003])
     _, _, flown = chief.burn_order(near, 1000.0)
     assert abs(flown[2]) < 1e-9, f"a Δv 0.5 deg off the thrusters' plane is flown in it: {flown}"
     with pytest.raises(ForgeError, match="cannot push along body"):
         chief.burn_order(C_BN.T @ np.array([0.3, 0.1, 0.02]), 1000.0)
     capped, longer, _ = chief.burn_order(dv_N, force / 2.0)
-    assert capped <= force / 2.0 and longer > duration, (capped, longer)
+    assert capped == force / 2.0 and longer > duration, (capped, longer)
     assert capped * longer == pytest.approx(size * mass), (capped, longer)
     pushed, lasting, _ = chief.burn_order(dv_N, 1000.0, mass_kg=mass * 1.02, thrust_scale=1.03)
     delivered = pushed * lasting / mass
