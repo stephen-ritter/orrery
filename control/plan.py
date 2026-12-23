@@ -25,6 +25,8 @@ from sim.crosslinks import CrosslinkError, Link, links
 from sim.faults import catalogue
 from sim.fleet import Ports, scenario_vehicles
 from sim.fsw_tables import TableError
+from sim.ground_model import GroundModelError
+from sim.ground_model import section as ground_model
 from sim.module_commands import CommandError
 from sim.module_commands import vehicle_layouts as command_layouts
 from sim.module_telemetry import TelemetryError, check_item, vehicle_layouts
@@ -130,6 +132,10 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
     try:
         payload_sections(doc)
     except PayloadError as exc:
+        raise PlanError(f"{path.name}: {exc}") from exc
+    try:
+        ground_model(load_document(path))
+    except GroundModelError as exc:
         raise PlanError(f"{path.name}: {exc}") from exc
     _check_events(doc, path)
     mujoco = mujoco_models(doc, path)

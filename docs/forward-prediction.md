@@ -15,8 +15,7 @@ flight software and its truth stream are not touched, and a paused run stays pau
 `sim/predict.py` builds the copy from the run's scenario with:
 
 - each vehicle's position, velocity, attitude, body rate, wheel speeds and fuel taken
-  from the snapshot, or, starting from the **estimate**, each orbit from the vehicle's
-  GNSS fix (below);
+  from the snapshot: what the ground knows of them, or the truth (below);
 - the epoch moved to the snapshot, so the SPICE ephemerides, the Sun, the Moon and the
   Earth's orientation are those of that moment;
 - no cameras, renderer interface or flight-software link.
@@ -26,17 +25,55 @@ thrusters stay off and the scenario's `[[events]]` do not fire. Power, thermal s
 orrery's PDU loads start from the scenario's own values, so the copy predicts neither
 battery charge nor temperatures, and mission pack effectors are not attached.
 
-With nothing acting on either, a copy reproduces the live world bit for bit:
+With nothing acting on either, a copy started from the truth reproduces the live world bit for bit:
 `tests/test_predict.py` compares every row.
 
-## Starting from the estimate
+## What the ground knows
 
-A snapshot keeps each vehicle's GNSS receiver fix beside its truth: the receiver's
-output with its declared error model, before injected faults. A prediction with
-`"start": "estimate"` starts every vehicle that has a receiver from its fix, so the copy
-knows the orbit as the ground would, and a vehicle without one from the truth. A scenario
-with no receiver refuses the estimate. Plans take the start of the prediction whose
-snapshot they use, and the summary names the vehicles started from a fix (`estimated`).
+A plan is made from what the ground knows, not from the simulation's truth, so a
+prediction starts from the **estimate** wherever the scenario gives one:
+
+| Quantity | Source |
+| --- | --- |
+| position and velocity | the scenario's `[ground_model.state]`, else the GNSS receiver's fix |
+| attitude and body rate | the star tracker's and the gyro's readings |
+| wheel speeds and fuel | the wheels' and the tank's telemetry |
+| mass, thrust, specific impulse | the scenario's values with the errors `[ground_model]` states |
+
+Readings carry each sensor's declared error model, before injected faults. A quantity
+nothing reads or states starts from the truth, and the summary names every vehicle's
+sources (`ground`). The copy does not know of injected faults. A joint that holds
+starts closed.
+
+`[ground_model]` ([`sim/ground_model.py`](../sim/ground_model.py)) states 1-sigma errors;
+the live world never sees them, and a scenario without it gives the ground the design
+values:
+
+```toml
+[ground_model]
+seed = 7
+mass = 0.02          # fractions
+thrust = 0.03
+isp = 0.02
+
+[ground_model.state.station]
+position_m = 10.0    # per axis
+velocity_mps = 0.01
+
+[ground_model.state.chaser]
+relative_to = "station"
+position_m = 0.05
+velocity_mps = 0.001
+```
+
+A state `relative_to` another vehicle's adds its error to that vehicle's estimate, as
+relative navigation does; absolute errors of metres would swamp a docking. The mass,
+thrust and specific impulse are drawn once from the seed, so every prediction of a
+scenario shares them; a stated state's error is drawn per snapshot. Draws are cut at 3
+sigma.
+
+`"start": "truth"` flies the simulation's own state and values, to analyse what would
+happen. Plans take the start of the prediction whose snapshot they use.
 
 ## Plans
 
@@ -54,7 +91,8 @@ one vehicle at a run time inside the window:
 - **`impulse`** adds the Δv to the velocity at once.
 - **`thrusters`** fires the vehicle's thrusters at the attitude it has, allocated as the
   live world allocates a burn (`sim/thruster_alloc.py`), until the impulse ordered
-  equals the Δv. A direction the thrusters cannot push along at that attitude is refused.
+  equals the Δv. A direction within 1° of one the thrusters can push along is flown along
+  that one, since the attitude is known only as well as it is measured; any other is refused.
 - **`point`** turns the vehicle the shortest way so its strongest thruster group points
   along the Δv, then fires that group.
 
@@ -78,9 +116,11 @@ it. At that tick the world, as the ground:
 
 1. takes the plan's inertial Δv (`dv_N`, as the copy flew it);
 2. turns it into the body axis the vehicle points along then, and the force its
-   thrusters give exactly along that axis, capped at `FCS.Limits` `BurnMaxForceN`;
+   thrusters give along that axis (the nearest they can push along, within 1°), capped at `FCS.Limits` `BurnMaxForceN`;
 3. uplinks `FCS_CMD` `PropArmCmd` and `FCS_BURN` with that force, axis and the duration
-   that gives the Δv at the vehicle's mass.
+   that gives the Δv by the ground's numbers: the mass the copy had at the burn and the
+   thrust it believes. FCS burns whole ticks, so the duration is whole ticks and the
+   force lowered to match. A burn planned with thrust 3% too high falls 3% short.
 
 The flight software flies the burn: it holds the body axis, not the inertial direction,
 and the run's contact, limits and inhibits apply as to any command. A burn the vehicle
@@ -91,8 +131,9 @@ and in the debrief.
 One plan flies at a time. Withdrawing it drops the burns not yet due. While a plan
 flies, or after, the run reports how far the live state is from the plan at the run's
 newest row: range, speed and the offset in the planned vehicle's RIC frame. The
-difference is what the flight software, the attitude and the estimate did that the copy
-did not.
+difference is what the flight software, the attitude and the ground's errors did that the
+copy did not. The world's dynamics step also rounds each thruster pulse, by up to about a
+third of a step.
 
 ## What it reports
 
@@ -105,8 +146,8 @@ the run's, one row per second by default, and `prediction.json`:
 | `until` | the run time the prediction reaches |
 | `coast` | true when nothing commanded the copy |
 | `base`, `plan` | the coast a plan is compared with, and its maneuvers |
-| `start`, `estimated` | `truth` or `estimate`, and the vehicles started from a GNSS fix |
-| `maneuvers` | each maneuver as flown: Δv planned and delivered (`dv_N` inertial), burn time, thrust, fuel, and why it `ended` (`complete`, `fuel`, `window`, `limit`) |
+| `start`, `ground` | `truth` or `estimate`, and for an estimate each vehicle's `orbit`, `attitude` and `rate` source and the ground's `mass`, `thrust` and `isp` as multiples of the true ones |
+| `maneuvers` | each maneuver as flown: Δv planned and delivered (`dv_N` inertial), burn time, thrust, fuel, the mass at its start (`mass_kg`), the ground's thrust (`thrust_scale`), and why it `ended` (`complete`, `fuel`, `window`, `limit`) |
 | `passes` | each station pass: `aos` and `los`, null where the window cuts it |
 | `eclipses` | each `penumbra` and `umbra` interval per spacecraft, by a conical shadow |
 | `closest` | each pair of spacecraft's closest approach: run time and range |
@@ -117,8 +158,8 @@ the run's, one row per second by default, and `prediction.json`:
 In the console, the **Plans** button on Visualize opens the predictions and plans panel.
 Whoever conducts the run (the `instructor` role) can, while it flies:
 
-1. choose how far ahead (90 minutes to 24 hours) and where to start (**From truth** or
-   **From GNSS fix**), and press **Predict**, for a coast;
+1. choose how far ahead (90 minutes to 24 hours) and where to start (**What the ground
+   knows** or **Truth, for analysis**), and press **Predict**, for a coast;
 2. with a prediction shown, press **Plan a maneuver**, set each maneuver's vehicle, run
    time (`T+12:00`), method, frame and Δv, and press **Predict plan**;
 3. with a plan shown, press **Change this plan** to edit it and predict it again;
@@ -139,7 +180,7 @@ Through control's API:
 
 | Method | Path | Role | |
 | --- | --- | --- | --- |
-| `POST` | `/api/runs/{run}/predictions` | instructor | `{"horizon_s": 5400, "sample_s": 1, "start": "estimate"}` for a coast, `{"horizon_s": 5400, "from": "p1", "maneuvers": [...]}` for a plan; 400 for a plan the window cannot fly, 409 while one runs |
+| `POST` | `/api/runs/{run}/predictions` | instructor | `{"horizon_s": 5400, "sample_s": 1, "start": "truth"}` for a coast (without `start`: the estimate where the scenario gives one, else the truth), `{"horizon_s": 5400, "from": "p1", "maneuvers": [...]}` for a plan; 400 for a plan the window cannot fly, 409 while one runs |
 | `GET` | `/api/runs/{run}/predictions` | observer | every prediction with its state, base, start, plan, flight and summary |
 | `DELETE` | `/api/runs/{run}/predictions/{id}` | instructor | the prediction and the plans from its snapshot; their ids |
 | `POST` | `/api/runs/{run}/predictions/{id}/fly` | instructor | schedule a finished plan's burns on the run; 409 while another flies |

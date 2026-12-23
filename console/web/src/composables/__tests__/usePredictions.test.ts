@@ -71,6 +71,19 @@ describe('a run’s predictions and plans', () => {
     listed.splice(0, listed.length, prediction('p1'), prediction('p2', 'p1'), prediction('p3', null, 'running'))
   })
 
+  it('leaves the start to the world unless the truth is asked for', async () => {
+    const plans = await load()
+    vi.mocked(api.predict).mockResolvedValue(prediction('p4'))
+    plans.predictNow()
+    await flushPromises()
+    expect(api.predict).toHaveBeenLastCalledWith('r1', 5400, undefined, undefined)
+    plans.start.value = 'truth'
+    plans.predictNow()
+    await flushPromises()
+    expect(api.predict).toHaveBeenLastCalledWith('r1', 5400, undefined, 'truth')
+    vi.mocked(api.predict).mockClear()
+  })
+
   it('steps through only a finished prediction, and draws the coast of a plan stepped through', async () => {
     const plans = await load()
     plans.choice.value = 'p3'

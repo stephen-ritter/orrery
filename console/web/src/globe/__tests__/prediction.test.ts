@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FlownManeuver, PredictionSummary } from '@/api/types'
-import { compare, flownLine, outlook, parseRunTime, when } from '../prediction'
+import { compare, flownLine, knowledgeLine, outlook, parseRunTime, when } from '../prediction'
 
 const summary: PredictionSummary = {
   from: { tick: 100, t: 100 },
@@ -73,5 +73,12 @@ describe('a plan', () => {
       { what: 'Δv delivered', plan: '0.373 m/s', coast: '0 m/s' },
       { what: 'fuel used', plan: '0.060 kg', coast: '0 kg' },
     ])
+  })
+})
+
+describe('what the ground knows', () => {
+  it('names each source, and only the numbers that differ from the true ones', () => {
+    const known = { orbit: 'gnss', attitude: 'star tracker', rate: 'gyro', mass: 1, thrust: 0.97, isp: 1.012 }
+    expect(knowledgeLine(known)).toBe('orbit GNSS, attitude star tracker, rate gyro, thrust -3.0%, Isp +1.2%')
   })
 })

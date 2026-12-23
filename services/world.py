@@ -42,6 +42,7 @@ from services.agent import (
 from services.mjcf import MjcfStore
 from services.pack_files import PACK_REF, PackFileError, WheelStore
 from sim.fsw_tables import scenario_defaults
+from sim.ground_model import section
 from sim.maneuvers import PlanError, parse
 from sim.pack_devices import ENV as DEVICES_ENV
 from sim.pack_devices import TRACE_FILE
@@ -53,10 +54,12 @@ from sim.predict import (
     STATE_FILE,
     SUMMARY_FILE,
     TRACK_DIR,
+    Snapshot,
     deviation,
 )
 from sim.run_control import EVENTS_FILE, send_command
 from sim.samples import SAMPLES_FILE, last_sample, link_delays
+from sim.scenario_events import load_document
 from sim.track import ACCESS_FILE, HEADER_FILE, ROWS_FILE
 
 log = logging.getLogger("orrery.world")
@@ -464,15 +467,17 @@ class World:
                 raise HttpError(HTTPStatus.CONFLICT, f"prediction {ident} exists")
             if source is None:
                 base = None
-                start = start or "truth"
                 self.control(run_id, {"kind": "snapshot", "id": ident})
                 snapshot = json.loads((out / STATE_FILE).read_text(encoding="utf-8"))
-                if start == "estimate" and not any(v.get("fix_r_N") for v in snapshot["vehicles"]):
+                known = Snapshot.from_dict(snapshot).estimable(section(load_document(run.scenario)))
+                if start == "estimate" and not known:
                     shutil.rmtree(out, ignore_errors=True)
                     raise HttpError(
                         HTTPStatus.BAD_REQUEST,
-                        "no spacecraft of this scenario carries a GNSS receiver to estimate from",
+                        "this scenario has no GNSS receiver and no [ground_model.state] to "
+                        "estimate from",
                     )
+                start = start or ("estimate" if known else "truth")
             else:
                 earlier = self._earlier(run, source)
                 snapshot = json.loads((earlier / STATE_FILE).read_text(encoding="utf-8"))
@@ -613,6 +618,8 @@ class World:
                         "at": float(flown["t"]) - offset,
                         "vehicle": flown["spacecraft"],
                         "dv_N": flown["dv_N"],
+                        "mass_kg": flown["mass_kg"],
+                        "thrust_scale": flown["thrust_scale"],
                         "max_force_n": float(force),
                         "max_duration_s": float(longest),
                         "maneuver": n,

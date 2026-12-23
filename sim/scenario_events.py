@@ -32,7 +32,15 @@ from sim.faults import Catalogue, check_command
 #: The scenario section this module owns.
 SECTION = "events"
 #: Every scenario section orrery owns; bskforge never sees them.
-ORRERY_SECTIONS = (SECTION, "objectives", "fault_protection", "pdu", "crosslink", "pack")
+ORRERY_SECTIONS = (
+    SECTION,
+    "objectives",
+    "fault_protection",
+    "pdu",
+    "crosslink",
+    "pack",
+    "ground_model",
+)
 #: An event or objective id: lowercase letters, digits, ``_`` and ``-``.
 ID_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"
 

@@ -99,6 +99,7 @@ the ones it uses in `external_sections` so bskforge skips them:
 | `[fault_protection.<vehicle>]` | LC rules that start RTSs | [fault protection](architecture.md#fault-protection) |
 | `[memory.<vehicle>]` | MM, MD and CS, and the tables CS checksums | [memory management](architecture.md#memory-management) |
 | `[[telemetry.<vehicle>]]` | a module's outputs as COSMOS telemetry | [below](#telemetry-from-a-module-added-by-class) |
+| `[ground_model]` | the errors of what the ground knows, for predictions and plans | [forward prediction](forward-prediction.md#what-the-ground-knows) |
 | `[crosslink.<name>]` | SBN on both ends of a `[[comm_links]]` crosslink, and the telemetry it relays | [crosslinks](architecture.md#crosslinks) |
 
 ### Lessons: events and objectives
