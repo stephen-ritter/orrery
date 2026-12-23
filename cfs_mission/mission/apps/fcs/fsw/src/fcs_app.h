@@ -35,12 +35,6 @@
 #define FCS_TBL_MOMENTUM 2
 #define FCS_TBL_COUNT    3
 
-/** Half-tick tolerance (s) so float rounding cannot close a burn quota one frame early. */
-#define FCS_BURN_CLOSE_GUARD_S 0.05
-
-/** Nominal thrust time per forwarded burn frame [s]: one simulation control period. */
-#define FCS_BURN_TICK_S 1.0
-
 typedef enum
 {
     FCS_MODE_DISABLED = 0,
@@ -154,7 +148,7 @@ typedef struct
     double PropArmedAtS; /* sim time of the PROP_ARM in HkTlm PropArmed */
     uint64 BurnSeq;
     uint32 BurnFramesForwarded; /* cumulative this boot         */
-    double BurnImpulseReported;  /* force x nominal tick, summed */
+    double BurnImpulseReported;  /* force x thrust time, summed */
 
     /* Pointing: a staged request leaves on the next sensor frame; GuidanceState answers it. */
     uint8  PointingStaged;

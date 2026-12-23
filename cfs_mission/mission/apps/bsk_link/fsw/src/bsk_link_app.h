@@ -33,7 +33,7 @@
 /** ZMQ topic of the camera config (egress); fire-and-forget, never blocks the step. */
 #define BSK_LINK_CAM_TOPIC "CAM"
 
-/** ZMQ topic of the per-tick burn frame (egress); each frame applies exactly one tick of thrust. */
+/** ZMQ topic of the per-tick burn frame (egress); each frame thrusts within one tick. */
 #define BSK_LINK_BURN_TOPIC "BURN"
 
 /** ZMQ topic of a control mode change (egress); each frame is applied exactly once. */

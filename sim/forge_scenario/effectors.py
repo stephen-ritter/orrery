@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
@@ -288,7 +287,6 @@ class EffectorMixin(VehicleBase):
         The force is the most the thrusters give exactly along the axis, capped at
         ``max_force_n``; the duration delivers ``|dv_N|`` to the mass the ground believes
         (the true one without ``mass_kg``) if the force is ``thrust_scale`` of what it is.
-        FCS burns whole ticks, so the duration is rounded up to them and the force lowered.
         """
         from Basilisk.utilities import RigidBodyKinematics as rbk
 
@@ -312,14 +310,12 @@ class EffectorMixin(VehicleBase):
                 f"{self.name}'s thrusters cannot push along body [{axis}] at its attitude now"
             )
         mass = float(self.bundle.sc.scMassOutMsg.read().massSC) if mass_kg is None else mass_kg
-        impulse = size * mass / thrust_scale
-        tick = self.control_period_s
-        duration = max(1, math.ceil(impulse / (force * tick) - 1e-9)) * tick
-        return impulse / duration, duration, axis_B.tolist()
+        return force, size * mass / (force * thrust_scale), axis_B.tolist()
 
     def apply_burn(self, cmd: BurnCommand) -> None:
         """Apply one tick of a burn command; with no fresh command the next tick does not thrust.
 
+        Thrust lasts ``cmd.thrust_s`` from the tick's start, at most the whole tick.
         Unreachable forces saturate rather than refuse; ``_burn_stats`` counts the force
         actually applied, not the force commanded.
         """
@@ -331,16 +327,18 @@ class EffectorMixin(VehicleBase):
             self._burn_stats["refused_undeclared"] += 1
             return
         force = float(cmd.force_n)
+        thrust_s = min(float(cmd.thrust_s), self.control_period_s)
         axis = np.asarray(cmd.axis_b, dtype=float)
         norm = float(np.linalg.norm(axis))
-        if not np.isfinite(force) or force <= 0.0 or not np.isfinite(norm) or norm < 1e-9:
+        finite = np.all(np.isfinite([force, norm, cmd.thrust_s]))
+        if not finite or force <= 0.0 or norm < 1e-9 or thrust_s <= 0.0:
             self._burn_stats["refused_bad"] += 1
             return
         alloc = allocate_on_times(
             self._thruster_dirs,
             self._thruster_umax,
             force / norm * axis,
-            self.control_period_s,
+            thrust_s,
         )
         if self._fuel_out is not None and self._fuel_per_ns_per_n is not None:
             # Fuel needed: each thruster fires at MaxThrust for its on-time, umax*on/(Isp*g0).
@@ -356,7 +354,7 @@ class EffectorMixin(VehicleBase):
                     self._thruster_dirs,
                     self._thruster_umax,
                     force / norm * axis * ratio,
-                    self.control_period_s,
+                    thrust_s,
                 )
                 demand = float(
                     np.dot(self._thruster_umax * alloc.on_times_s, self._fuel_per_ns_per_n)
@@ -372,9 +370,7 @@ class EffectorMixin(VehicleBase):
         self._burn_written_ns = int(self._sim.TotalSim.CurrentNanos)
         stats = self._burn_stats
         stats["applied"] += 1
-        stats["impulse_applied_ns"] += (
-            float(np.linalg.norm(alloc.achieved_force_B)) * self.control_period_s
-        )
+        stats["impulse_applied_ns"] += float(np.linalg.norm(alloc.achieved_force_B)) * thrust_s
         if alloc.saturated:
             stats["saturated"] += 1
         stats["last_burn_id"] = int(cmd.burn_id)

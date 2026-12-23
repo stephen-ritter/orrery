@@ -272,7 +272,7 @@ typedef struct
     uint32 BurnCommandsAccepted;
     uint32 BurnCommandsRefused;   /* BURN and BURNSTOP refusals          */
     uint32 BurnFramesForwarded;
-    double BurnImpulseReported;    /* sum of forwarded force x tick [N s] */
+    double BurnImpulseReported;    /* sum of forwarded force x thrust time [N s] */
     double LastBurnForceN;
     uint64 LastBurnId;
     double LastBurnAxisB[3];
@@ -376,7 +376,7 @@ typedef struct
     BskCamConfig_Payload_t    Payload;
 } BskCamConfigTlm_t;
 
-/* BSK_LINK/BurnCommand: one tick of an accepted burn; each frame applies exactly one tick of thrust. */
+/* BSK_LINK/BurnCommand: one tick of an accepted burn; each frame thrusts for ThrustS and is applied once. */
 typedef struct
 {
     double   SimTimeS;   /* sim time at the command [s]        */
@@ -384,6 +384,7 @@ typedef struct
     double   AxisB[3];   /* unit thrust axis, body frame        */
     uint64   Frame;      /* sim frame the command rode          */
     uint64   BurnId;     /* burn ordinal, matches fcs HK        */
+    double   ThrustS;    /* thrust time within this tick [s]    */
 } __attribute__((packed)) BskBurnCmd_Payload_t;
 
 typedef struct
@@ -857,7 +858,7 @@ _Static_assert(sizeof(ObcHk_Payload_t) == 167, "OBC HK payload drift vs obc.xml"
 _Static_assert(sizeof(CamSetConfig_Payload_t) == 16, "SetConfig payload drift vs cam.xml");
 _Static_assert(sizeof(CamHkTlm_Payload_t) == 48, "CAM HK payload drift vs cam.xml");
 _Static_assert(sizeof(BskCamConfig_Payload_t) == 48, "CamConfig payload drift vs bsk_link.xml");
-_Static_assert(sizeof(BskBurnCmd_Payload_t) == 56, "BurnCommand payload drift vs bsk_link.xml");
+_Static_assert(sizeof(BskBurnCmd_Payload_t) == 64, "BurnCommand payload drift vs bsk_link.xml");
 _Static_assert(sizeof(FcsBurn_Payload_t) == 40, "Burn payload drift vs fcs.xml");
 _Static_assert(sizeof(FcsSetControlMode_Payload_t) == 16, "SetControlMode payload drift vs fcs.xml");
 _Static_assert(sizeof(BskControlModeCmd_Payload_t) == 32, "ControlModeCommand payload drift vs bsk_link.xml");

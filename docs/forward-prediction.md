@@ -119,8 +119,8 @@ it. At that tick the world, as the ground:
    thrusters give along that axis (the nearest they can push along, within 1°), capped at `FCS.Limits` `BurnMaxForceN`;
 3. uplinks `FCS_CMD` `PropArmCmd` and `FCS_BURN` with that force, axis and the duration
    that gives the Δv by the ground's numbers: the mass the copy had at the burn and the
-   thrust it believes. FCS burns whole ticks, so the duration is whole ticks and the
-   force lowered to match. A burn planned with thrust 3% too high falls 3% short.
+   thrust it believes. FCS sends one burn frame a tick, and the last
+   thrusts only for the time left. A burn planned with thrust 3% too high falls 3% short.
 
 The flight software flies the burn: it holds the body axis, not the inertial direction,
 and the run's contact, limits and inhibits apply as to any command. A burn the vehicle

@@ -8,6 +8,7 @@
 #include "cfe.h"
 #include "cf_msgids.h"
 #include "fcs_app.h"
+#include "fcs_burn.h"
 #include "fcs_events.h"
 #include "fcs_version.h"
 #include "orrery_tables.h"
@@ -486,18 +487,19 @@ static void FCS_EgressBurnFrame(const BskSensorFrame_Payload_t *Sensor)
 {
     BskBurnCmdTlm_t Burn;
     CFE_Status_t    Status;
+    double          ThrustS;
 
     if (!FCS_AppData.BurnActive)
     {
         return;
     }
 
-    if ((Sensor->SimTimeS - FCS_AppData.BurnStartSimTimeS)
-        > FCS_AppData.BurnDurationS + FCS_BURN_CLOSE_GUARD_S)
+    ThrustS = FCS_BurnTickThrustS(Sensor->SimTimeS - FCS_AppData.BurnStartSimTimeS, FCS_AppData.BurnDurationS);
+    if (ThrustS <= 0.0)
     {
         FCS_CloseBurn();
         CFE_EVS_SendEvent(FCS_BURN_DONE_INF_EID, CFE_EVS_EventType_INFORMATION,
-                          "burn %llu complete: %g N for %.1f s, %lu frames, reported %.4g N s (t=%.1fs)",
+                          "burn %llu complete: %g N for %.2f s, %lu frames, reported %.4g N s (t=%.1fs)",
                           (unsigned long long)FCS_AppData.BurnSeq, FCS_AppData.BurnForceN, FCS_AppData.BurnDurationS,
                           (unsigned long)FCS_AppData.BurnFramesForwarded, FCS_AppData.BurnImpulseReported,
                           Sensor->SimTimeS);
@@ -510,13 +512,14 @@ static void FCS_EgressBurnFrame(const BskSensorFrame_Payload_t *Sensor)
     memcpy(Burn.Payload.AxisB, FCS_AppData.BurnAxisB, sizeof(Burn.Payload.AxisB));
     Burn.Payload.Frame   = Sensor->Frame;
     Burn.Payload.BurnId  = FCS_AppData.BurnSeq;
+    Burn.Payload.ThrustS = ThrustS;
 
     CFE_SB_TimeStampMsg(CFE_MSG_PTR(Burn.TelemetryHeader));
     Status = CFE_SB_TransmitMsg(CFE_MSG_PTR(Burn.TelemetryHeader), true);
     if (Status == CFE_SUCCESS)
     {
         FCS_AppData.BurnFramesForwarded++;
-        FCS_AppData.BurnImpulseReported += FCS_AppData.BurnForceN * FCS_BURN_TICK_S;
+        FCS_AppData.BurnImpulseReported += FCS_AppData.BurnForceN * ThrustS;
         FCS_AppData.HkTlm.Payload.BurnState           = 1;
         FCS_AppData.HkTlm.Payload.BurnFramesForwarded = FCS_AppData.BurnFramesForwarded;
         FCS_AppData.HkTlm.Payload.BurnImpulseReported  = FCS_AppData.BurnImpulseReported;
@@ -1104,7 +1107,7 @@ static void FCS_HandleBurn(const CFE_SB_Buffer_t *BufPtr)
            sizeof(FCS_AppData.HkTlm.Payload.LastBurnAxisB));
     FCS_AppData.HkTlm.Payload.CommandCounter++;
     CFE_EVS_SendEvent(FCS_BURN_INF_EID, CFE_EVS_EventType_INFORMATION,
-                      "burn %llu opened: %g N along (%+.3g %+.3g %+.3g) for %.1f s (t=%.1fs)",
+                      "burn %llu opened: %g N along (%+.3g %+.3g %+.3g) for %.2f s (t=%.1fs)",
                       (unsigned long long)FCS_AppData.BurnSeq, Force, FCS_AppData.BurnAxisB[0],
                       FCS_AppData.BurnAxisB[1], FCS_AppData.BurnAxisB[2], Duration, FCS_AppData.LastSimTimeS);
 }
