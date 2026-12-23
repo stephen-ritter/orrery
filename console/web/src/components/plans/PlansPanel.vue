@@ -2,11 +2,12 @@
 // The Plans panel beside the Visualize views: a run's predictions, the plan being written, and
 // a plan set beside its coast (`docs/forward-prediction.md`).
 import { LoaderCircle, Rocket, Trash2, Undo2, X } from 'lucide-vue-next'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import SelectBox from '@/components/ui/SelectBox.vue'
-import { FRAMES, HORIZONS, MAX_MANEUVERS, METHODS, STARTS, type Predictions } from '@/composables/usePredictions'
-import { flownLine, knowledgeLine, when } from '@/globe/prediction'
+import SpreadPlot from './SpreadPlot.vue'
+import { COPIES, FRAMES, HORIZONS, MAX_MANEUVERS, METHODS, STARTS, type Predictions } from '@/composables/usePredictions'
+import { flownLine, keptOut, knowledgeLine, scattered, when } from '@/globe/prediction'
 import { formatElapsed } from '@/globe/time'
 
 const props = defineProps<{
@@ -47,6 +48,10 @@ const {
   commit,
   withdraw,
   deviation,
+  copies,
+  spreading,
+  flySpread,
+  dropSpread,
 } = props.plans
 const confirming = ref(false)
 const committing = ref(false)
@@ -60,6 +65,8 @@ function confirmCommit(): void {
 function distance(m: number): string {
   return Math.abs(m) >= 10_000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`
 }
+/** Whether the live run is placed in the shown plan's spread. */
+const inSpread = computed(() => deviation.value?.spacecraft.some((c) => c.sigmas != null) ?? false)
 const craftChoices = () => props.craft.map((n) => ({ value: n, label: n }))
 
 function toggleStepping(): void {
@@ -156,13 +163,16 @@ function confirmDelete(): void {
         </ul>
         <table v-if="deviation" class="compare">
           <thead>
-            <tr><th>live less plan at {{ formatElapsed(deviation.t) }}</th><th>range</th><th>R</th><th>I</th><th>C</th></tr>
+            <tr><th>live less plan at {{ formatElapsed(deviation.t) }}</th><th>range</th><th>R</th><th>I</th><th>C</th><th v-if="inSpread">spread</th></tr>
           </thead>
           <tbody>
             <tr v-for="c in deviation.spacecraft" :key="c.spacecraft">
               <th>{{ c.spacecraft }}</th>
               <td class="mono">{{ distance(c.range_m) }}</td>
               <td v-for="(part, k) in c.ric_m" :key="k" class="mono faint">{{ distance(part) }}</td>
+              <td v-if="inSpread" :class="{ 'error-text': c.inside === false }" title="Inside: where 99% of the spread's copies are">
+                {{ c.inside == null ? '—' : c.inside ? 'inside' : 'outside' }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -205,6 +215,58 @@ function confirmDelete(): void {
         </li>
       </ul>
     </template>
+
+    <section v-if="shown?.summary?.start === 'estimate' && (canPredict || shown.spread)" class="plan spread">
+      <div class="panel-title">Spread</div>
+      <template v-if="shown.spread?.state === 'running'">
+        <progress :value="shown.spread.done" :max="shown.spread.copies" aria-label="Copies flown" />
+        <div class="row">
+          <span class="hint faint">{{ shown.spread.done }} of {{ shown.spread.copies }} copies flown</span>
+          <button v-if="canPredict" class="btn btn-ghost btn-sm" :disabled="busy" @click="dropSpread"><X />Cancel</button>
+        </div>
+      </template>
+      <template v-else>
+        <p v-if="!shown.spread" class="hint faint">
+          Fly many copies, each with different errors in what the ground knows, to see how far the live run may miss.
+        </p>
+        <p v-else-if="shown.spread.state === 'failed'" class="hint error-text">
+          {{ shown.spread.error || 'The spread failed.' }}
+        </p>
+        <template v-else-if="shown.spread.found">
+          <ul v-if="shown.spread.found.keep_out.length" class="list">
+            <li v-for="k in keptOut(shown.spread.found)" :key="k.line" :class="{ 'error-text': k.entered }">{{ k.line }}</li>
+          </ul>
+          <table class="compare">
+            <thead>
+              <tr><th>{{ shown.spread.found.copies }} copies</th><th>5%</th><th>median</th><th>95%</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, i) in scattered(shown.spread.found)" :key="i">
+                <th>{{ row.what }}</th>
+                <td class="mono faint">{{ row.low }}</td>
+                <td class="mono">{{ row.mid }}</td>
+                <td class="mono faint">{{ row.high }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-for="p in shown.spread.found.pairs.filter((q) => q.miss_m.p95 > 0.001)" :key="`${p.a}-${p.b}`">
+            <div class="hint">{{ p.b }} relative to {{ p.a }}, off the prediction at {{ formatElapsed(p.t) }}</div>
+            <SpreadPlot :misses="p.miss_ric_m" :who="`${p.b} relative to ${p.a}`" />
+          </div>
+        </template>
+        <div v-if="canPredict" class="row">
+          <SelectBox v-model="copies" :options="COPIES" aria-label="How many copies to fly" />
+          <button
+            class="btn btn-sm"
+            :disabled="busy || !!spreading"
+            :title="spreading ? `${spreading.id}'s spread is being flown` : 'Fly the copies beside the run, at low priority'"
+            @click="flySpread"
+          >
+            {{ shown.spread ? 'Fly it again' : 'Fly the spread' }}
+          </button>
+        </div>
+      </template>
+    </section>
 
     <div v-if="shown && (canPredict || canDelete)" class="row">
       <button v-if="canPredict && shown.summary && !draft" class="btn btn-sm" @click="startPlan">
@@ -361,6 +423,15 @@ header {
 .flight {
   padding-top: 6px;
   border-top: 1px solid var(--border);
+}
+.spread {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.spread progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
 }
 .maneuver {
   display: grid;

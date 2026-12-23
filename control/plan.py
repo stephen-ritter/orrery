@@ -27,6 +27,8 @@ from sim.fleet import Ports, scenario_vehicles
 from sim.fsw_tables import TableError
 from sim.ground_model import GroundModelError
 from sim.ground_model import section as ground_model
+from sim.keep_out import KeepOutError
+from sim.keep_out import section as keep_out
 from sim.module_commands import CommandError
 from sim.module_commands import vehicle_layouts as command_layouts
 from sim.module_telemetry import TelemetryError, check_item, vehicle_layouts
@@ -135,7 +137,8 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
         raise PlanError(f"{path.name}: {exc}") from exc
     try:
         ground_model(load_document(path))
-    except GroundModelError as exc:
+        keep_out(load_document(path))
+    except (GroundModelError, KeepOutError) as exc:
         raise PlanError(f"{path.name}: {exc}") from exc
     _check_events(doc, path)
     mujoco = mujoco_models(doc, path)

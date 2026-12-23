@@ -251,8 +251,48 @@ export interface Prediction {
   plan: Maneuver[]
   /** A plan flown on the live run: its burns scheduled as FCS commands, or withdrawn. */
   flight?: PlanFlight | null
+  /** Many copies flown with what the ground may have wrong, if asked for (`sim/spread.py`). */
+  spread?: Spread | null
   summary: PredictionSummary | null
   error: string | null
+}
+
+/** The median of a quantity over a spread's copies, and the range that holds 90% of them. */
+export interface Share {
+  p05: number
+  p50: number
+  p95: number
+}
+
+export interface Spread {
+  state: 'running' | 'done' | 'failed'
+  done: number
+  copies: number
+  found: SpreadFound | null
+  error: string | null
+}
+
+export interface SpreadFound {
+  copies: number
+  seed: number
+  wall_s: number
+  /** How far each spacecraft ends from where the prediction puts it. */
+  spacecraft: { spacecraft: string; end_miss_m: Share }[]
+  /** Each pair at the prediction's closest approach `t`, `range_m` apart in the prediction. */
+  pairs: {
+    a: string
+    b: string
+    t: number
+    range_m: number
+    closest_m: Share & { min: number }
+    closest_t: Share
+    miss_m: Share
+    miss_ric_m: [number, number, number][]
+  }[]
+  /** Copies in which `spacecraft` comes within `radius_m` of `around`. */
+  keep_out: { around: string; radius_m: number; spacecraft: string; entered: number }[]
+  /** What each burn delivers; `cut` copies ended it early. */
+  maneuvers: { spacecraft: string; t: number; delivered_mps: Share; cut: number }[]
 }
 
 export type PredictionStart = 'truth' | 'estimate'
@@ -286,7 +326,15 @@ export interface PlanFlight {
 /** The live run less a plan at the live run's newest row; RIC in the planned vehicle's frame. */
 export interface PlanDeviation {
   t: number
-  spacecraft: { spacecraft: string; range_m: number; speed_mps: number; ric_m: [number, number, number] }[]
+  spacecraft: {
+    spacecraft: string
+    range_m: number
+    speed_mps: number
+    ric_m: [number, number, number]
+    /** With a spread: how far out in it the live run is, and whether where 99% of copies are. */
+    sigmas?: number | null
+    inside?: boolean | null
+  }[]
 }
 
 export interface RunTimeline {

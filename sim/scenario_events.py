@@ -40,6 +40,7 @@ ORRERY_SECTIONS = (
     "crosslink",
     "pack",
     "ground_model",
+    "keep_out",
 )
 #: An event or objective id: lowercase letters, digits, ``_`` and ``-``.
 ID_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"

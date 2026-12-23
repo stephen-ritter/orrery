@@ -21,6 +21,16 @@ vi.mock('@/api/client', () => ({
       p.flight = { state: 'withdrawn', t: 70, burns: [{ t: 120, vehicle: 'chief' }], withdrawn: 1 }
       return { ...p }
     }),
+    spreadPrediction: vi.fn(async (_run: string, id: string, copies: number) => {
+      const p = listed.find((q) => q.id === id)!
+      p.spread = { state: 'running', done: 0, copies, found: null, error: null }
+      return { ...p }
+    }),
+    dropSpread: vi.fn(async (_run: string, id: string) => {
+      const p = listed.find((q) => q.id === id)!
+      p.spread = null
+      return { ...p }
+    }),
     deviation: vi.fn(async () => ({
       deviation: { t: 80, spacecraft: [{ spacecraft: 'chief', range_m: 3, speed_mps: 0, ric_m: [0, 3, 0] }] },
     })),
@@ -118,6 +128,18 @@ describe('a run’s predictions and plans', () => {
     expect(plans.draftError.value).toMatch(/Maneuver 1: write its time/)
     await plans.predictPlan()
     expect(api.predict).not.toHaveBeenCalled()
+  })
+
+  it('flies a spread of the shown prediction and cancels it', async () => {
+    const plans = await load()
+    plans.choice.value = 'p2'
+    plans.copies.value = 50
+    await plans.flySpread()
+    expect(api.spreadPrediction).toHaveBeenCalledWith('r1', 'p2', 50)
+    expect(plans.spreading.value?.id).toBe('p2')
+    await plans.dropSpread()
+    expect(plans.shown.value?.spread).toBeNull()
+    expect(plans.spreading.value).toBeNull()
   })
 
   it('flies a finished plan on the live run, follows how far the run is from it, and withdraws it', async () => {

@@ -7,6 +7,8 @@
 # start with zero attitude and rate, so burns fly along prograde body axes;
 # pointing and burning never overlap.
 
+external_sections = ["keep_out"]
+
 [simulation]
 name = "rendezvous fleet: transfer up, then the stare"
 duration = 3600.0
@@ -236,6 +238,13 @@ name = "gnss"
 
 [spacecraft.logging.state]
 sample_time = 1.0
+
+# --- keep-out zone ----------------------------------------------------------------
+# A prediction's spread counts the copies that enter it (sim/keep_out.py).
+
+[[keep_out]]
+around = "deputy"
+radius_m = 1000.0
 
 # --- chief's camera ---------------------------------------------------------------
 # The pointing check's band is 80% of this lens's half-FOV

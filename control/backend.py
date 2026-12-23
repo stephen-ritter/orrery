@@ -322,6 +322,18 @@ class ServicesBackend:
             shutil.rmtree(prediction_dir(ctx.run_dir, name), ignore_errors=True)
         return sorted({*deleted, *delete_kept(ctx.run_dir, ident)}, key=lambda i: (len(i), i))
 
+    async def spread(
+        self, ctx: RunContext, ident: str, body: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Start a prediction's spread as ``body`` asks, or delete it when that is None."""
+        world = self._world(ctx)
+        try:
+            entry = await (world.drop_spread(ident) if body is None else world.spread(ident, body))
+        except AgentError as exc:
+            raise _refusal(exc, "the world refused the spread") from exc
+        write_entry(ctx.run_dir, entry)
+        return entry
+
     async def fly_plan(self, ctx: RunContext, ident: str) -> dict[str, Any]:
         """Schedule a finished plan's burns on the flying world."""
         try:

@@ -25,6 +25,12 @@ export const FRAMES = [
   { value: 'ric', label: 'RIC' },
   { value: 'inertial', label: 'Inertial' },
 ]
+export const COPIES = [
+  { value: 50, label: '50 copies' },
+  { value: 100, label: '100 copies' },
+  { value: 200, label: '200 copies' },
+  { value: 500, label: '500 copies' },
+]
 /** Milliseconds between looks at a prediction being flown. */
 const POLL_MS = 2000
 /** The most maneuvers one plan may hold (`sim/maneuvers.py`). */
@@ -50,6 +56,8 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
   const stepping = ref(false)
   const horizon = ref(HORIZONS[0].value)
   const start = ref<PredictionStart>('estimate')
+  /** How many copies the next spread flies. */
+  const copies = ref(COPIES[1].value)
   const busy = ref(false)
   const error = ref<string | null>(null)
   /** The plan being written, and the prediction whose snapshot it starts from. */
@@ -103,7 +111,7 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     } catch {
       /* the next look retries */
     }
-    if (!predictions.value.some((p) => p.state === 'running' || p.flight?.state === 'flying')) {
+    if (!predictions.value.some((p) => p.state === 'running' || p.spread?.state === 'running' || p.flight?.state === 'flying')) {
       window.clearInterval(poll)
       poll = 0
     } else if (!poll) poll = window.setInterval(() => void refresh(), POLL_MS)
@@ -169,6 +177,19 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     } finally {
       busy.value = false
     }
+  }
+
+  /** The prediction whose spread is being flown, if any; a run flies one at a time. */
+  const spreading = computed(() => predictions.value.find((p) => p.spread?.state === 'running') ?? null)
+
+  /** Fly many copies of the shown prediction with what the ground may have wrong. */
+  function flySpread(): Promise<void> {
+    return act((id, predictionId) => api.spreadPrediction(id, predictionId, copies.value))
+  }
+
+  /** Delete the shown prediction's spread, stopping it if it is being flown. */
+  function dropSpread(): Promise<void> {
+    return act((id, predictionId) => api.dropSpread(id, predictionId))
   }
 
   /** Schedule the shown plan's burns on the live run as FCS commands. */
@@ -306,6 +327,10 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     commit,
     withdraw,
     deviation,
+    copies,
+    spreading,
+    flySpread,
+    dropSpread,
   }
 }
 

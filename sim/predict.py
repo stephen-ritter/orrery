@@ -27,7 +27,7 @@ import math
 import re
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -478,12 +478,25 @@ def summarize(directory: Path) -> dict[str, Any]:
 
 
 class _Burner:
-    """One vehicle's thrusters and state in the copy, for flying its maneuvers."""
+    """One vehicle's thrusters and state in the copy, for flying its maneuvers.
 
-    def __init__(self, ctx: Any, name: str, craft: Any) -> None:  # noqa: ANN401 - bskforge
+    Burns are sized by the ground's numbers: a mass ``mass_off_kg`` over the copy's and a
+    thrust ``rating`` times it. A copy that flies the ground's numbers has neither.
+    """
+
+    def __init__(
+        self,
+        ctx: Any,  # noqa: ANN401 - bskforge context
+        name: str,
+        craft: Any,  # noqa: ANN401 - bskforge spacecraft
+        mass_off_kg: float = 0.0,
+        rating: float = 1.0,
+    ) -> None:
         from Basilisk.architecture import messaging
 
         self.name = name
+        self.mass_off_kg = mass_off_kg
+        self.rating = rating
         self.sc = ctx.bundles[name].sc
         self.thruster = ctx.bundles[name].thruster
         self.mounted = any(
@@ -500,7 +513,7 @@ class _Burner:
             self.directions = np.array(
                 [np.asarray(d.thrDir_B, dtype=float).ravel() for d in devices]
             )
-            self.max_thrusts = np.array([float(d.MaxThrust) for d in devices])
+            self.max_thrusts = np.array([float(d.MaxThrust) for d in devices]) * rating
             self.command = messaging.THRArrayOnTimeCmdMsg()
             self.thruster.effector.cmdsInMsg.subscribeTo(self.command)
             restore_effector_order(ctx.sim, self.thruster.effector)
@@ -528,8 +541,13 @@ class _Burner:
         self.sc.dynManager.getStateObject(hub.nameOfHubOmega).setState([[0.0]] * 3)
 
     def mass_kg(self) -> float:
-        """Return the vehicle's mass now."""
-        return float(self.sc.scMassOutMsg.read().massSC)
+        """Return the vehicle's mass now, as the ground knows it."""
+        return float(self.sc.scMassOutMsg.read().massSC) + self.mass_off_kg
+
+    def yields(self) -> float:
+        """Return the fraction of an ordered Δv that arrives."""
+        known = self.mass_kg()
+        return known / (known - self.mass_off_kg) / self.rating
 
     def fuel_kg(self) -> float | None:
         """Return the fuel left in the tank, or None without one."""
@@ -581,10 +599,6 @@ def predict(
     prediction they are compared with; ``start`` is one of ``STARTS``. The track keeps one
     row per ``sample_s``, at least one per dynamics step.
     """
-    from Basilisk.utilities import macros
-    from bskforge import ScenarioRunner
-    from bskforge.loader import validate_scenario
-
     from sim.scenario_events import load_document, split
 
     if not 0.0 < horizon_s <= MAX_HORIZON_S:
@@ -603,14 +617,69 @@ def predict(
         snapshot, sources = snapshot.estimated(model)
         beliefs = {v.name: belief(model, v.name) for v in snapshot.vehicles}
         ground = {name: {**sources[name], **asdict(b)} for name, b in beliefs.items()}
+    started = time.monotonic()
+    maneuvers, flown = fly_copy(
+        scenario,
+        rest,
+        snapshot,
+        horizon_s,
+        out / TRACK_DIR,
+        sample_s,
+        list(plan or []),
+        beliefs,
+        close_joints=start == "estimate",
+    )
+    summary = {
+        "from": {"tick": snapshot.tick, "t": snapshot.t},
+        "until": snapshot.t + horizon_s,
+        "horizon_s": horizon_s,
+        "coast": not maneuvers,
+        "base": base,
+        "start": start,
+        "ground": ground,
+        "plan": [m.to_dict() for m in maneuvers],
+        "maneuvers": flown,
+        "wall_s": round(time.monotonic() - started, 3),
+        **summarize(out / TRACK_DIR),
+    }
+    (out / SUMMARY_FILE).write_text(json.dumps(summary) + "\n", encoding="utf-8")
+    return summary
+
+
+def fly_copy(
+    scenario: Path,
+    rest: dict[str, Any],
+    snapshot: Snapshot,
+    horizon_s: float,
+    track_dir: Path,
+    sample_s: float,
+    plan: list[dict[str, Any]],
+    beliefs: Mapping[str, Belief],
+    sized_by: Mapping[str, Belief] | None = None,
+    close_joints: bool = False,
+) -> tuple[list[Maneuver], list[dict[str, Any]]]:
+    """Fly one copy into a track at ``track_dir``; return its maneuvers and what each delivered.
+
+    ``rest`` is the scenario without orrery's sections. The vehicles have ``beliefs``' mass,
+    thrust and Isp; their burns are sized by ``sized_by``'s, the same ones when it is None.
+    """
+    from Basilisk.utilities import macros
+    from bskforge import ScenarioRunner
+    from bskforge.loader import validate_scenario
+
     derived = derive(rest, snapshot, horizon_s)
-    if start == "estimate":
+    if close_joints:
         _close_joints(derived, snapshot.closed)
     config = validate_scenario(derived, source=f"{scenario} (copy)")
-    started = time.monotonic()
     built = ScenarioRunner(config).build()
     ctx = built.context
+    known = sized_by if sized_by is not None else beliefs
+    sizing: dict[str, dict[str, float]] = {}
     for name, numbers in beliefs.items():
+        sizing[name] = {
+            "mass_off_kg": float(ctx.bundles[name].sc.hub.mHub) * (known[name].mass - numbers.mass),
+            "rating": known[name].thrust / numbers.thrust,
+        }
         _believe(ctx.bundles[name], numbers)
     names = [c.name for c in config.spacecraft]
     index = {name: i for i, name in enumerate(names)}
@@ -632,7 +701,6 @@ def predict(
     )
     for recorder in recorders.all():
         ctx.add_dyn(recorder)
-    track_dir = out / TRACK_DIR
     track = TrackRecorder(
         track_dir,
         header(
@@ -649,9 +717,12 @@ def predict(
         recorders,
         snapshot.t,
     )
-    maneuvers = parse(list(plan or []), names, snapshot.t, horizon_s)
+    maneuvers = parse(plan, names, snapshot.t, horizon_s)
     crafts = {c.name: c for c in config.spacecraft}
-    burners = {m.spacecraft: _Burner(ctx, m.spacecraft, crafts[m.spacecraft]) for m in maneuvers}
+    burners = {
+        name: _Burner(ctx, name, crafts[name], **sizing.get(name, {}))
+        for name in dict.fromkeys(m.spacecraft for m in maneuvers)
+    }
     dt = float(config.simulation.dt.dynamics)
     center = ctx.central_state_msg()
     ctx.sim.InitializeSimulation()
@@ -677,28 +748,14 @@ def predict(
         burner = burners[maneuver.spacecraft]
         mass = burner.mass_kg()
         entry = _fly(maneuver, burner, center, ctx, dt, horizon_s, track)
-        rating = beliefs.get(maneuver.spacecraft, Belief()).thrust
+        rating = known.get(maneuver.spacecraft, Belief()).thrust
         flown.append({**entry, "mass_kg": mass, "thrust_scale": rating})
         elapsed = ctx.sim.TotalSim.CurrentNanos * 1e-9
     advance(horizon_s)
     track.close()
     for entry in flown:
         entry["t"] += snapshot.t
-    summary = {
-        "from": {"tick": snapshot.tick, "t": snapshot.t},
-        "until": snapshot.t + horizon_s,
-        "horizon_s": horizon_s,
-        "coast": not maneuvers,
-        "base": base,
-        "start": start,
-        "ground": ground,
-        "plan": [m.to_dict() for m in maneuvers],
-        "maneuvers": flown,
-        "wall_s": round(time.monotonic() - started, 3),
-        **summarize(track_dir),
-    }
-    (out / SUMMARY_FILE).write_text(json.dumps(summary) + "\n", encoding="utf-8")
-    return summary
+    return maneuvers, flown
 
 
 def _fly(
@@ -725,11 +782,12 @@ def _fly(
         "planned_mps": size,
     }
     if maneuver.method == "impulse":
-        burner.kick(dv_N)
+        arrives = burner.yields()
+        burner.kick(dv_N * arrives)
         return {
             **entry,
-            "dv_N": dv_N.tolist(),
-            "delivered_mps": size,
+            "dv_N": (dv_N * arrives).tolist(),
+            "delivered_mps": size * arrives,
             "duration_s": 0.0,
             "fuel_kg": 0.0,
             "ended": "complete",
