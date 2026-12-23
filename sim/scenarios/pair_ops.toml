@@ -365,6 +365,8 @@ noise_sigma = 1.0e-8
 [[spacecraft.sensors]]
 type = "gpsReceiver"
 name = "gnss"
+# Its own noise, so the pair's relative navigation carries an error.
+rng_seed = 2
 
 [[spacecraft.link]]
 station = "hq"
