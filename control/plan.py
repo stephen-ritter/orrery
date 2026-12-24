@@ -21,7 +21,7 @@ from codegen.emit_startup import AppRow, StartupTableError, load_apps, startup_t
 from codegen.emit_store import StoreConfigError, store_rows
 from codegen.emit_store import render as render_store
 from codegen.emit_tables import vehicle_header
-from sim.crosslinks import CrosslinkError, Link, links
+from sim.crosslinks import CrosslinkError, Link, links, processor_id
 from sim.faults import catalogue
 from sim.fleet import Ports, scenario_vehicles
 from sim.fsw_tables import TableError
@@ -73,16 +73,22 @@ class VehiclePlan:
     startup_table: str
     #: The mission pack ``name@version`` whose flight image this spacecraft boots.
     pack: str | None = None
+    #: The core's cFE processor id; ``None`` takes the flight computer's slot + 1.
+    processor: int | None = None
 
     def core_env(self, world_host: str) -> dict[str, str]:
         """Return the environment the spacecraft's cFS core boots with."""
-        return {
+        env = {
             "ORRERY_TLM_PORT": str(self.ports.radio_downlink),
             "ORRERY_CMD_PORT": str(self.ports.radio_uplink),
             "ORRERY_CF_PORT": str(self.ports.radio_cfdp),
+            "ORRERY_XLINK_PORT": str(self.ports.radio_xlink),
             "ORRERY_ZMQ_SENSOR_ENDPOINT": f"tcp://{world_host}:{self.ports.sensor}",
             "ORRERY_ZMQ_CMD_ENDPOINT": f"tcp://{world_host}:{self.ports.link_cmd}",
         }
+        if self.processor is not None:
+            env["ORRERY_PROCESSOR_ID"] = str(self.processor)
+        return env
 
 
 @dataclass(frozen=True)
@@ -125,8 +131,11 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
     vehicles = [
         _pack_vehicle(v.name, v.instance, v.ports, packs[v.name])
         if v.name in packs
-        else _vehicle(path, v.name, v.instance, v.ports, registry, parts)
-        for v in listed
+        else replace(
+            _vehicle(path, v.name, v.instance, v.ports, registry, parts),
+            processor=processor_id(index),
+        )
+        for index, v in enumerate(listed)
     ]
     pdu_problems = check_pdus(doc)
     if pdu_problems:

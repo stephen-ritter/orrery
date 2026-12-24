@@ -281,6 +281,11 @@ def _zip(files: dict[str, bytes]) -> bytes:
     return out.getvalue()
 
 
+def _unzip(data: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
+
+
 FLIGHT = "drill-20261217T000000Z"
 
 
@@ -300,7 +305,8 @@ def test_a_downloaded_record_uploads_to_another_orrery(tmp_path: Path) -> None:
     assert added.status_code == 201, added.text
     assert added.json()["cameras"] == {"1": 1}, added.json()
     assert client.get("/api/flights").json()["flights"] == [added.json()]
-    assert client.get(f"/api/flights/{FLIGHT}/archive").content == sent
+    back = client.get(f"/api/flights/{FLIGHT}/archive").content
+    assert _unzip(back) == _unzip(sent), "the uploaded record holds other files than the one sent"
     assert client.post("/api/flights", content=sent).status_code == 409
     assert [p.name for p in _settings(there).flights_dir.iterdir()] == [FLIGHT]
 

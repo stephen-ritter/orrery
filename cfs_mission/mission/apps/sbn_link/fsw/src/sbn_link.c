@@ -1,15 +1,17 @@
 /*
  * SBN protocol module for crosslinks carried by the link service.
  *
- * The net listens on its configured address; the link service dials it once per
- * crosslink and first sends a hello (module message SBN_LINK_HELLO_MSG) whose processor
- * id names the peer at the far end. Frames are SBN's packed messages back to back, so
- * the link service reads their length from the header. A peer is connected from its
- * hello until its connection closes; SBN then sends it the protocol and subscriptions.
+ * The net listens on its configured address, on port ORRERY_XLINK_PORT when that is set.
+ * The link service dials it once per crosslink and first sends a hello (module message
+ * SBN_LINK_HELLO_MSG) whose processor id names the peer at the far end. Frames are SBN's
+ * packed messages back to back, so the link service reads their length from the header.
+ * A peer is connected from its hello until its connection closes; SBN then sends it the
+ * protocol and subscriptions.
  */
 #include <string.h>
 
 #include "cfe.h"
+#include "orrery_port.h"
 #include "sbn_interfaces.h"
 #include "sbn_platform_cfg.h"
 
@@ -86,7 +88,18 @@ static SBN_Status_t ConfAddr(OS_SockAddr_t *Addr, const char *Address)
 
 static SBN_Status_t LoadNet(SBN_NetInterface_t *Net, const char *Address)
 {
-    return ConfAddr(&((SBN_Link_Net_t *)Net->ModulePvt)->Addr, Address);
+    OS_SockAddr_t *Addr = &((SBN_Link_Net_t *)Net->ModulePvt)->Addr;
+    uint16         Port = ORRERY_PortFromEnv("ORRERY_XLINK_PORT", 0);
+
+    if (ConfAddr(Addr, Address) != SBN_SUCCESS)
+    {
+        return SBN_ERROR;
+    }
+    if (Port != 0 && OS_SocketAddrSetPort(Addr, Port) != OS_SUCCESS)
+    {
+        return SBN_ERROR;
+    }
+    return SBN_SUCCESS;
 }
 
 /* A peer's address is unused: the link service dials this net. */

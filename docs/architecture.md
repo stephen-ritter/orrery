@@ -690,13 +690,14 @@ A `[crosslink.<name>]` section names a bskforge `[[comm_links]]` crosslink and
 the transmitter telemetry it relays (`relay`, up to 16 packets per receiver),
 with `max_range_km` (default 2000). Both ends start NASA's SBN with two
 orrery modules, which SBN loads from its configuration table: `sbn_link`, a
-protocol module that listens on `5540+n` and takes its frames from the link
+protocol module that listens on `5540+n` (`ORRERY_XLINK_PORT`) and takes its frames from the link
 service, and `sbn_f_xlink`, a filter that sends only the named packets. The
 transmitter subscribes to a relayed packet only when the receiver asks for
 its relay id, so no other topic crosses. The receiver republishes each packet
 under its relay id (`0x0860` onward, in `gs_tcp`'s table), and its downlink
 carries it to COSMOS as `RELAY_<TX>_<PACKET>` on the receiver's target. Each
-core boots with processor id slot + 1, which SBN uses to tell peers apart.
+core boots with its place in the scenario + 1 as processor id, which SBN uses
+to tell peers apart: the ids are in the firmware, which any slot can fly.
 
 ```mermaid
 flowchart LR

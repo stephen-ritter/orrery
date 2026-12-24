@@ -17,7 +17,7 @@ While the run is paused nothing is read.
 Each tick the state of every crosslink goes out as ``TRUTH_XLINK`` on a PUB socket bound
 at the transmitter's crosslink state port, which its truth gateway relays to the ground.
 
-    python -m sim.crosslink_router --world-host world --link 0:isl:1:fsw-0:0:fsw-0
+    python -m sim.crosslink_router --world-host world --link 0:isl:1:2:fsw-0:0:1:fsw-0
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 
 import zmq
 
-from sim.crosslinks import MODES, processor_id, unpack_geometry
+from sim.crosslinks import MODES, unpack_geometry
 from sim.fleet import ports
 from sim.lockstep import TOPIC_XLINK_GEOMETRY
 
@@ -61,6 +61,7 @@ class End:
     """One end of a crosslink: its flight computer and the connection to its sbn_link."""
 
     instance: int
+    processor: int
     host: str
     sock: socket.socket | None = None
     buf: bytearray = field(default_factory=bytearray)
@@ -111,19 +112,19 @@ class Crosslink:
 
 
 def parse_link(spec: str) -> Crosslink:
-    """Parse ``index:name:tx_instance:tx_host:rx_instance:rx_host``."""
-    index, name, tx_instance, tx_host, rx_instance, rx_host = spec.split(":")
+    """Parse ``index:name`` and each end's ``instance:processor:host``, transmitter first."""
+    index, name, tx, tx_cpu, tx_host, rx, rx_cpu, rx_host = spec.split(":")
     return Crosslink(
         index=int(index),
         name=name,
-        tx=End(int(tx_instance), tx_host),
-        rx=End(int(rx_instance), rx_host),
+        tx=End(int(tx), int(tx_cpu), tx_host),
+        rx=End(int(rx), int(rx_cpu), rx_host),
     )
 
 
-def hello(peer_instance: int) -> bytes:
-    """Return the hello that names ``peer_instance`` to an end's sbn_link."""
-    return SBN_HEADER.pack(0, SBN_LINK_HELLO, processor_id(peer_instance), SPACECRAFT_ID)
+def hello(peer_processor: int) -> bytes:
+    """Return the hello that names the peer's processor id to an end's sbn_link."""
+    return SBN_HEADER.pack(0, SBN_LINK_HELLO, peer_processor, SPACECRAFT_ID)
 
 
 def relay_msgid(frame: bytes) -> int:
@@ -180,7 +181,7 @@ class Router:
         except OSError:
             return
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        sock.sendall(hello(peer.instance))
+        sock.sendall(hello(peer.processor))
         sock.setblocking(False)
         end.sock, end.buf = sock, bytearray()
         self._log(f"{link.name}: connected to instance {end.instance} at {end.host}:{port}")
