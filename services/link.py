@@ -75,11 +75,16 @@ def _crosslink(item: object, hosts: dict[int, str]) -> str:
         raise HttpError(HTTPStatus.BAD_REQUEST, "each crosslink needs a name")
     try:
         index, tx, rx = int(item["index"]), int(item["tx"]), int(item["rx"])
+        tx_cpu, rx_cpu = int(item["tx_processor"]), int(item["rx_processor"])
     except (KeyError, TypeError, ValueError) as exc:
-        raise HttpError(HTTPStatus.BAD_REQUEST, "each crosslink needs index, tx and rx") from exc
+        raise HttpError(
+            HTTPStatus.BAD_REQUEST,
+            "each crosslink needs index, tx, rx, tx_processor and rx_processor",
+        ) from exc
     if tx not in hosts or rx not in hosts:
         raise HttpError(HTTPStatus.BAD_REQUEST, f"crosslink {item['name']} names no vehicle")
-    return f"--link={index}:{item['name']}:{tx}:{hosts[tx]}:{rx}:{hosts[rx]}"
+    ends = f"{tx}:{tx_cpu}:{hosts[tx]}:{rx}:{rx_cpu}:{hosts[rx]}"
+    return f"--link={index}:{item['name']}:{ends}"
 
 
 class Links:

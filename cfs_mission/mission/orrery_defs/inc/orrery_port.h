@@ -1,4 +1,4 @@
-/* TCP port selection shared by the ground-link apps (gs_tcp, cf_tcp). */
+/* TCP port selection shared by the link apps (gs_tcp, cf_tcp, sbn_link). */
 #ifndef ORRERY_PORT_H
 #define ORRERY_PORT_H
 

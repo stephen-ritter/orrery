@@ -107,6 +107,24 @@ def test_a_plan_at_a_slot_base_moves_every_port_and_crosslink_end() -> None:
     assert plan.crosslinks, "the lesson declares a crosslink"
 
 
+def test_crosslink_ends_keep_their_processor_ids_in_every_slot() -> None:
+    """Each core boots with the id its peer's firmware holds, on its own slot's crosslink port."""
+    path = REPO / "sim" / "scenarios" / "lesson_crosslink_relay.toml"
+    for base in (0, 2, 5):
+        plan = plan_scenario(path, base)
+        envs = [v.core_env("world") for v in plan.vehicles]
+        ids = [env["ORRERY_PROCESSOR_ID"] for env in envs]
+        assert ids == ["1", "2"], f"slot base {base} boots processors {ids}"
+        listening = [env["ORRERY_XLINK_PORT"] for env in envs]
+        want = [str(ports(base + n).radio_xlink) for n in range(2)]
+        assert listening == want, f"slot base {base} listens on {listening}, want {want}"
+        for link in plan.crosslinks:
+            held = (link.tx_processor, link.rx_processor)
+            assert held == (link.tx_instance - base + 1, link.rx_instance - base + 1), held
+            for v in plan.vehicles:
+                assert f"ORRERY_SBN_PEER({v.processor}u" in v.tables_header, v.name
+
+
 def test_a_lone_spacecraft_at_a_slot_base_is_placed_by_instance() -> None:
     """A single-spacecraft world takes the slot as its instance, not as a fleet base."""
     plan = plan_scenario(REPO / "sim" / "scenarios" / "camera_snap.toml", 3)

@@ -99,6 +99,8 @@ class Link:
     receiver: str
     tx_instance: int
     rx_instance: int
+    tx_processor: int
+    rx_processor: int
     max_range_m: float
     relays: tuple[Relay, ...]
 
@@ -184,6 +186,8 @@ def links(doc: Mapping[str, Any], mids: Mapping[str, int] | None = None) -> list
                 receiver=rx,
                 tx_instance=vehicles.index(tx),
                 rx_instance=vehicles.index(rx),
+                tx_processor=processor_id(vehicles.index(tx)),
+                rx_processor=processor_id(vehicles.index(rx)),
                 max_range_m=config.max_range_km * 1000.0,
                 relays=tuple(relays),
             )
@@ -201,9 +205,12 @@ def load(path: str | Path) -> list[Link]:
     return links(tomllib.loads(Path(path).read_text(encoding="utf-8")))
 
 
-def processor_id(instance: int) -> int:
-    """Return the cFE processor id of fleet instance ``instance``; SBN tells peers apart by it."""
-    return instance + 1
+def processor_id(index: int) -> int:
+    """Return the cFE processor id of the scenario's spacecraft ``index``, in any slot.
+
+    SBN tells peers apart by it, and each core's firmware holds its peers' ids.
+    """
+    return index + 1
 
 
 def occluded(r_a: Sequence[float], r_b: Sequence[float], radius_m: float) -> bool:

@@ -36,7 +36,7 @@ from pydantic import ValidationError
 from codegen.eds_model import Leaf, Packet
 from codegen.emit_startup import AppRow, StartupTableError, load_apps, select_apps
 from sim import fault_protection as fp
-from sim.crosslinks import SINK_MID, CrosslinkError, Link, processor_id, vehicle_links
+from sim.crosslinks import SINK_MID, CrosslinkError, Link, vehicle_links
 from sim.fleet import ports
 from sim.fsw_tables import TABLES, TableError, Values, scenario_defaults
 from sim.light_time import CfdpTimers, cfdp_timers, max_round_trip_s
@@ -508,22 +508,22 @@ def render_crosslinks(vehicle: str | None, crosslinks: Sequence[Link]) -> list[s
         f"#define ORRERY_SBN_SPACECRAFT_ID {SPACECRAFT_ID:#x}",
         f"#define ORRERY_XLINK_SINK_MID {SINK_MID:#06x}u",
     ]
-    instances: dict[str, int] = {}
+    ends: dict[str, tuple[int, int]] = {}
     rows: list[str] = []
     for link in crosslinks:
-        instances[link.transmitter] = link.tx_instance
-        instances[link.receiver] = link.rx_instance
+        ends[link.transmitter] = (link.tx_processor, link.tx_instance)
+        ends[link.receiver] = (link.rx_processor, link.rx_instance)
         sending = vehicle == link.transmitter
-        peer = processor_id(link.rx_instance if sending else link.tx_instance)
+        peer = link.rx_processor if sending else link.tx_processor
         for relay in link.relays:
             to = relay.relay_mid
             rows.append(
                 f"    {{{peer}u, {relay.source_mid:#06x}u, {to:#06x}u, {str(sending).lower()}}}, \\"
             )
     peers = []
-    for name, instance in sorted(instances.items(), key=lambda item: item[1]):
+    for name, (processor, instance) in sorted(ends.items(), key=lambda item: item[1]):
         port = ports(instance).radio_xlink if name == vehicle else 0
-        peers.append(f'    ORRERY_SBN_PEER({processor_id(instance)}u, "0.0.0.0:{port}"), \\')
+        peers.append(f'    ORRERY_SBN_PEER({processor}u, "0.0.0.0:{port}"), \\')
     lines += [f"#define ORRERY_SBN_PEER_COUNT {len(peers)}u", "#define ORRERY_SBN_PEERS \\"]
     lines += peers or ["    {0}, \\"]
     lines.append("")

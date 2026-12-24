@@ -587,7 +587,14 @@ class ServicesBackend:
                     if self._has_ground(v, flight)
                 ],
                 "crosslinks": [
-                    {"index": x.index, "name": x.name, "tx": x.tx_instance, "rx": x.rx_instance}
+                    {
+                        "index": x.index,
+                        "name": x.name,
+                        "tx": x.tx_instance,
+                        "rx": x.rx_instance,
+                        "tx_processor": x.tx_processor,
+                        "rx_processor": x.rx_processor,
+                    }
                     for x in plan.crosslinks
                 ],
             }

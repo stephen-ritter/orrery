@@ -152,12 +152,12 @@ def test_frames_split_on_their_length() -> None:
     buf.extend(two[5:])
     assert router.split_frames(buf) == [two]
     assert router.relay_msgid(one) == 0x0860
-    assert router.hello(1)[4] == router.SBN_LINK_HELLO
-    assert struct.unpack(">IBII", router.hello(1)) == (0, 0xA1, 2, 0x42)
+    assert router.hello(2)[4] == router.SBN_LINK_HELLO
+    assert struct.unpack(">IBII", router.hello(2)) == (0, 0xA1, 2, 0x42)
 
 
 def _link() -> router.Crosslink:
-    link = router.parse_link("0:isl:1:fsw-1:0:fsw-0")
+    link = router.parse_link("0:isl:1:2:fsw-1:0:1:fsw-0")
     link.seen, link.in_range, link.delay_s = True, True, 2.0
     return link
 
