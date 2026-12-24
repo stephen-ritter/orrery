@@ -672,6 +672,7 @@ def test_an_uplink_due_by_a_tick_lands_once_gs_tcp_receipts_it(tmp_path: Path) -
         if orders.poll(3000):
             order = read_link_order(orders.recv_multipart()[1])
             assert order is not None
+            assert order.landing, "the release order does not say the tick waits"
             released.append(order.sim_time_s)
             pub.send_multipart([TOPIC_TRUTH_LINK, _due_state(0.0, unconfirmed=1)])
             time.sleep(0.3)

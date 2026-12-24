@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import socket
 import struct
 import threading
@@ -85,11 +86,11 @@ def test_each_mode_opens_the_directions_it_names() -> None:
 
 
 def test_a_link_order_round_trips_and_refuses_a_bad_length() -> None:
-    """The order carries mode, pause, resyncs, time and delay override; unknown modes enforce."""
-    order = LinkOrder("outage", True, 3, 42.5, 0.0, 2.5)
+    """The order carries mode, pause, resyncs, time, delay and landing; unknown modes enforce."""
+    order = LinkOrder("outage", True, 3, 42.5, 0.0, 2.5, True)
     assert read_link_order(pack_link_order(order)) == order
     assert read_link_order(pack_link_order(LinkOrder())) == LinkOrder()
-    unknown = struct.pack("<QQQddd", 99, 0, 0, 0.0, 1.0, -1.0)
+    unknown = struct.pack("<QQQdddQ", 99, 0, 0, 0.0, 1.0, -1.0, 0)
     assert read_link_order(unknown) == LinkOrder()
     assert read_link_order(b"\x00" * 3) is None
 
@@ -232,12 +233,20 @@ class _Bench:
         self.radio_up = socket.create_server(("127.0.0.1", radio_up))
         self.radio_cfdp = socket.create_server(("127.0.0.1", radio_cfdp))
         self.mode = "enforce"
+        self.held = False
         self.light_time_s = 0.0
         self.delay_scale = 1.0
         self.delay_fixed_s = -1.0
         self.emulator = LinkEmulator(
-            "chief", block, "127.0.0.1", "127.0.0.1", bind_host="127.0.0.1", resync_msgid=RESYNC
+            "chief",
+            block,
+            "127.0.0.1",
+            "127.0.0.1",
+            bind_host="127.0.0.1",
+            resync_msgid=RESYNC,
+            commands=tmp_path / "commands.jsonl",
         )
+        self.commands = tmp_path / "commands.jsonl"
         self.resyncs = 0
         self.up = up
         self.state = self.context.socket(zmq.SUB)
@@ -260,11 +269,18 @@ class _Bench:
         self.ground_down.settimeout(0.5)
         time.sleep(0.5)  # ZMQ subscription and client accepts settle
         self.t = 0.0
+        self.ahead_s = 0.0  # how far landings since the last tick have moved the time
 
-    def tick(self, dark_code: int) -> None:
-        """Publish one tick's link order and access row, as the world does, and wait for both."""
+    def tick(self, dark_code: int, landing: bool = True) -> None:
+        """Publish one tick's link orders and access row, as the world does, and wait for them.
+
+        Without ``landing`` the world has not heard of the commands due by this tick.
+        """
         self.t += 1.0
+        self.ahead_s = 0.0
         before = self.emulator.rows_seen
+        if landing:
+            self.world.send_multipart([TOPIC_LINK_ORDER, self._order(landing=True)])
         self.world.send_multipart([TOPIC_LINK_ORDER, self._order()])
         self.world.send_multipart(
             [TOPIC_TRUTH_CONTACT, _access(self.t, dark_code, light_time_s=self.light_time_s)]
@@ -277,6 +293,7 @@ class _Bench:
     def tick_at_rate(self, rate_bps: float, step_s: float = 1.0) -> None:
         """Publish one in-contact tick ``step_s`` later whose access row caps the downlink."""
         self.t += step_s
+        self.ahead_s = 0.0
         before = self.emulator.rows_seen
         self.world.send_multipart([TOPIC_LINK_ORDER, self._order()])
         self.world.send_multipart(
@@ -287,10 +304,28 @@ class _Bench:
             time.sleep(0.01)
         assert self.emulator.rows_seen > before, "the emulator never read the access row"
 
-    def _order(self, held: bool = False) -> bytes:
+    def _order(self, landing: bool = False) -> bytes:
         return pack_link_order(
-            LinkOrder(self.mode, held, self.resyncs, self.t, self.delay_scale, self.delay_fixed_s)
+            LinkOrder(
+                self.mode,
+                self.held,
+                self.resyncs,
+                self.t + self.ahead_s,
+                self.delay_scale,
+                self.delay_fixed_s,
+                landing,
+            )
         )
+
+    def land(self) -> bytes:
+        """Order every command due just after this tick to land; return what reached gs_tcp."""
+        self.ahead_s += 0.001
+        self.world.send_multipart([TOPIC_LINK_ORDER, self._order(landing=True)])
+        return _read(self.gs_up)
+
+    def rows(self) -> list[dict]:
+        """The command log's lines."""
+        return [json.loads(line) for line in self.commands.read_text().splitlines()]
 
     def set_mode(self, mode: str) -> None:
         """Choose the mode the next tick's order carries."""
@@ -298,16 +333,18 @@ class _Bench:
 
     def hold(self, held: bool) -> None:
         """Send the order a pause or resume sends between ticks, and wait for it to apply."""
-        self.world.send_multipart([TOPIC_LINK_ORDER, self._order(held)])
+        self.held = held
+        self.world.send_multipart([TOPIC_LINK_ORDER, self._order()])
         deadline = time.monotonic() + 5
         while self.emulator.held != held and time.monotonic() < deadline:
             time.sleep(0.01)
         assert self.emulator.held == held, "the emulator never applied the pause order"
 
     def uplink(self, frame: bytes) -> bytes:
-        """Send one command from the ground; return what reached gs_tcp."""
+        """Send one command from the ground and land it; return what reached gs_tcp."""
         self.ground_up.sendall(frame)
-        return _read(self.gs_up)
+        time.sleep(0.2)
+        return self.land()
 
     def downlink(self, frame: bytes) -> bytes:
         """Send one packet from gs_tcp; return what reached the ground."""
@@ -415,7 +452,8 @@ def test_a_paused_run_holds_ground_commands_and_delivers_them_in_order(bench: _B
     assert bench.cfdp_up(ack) == b"", "a PDU crossed while the run was paused"
     assert bench.downlink(packet) == packet, "telemetry the spacecraft sent was not passed"
     bench.hold(False)
-    assert _read(bench.gs_up) == gcc_link.stamp(1) + first + gcc_link.stamp(2) + second
+    time.sleep(0.2)
+    assert bench.land() == gcc_link.stamp(1) + first + gcc_link.stamp(2) + second
     assert _read(bench.cf_tcp) == ack
     assert bench.emulator.counts[:2] == (3, 0)
 
@@ -428,7 +466,8 @@ def test_every_ground_client_shares_the_station_count(bench: _Bench) -> None:
         command = build_cmd(0x1882, 0)
         assert bench.uplink(command) == gcc_link.stamp(1) + command
         other.sendall(command)
-        assert _read(bench.gs_up) == gcc_link.stamp(2) + command
+        time.sleep(0.2)
+        assert bench.land() == gcc_link.stamp(2) + command
         assert bench.uplink(command) == gcc_link.stamp(3) + command
     finally:
         other.close()
@@ -446,8 +485,11 @@ def test_a_resync_order_sends_gs_tcp_resync_under_the_next_count(bench: _Bench) 
     bench.tick(0)
     bench.uplink(build_cmd(0x1882, 0))
     bench.resyncs = 1
+    bench.hold(False)  # the order goes out between ticks
+    _state_where(bench, lambda f: f[6] == 2)
     bench.tick(0)
     assert _read(bench.gs_up) == gcc_link.stamp(2) + build_cmd(RESYNC, 0)
+    assert [row["resync"] for row in bench.rows()] == [False, True], bench.rows()
     bench.tick(0)
     assert _read(bench.gs_up) == b"", "a resync was repeated without a new order"
     assert bench.emulator.gcc == 2
@@ -507,6 +549,8 @@ def test_ground_commands_wait_for_the_radio(tmp_path: Path, free_ports: FreePort
         cfdp=cfdp,
         radio_cfdp=radio_cfdp,
     )
+    world = zmq.Context.instance().socket(zmq.PUB)
+    world.bind(f"tcp://127.0.0.1:{truth}")
     emulator = LinkEmulator("chief", block, "127.0.0.1", "127.0.0.1", "127.0.0.1")
     thread = threading.Thread(target=emulator.run, daemon=True)
     thread.start()
@@ -522,6 +566,10 @@ def test_ground_commands_wait_for_the_radio(tmp_path: Path, free_ports: FreePort
         tlm, _ = gs_down.accept()
         radio, _ = gs_up.accept()
         radio.settimeout(2)
+        world.send_multipart([TOPIC_LINK_ORDER, pack_link_order(LinkOrder(sim_time_s=1.0))])
+        assert _read(radio) == b"", "a command landed without a landing order"
+        landing = pack_link_order(LinkOrder(sim_time_s=2.0, landing=True))
+        world.send_multipart([TOPIC_LINK_ORDER, landing])
         assert _read(radio) == gcc_link.stamp(1) + command, (
             "the command sent before the radio connected was lost"
         )
@@ -532,6 +580,7 @@ def test_ground_commands_wait_for_the_radio(tmp_path: Path, free_ports: FreePort
         emulator.request_stop()
         thread.join(timeout=5)
         ground.close()
+        world.close(linger=0)
         gs_down.close()
         gs_up.close()
 
@@ -710,7 +759,7 @@ def test_a_command_handed_to_gs_tcp_is_unconfirmed_until_its_receipt(bench: _Ben
     bench.tick(0)
     command = build_cmd(0x1882, 0)
     assert bench.uplink(command) == gcc_link.stamp(1) + command
-    assert _state_where(bench, lambda f: f[6] == 1)[18] == 1
+    assert _state_where(bench, lambda f: f[18] == 1)[6] == 1
     bench.gs_up.sendall((1).to_bytes(4, "big"))
     assert _state_where(bench, lambda f: f[18] == 0)[6] == 1
     assert bench.emulator.up_unconfirmed == 0
@@ -727,3 +776,54 @@ def test_a_receipt_split_across_reads_counts_once_whole(bench: _Bench) -> None:
     assert bench.emulator.up_unconfirmed == 2
     bench.gs_up.sendall(b"\0\x02")
     _state_where(bench, lambda f: f[18] == 0)
+
+
+def test_a_command_lands_only_when_the_world_waits_for_it(bench: _Bench) -> None:
+    """A tick that did not hear of a command passes without it; the next landing takes it."""
+    bench.tick(0)
+    command = build_cmd(0x1882, 0)
+    bench.ground_up.sendall(command)
+    due = _state_where(bench, lambda f: f[15] == 1)[17]
+    assert 1.0 < due < 1.1, f"due at {due}, want just after the tick at t=1"
+    bench.tick(0, landing=False)
+    assert _read(bench.gs_up) == b"", "a command landed on a tick the world did not hold"
+    bench.tick(0)
+    assert _read(bench.gs_up) == gcc_link.stamp(1) + command
+
+
+def test_the_command_log_dates_each_command_so_a_repeat_lands_it_on_the_same_tick(
+    bench: _Bench,
+) -> None:
+    """A command a tick passes by is logged as sent a tick later; a dropped one never lands."""
+    first, second = build_cmd(0x1882, 0), build_cmd(0x1882, 1)
+    bench.tick(0)
+    bench.ground_up.sendall(first)
+    _state_where(bench, lambda f: f[15] == 1)
+    bench.tick(0)
+    bench.ground_up.sendall(second)
+    _state_where(bench, lambda f: f[15] == 1 and f[6] == 2)
+    bench.tick(0, landing=False)
+    bench.tick(0)
+    bench.set_mode("outage")
+    bench.tick(0)
+    bench.ground_up.sendall(first)
+    time.sleep(0.2)
+    rows = [
+        (r["count"], r["sent_s"], r["landed_s"], r["outcome"], r["frame"]) for r in bench.rows()
+    ]
+    assert rows == [
+        (1, 1.0, 2.0, "landed", first.hex()),
+        (2, 3.0, 4.0, "landed", second.hex()),
+        (3, 5.0, None, "dropped", first.hex()),
+    ], rows
+
+
+def test_a_slipped_command_keeps_its_place_in_flight() -> None:
+    """A command behind a slipped one arrives no earlier; one due later keeps its time."""
+    flight = InFlight()
+    flight.push(1.0, 0.5, b"a", "command", 1)
+    flight.push(2.0, 0.2, b"b", "command", 2)
+    flight.push(2.0, 4.0, b"c", "command", 3)
+    flight.slip(2.0, 1.0)
+    assert [(f.sent_s, f.arrival_s) for f in flight.queue] == [(2.0, 2.5), (2.0, 2.5), (2.0, 6.0)]
+    assert flight.last_arrival_s == 6.0

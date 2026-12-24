@@ -278,6 +278,7 @@ A record, `flights/<scenario>-<time>/` in `control`'s volume, holds:
 | `events.jsonl` | every instructor and scenario command, with its tick |
 | `samples.jsonl` | each spacecraft's truth, FCS and pointing mode, pointing error, momentum, module telemetry, every tick (`sim/samples.py`) |
 | `onboard/<vehicle>.log`, `link/<vehicle>.log` | flight software and link logs |
+| `link/<vehicle>.commands.jsonl` | every command the ground station sent, whoever wrote it: its count, the sim time it was sent, the tick it landed on, and the packet in hex |
 | `firmware.json`, `renderer.json` | each spacecraft's firmware stamp; scryer's build and the spacecraft models the run pinned |
 | `mujoco.json` | the library and hash of each MuJoCo model the run flew, when it flew any |
 | `downlink/<vehicle>/` | files the ground station received over CFDP |
@@ -672,10 +673,14 @@ its sim time plus the delay, never before the frame ahead of it, and released
 on the first tick that reaches it; frames in flight arrive whatever the link
 does meanwhile. A pause freezes frames in flight and the pace scales them.
 
-At the start of a tick that reaches an uplink arrival, the world orders the
-release and waits until the emulator reports it released and `gs_tcp` has
-receipted it, so the command is on the bus before that tick's sensor frame in
-every run. `gs_tcp` answers each read on its radio uplink with the frames it has
+A command lands only at the start of a tick, and at the earliest on the tick
+after it is sent, even with no delay. On a tick that reaches an uplink arrival,
+the world orders the landing and waits until the emulator reports it released
+and `gs_tcp` has receipted it, so the command is on the bus before that tick's
+sensor frame. A command that arrives too late for the world to hear of it
+before a tick lands on the next one, and the record counts it as sent a tick
+later. The same commands sent at the recorded times land on the same ticks,
+whatever the pace. `gs_tcp` answers each read on its radio uplink with the frames it has
 read, and `LinkState.UplinkUnconfirmed` counts frames handed to it and not yet
 receipted. A scripted uplink or resync waits the same way, at most 2 s. The truth stream is never
 delayed. `python -m control delay <vehicle> --fixed <s> | --scale <k>` overrides

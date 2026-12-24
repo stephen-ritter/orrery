@@ -94,6 +94,11 @@ def test_each_runs_links_answer_under_its_own_id(tmp_path: Path, sleepers: None)
         assert _call(server, "POST", "/runs/r1/stop")[0] == 200
         assert _call(server, "GET", "/health")[1]["running"] == ["r2"]
         assert _call(server, "GET", "/runs/r1/links/chief/files.tar")[0] == 200
+        assert _call(server, "GET", "/runs/r1/links/chief/commands")[0] == 404
+        kept = service.get("r1").commands_path("chief")
+        kept.write_text('{"count": 1}\n', encoding="utf-8")
+        assert service.get("r1").commands("chief") == kept.read_bytes()
+        assert _call(server, "GET", "/runs/r1/links/chief/commands")[0] == 200
     finally:
         service.reset()
 

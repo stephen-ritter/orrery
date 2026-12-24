@@ -396,6 +396,10 @@ class Link:
         """Return the crosslink router's log endpoint."""
         return f"{self.base}/crosslinks/log"
 
+    async def commands(self, vehicle: str) -> bytes:
+        """Return a line for every command the station sent ``vehicle``."""
+        return await _call(self.client, "GET", f"{self.base}/links/{vehicle}/commands", timeout=60)
+
     async def files(self, vehicle: str) -> bytes:
         """Return the files the ground received from ``vehicle`` as a tar archive."""
         return await _call(

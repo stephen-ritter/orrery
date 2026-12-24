@@ -631,7 +631,7 @@ class LockstepDriver:
         self.link_delays[index] = (float(scale), float(fixed_s))
         self.publish_link_orders()
 
-    def _link_order(self, index: int) -> bytes:
+    def _link_order(self, index: int, landing: bool = False) -> bytes:
         scale, fixed = self.link_delays[index]
         return pack_link_order(
             LinkOrder(
@@ -641,6 +641,7 @@ class LockstepDriver:
                 self.sim_time_s,
                 scale,
                 fixed,
+                landing,
             )
         )
 
@@ -941,10 +942,10 @@ class LockstepDriver:
     def _land_uplinks(self, sim_time_s: float) -> None:
         """Release the uplink due by this tick and wait until gs_tcp has read it.
 
-        A link emulator releases a frame on the first tick that reaches its arrival time;
-        the driver sends that tick's order ahead of the sensor frame and waits for a link
-        state with nothing due by this tick and nothing unreceipted, so the command is on
-        the bus before the sensor frame and lands on the same frame in every run.
+        A link emulator releases a command only on a landing order; the driver sends one
+        ahead of the sensor frame of the first tick that reaches the arrival time and waits
+        for a link state with nothing due by this tick and nothing unreceipted, so the
+        command is on the bus before the sensor frame.
         """
         landing = [
             (index, ch)
@@ -957,7 +958,8 @@ class LockstepDriver:
             return
         for index, ch in landing:
             ch.uplink_due_s = None
-            ch.sockets["truth"].send_multipart([TOPIC_LINK_ORDER, self._link_order(index)])
+            order = self._link_order(index, landing=True)
+            ch.sockets["truth"].send_multipart([TOPIC_LINK_ORDER, order])
 
         def landed(fields: tuple[Any, ...]) -> bool:
             due = float(fields[LINK_STATE_UPLINK_DUE])
