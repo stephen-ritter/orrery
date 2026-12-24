@@ -33,6 +33,7 @@ from control.agents import (
     World,
     follow_lines,
 )
+from control.archive import new_flight
 from control.config import Settings
 from control.packs import Installed, PackServices, PackStore, PackStoreError
 from control.plan import PlanError, RunPlan, VehiclePlan, plan_scenario
@@ -804,8 +805,7 @@ class ServicesBackend:
     ) -> str:
         """Write the flight record: logs, samples, scenario, camera stores, grade, report.json."""
         stamp = dt.datetime.now(dt.UTC)
-        out = self.settings.flights_dir / f"{plan.stem}-{stamp:%Y%m%dT%H%M%SZ}"
-        out.mkdir(parents=True, exist_ok=True)
+        out = new_flight(self.settings.flights_dir, plan.stem, stamp)
         await self._mirror_track(ctx)
         if (ctx.run_dir / TRACK_DIR).is_dir():
             shutil.copytree(ctx.run_dir / TRACK_DIR, out / TRACK_DIR, dirs_exist_ok=True)
