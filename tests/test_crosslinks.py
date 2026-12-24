@@ -25,6 +25,7 @@ from sim.crosslinks import (
 )
 from sim.faults import check_command
 from sim.grading import Evidence, grade
+from sim.link_emulator import LinkOrder, pack_link_order
 from sim.objectives import RelayObjective, load
 
 REPO = Path(__file__).resolve().parents[1]
@@ -189,10 +190,11 @@ def test_the_router_delivers_by_sim_time(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(r, "_log", lambda _m: None, raising=False)
     app = router.SBN_HEADER.pack(2, router.SBN_APP_MSG, 2, 0x42) + b"\x08\x60"
     r._carry(link, app, to_tx=False)
-    order = struct.pack(router.LINK_ORDER_FMT, 0, 0, 0, 1.0, 1.0, -1.0)
-    r._tick(order)
+    r._tick(pack_link_order(LinkOrder(sim_time_s=1.0)))
     assert link.relay_passed == 0
-    r._tick(struct.pack(router.LINK_ORDER_FMT, 0, 0, 0, 2.0, 1.0, -1.0))
+    r._tick(pack_link_order(LinkOrder(sim_time_s=2.0, landing=True)))
+    assert link.relay_passed == 0, "a landing order delivered ahead of its tick's geometry"
+    r._tick(pack_link_order(LinkOrder(sim_time_s=2.0)))
     assert link.relay_passed == 1
     assert b.recv(64) == app
     a.close()

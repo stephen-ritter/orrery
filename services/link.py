@@ -155,6 +155,8 @@ class Links:
                         radio,
                         "--archive",
                         str(self.archive(name)),
+                        "--commands",
+                        str(self.commands_path(name)),
                     ],
                     cwd=Path.cwd(),
                     env=env,
@@ -179,6 +181,17 @@ class Links:
     def archive(self, vehicle: str) -> Path:
         """Where one emulator keeps the files its ground station receives."""
         return self.root / f"files-{vehicle}"
+
+    def commands_path(self, vehicle: str) -> Path:
+        """Where one emulator keeps a line for every command it sent."""
+        return self.root / f"commands-{vehicle}.jsonl"
+
+    def commands(self, vehicle: str) -> bytes:
+        """Return one emulator's command lines."""
+        path = self.commands_path(vehicle)
+        if vehicle not in self.emulators or not path.is_file():
+            raise HttpError(HTTPStatus.NOT_FOUND, f"no commands for {vehicle}")
+        return path.read_bytes()
 
     def files_tar(self, vehicle: str) -> bytes:
         """Return the files the ground received from ``vehicle`` as an uncompressed tar."""
@@ -292,6 +305,13 @@ def build_server(service: LinkService) -> Server:
         links = service.get(request.params["run"])
         return lines_reply(
             links.emulators.get(request.params["vehicle"]), request.query.get("since")
+        )
+
+    @server.route("GET", f"{base}/links/{vehicle}/commands")
+    def commands(request: Request) -> Reply:
+        links = service.get(request.params["run"])
+        return Reply(
+            body=links.commands(request.params["vehicle"]), content_type="application/x-ndjson"
         )
 
     @server.route("GET", f"{base}/links/{vehicle}/files\\.tar")

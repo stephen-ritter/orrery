@@ -840,6 +840,10 @@ class ServicesBackend:
                 }
             )
         for v in plan.vehicles:
+            with contextlib.suppress(AgentError):
+                sent = await self._link(ctx).commands(v.name)
+                (out / "link").mkdir(exist_ok=True)
+                (out / "link" / f"{v.name}.commands.jsonl").write_bytes(sent)
             with contextlib.suppress(AgentError, tarfile.TarError):
                 data = await self._link(ctx).files(v.name)
                 with tarfile.open(fileobj=io.BytesIO(data)) as tar:

@@ -25,6 +25,11 @@ time plus the delay, never before the frame ahead of it in its direction, and is
 on the first tick whose sim time reaches that; frames already in flight arrive whatever the
 link does meanwhile. The downlink order is open check, transmitter buffer, then flight.
 
+A command lands only on the world's landing order, which the world sends at the start of a
+tick and waits on before the tick's sensor frame, so a command acts on the tick recorded for
+it whatever the pace. Without a delay it lands on the tick after it is sent. ``--commands``
+names the file that keeps every command and the tick it landed on (``CommandLog``).
+
 gs_tcp answers every read on the radio uplink with a receipt, the frames it has read on that
 connection; the link state counts the command frames handed to the radio and not yet
 receipted, so the world can wait for a released command to reach the spacecraft's bus.
@@ -38,6 +43,7 @@ gateway relays to the ground as packet id 3.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import socket
@@ -62,14 +68,17 @@ TOPIC_TRUTH_LINK = b"TRUTH_LINK"
 #: The world's order to a link emulator, every tick and on pause and resume.
 TOPIC_LINK_ORDER = b"LINK_ORDER"
 #: ``LINK_ORDER``: mode index in ``MODES``, 1 while the run is paused, resyncs ordered so far,
-#: the world's sim time, the delay scale and the fixed delay [s] (negative: none).
-LINK_ORDER_FMT = "<QQQddd"
+#: the world's sim time, the delay scale, the fixed delay [s] (negative: none), and 1 when the
+#: world holds its next tick until every command due by this sim time has landed.
+LINK_ORDER_FMT = "<QQQdddQ"
 #: ``BSK_LINK/ContactState``, as the world packs it.
 CONTACT_FMT = "<dQQddddddQdd"
 #: ``BSK_LINK/LinkState`` field order.
 LINK_STATE_FMT = "<QQQQdQQQQQdQQddQQdQ"
 #: A frame arrives on a tick whose sim time is within this of its arrival time [s].
 ARRIVAL_SLACK_S = 1e-9
+#: The least time a command flies [s], so it never lands on the tick it was sent after.
+COMMAND_FLIGHT_MIN_S = 1e-6
 #: The logged one-way delay is refreshed when it moves this far [s].
 DELAY_LOG_STEP_S = 0.01
 #: The spacecraft transmitter's buffer for frames waiting on the downlink rate [B].
@@ -152,6 +161,8 @@ class LinkOrder:
     delay_scale: float = 1.0
     #: Negative: the delay follows the light time times ``delay_scale``.
     delay_fixed_s: float = -1.0
+    #: The world waits for every command due by ``sim_time_s`` before its tick.
+    landing: bool = False
 
 
 def pack_link_order(order: LinkOrder) -> bytes:
@@ -164,6 +175,7 @@ def pack_link_order(order: LinkOrder) -> bytes:
         order.sim_time_s,
         order.delay_scale,
         order.delay_fixed_s,
+        int(order.landing),
     )
 
 
@@ -171,9 +183,17 @@ def read_link_order(payload: bytes) -> LinkOrder | None:
     """Decode a ``LINK_ORDER``; None when malformed. An unknown mode reads as enforce."""
     if len(payload) != struct.calcsize(LINK_ORDER_FMT):
         return None
-    index, held, resyncs, sim_time_s, scale, fixed = struct.unpack(LINK_ORDER_FMT, payload)
+    index, held, resyncs, sim_time_s, scale, fixed, landing = struct.unpack(LINK_ORDER_FMT, payload)
     mode = MODES[index] if index < len(MODES) else "enforce"
-    return LinkOrder(mode, bool(held), int(resyncs), float(sim_time_s), float(scale), float(fixed))
+    return LinkOrder(
+        mode,
+        bool(held),
+        int(resyncs),
+        float(sim_time_s),
+        float(scale),
+        float(fixed),
+        bool(landing),
+    )
 
 
 def one_way_delay(light_time_s: float, scale: float = 1.0, fixed_s: float = -1.0) -> float:
@@ -219,12 +239,31 @@ class InFlight:
         self.queue.append(flight)
         return flight
 
-    def due(self, now_s: float) -> list[Flight]:
-        """Remove and return every frame that has arrived by ``now_s``, oldest first."""
+    def due(self, now_s: float, commands: bool = True) -> list[Flight]:
+        """Remove and return every frame that has arrived by ``now_s``, oldest first.
+
+        Without ``commands`` a command stays, and so does every frame behind it.
+        """
         out: list[Flight] = []
         while self.queue and self.queue[0].arrival_s <= now_s + ARRIVAL_SLACK_S:
+            if self.queue[0].kind == "command" and not commands:
+                break
             out.append(self.queue.popleft())
         return out
+
+    def slip(self, now_s: float, step_s: float) -> None:
+        """Move every command due by ``now_s`` one tick of ``step_s`` later, sending included.
+
+        A tick that ran without landing a command counts it as sent a tick later, so sending
+        it at the recorded time lands it on the recorded tick.
+        """
+        latest = float("-inf")
+        for flight in self.queue:
+            if flight.kind == "command" and flight.arrival_s <= now_s + ARRIVAL_SLACK_S:
+                flight.sent_s += step_s
+                flight.arrival_s += step_s
+            latest = flight.arrival_s = max(flight.arrival_s, latest)
+        self.last_arrival_s = max(self.last_arrival_s, latest)
 
     @property
     def next_due_s(self) -> float:
@@ -325,6 +364,44 @@ class CfdpReader:
         return segments
 
 
+class CommandLog:
+    """The file of every command the station sent, one JSON line each, in the order they ended.
+
+    ``count`` is the ground command count, ``sent_s`` and ``landed_s`` sim times (``landed_s``
+    is null unless it landed), ``outcome`` one of ``landed``, ``dropped`` (the uplink was
+    closed) and ``lost`` (gs_tcp was not connected), ``resync`` whether the station made it
+    for a resync order, and ``frame`` the CCSDS packet in hex, without its count. A command
+    sent at ``sent_s`` in a repeat of the run lands on the same tick. One still in flight
+    when the run ends has no line.
+    """
+
+    def __init__(self, path: Path | None) -> None:
+        """Start an empty file at ``path``; None keeps nothing."""
+        self.path = path
+        self.resyncs: set[int] = set()
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("", encoding="utf-8")
+
+    def add(
+        self, count: int, stamped: bytes, sent_s: float, landed_s: float | None, outcome: str
+    ) -> None:
+        """Append one command's line."""
+        if self.path is None:
+            return
+        row = {
+            "count": count,
+            "sent_s": round(sent_s, 6),
+            "landed_s": None if landed_s is None else round(landed_s, 6),
+            "outcome": outcome,
+            "resync": count in self.resyncs,
+            "frame": stamped[GCC_PREFIX_BYTES:].hex(),
+        }
+        self.resyncs.discard(count)
+        with self.path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+
+
 @dataclass
 class Peer:
     """One TCP connection with its read framing and unsent bytes."""
@@ -357,11 +434,13 @@ class LinkEmulator:
         bind_host: str = "0.0.0.0",
         resync_msgid: int | None = None,
         archive: Path | None = None,
+        commands: Path | None = None,
     ) -> None:
         """Bind the ground ports and the state PUB, and connect to the world's truth PUB.
 
         ``resync_msgid`` is ``GS_TCP_RESYNC``'s message id; None reads it from the EDS on
-        the first resync. ``archive`` keeps a copy of every file the ground receives.
+        the first resync. ``archive`` keeps a copy of every file the ground receives and
+        ``commands`` a line for every command sent.
         """
         self.name = name
         self.block = block
@@ -389,6 +468,7 @@ class LinkEmulator:
         self.utilisation = 0.0
         self._full_warned = False
         self.archive = Archive(archive)
+        self.commands = CommandLog(commands)
         # Propagation: the access row's light time, the instructor's override, and the
         # frames in flight each way.
         self.light_time_s = 0.0
@@ -492,7 +572,10 @@ class LinkEmulator:
             self._log(f"refusing a link order of {len(payload)} B")
             return
         mode, held, resyncs = order.mode, order.held, order.resyncs
+        step_s = order.sim_time_s - self.result_sim_time_s
         self.result_sim_time_s = order.sim_time_s
+        if step_s > 0 and not order.landing:
+            self.up_flight.slip(order.sim_time_s, step_s)
         if (order.delay_scale, order.delay_fixed_s) != (self.delay_scale, self.delay_fixed_s):
             self.delay_scale, self.delay_fixed_s = order.delay_scale, order.delay_fixed_s
             self._log(
@@ -500,7 +583,7 @@ class LinkEmulator:
                 f"{self.result_sim_time_s:.1f} s: one-way {self.delay_s:.3f} s"
             )
             self._delay_logged_s = self.delay_s
-        self._release()
+        self._release(landing=order.landing)
         if mode != self.mode:
             self._log(f"mode {self.mode} -> {mode} after sim {self.result_sim_time_s:.1f} s")
             self.mode = mode
@@ -554,10 +637,13 @@ class LinkEmulator:
             f"(light time {self.light_time_s:.3f} s, {source})"
         )
 
-    def _release(self) -> None:
-        """Hand every frame whose arrival the latest tick reached to its receiver."""
+    def _release(self, landing: bool = False) -> None:
+        """Hand every frame whose arrival the latest tick reached to its receiver.
+
+        Commands go only on a ``landing`` order.
+        """
         now = self.result_sim_time_s
-        for flight in self.up_flight.due(now):
+        for flight in self.up_flight.due(now, commands=landing):
             self._arrive_up(flight)
         for flight in self.down_flight.due(now):
             self._arrive_down(flight)
@@ -575,12 +661,16 @@ class LinkEmulator:
             return
         if self.radio_up is None:
             self._log(f"uplink command {flight.count} arrived but gs_tcp is not connected: lost")
+            self.commands.add(flight.count, flight.payload, flight.sent_s, None, "lost")
             return
         self.radio_up.out += flight.payload
         self.up_handed += 1
         self._log(
             f"uplink command {flight.count} arrived at sim {self.result_sim_time_s:.3f} s "
             f"(sent at sim {flight.sent_s:.3f} s, due {flight.arrival_s:.3f} s)"
+        )
+        self.commands.add(
+            flight.count, flight.payload, flight.sent_s, self.result_sim_time_s, "landed"
         )
 
     def _arrive_down(self, flight: Flight) -> None:
@@ -736,7 +826,7 @@ class LinkEmulator:
 
     # ---- frames ----------------------------------------------------------------------
 
-    def uplink(self, frame: bytes) -> int:
+    def uplink(self, frame: bytes, resync: bool = False) -> int:
         """Number one ground command frame with the next count and send it; return the count.
 
         A frame the closed uplink drops still spends its count, as a transmission lost in
@@ -744,16 +834,22 @@ class LinkEmulator:
         """
         self.gcc = (self.gcc + 1) & gcc_link.MAX_COUNTER
         stamped = gcc_link.stamp(self.gcc) + frame
+        if resync:
+            self.commands.resyncs.add(self.gcc)
         if not self.pass_frame(self.up, stamped):
+            self.commands.add(self.gcc, stamped, self.result_sim_time_s, None, "dropped")
             return self.gcc
         flight = self.up_flight.push(
-            self.result_sim_time_s, self.delay_s, stamped, "command", self.gcc
+            self.result_sim_time_s,
+            max(self.delay_s, COMMAND_FLIGHT_MIN_S),
+            stamped,
+            "command",
+            self.gcc,
         )
         self._log(
             f"uplink command {self.gcc} sent at sim {flight.sent_s:.3f} s, "
             f"due {flight.arrival_s:.3f} s (one-way {self.delay_s:.3f} s)"
         )
-        self._release()
         self._publish_state()
         return self.gcc
 
@@ -763,7 +859,7 @@ class LinkEmulator:
 
         if self._resync_msgid is None:
             self._resync_msgid = resync_msgid()
-        count = self.uplink(build_cmd(self._resync_msgid, 0))
+        count = self.uplink(build_cmd(self._resync_msgid, 0), resync=True)
         self._log(
             f"resync {self.resyncs}: GS_TCP_RESYNC sent with count {count} "
             f"at sim {self.result_sim_time_s:.1f} s"
@@ -1203,6 +1299,7 @@ def main(argv: list[str] | None = None) -> int:
         "--radio-host", default="127.0.0.1", help="flight computer running gs_tcp and cf_tcp"
     )
     ap.add_argument("--archive", type=Path, help="directory for the files the ground receives")
+    ap.add_argument("--commands", type=Path, help="file for a line per command sent")
     args = ap.parse_args(argv)
 
     emulator = LinkEmulator(
@@ -1211,6 +1308,7 @@ def main(argv: list[str] | None = None) -> int:
         args.world_host,
         args.radio_host,
         archive=args.archive,
+        commands=args.commands,
     )
     signal.signal(signal.SIGTERM, lambda *_: emulator.request_stop())
     signal.signal(signal.SIGINT, lambda *_: emulator.request_stop())

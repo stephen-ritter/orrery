@@ -35,12 +35,10 @@ import zmq
 
 from sim.crosslinks import MODES, processor_id, unpack_geometry
 from sim.fleet import ports
+from sim.link_emulator import TOPIC_LINK_ORDER, read_link_order
 from sim.lockstep import TOPIC_XLINK_GEOMETRY
 
 TOPIC_TRUTH_XLINK = b"TRUTH_XLINK"
-TOPIC_LINK_ORDER = b"LINK_ORDER"
-#: ``LINK_ORDER``, as the world packs it (``sim/link_emulator.py``).
-LINK_ORDER_FMT = "<QQQddd"
 #: ``BSK_LINK/CrosslinkState`` field order.
 XLINK_STATE_FMT = "<dQQQQQQQddQQQQQ"
 #: SBN packed header: body length, message type, processor id, spacecraft id (big-endian).
@@ -245,8 +243,10 @@ class Router:
     # ---- ticks ----------------------------------------------------------------------------
 
     def _tick(self, payload: bytes) -> None:
-        _, paused, _, sim_time_s, _, _ = struct.unpack(LINK_ORDER_FMT, payload)
-        self.paused = bool(paused)
+        order = read_link_order(payload)
+        if order is None or order.landing:
+            return  # a landing order comes ahead of its tick's geometry
+        sim_time_s, self.paused = order.sim_time_s, order.held
         for link in self.links:
             link.sim_time_s = max(link.sim_time_s, sim_time_s)
             up = link.up
