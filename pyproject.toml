@@ -7,8 +7,8 @@ dependencies = [
     "bsk[all]~=2.12",
     "pyzmq",
     "bskforge[arms]",
-    "packaging>=24",
-    "xlsxwriter>=3.3.6",
+    "packaging>=26.4",
+    "xlsxwriter>=3.3.7",
 ]
 
 [tool.uv.sources]
@@ -22,14 +22,14 @@ override-dependencies = ["pillow>=13.0.0"]
 
 [dependency-groups]
 console = [
-    "fastapi>=0.115",
+    "fastapi>=0.168.4",
     "httpx>=0.27",
     "pyjwt[crypto]>=2.10",
     "tomlkit>=0.13",
     "uvicorn[standard]>=0.32",
 ]
 dev = [
-    "openc3>=7.6.0",
+    "openc3>=7.7.0",
     "pytest",
     "pytest-cov",
     "pyyaml>=6.0.5",
