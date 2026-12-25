@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12, <3.15"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -97,7 +97,7 @@ wheels = [
 
 [[package]]
 name = "bsk"
-version = "2.12.2"
+version = "2.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bokeh" },
@@ -112,12 +112,12 @@ dependencies = [
     { name = "sgp4" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/dc/67/a8a5f043a44a1ecc674214652b40c62e0737dee9e8e5593a38589afdbb9d/bsk-2.12.2.tar.gz", hash = "sha256:8608b6d65be41efddbae518089f97084a1ecd08b95a99f52fd88810cbc95a801", size = 30002900, upload-time = "2026-11-01T21:28:29.784Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/49/d78a91d88b38e57e6f5967e648895ff34e3df7611bcf47ed872bfa128eba/bsk-2.13.0.tar.gz", hash = "sha256:8b57df75ae66c98986dae7ec5467e5b65ad76c10332338ff96fe15562f484ac0", size = 30550921, upload-time = "2026-12-22T00:09:45.863Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/33/9e/8cb3ce3ace2d262d314d14bece644028500afcb6bda33ff00faa740180a1/bsk-2.12.2-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:ed0ab8b4e660db127b60334f6175a0347511076cc3ba78644fd812f72ac65dfd", size = 74650523, upload-time = "2026-11-01T21:28:02.272Z" },
-    { url = "https://files.pythonhosted.org/packages/fa/32/52f7753cd40bb8950d78ff456d7dd8f85a05b2ef7662faf8dc0ed878ba97/bsk-2.12.2-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:8b3b8bfa54d748d9bde24400a83be5eaf2e8428865e0a1048f7ceb748f65e819", size = 68500503, upload-time = "2026-11-01T21:28:06.826Z" },
-    { url = "https://files.pythonhosted.org/packages/d4/77/9be218552256e9a65f967da6b8fd5ecf90e9ea84a0eccf970d1370abaf57/bsk-2.12.2-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:9218d6c5fe99b77f470d6abe251dcbbefd77617f12c46f2e8dcdb327322d5302", size = 73321766, upload-time = "2026-11-01T21:28:11.37Z" },
-    { url = "https://files.pythonhosted.org/packages/3c/8b/cc100717b871b1e9672612fb6e1ee5d428e2db42506329744e43bd632cb4/bsk-2.12.2-cp39-abi3-win_amd64.whl", hash = "sha256:db43095b1bf3fdc484289eeca8fa2798cefae54b2200ae2aa5539c3d941027a4", size = 59179434, upload-time = "2026-11-01T21:28:16.184Z" },
+    { url = "https://files.pythonhosted.org/packages/65/ce/7c6b162959fc180c4ab8ed1922758ea54b9ed27b178b7954fa10376de85f/bsk-2.13.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:253bab769344073fbc8c3a330cadf9226313e9e0d32a1c1329b85e4acd8d155d", size = 63873047, upload-time = "2026-12-22T00:09:24.592Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/eb/4b059104c57360c60dfde19e92bd223fda0844b28157e2a7df4f955b7d20/bsk-2.13.0-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:da0ed9bb5aa50afc8f73ccd24a0eaeb8f66a346206b8f76d94787c354fdae9fd", size = 64628206, upload-time = "2026-12-22T00:09:28.244Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/98/593d6053f842363e58a73fcad7428530c6e11f1eb3fb59fd4cc1576e766c/bsk-2.13.0-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:43bd1cea4bdf7f52b98945571925924aecc7216fb442b7acae69089f0fcad640", size = 69171695, upload-time = "2026-12-22T00:09:31.84Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/fa/427f3ac2231929b4f0f1abdd5d66fbe8f0faf875625978f41ef2577f644a/bsk-2.13.0-cp39-abi3-win_amd64.whl", hash = "sha256:fedcc8e05b1417aa41c32b1fa992e17713081cab293566edc50625f402982973", size = 45604829, upload-time = "2026-12-22T00:09:35.415Z" },
 ]
 
 [package.optional-dependencies]
@@ -127,16 +127,16 @@ all = [
 
 [[package]]
 name = "bsk-opnav"
-version = "2.12.2"
+version = "2.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bsk" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/34/a0/b9cbc6a9a6d1368b6e8cb8ac0936a451594ca03904ad5430d7addb77ba6a/bsk_opnav-2.12.2-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:c81fab1b1a7ad44bb0e706074a00fbd38e9d2a8a65eb110790b1a418a0e2f07a", size = 9412459, upload-time = "2026-11-01T21:28:19.085Z" },
-    { url = "https://files.pythonhosted.org/packages/8a/ce/9b2509c734945ea9a776a516e41b214fda3afd4fe67f79e6a55ea8db5a00/bsk_opnav-2.12.2-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:cc7519462bba3f24788d78e5a177fa820e6fd53ea0d62eac24da3418984708d6", size = 12050126, upload-time = "2026-11-01T21:28:21.923Z" },
-    { url = "https://files.pythonhosted.org/packages/45/2d/d6f1dd5d887a0ed4c7326e4216f65461b5539c38ec7f8c0909da100fd743/bsk_opnav-2.12.2-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:0ce5fc365159a12c193f7fc9e2cebc9764554c8af38777d5f8735759034cf4ad", size = 17781582, upload-time = "2026-11-01T21:28:24.605Z" },
-    { url = "https://files.pythonhosted.org/packages/66/ed/5fc597b92acaa21a6a0eb743d06a1b28dbf0543771659ac9bb443e41863b/bsk_opnav-2.12.2-cp39-abi3-win_amd64.whl", hash = "sha256:82fc02bc278f0f75d612aa1c3905e17a0169a54e9bc28296ec3ae4cfe416a0ae", size = 7788829, upload-time = "2026-11-01T21:28:27.038Z" },
+    { url = "https://files.pythonhosted.org/packages/23/1c/076de3a4936659f680b84320e6f94e35ad796ca89f24684ec97625f4d4ea/bsk_opnav-2.13.0-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:b67079ff0cb9e6bb72fd35b7300afb54fdac7811f7830bca129c0b405df9686c", size = 3661135, upload-time = "2026-12-22T00:09:38.281Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/a7/f5f17e472f2cf8470b14c7c06ec6cb631bc3ffcb382baf909ade6eecfb4f/bsk_opnav-2.13.0-cp39-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:8eac5575c26c85dbb8548d019670e3039607f0813e9a634262a7512274d6fb5b", size = 5501923, upload-time = "2026-12-22T00:09:39.936Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/3e/c960024acefac1ae751ba64c8bd5d4af47efc83a4b29edc5f9f540dc1caa/bsk_opnav-2.13.0-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:6b4a943642a503b16114fe5308a5652274f40fb34dfdf7e178dd2c7e7ea61210", size = 7477142, upload-time = "2026-12-22T00:09:42.166Z" },
+    { url = "https://files.pythonhosted.org/packages/73/f6/709c0c881d20ec5c1c13dd7ed56eada0f3c0234d894016b82ceaf8aacfe4/bsk_opnav-2.13.0-cp39-abi3-win_amd64.whl", hash = "sha256:48f8ba98ae2b31a10d74eb59580470b030855e521c4a9c8d415b7d67e9baf7eb", size = 4132705, upload-time = "2026-12-22T00:09:43.675Z" },
 ]
 
 [[package]]
@@ -1350,7 +1350,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bsk", extras = ["all"], specifier = "~=2.12" },
+    { name = "bsk", extras = ["all"], specifier = "~=2.13" },
     { name = "bskforge", extras = ["arms"], git = "https://github.com/stephen-ritter/bskforge.git?tag=v0.30.0" },
     { name = "packaging", specifier = ">=24" },
     { name = "pyzmq" },

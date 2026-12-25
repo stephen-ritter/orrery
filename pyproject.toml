@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Spacecraft simulator: Basilisk digital twin, NASA cFS flight software and COSMOS ground system"
 requires-python = ">=3.12,<3.15"
 dependencies = [
-    "bsk[all]~=2.12",
+    "bsk[all]~=2.13",
     "pyzmq",
     "bskforge[arms]",
     "packaging>=24",
