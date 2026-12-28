@@ -377,6 +377,20 @@ def cmd_grade(client: Client, args: argparse.Namespace) -> int:
     return 1 if result.get("passed") is False else 0
 
 
+def cmd_repeat(client: Client, args: argparse.Namespace) -> int:
+    """Fly a flight record again, each command on its recorded tick; exit 1 unless they match."""
+    made = client.call("POST", f"/api/flights/{args.flight}/repeat", {"pace": args.pace})
+    for note in made["notes"]:
+        print(f"note: {note}")
+    record = _follow(client, made["run"]["id"], until_flying=False)
+    failed = _result(record)
+    result = (record.get("flight") or {}).get("repeat")
+    if result is None:
+        return 1
+    print(f"repeat {result['summary']}")
+    return failed or (0 if result["matches"] else 1)
+
+
 def cmd_recorded(client: Client, args: argparse.Namespace) -> int:
     """Show the telemetry the recorder kept and the ground played back, from a flight record."""
     name = args.flight
@@ -749,6 +763,10 @@ def _parser() -> argparse.ArgumentParser:
         "--regrade", action="store_true", help="grade the record again, not read report.json"
     )
     p.set_defaults(func=cmd_grade)
+    p = sub.add_parser("repeat", help=cmd_repeat.__doc__)
+    p.add_argument("flight", help="a flight record name")
+    p.add_argument("--pace", type=float, help="simulated s per wall s (default: unpaced)")
+    p.set_defaults(func=cmd_repeat)
     p = sub.add_parser("recorded", help=cmd_recorded.__doc__)
     p.add_argument("flight", nargs="?", help="a flight record name; the newest by default")
     p.add_argument("--rows", action="store_true", help="print every decoded packet as JSON")

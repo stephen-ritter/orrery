@@ -14650,6 +14650,35 @@
       "type": "object",
       "x-summary": "Inject a fault: ``kind = \"fault\"``."
     },
+    "FrameAction": {
+      "additionalProperties": false,
+      "description": "Send one whole command packet through the space link: ``kind = \"frame\"``.\n\nAttributes:\n    vehicle: Spacecraft name.\n    data: The CCSDS command packet in hex, checksum included, as a flight record's\n        ``link/<vehicle>.commands.jsonl`` holds it.",
+      "properties": {
+        "kind": {
+          "const": "frame",
+          "default": "frame",
+          "title": "Kind",
+          "type": "string"
+        },
+        "vehicle": {
+          "title": "Vehicle",
+          "type": "string",
+          "x-doc": "Spacecraft name."
+        },
+        "data": {
+          "title": "Data",
+          "type": "string",
+          "x-doc": "The CCSDS command packet in hex, checksum included, as a flight record's ``link/<vehicle>.commands.jsonl`` holds it."
+        }
+      },
+      "required": [
+        "vehicle",
+        "data"
+      ],
+      "title": "FrameAction",
+      "type": "object",
+      "x-summary": "Send one whole command packet through the space link: ``kind = \"frame\"``."
+    },
     "LinkAction": {
       "additionalProperties": false,
       "description": "Set a link mode on the ground link: ``kind = \"link\"``.\n\nAttributes:\n    vehicle: Spacecraft name, or ``all``.\n    mode: ``enforce`` follows ground access; the others force the link.\n    note: Text logged with the change.",
@@ -14890,6 +14919,7 @@
               "crosslink": "#/$defs/CrosslinkAction",
               "delay": "#/$defs/DelayAction",
               "fault": "#/$defs/FaultAction",
+              "frame": "#/$defs/FrameAction",
               "link": "#/$defs/LinkAction",
               "note": "#/$defs/NoteAction",
               "pace": "#/$defs/PaceAction",
@@ -14924,6 +14954,9 @@
             },
             {
               "$ref": "#/$defs/UplinkAction"
+            },
+            {
+              "$ref": "#/$defs/FrameAction"
             },
             {
               "$ref": "#/$defs/PointingAction"

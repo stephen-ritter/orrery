@@ -274,11 +274,11 @@ A record, `flights/<scenario>-<time>/` in `control`'s volume, holds:
 
 | File | Contents |
 | --- | --- |
-| `report.json` | run status, trajectory digest and grade |
+| `report.json` | run status, trajectory digest, run options, Basilisk and bskforge versions, and grade; for a repeat, how it compares with its original |
 | `events.jsonl` | every instructor and scenario command, with its tick |
 | `samples.jsonl` | each spacecraft's truth, FCS and pointing mode, pointing error, momentum, module telemetry, every tick (`sim/samples.py`) |
 | `onboard/<vehicle>.log`, `link/<vehicle>.log` | flight software and link logs |
-| `link/<vehicle>.commands.jsonl` | every command the ground station sent, whoever wrote it: its count, the sim time it was sent, the tick it landed on, and the packet in hex |
+| `link/<vehicle>.commands.jsonl` | every command the ground station sent, whoever wrote it: its count, the sim time and link order it was sent under, the tick it landed on, and the packet in hex |
 | `firmware.json`, `renderer.json` | each spacecraft's firmware stamp; scryer's build and the spacecraft models the run pinned |
 | `mujoco.json` | the library and hash of each MuJoCo model the run flew, when it flew any |
 | `downlink/<vehicle>/` | files the ground station received over CFDP |
@@ -293,6 +293,18 @@ another (Upload a record, on the Runs page). It adds the one record folder in th
 zip once its paths, size and `report.json` pass, and refuses a name it already
 holds; the `run/` files are not kept. An uploaded record's stored grade is as sent:
 `GET /api/flights/<name>/grade?fresh=true` grades it from its own data.
+
+`python -m control repeat <flight>` (`POST /api/flights/<name>/repeat`) flies a
+record again. The repeat (`control/repeat.py`) flies the record's scenario for the
+same simulated time, with the operators' faults, link changes and ground commands
+added as events at their recorded times; a scenario's own events fire by
+themselves. It runs unpaced unless `--pace` is given, and leaves pauses and pace
+changes out. When it ends, control compares the two truth tracks bit for bit and
+the tick each command landed on, and writes the result under `repeat` in
+`report.json`, naming any spacecraft whose firmware differs and any change of Basilisk
+or bskforge version; the command exits 1 unless they match. CFDP uploads are not
+recorded, so a repeat leaves them out, and a flight computer reset takes wall
+time, so ticks after one may differ. The command names both when they apply.
 
 `control` grades the record against the scenario's `[[objectives]]`
 (`sim/objectives.py`, `sim/grading.py`); the grade reads only the record, so

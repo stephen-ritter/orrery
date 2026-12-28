@@ -335,6 +335,9 @@ def applied_entries(
             if isinstance(inner, Mapping) and inner:
                 title += " " + " ".join(f"{k}={v}" for k, v in inner.items())
             entry = _entry(t, vehicle, "command", "info", title, "events")
+        elif kind == "frame":
+            title = f"uplink packet {str(args.get('data', ''))[:4]}"
+            entry = _entry(t, vehicle, "command", "info", title, "events")
         elif kind == "pointing":
             entry = _entry(t, vehicle, "command", "info", f"pointing {args.get('mode')}", "events")
         elif kind in ("pause", "resume"):

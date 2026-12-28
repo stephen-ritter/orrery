@@ -29,6 +29,7 @@ from sim.faults import (
     check_crosslink,
     check_delay,
     check_fault,
+    check_frame,
     check_link,
     check_note,
     check_pointing,
@@ -135,6 +136,7 @@ class Instructor:
             "resync": self._resync,
             "note": self._note,
             "uplink": self._uplink,
+            "frame": self._frame,
             "pointing": self._pointing,
             "burn": self._burn,
             "schedule": self._schedule,
@@ -237,7 +239,11 @@ class Instructor:
             packet, payload = ground_commands.encode(cmd["packet"], cmd["fc"], cmd.get("args", {}))
         except ValueError as exc:
             raise Refused(str(exc)) from exc
-        return self._send(cmd["vehicle"], packet.msgid, cmd["fc"], payload)
+        return self._send(cmd["vehicle"], _command(packet.msgid, cmd["fc"], payload))
+
+    def _frame(self, command: dict[str, Any]) -> dict[str, Any]:
+        cmd = self._checked(check_frame, command)
+        return self._send(cmd["vehicle"], bytes.fromhex(cmd["data"]))
 
     def _pointing(self, command: dict[str, Any]) -> dict[str, Any]:
         cmd = self._checked(check_pointing, command)
@@ -250,7 +256,8 @@ class Instructor:
         except PointingError as exc:
             raise Refused(f"{body.name}: {exc}") from exc
         packet = ground_commands.packets()["FCS_SET_POINTING"]
-        sent = self._send(body.name, packet.msgid, 0, set_pointing_payload(mode.id, values))
+        payload = set_pointing_payload(mode.id, values)
+        sent = self._send(body.name, _command(packet.msgid, 0, payload))
         return {**sent, "mode_id": mode.id, "values": values}
 
     def _burn(self, command: dict[str, Any]) -> dict[str, Any]:
@@ -326,8 +333,11 @@ class Instructor:
             raise Refused("a withdrawal names its plan")
         return {"plan": tag, "withdrawn": self.timeline.withdraw(tag)}
 
-    def _send(self, vehicle: str, msgid: int, fc: int, payload: bytes) -> dict[str, Any]:
-        """Uplink one command through ``vehicle``'s ground station, which numbers it."""
+    def _send(self, vehicle: str, frame: bytes) -> dict[str, Any]:
+        """Uplink one command through ``vehicle``'s ground station, which numbers it.
+
+        The result names the frame, so a repeat of the run can tell it in the command record.
+        """
         if vehicle not in self.uplinks:
             raise Refused(f"{vehicle} has no ground link in this world")
         session = self.sessions.get(vehicle)
@@ -335,13 +345,13 @@ class Instructor:
             session = self.sessions[vehicle] = GroundSession(*self.uplinks[vehicle])
         mark = self.driver.uplink_mark(self.index[vehicle])
         try:
-            sent = session.send(_command(msgid, fc, payload))
+            sent = session.send(frame)
         except OSError as exc:
             session.close()
             raise Refused(f"the ground link of {vehicle} refused the uplink: {exc}") from exc
         # The command is in flight or on the bus before the next tick, so the run repeats.
         self.driver.await_uplink(self.index[vehicle], mark)
-        return {"sent": sent}
+        return {"sent": sent, "frame": frame.hex()}
 
     def _checked(
         self,

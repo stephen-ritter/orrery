@@ -125,10 +125,13 @@ PACE_MAX = 1000.0
 
 # Longest wait for a link emulator to report an uplink released and receipted by gs_tcp.
 UPLINK_RECEIPT_WAIT_S = 2.0
-# ``LinkState`` fields: uplink frames passed and dropped, the next uplink arrival (0: none in
-# flight), and command frames handed to gs_tcp that it has not receipted.
+# ``LinkState`` fields: the instructor's mode, uplink frames passed and dropped, the one-way
+# delay in force, the next uplink arrival (0: none in flight), and command frames handed to
+# gs_tcp that it has not receipted.
+LINK_STATE_MODE = 0
 LINK_STATE_UPLINK_PASSED = 6
 LINK_STATE_UPLINK_DROPPED = 7
+LINK_STATE_DELAY = 14
 LINK_STATE_UPLINK_DUE = 17
 LINK_STATE_UNCONFIRMED = 18
 
@@ -615,6 +618,8 @@ class LockstepDriver:
             raise Refused(f"link mode is one of {', '.join(MODES)}, not {mode!r}")
         self.link_modes[index] = mode
         self.publish_link_orders()
+        wanted = MODES.index(mode)
+        self._await_order(index, lambda fields: int(fields[LINK_STATE_MODE]) == wanted)
 
     def request_resync(self, index: int) -> int:
         """Order one channel's link emulator to resync the command count; return the order."""
@@ -630,6 +635,24 @@ class LockstepDriver:
             raise Refused(f"fixed delay is a number of seconds, not {fixed_s!r}")
         self.link_delays[index] = (float(scale), float(fixed_s))
         self.publish_link_orders()
+        if fixed_s >= 0 or scale == 0:
+            wanted = max(0.0, fixed_s)
+            self._await_order(index, lambda fields: float(fields[LINK_STATE_DELAY]) == wanted)
+
+    def _await_order(self, index: int, done: Callable[[tuple[Any, ...]], bool]) -> None:
+        """Wait until the link emulator's state is ``done``, so a command sent next follows it.
+
+        Orders and commands travel on separate sockets, which keep no order between them.
+        """
+        ch = self.channels[index]
+        if ch.link_state is None or ch.sockets.get("link") is None or done(ch.link_state):
+            return
+        if not self._read_link(ch, time.monotonic() + UPLINK_RECEIPT_WAIT_S, done):
+            print(
+                f"{ch.name}: link emulator did not confirm the link order within "
+                f"{UPLINK_RECEIPT_WAIT_S:g} s",
+                flush=True,
+            )
 
     def _link_order(self, index: int, landing: bool = False) -> bytes:
         scale, fixed = self.link_delays[index]

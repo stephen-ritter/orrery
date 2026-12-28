@@ -251,6 +251,7 @@ CONTROL = {
     ("GET", "/api/flights/{name}/grade"): INS,
     ("GET", "/api/flights/{name}/timeline"): OBS,
     ("GET", "/api/flights/{name}/recorded"): OBS,
+    ("POST", "/api/flights/{name}/repeat"): INS,
     ("GET", "/api/flights/{key}/devices"): OBS,
     ("GET", "/api/flights/{key}/track"): OBS,
     ("GET", "/api/flights/{key}/track/rows"): OBS,
