@@ -61,7 +61,7 @@ image = { file = "flight/fsw.tar.gz", sha256 = "..." }
 mapping = "mapping.toml"        # the default
 
 [world]                         # optional: Basilisk extensions
-basilisk = "2.12.2"             # the release the wheels were built against
+basilisk = "2.13.0"             # the release the wheels were built against
 python = "cp314"
 wheels = [{ file = "world/my_ext-1.0-cp314-cp314-linux_x86_64.whl", sha256 = "..." }]
 

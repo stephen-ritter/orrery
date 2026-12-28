@@ -564,7 +564,7 @@ class _Burner:
         """Fire each thruster for its on-time from ``now_ns``."""
         from Basilisk.architecture import messaging
 
-        payload = messaging.THRArrayOnTimeCmdMsgPayload()  # ty: ignore[not-callable]
+        payload = messaging.THRArrayOnTimeCmdMsgPayload()
         payload.OnTimeRequest = [float(c) for c in on_times_s]
         assert self.command is not None
         self.command.write(payload, now_ns)

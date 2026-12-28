@@ -3,7 +3,8 @@
 A scenario enables ``[world.spice]``, sets ``[world] epoch`` and lists the Sun among
 ``[[world.gravities]]``, which is what makes the kernels place it. ``[world.sun]``, a fixed Sun
 vector, is refused: with the Sun from the kernels it would be ignored, and without them every
-Sun-dependent result would belong to no date.
+Sun-dependent result would belong to no date. An ``omm`` orbit is refused too: a run carries the
+scenario's text alone, not the file such an orbit reads.
 """
 
 from __future__ import annotations
@@ -18,11 +19,11 @@ NEEDS = (
 )
 
 
-def world_problems(doc: Mapping[str, Any]) -> list[tuple[list[str], str]]:
-    """Return ``(path, message)`` for each way the scenario's ``[world]`` misses the kernels."""
+def world_problems(doc: Mapping[str, Any]) -> list[tuple[list[str | int], str]]:
+    """Return ``(path, message)`` for each part of the scenario orrery cannot fly."""
     raw = doc.get("world")
     world: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
-    problems: list[tuple[list[str], str]] = []
+    problems: list[tuple[list[str | int], str]] = []
     if "sun" in world:
         problems.append(
             (
@@ -58,4 +59,14 @@ def world_problems(doc: Mapping[str, Any]) -> list[tuple[list[str], str]]:
                 "only the bodies listed there",
             )
         )
+    for index, craft in enumerate(doc.get("spacecraft") or []):
+        orbit = craft.get("orbit") if isinstance(craft, Mapping) else None
+        if isinstance(orbit, Mapping) and orbit.get("type") == "omm":
+            problems.append(
+                (
+                    ["spacecraft", index, "orbit"],
+                    'an orbit of type = "omm" reads a file, and a run carries only the scenario: '
+                    'give the state as type = "rv" or "elements"',
+                )
+            )
     return problems
