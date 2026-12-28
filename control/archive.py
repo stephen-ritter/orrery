@@ -7,6 +7,7 @@ An upload is untrusted: a record joins the others only after every check passes,
 
 from __future__ import annotations
 
+import datetime as dt
 import errno
 import json
 import os
@@ -30,6 +31,23 @@ _CHUNK = 1 << 20
 
 #: Suffixes already compressed, which deflating only slows.
 _STORED = {".png", ".jpg", ".jpeg", ".zip", ".gz", ".gem"}
+
+
+def new_flight(flights_root: Path, stem: str, ended: dt.datetime) -> Path:
+    """Make and return an empty record folder for a flight of ``stem`` that ended at ``ended``.
+
+    Its name takes the first second from ``ended`` that no other record of ``stem`` has, so
+    runs that end together keep a record each.
+    """
+    flights_root.mkdir(parents=True, exist_ok=True)
+    while True:
+        out = flights_root / f"{stem}-{ended:%Y%m%dT%H%M%SZ}"
+        try:
+            out.mkdir()
+        except FileExistsError:
+            ended += dt.timedelta(seconds=1)
+        else:
+            return out
 
 
 def files_under(root: Path) -> list[Path]:

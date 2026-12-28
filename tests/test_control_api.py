@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import io
 import json
 import time
@@ -20,6 +21,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
 from control.api import create_app
+from control.archive import FLIGHT_NAME, new_flight
 from control.backend import ServicesBackend
 from control.config import Settings
 from control.predictions import delete as delete_kept
@@ -287,6 +289,15 @@ def _unzip(data: bytes) -> dict[str, bytes]:
 
 
 FLIGHT = "drill-20261217T000000Z"
+
+
+def test_flights_that_end_in_the_same_second_get_a_record_each(tmp_path: Path) -> None:
+    """The second record takes the next free second and a name the archive accepts."""
+    ended = dt.datetime(2026, 12, 17, 23, 59, 59, 400_000, tzinfo=dt.UTC)
+    made = [new_flight(tmp_path / "flights", stem, ended) for stem in ("drill", "drill", "other")]
+    names = [path.name for path in made]
+    assert names == ["drill-20261217T235959Z", "drill-20261218T000000Z", "other-20261217T235959Z"]
+    assert all(path.is_dir() and FLIGHT_NAME.match(path.name) for path in made), names
 
 
 def test_a_downloaded_record_uploads_to_another_orrery(tmp_path: Path) -> None:
