@@ -48,6 +48,7 @@ from control.packs import PackStoreError
 from control.plan import PlanError, RunPlan, plan_scenario, summarize
 from control.predictions import TRACK_KEY
 from control.predictions import directory as prediction_dir
+from control.repeat import RepeatError, plan_repeat
 from control.runs import RunError, RunManager, RunOptions, read_flight_summary, strip_ansi
 from control.slots import UnknownReservation
 from control.track import (
@@ -94,6 +95,15 @@ class RunBody(BaseModel):
     crew: dict[str, list[str]] = Field(
         default_factory=dict, description="user name to spacecraft; [] is every spacecraft"
     )
+    reservation: str | None = Field(
+        default=None, description="fly in these reserved slots; the first free block if none"
+    )
+
+
+class RepeatBody(BaseModel):
+    """Fly a flight record again with every command on its recorded tick."""
+
+    pace: float | None = Field(default=None, gt=0, le=1000, description="None runs unpaced")
     reservation: str | None = Field(
         default=None, description="fly in these reserved slots; the first free block if none"
     )
@@ -912,6 +922,25 @@ def create_app(
     def flight_debrief(name: str) -> dict[str, Any]:
         """Return the flight's debrief timeline, plotted series and limits, from its record."""
         return flight_timeline(flight_dir(name))
+
+    @app.post("/api/flights/{name}/repeat", status_code=201, dependencies=[INSTRUCTOR])
+    async def repeat_flight(name: str, body: RepeatBody) -> dict[str, Any]:
+        """Start a run that repeats a flight record; its own record says whether they match."""
+        try:
+            plan = await asyncio.to_thread(plan_repeat, flight_dir(name))
+        except RepeatError as exc:
+            raise HTTPException(422, f"{name} cannot be repeated: {exc}") from exc
+        record = await runs.start(
+            scenario_id=f"flights/{name}",
+            stem=plan.stem,
+            text=plan.text,
+            summary=summarize(plan.text),
+            options=RunOptions(duration=plan.duration_s, pace=body.pace, equipment=plan.equipment),
+            firmware=None,
+            reservation=body.reservation,
+            repeats=name,
+        )
+        return {"run": record.to_json(), "notes": plan.notes}
 
     @app.get("/api/flights/{name}/recorded", dependencies=[OBSERVER])
     def flight_recorded(name: str, rows: bool = False) -> dict[str, Any]:

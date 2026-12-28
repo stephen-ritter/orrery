@@ -174,6 +174,8 @@ class RunRecord:
     slot_base: int = 0
     #: Each pack spacecraft's devices, in mapping order, once its pack is resolved.
     devices: dict[str, list[str]] = field(default_factory=dict)
+    #: The flight record this run repeats (``control/repeat.py``).
+    repeats: str | None = None
 
     @property
     def block(self) -> Block:
@@ -481,10 +483,12 @@ class RunManager:
         firmware: dict[str, Any] | None,
         crew: dict[str, list[str]] | None = None,
         reservation: str | None = None,
+        repeats: str | None = None,
     ) -> RunRecord:
         """Snapshot ``text`` and fly it in the background; return the new record.
 
         The run flies in ``reservation``'s slots, or in the first free block without one.
+        ``repeats`` names the flight record it is compared with when it ends.
         """
         try:
             crew = check_crew(crew or {}, list(summary.get("spacecraft", [])))
@@ -521,6 +525,7 @@ class RunManager:
                 started_by=current_actor(),
                 crew=crew,
                 slot_base=block.base,
+                repeats=repeats,
             )
             self._records[run_id] = record
             self._save(record)
@@ -837,7 +842,10 @@ class RunManager:
 
 
 def read_flight_summary(flight_dir: str | None) -> dict[str, Any] | None:
-    """Return a flight record's ``flight`` section with its grade summary, if one was written."""
+    """Return a flight record's ``flight`` section, if one was written.
+
+    It carries the grade summary and, for a repeat, how it compares with its original.
+    """
     if not flight_dir:
         return None
     path = Path(flight_dir) / "report.json"
@@ -853,4 +861,6 @@ def read_flight_summary(flight_dir: str | None) -> dict[str, Any] | None:
     grade = data.get("grade")
     if isinstance(grade, dict):
         flight = {**flight, "grade": grade_summary(grade)}
+    if isinstance(data.get("repeat"), dict):
+        flight = {**flight, "repeat": data["repeat"]}
     return flight

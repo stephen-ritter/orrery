@@ -54,6 +54,7 @@ from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import zmq
 
@@ -370,34 +371,44 @@ class CommandLog:
     ``count`` is the ground command count, ``sent_s`` and ``landed_s`` sim times (``landed_s``
     is null unless it landed), ``outcome`` one of ``landed``, ``dropped`` (the uplink was
     closed) and ``lost`` (gs_tcp was not connected), ``resync`` whether the station made it
-    for a resync order, and ``frame`` the CCSDS packet in hex, without its count. A command
-    sent at ``sent_s`` in a repeat of the run lands on the same tick. One still in flight
-    when the run ends has no line.
+    for a resync order, ``mode``, ``delay_scale`` and ``delay_fixed_s`` the link order it was
+    sent under, and ``frame`` the CCSDS packet in hex, without its count. A command sent at
+    ``sent_s`` under the same link order in a repeat of the run lands on the same tick. One
+    still in flight when the run ends has no line.
     """
 
     def __init__(self, path: Path | None) -> None:
         """Start an empty file at ``path``; None keeps nothing."""
         self.path = path
-        self.resyncs: set[int] = set()
+        self._sent: dict[int, dict[str, Any]] = {}
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("", encoding="utf-8")
+
+    def sent(self, count: int, resync: bool, mode: str, scale: float, fixed_s: float) -> None:
+        """Keep what a command was sent under until its line is written."""
+        self._sent[count] = {
+            "resync": resync,
+            "mode": mode,
+            "delay_scale": scale,
+            "delay_fixed_s": fixed_s,
+        }
 
     def add(
         self, count: int, stamped: bytes, sent_s: float, landed_s: float | None, outcome: str
     ) -> None:
         """Append one command's line."""
+        under = self._sent.pop(count, {})
         if self.path is None:
             return
         row = {
             "count": count,
-            "sent_s": round(sent_s, 6),
-            "landed_s": None if landed_s is None else round(landed_s, 6),
+            "sent_s": round(sent_s, 9),
+            "landed_s": None if landed_s is None else round(landed_s, 9),
             "outcome": outcome,
-            "resync": count in self.resyncs,
+            **under,
             "frame": stamped[GCC_PREFIX_BYTES:].hex(),
         }
-        self.resyncs.discard(count)
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row) + "\n")
 
@@ -834,8 +845,7 @@ class LinkEmulator:
         """
         self.gcc = (self.gcc + 1) & gcc_link.MAX_COUNTER
         stamped = gcc_link.stamp(self.gcc) + frame
-        if resync:
-            self.commands.resyncs.add(self.gcc)
+        self.commands.sent(self.gcc, resync, self.mode, self.delay_scale, self.delay_fixed_s)
         if not self.pass_frame(self.up, stamped):
             self.commands.add(self.gcc, stamped, self.result_sim_time_s, None, "dropped")
             return self.gcc

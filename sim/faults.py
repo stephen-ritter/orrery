@@ -144,6 +144,7 @@ KINDS = (
     "resync",
     "note",
     "uplink",
+    "frame",
     "pointing",
     "pause",
     "resume",
@@ -521,6 +522,22 @@ def check_uplink(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]
     return {**out, "args": args} if args else out
 
 
+def check_frame(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
+    """Return a ``frame`` command (one whole CCSDS command packet in hex) in canonical form."""
+    vehicle = _vehicle(command, found)
+    text = command.get("data")
+    try:
+        data = bytes.fromhex(text) if isinstance(text, str) else b""
+    except ValueError:
+        data = b""
+    if len(data) < 7 or data[0] >> 4 != 1:
+        raise ValueError(f"frame needs one CCSDS command packet in hex, not {text!r}")
+    declared = int.from_bytes(data[4:6], "big") + 7
+    if len(data) != declared:
+        raise ValueError(f"frame holds {len(data)} bytes, but its header declares {declared}")
+    return {"kind": "frame", "vehicle": vehicle, "data": data.hex()}
+
+
 def check_pointing(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
     """Return a ``pointing`` command (SET_POINTING by mode name) in canonical form."""
     vehicle = _vehicle(command, found)
@@ -551,6 +568,8 @@ def check_command(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any
         return check_note(command)
     if kind == "uplink":
         return check_uplink(command, found)
+    if kind == "frame":
+        return check_frame(command, found)
     if kind == "pointing":
         return check_pointing(command, found)
     if kind in ("pause", "resume", "pace"):

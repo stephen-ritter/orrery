@@ -180,6 +180,20 @@ class UplinkAction(_Strict):
     args: dict[str, float | int | str | list[float]] | None = None
 
 
+class FrameAction(_Strict):
+    """Send one whole command packet through the space link: ``kind = "frame"``.
+
+    Attributes:
+        vehicle: Spacecraft name.
+        data: The CCSDS command packet in hex, checksum included, as a flight record's
+            ``link/<vehicle>.commands.jsonl`` holds it.
+    """
+
+    kind: Literal["frame"] = "frame"
+    vehicle: str
+    data: str
+
+
 class PointingAction(_Strict):
     """Send ``FCS_SET_POINTING`` for a mode by name: ``kind = "pointing"``.
 
@@ -222,6 +236,7 @@ EventAction = Annotated[
     | ResyncAction
     | NoteAction
     | UplinkAction
+    | FrameAction
     | PointingAction
     | PauseAction
     | PaceAction,

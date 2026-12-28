@@ -144,8 +144,9 @@ text = "body rate below 0.5 deg/s"
 ```
 
 Action kinds: `fault`, `clear`, `link`, `crosslink`, `delay`, `resync`, `note`,
-`uplink`, `pointing`, `pause` and `pace`. The plan refuses an `uplink` that names a
-packet, function code or field the mission EDS lacks.
+`uplink`, `frame`, `pointing`, `pause` and `pace`. The plan refuses an `uplink` that names a
+packet, function code or field the mission EDS lacks. A `frame` sends one whole CCSDS
+command packet, `data` in hex, as a flight record's command file holds it.
 
 An objective says what the trainee must achieve; each has an `id`, a
 `description`, a `weight` or `required = true`, and a window (`after_event`,

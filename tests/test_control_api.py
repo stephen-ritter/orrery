@@ -855,3 +855,24 @@ def test_a_flight_serves_its_debrief_timeline(tmp_path: Path) -> None:
         (9.0, "late"),
     ], got
     assert client.get("/api/flights/nope-20261217T000000Z/timeline").status_code == 404
+
+
+def test_a_flight_record_repeats_as_a_run(tmp_path: Path) -> None:
+    """The repeat flies the record's text for the time it flew, unpaced, and names its original."""
+    name = "one-20260101T000000Z"
+    record = _settings(tmp_path).flights_dir / name
+    _write_track(record)
+    (record / "one.toml").write_text(PAIR_CAM.read_text("utf-8"), "utf-8")
+    with _app(tmp_path, FakeBackend()) as client:
+        made = client.post(f"/api/flights/{name}/repeat", json={})
+        assert made.status_code == 201, made.text
+        run = made.json()["run"]
+        assert run["repeats"] == name
+        assert run["options"]["pace"] is None
+        assert run["options"]["duration"] > 0
+        assert client.get(f"/api/runs/{run['id']}/scenario").status_code == 200
+        (record / "one.toml").unlink()
+        refused = client.post(f"/api/flights/{name}/repeat", json={})
+        assert refused.status_code == 422, refused.text
+        assert "no one.toml" in refused.text
+        assert client.post("/api/flights/two-20260101T000000Z/repeat", json={}).status_code == 404

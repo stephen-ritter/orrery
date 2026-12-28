@@ -434,3 +434,20 @@ def test_a_failed_wheels_drag_scales_with_its_torque_limit() -> None:
     assert wheel_drag(2.0, FAIL_FRICTION_RATIO) == pytest.approx(0.02)
     assert wheel_drag(0.004, FAIL_FRICTION_RATIO) == pytest.approx(4.0e-5)
     assert wheel_drag(-1.0, FAIL_FRICTION_RATIO) == FAIL_FRICTION_NM
+
+
+@pytest.mark.parametrize(
+    ("data", "why"),
+    [("zz", "in hex"), ("08c840000001016f", "command packet"), ("18c840000005016f", "declares 12")],
+)
+def test_a_malformed_frame_is_refused(data: str, why: str) -> None:
+    """A frame is one whole CCSDS command packet."""
+    command = {"kind": "frame", "vehicle": "chief", "data": data}
+    with pytest.raises(ValueError, match=why):
+        check_command(command, catalogue(_CHIEF_DOC["spacecraft"]))
+
+
+def test_a_whole_frame_is_accepted() -> None:
+    """A recorded command packet passes as it is."""
+    command = {"kind": "frame", "vehicle": "chief", "data": "18c840000001016f"}
+    assert check_command(command, catalogue(_CHIEF_DOC["spacecraft"])) == command

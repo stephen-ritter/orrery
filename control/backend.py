@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import datetime as dt
 import io
 import json
@@ -40,6 +41,7 @@ from control.plan import PlanError, RunPlan, VehiclePlan, plan_scenario
 from control.predictions import PREDICTIONS_DIR, track_dir, write_entry
 from control.predictions import delete as delete_kept
 from control.predictions import directory as prediction_dir
+from control.repeat import compare, simulator
 from control.runs import BuildState, Outcome, RunBusy, RunContext, RunError, SlotMissing
 from control.track import TRACK_DIR
 from sim.flight_report import (
@@ -886,7 +888,13 @@ class ServicesBackend:
             (out / "renderer.json").write_text(json.dumps(renderer, indent=2), encoding="utf-8")
         if flight.mujoco:
             (out / "mujoco.json").write_text(json.dumps(flight.mujoco, indent=2), encoding="utf-8")
+        payload["simulator"] = simulator()
+        payload["options"] = dataclasses.asdict(ctx.record.options)
         payload["grade"] = grade_flight(out)
+        if ctx.record.repeats:
+            original = self.settings.flights_dir / ctx.record.repeats
+            payload["repeat"] = await asyncio.to_thread(compare, original, out)
+            ctx.log("control", f"repeat {payload['repeat']['summary']}")
         write_report(out, payload)
         ctx.log("control", f"flight record: {out}")
         return str(out)

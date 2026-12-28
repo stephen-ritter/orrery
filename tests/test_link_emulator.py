@@ -490,6 +490,8 @@ def test_a_resync_order_sends_gs_tcp_resync_under_the_next_count(bench: _Bench) 
     bench.tick(0)
     assert _read(bench.gs_up) == gcc_link.stamp(2) + build_cmd(RESYNC, 0)
     assert [row["resync"] for row in bench.rows()] == [False, True], bench.rows()
+    under = {(r["mode"], r["delay_scale"], r["delay_fixed_s"]) for r in bench.rows()}
+    assert under == {("enforce", 1.0, -1.0)}, bench.rows()
     bench.tick(0)
     assert _read(bench.gs_up) == b"", "a resync was repeated without a new order"
     assert bench.emulator.gcc == 2
