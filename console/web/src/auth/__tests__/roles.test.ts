@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/api/stream', () => ({ openStream: () => ({ close: () => undefined }) }))
 vi.mock('@/api/client', async (actual) => {
   const real = (await actual()) as typeof import('@/api/client')
-  return { ...real, api: { ...real.api, runs: async () => ({ runs: [] }) } }
+  return { ...real, api: { ...real.api, runs: async () => ({ runs: [] }), version: async () => ({ version: '1.2.3+fork' }) } }
 })
 
 import App from '@/App.vue'
@@ -55,6 +55,13 @@ describe('role-based console', () => {
     expect(user.attributes('title')).toBe('ada via orrery-console: observer, instructor')
     await wrapper.find('button[aria-label="Sign out"]').trigger('click')
     expect(signOut).toHaveBeenCalledOnce()
+  })
+
+  it('shows the version to every role', async () => {
+    signedInAs(['trainee'])
+    const wrapper = await mountApp()
+    expect(wrapper.find('.rail-version').text()).toBe('1.2.3+fork')
+    expect(wrapper.find('.rail-version').attributes('title')).toBe('orrery 1.2.3+fork')
   })
 
   it('explains a refusal instead of showing the console', async () => {

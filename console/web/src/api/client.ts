@@ -379,6 +379,7 @@ export const api = {
   /** The flight's debrief timeline, plotted series and limits, built from its record. */
   flightTimeline: (name: string) => request<FlightTimeline>('GET', `/api/flights/${enc(name)}/timeline`),
 
+  version: () => request<{ version: string }>('GET', '/api/version'),
   system: () => request<SystemFacts>('GET', '/api/system'),
   reset: () => request<{ exit_code: number; output: string }>('POST', '/api/system/reset'),
 }

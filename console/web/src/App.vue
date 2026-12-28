@@ -2,12 +2,14 @@
 import { Box, Boxes, Cable, ClipboardList, LogOut, Moon, Package, PlaneTakeoff, Server, Sun, UserRound } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
+import { api } from '@/api/client'
 import ToastHost from '@/components/ui/ToastHost.vue'
 import { useRunsStore } from '@/stores/runs'
 import { statusLabel } from '@/components/run/status'
 import { session, sessionState, type Role } from '@/auth/session'
 
 const runs = useRunsStore()
+const version = ref('')
 const theme = ref(document.documentElement.dataset.theme ?? 'dark')
 
 function toggleTheme(): void {
@@ -17,7 +19,9 @@ function toggleTheme(): void {
 }
 
 onMounted(() => {
-  if (sessionState.refused || !session.can('observer')) return
+  if (sessionState.refused) return
+  void api.version().then((v) => (version.value = v.version)).catch(() => undefined)
+  if (!session.can('observer')) return
   runs.follow()
   void runs.refresh().catch(() => undefined)
 })
@@ -94,6 +98,7 @@ const who = computed(() => `${sessionState.actor ?? 'signed in'}: ${sessionState
         <Sun v-if="theme === 'dark'" />
         <Moon v-else />
       </button>
+      <span v-if="version" class="rail-version" :title="`orrery ${version}`">{{ version }}</span>
     </nav>
     <main class="main">
       <section v-if="sessionState.refused" class="refused card" role="alert">
@@ -172,6 +177,15 @@ const who = computed(() => `${sessionState.actor ?? 'signed in'}: ${sessionState
   color: var(--accent-strong);
   background: var(--accent-soft);
 }
+.rail-version {
+  max-width: 100%;
+  padding: 0 var(--space-1);
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
 .rail-button {
   border: none;
   background: none;
@@ -215,6 +229,7 @@ const who = computed(() => `${sessionState.actor ?? 'signed in'}: ${sessionState
     border-top: 1px solid var(--border);
   }
   .brand,
+  .rail-version,
   .rail-spacer {
     display: none;
   }
