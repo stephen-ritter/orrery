@@ -21,7 +21,9 @@ A hinge or body part is named as bskforge tags it, without the vehicle: ``array`
 ``array_motor``, ``gimbal``, ``drive_rotation``. Stage n of a chain is the n-th entry of a
 list output, counting from 0: ``message = "spinningBodyOutMsgs[1]"``. A ``[[constraints]]``
 joint the vehicle is parent or child of is named by its joint name; its switch reads
-``statusInMsg`` and writes ``statusOutMsg`` (``deviceStatus`` 1 while the joint holds).
+``statusInMsg`` and writes ``statusOutMsg`` (``deviceStatus`` 1 while the joint holds),
+``loadOutMsg`` (the joint's force and torques) and ``peakLoadOutMsg`` (the greatest of
+each since the joint last closed).
 
 An array field of n values becomes items ``field[0]`` .. ``field[n-1]`` (COSMOS
 ``FIELD_0`` ..); a limit or unit on an array field applies to each element.
@@ -207,11 +209,13 @@ class JointSwitchMessages:
     """The messages of bskforge's joint switch, for reading set layouts without a build."""
 
     def __init__(self) -> None:
-        """Make the switch's command reader and status message."""
+        """Make the switch's command reader, status and load messages."""
         from Basilisk.architecture import messaging
 
         self.statusInMsg = messaging.DeviceStatusMsgReader()
         self.statusOutMsg = messaging.DeviceStatusMsg()
+        self.loadOutMsg = messaging.ConstDynEffectorMsg()
+        self.peakLoadOutMsg = messaging.ConstDynEffectorMsg()
 
 
 def sections(doc: Mapping[str, Any]) -> dict[str, list[TelemetrySet]]:

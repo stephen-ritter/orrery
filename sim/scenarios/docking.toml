@@ -238,6 +238,32 @@ module = "dock"
 message = "statusOutMsg"
 fields = ["deviceStatus"]
 
+# The joint's force on the chaser (inertial) and its torques on the station (L1) and the
+# chaser (L2), each in that vehicle's body frame.
+[[telemetry.chaser]]
+name = "dock_load"
+module = "dock"
+message = "loadOutMsg"
+fields = ["Fc_N", "L1_B1", "L2_B2"]
+
+[telemetry.chaser.units]
+Fc_N = "N"
+L1_B1 = "N*m"
+L2_B2 = "N*m"
+
+# The greatest of each since the joint last closed. The load at capture decays between
+# telemetry frames, so only this set shows it.
+[[telemetry.chaser]]
+name = "dock_peak_load"
+module = "dock"
+message = "peakLoadOutMsg"
+fields = ["Fc_N", "L1_B1", "L2_B2"]
+
+[telemetry.chaser.units]
+Fc_N = "N"
+L1_B1 = "N*m"
+L2_B2 = "N*m"
+
 [[commands.chaser]]
 name = "dock_command"
 module = "dock"
