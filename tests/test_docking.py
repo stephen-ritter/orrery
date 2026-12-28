@@ -50,19 +50,24 @@ def test_the_stand_in_switch_has_the_built_switch_messages() -> None:
     config = validate_scenario(_doc(), str(DOCKING))
     built = fz.ScenarioRunner(config).build().context.modules_by_tag["dock_switch"]
     stand_in = mt.JointSwitchMessages()
-    for name in ("statusInMsg", "statusOutMsg"):
+    for name in ("statusInMsg", "statusOutMsg", "loadOutMsg", "peakLoadOutMsg"):
         assert type(getattr(stand_in, name)) is type(getattr(built, name)), (
             f"{name}: stand-in {type(getattr(stand_in, name)).__name__}, "
             f"built {type(getattr(built, name)).__name__}"
         )
 
 
-def test_the_joint_sets_lay_out_its_status() -> None:
-    """dock_status carries deviceStatus; dock_command takes it."""
+def test_the_joint_sets_lay_out_its_status_and_loads() -> None:
+    """dock_status carries deviceStatus, the load sets nine values; dock_command takes one."""
     doc = _doc()
     tlm = {t.name: [i.name for i in items] for t, items in mt.vehicle_layouts(doc, "chaser")}
     cmd = {c.name: [i.name for i in items] for c, items in mc.vehicle_layouts(doc, "chaser")}
-    assert tlm == {"dock_status": ["deviceStatus"]}, f"telemetry layouts {tlm}"
+    loads = [f"{field}[{i}]" for field in ("Fc_N", "L1_B1", "L2_B2") for i in range(3)]
+    assert tlm == {
+        "dock_status": ["deviceStatus"],
+        "dock_load": loads,
+        "dock_peak_load": loads,
+    }, f"telemetry layouts {tlm}"
     assert cmd == {"dock_command": ["deviceStatus"]}, f"command layouts {cmd}"
 
 
@@ -99,21 +104,29 @@ def test_the_chaser_docks_undocks_on_command_and_docks_again(tmp_path: Path) -> 
     """Captured by 400 s; free after the ground's 0; captured again after its 1."""
     world = fz.ForgeFleet(_unrendered(tmp_path), lockstep=False)
     station, chaser = world.bodies
-    status = chaser._telemetry[0][1]
+    status, load, peak = (message for _, message in chaser._telemetry)
 
     def docked_at(t: float) -> int:
         world.run_to(t)
         return int(status.read().deviceStatus)
+
+    def force(message: Any) -> float:  # noqa: ANN401 - a SWIG message
+        return float(np.linalg.norm(message.read().Fc_N))
 
     def separation() -> float:
         return float(np.linalg.norm(np.subtract(chaser.truth().r_bn_n, station.truth().r_bn_n)))
 
     try:
         assert docked_at(100.0) == 0, "docked before the approach"
+        assert force(peak) == 0.0, "an open joint reports a peak load"
         assert docked_at(400.0) == 1, "not captured by 400 s"
         assert separation() == pytest.approx(2.0, abs=0.01), "the hulls do not meet"
+        captured_n = force(peak)
+        assert captured_n > 100.0 * force(load), "the peak does not outlast the capture"
         chaser.apply_module_command(ModuleCommand(400.0, world.frame, 1, (0.0,)))
         assert docked_at(420.0) == 0, "the ground's 0 did not undock"
+        assert force(load) == 0.0, "the open joint pulls"
+        assert force(peak) == captured_n, "the release changed the peak"
         world.run_to(540.0)
         assert separation() == pytest.approx(7.0, abs=0.2), "the chaser did not back out to 5 m"
         assert docked_at(545.0) == 0, "recaptured while disarmed"

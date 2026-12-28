@@ -206,7 +206,26 @@ an index is its norm). `sim/scenarios/module_telemetry.toml` flies one.
 
 A set of either vehicle of a `[[constraints]]` joint names the joint by its name:
 `module = "dock"`, `message = "statusOutMsg"`, `fields = ["deviceStatus"]`, which
-reads 1 while the joint holds.
+reads 1 while the joint holds. `loadOutMsg` carries the joint's load: `Fc_N`, the
+force on the child in N (inertial), and `L1_B1` and `L2_B2`, the torques on the
+parent and the child in N m (body frames). `peakLoadOutMsg` carries the greatest of
+each since the joint last closed; the load at capture decays between frames, so
+grade it there. An objective keeps the capture under 500 N with:
+
+```toml
+[[objectives]]
+id = "soft_capture"
+description = "The joint pulls the chaser with at most 500 N"
+kind = "limit"
+vehicle = "chaser"
+quantity = "module_value"
+item = "dock_peak_load.Fc_N"
+at_most = 500.0
+```
+
+These are the loads of the joint's spring and damper: the peak follows the
+constraint's `alpha` and `beta` and the gap left at capture. It is not a contact
+force. `sim/scenarios/docking.toml` carries both sets.
 
 ### Commands to a module input
 
