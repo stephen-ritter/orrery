@@ -1,7 +1,7 @@
 """Burn allocation: convert a body-frame force request into per-thruster on-times.
 
 FCS forwards a force request once per control tick; Basilisk's
-``ThrusterDynamicEffector`` pulses within the tick from
+thruster effector pulses within the tick from
 ``THRArrayOnTimeCmdMsgPayload.OnTimeRequest``. This module computes::
 
     on_time_i = tick_s * m_i / u_max_i        sum_i m_i * d_i  ~=  force_B

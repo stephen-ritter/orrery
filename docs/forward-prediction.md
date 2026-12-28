@@ -97,8 +97,8 @@ one vehicle at a run time inside the window:
   along the Δv, then fires that group.
 
 A burn uses the scenario's thruster ratings and tank, so it takes time, uses fuel and
-delivers what the thruster model gives: ramps and short pulses make the delivered Δv
-differ slightly from the plan, and the summary reports both. During a burn an ideal
+delivers what the thruster model gives: a pulse under a thruster's minimum on-time does not
+fire, so the delivered Δv can differ slightly from the plan, and the summary reports both. During a burn an ideal
 controller holds the attitude, with no body rate, and the direction is fixed inertially at
 the burn's start. Burns fly one at a time; a maneuver due before the burn before it ends
 fails the prediction. A burn ends early when the tank runs dry, at the window's end, or

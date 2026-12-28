@@ -13299,7 +13299,7 @@
     },
     "ThrustersConfig": {
       "additionalProperties": false,
-      "description": "Thruster set: ``type = \"thrusters\"``.\n\nAttributes:\n    thrusters: Individual thruster devices of this set.\n    fuel_tank: Optional propellant tank; without one the set never runs dry.\n    dynamics: ``\"instant\"`` switches thrust on and off with the command;\n        ``\"firstOrder\"`` makes it rise and decay at each device's\n        ``cutoff_frequency``.",
+      "description": "Thruster set: ``type = \"thrusters\"``.\n\nAttributes:\n    thrusters: Individual thruster devices of this set.\n    fuel_tank: Optional propellant tank; without one the set never runs dry.\n    dynamics: ``\"instant\"`` switches thrust on and off with the command, and\n        each pulse delivers its impulse whatever the dynamics step. A device\n        with blowdown ``params`` makes the set sample thrust within the step\n        instead, so a pulse there should last whole steps;\n        ``\"firstOrder\"`` makes it rise and decay at each device's\n        ``cutoff_frequency``.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -13341,7 +13341,7 @@
           ],
           "title": "Dynamics",
           "type": "string",
-          "x-doc": "``\"instant\"`` switches thrust on and off with the command; ``\"firstOrder\"`` makes it rise and decay at each device's ``cutoff_frequency``."
+          "x-doc": "``\"instant\"`` switches thrust on and off with the command, and each pulse delivers its impulse whatever the dynamics step. A device with blowdown ``params`` makes the set sample thrust within the step instead, so a pulse there should last whole steps; ``\"firstOrder\"`` makes it rise and decay at each device's ``cutoff_frequency``."
         }
       },
       "title": "ThrustersConfig",

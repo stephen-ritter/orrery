@@ -812,8 +812,8 @@ def _fly(
     now = start
     ordered_N = np.zeros(3)
     while True:
-        # Steer on the impulse ordered so far, as a burn executive does; the thrusters'
-        # ramps make what arrives differ slightly, and that is reported, not chased.
+        # Steer on the impulse ordered so far, as a burn executive does; pulses under a
+        # thruster's minimum on-time do not fire, and that is reported, not chased.
         left_N = dv_N - ordered_N
         if float(np.dot(left_N, dv_N)) <= size * size * BURN_TOLERANCE:
             break
