@@ -1,8 +1,8 @@
 """Hohmann transfer in the simulation only: fuel pays for two burns and the orbit shows the result.
 
 Burn 1 is 50 N x 36 s (apoapsis 7,042,659 m); burn 2 is 50 N x 34 s at apoapsis
-(e 3.0e-3 to 1.4e-4). Fuel pays for the impulse the world delivers through the linear steadyIsp
-rule; orbit checks use bands that cover J2 and the finite burn. A short tank leaves the transfer
+(e 3.0e-3 to 1.4e-4). Fuel pays for the impulse through the linear steadyIsp rule; orbit
+checks use bands that cover J2 and the finite burn. A short tank leaves the transfer
 unfinished.
 """
 
@@ -31,9 +31,6 @@ HOHMANN_TOML = fz.DEFAULT_SCENARIO.parent / "hohmann.toml"
 MU = 398600.4415e9
 G0 = 9.80665
 ISPS = 100.0
-# A 50 N tick is a 60 N pair firing for 5/6 s: eight 0.1 s steps and a third of the ninth.
-# RK4 weighs a step cut off in its first half by its first stage alone, 1/6 of the step.
-TICK_DELIVERED_NS = 60.0 * (0.8 + 0.1 / 6.0)
 APOAPSIS_M = 7_042_659.0  # the 1% band covers detection +/- 1 tick
 
 
@@ -126,7 +123,7 @@ def test_two_legs_bought_with_fuel_land_a_circular_orbit(tmp_path: Path) -> None
     after1 = body.truth()
     assert after1.burn_impulse_applied_ns == pytest.approx(1800.0, abs=1e-9)
     assert after1.burn_ticks_saturated == 0.0, "60 N of pair capability covers a 50 N ask"
-    assert after1.fuel_spent_kg == pytest.approx(36 * TICK_DELIVERED_NS / (ISPS * G0), abs=1e-9)
+    assert after1.fuel_spent_kg == pytest.approx(1800.0 / (ISPS * G0), abs=1e-8)
 
     apo_t, r_max = _coast_to_apoapsis(body, sim, 46.0)
     assert abs(r_max - APOAPSIS_M) <= 0.01 * APOAPSIS_M
@@ -138,9 +135,9 @@ def test_two_legs_bought_with_fuel_land_a_circular_orbit(tmp_path: Path) -> None
     assert after2.burn_impulse_applied_ns == pytest.approx(3500.0, abs=1e-9)
     r2, v2 = _truth_rv(after2)
     assert eccentricity(r2, v2) < 5e-4, "THE TRANSFER LANDED: the ellipse became a circle"
-    spent = 70 * TICK_DELIVERED_NS / (ISPS * G0)
-    assert after2.fuel_spent_kg == pytest.approx(spent, abs=1e-9)
-    assert after2.fuel_remaining_kg == pytest.approx(5.5 - spent, abs=1e-9)
+    spent = 3500.0 / (ISPS * G0)
+    assert after2.fuel_spent_kg == pytest.approx(spent, abs=1e-8)
+    assert after2.fuel_remaining_kg == pytest.approx(5.5 - spent, abs=1e-8)
     assert after2.fuel_ticks_starved == 0.0 and after2.fuel_ticks_throttled == 0.0
 
     # A circular orbit holds its radius over a 240 s coast.
@@ -156,8 +153,7 @@ def test_two_legs_bought_with_fuel_land_a_circular_orbit(tmp_path: Path) -> None
 def test_a_thin_tank_strands_the_transfer_and_the_orbit_says_so(tmp_path: Path) -> None:
     """A 2.5 kg tank completes burn 1 and only part of burn 2, leaving the orbit elliptical.
 
-    Two ticks are throttled, the second on what the first's cut-off step left in the tank, and
-    the rest starved; the eccentricity shows the shortfall.
+    One tick is throttled and the rest starved; the eccentricity shows the shortfall.
     """
     body, sim = _fly(_sim(tmp_path, 2.5))
     _advance_to(sim, 10.0)
@@ -167,13 +163,13 @@ def test_a_thin_tank_strands_the_transfer_and_the_orbit_says_so(tmp_path: Path) 
 
     _leg(body, sim, apo_t, 34, 50.0, (0.0, -1.0, 0.0), burn_id=2)
     stranded = body.truth()
-    survivors = 2.5 - 36 * TICK_DELIVERED_NS / (ISPS * G0)
+    survivors = 2.5 - 1800.0 / (ISPS * G0)
     bought = 1800.0 + survivors * ISPS * G0
     assert stranded.fuel_remaining_kg == 0.0, "the thin tank gave everything it had"
     assert stranded.fuel_spent_kg == pytest.approx(2.5, abs=1e-9)
-    assert stranded.fuel_ticks_throttled == 2.0, "the tank empties over two throttled ticks"
+    assert stranded.fuel_ticks_throttled == 1.0, "exactly one tick splits the difference"
     assert 18.0 <= stranded.fuel_ticks_starved <= 22.0
-    assert stranded.burn_impulse_applied_ns == pytest.approx(bought, rel=0.02)
+    assert stranded.burn_impulse_applied_ns == pytest.approx(bought, rel=1e-6)
 
     e_now = eccentricity(*_truth_rv(stranded))
     assert e_now > 1.5e-3, f"the orbit itself says UNFINISHED: e={e_now:.2e} vs 1.4e-4 bought"

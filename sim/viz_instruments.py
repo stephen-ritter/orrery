@@ -1,7 +1,7 @@
 """Register thruster plumes with vizInterface so recordings show nozzle firing.
 
-``ThrusterDynamicEffector`` does not write its per-nozzle ``thrusterOutMsgs`` on
-the on-time command path, so orrery owns one ``THROutputMsg`` per nozzle and
+The effector's own ``thrusterOutMsgs`` hold the thrust at one instant, which misses a
+pulse that ends between samples, so orrery owns one ``THROutputMsg`` per nozzle and
 writes the achieved force from ``apply_burn``'s allocation.
 
 vizInterface skips a message whose ``timeWritten`` it has already read and polls
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 
 class PlumeEffector(Protocol):
-    """The part of ``ThrusterDynamicEffector`` that registration uses."""
+    """The part of a thruster effector that registration uses."""
 
     ModelTag: str
     r_PcP_P: Any  # cluster offset, used for plume placement

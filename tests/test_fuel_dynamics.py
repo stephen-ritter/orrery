@@ -1,8 +1,7 @@
 """A declared fuel tank limits ground burns in the Basilisk simulation, without flight software.
 
 The tank drains as the thrusters fire; the fuel check throttles a burn the tank cannot
-cover and refuses burns once it is empty. Drain checks allow for Basilisk's pulse ramps;
-an empty tank reads exactly zero.
+cover and refuses burns once it is empty. An empty tank reads exactly zero.
 """
 
 from __future__ import annotations
@@ -93,10 +92,7 @@ def _burn_for_ticks(
 
 
 def test_generous_tank_drains_natively_while_the_check_buys(tmp_path: Path) -> None:
-    """A 50 g tank serves ten 3 N ticks in full and drains about 30/(Isp g0) kg.
-
-    The 25% tolerance covers Basilisk's thruster pulse ramps.
-    """
+    """A 50 g tank serves ten 3 N ticks in full and drains 30/(Isp g0) kg."""
     body, sim = _fly_body(_tank_scenario(tmp_path, 0.05))
     assert body.has_thrusters and body._fuel_out is not None
 
@@ -114,7 +110,7 @@ def test_generous_tank_drains_natively_while_the_check_buys(tmp_path: Path) -> N
     assert burned.burn_impulse_applied_ns == pytest.approx(30.0, rel=1e-9)
     assert burned.fuel_ticks_starved == 0.0 and burned.fuel_ticks_throttled == 0.0
     price = 30.0 / (ISPS * G0)
-    assert burned.fuel_spent_kg == pytest.approx(price, rel=0.25)
+    assert burned.fuel_spent_kg == pytest.approx(price, rel=1e-4)
     assert burned.fuel_remaining_kg == pytest.approx(0.05 - burned.fuel_spent_kg, abs=1e-12)
 
 
@@ -134,8 +130,9 @@ def test_thin_tank_throttles_then_starves_and_the_world_goes_silent(
     assert dry.fuel_ticks_throttled >= 1 and dry.fuel_ticks_starved >= 1
     assert dry.fuel_ticks_starved + dry.fuel_ticks_throttled >= 3
     assert dry.burn_ticks_applied == 6.0 - dry.fuel_ticks_starved
-    # Impulse is below six full ticks; the exact conversion depends on pulse ramps.
-    assert 0.0 < dry.burn_impulse_applied_ns < 6.0 * 3.0
+    assert dry.burn_impulse_applied_ns == pytest.approx(load * ISPS * G0, rel=1e-6), (
+        "the burns got what the tank could pay for"
+    )
 
 
 def test_dry_stays_dry_the_world_never_thrusts_on_empty_credit(tmp_path: Path) -> None:
@@ -156,6 +153,19 @@ def test_dry_stays_dry_the_world_never_thrusts_on_empty_credit(tmp_path: Path) -
     assert later.burn_ticks_applied == first.burn_ticks_applied
     assert later.burn_impulse_applied_ns == first.burn_impulse_applied_ns
     assert later.fuel_ticks_starved == first.fuel_ticks_starved + 1
+
+
+def test_a_stuck_thruster_leaves_its_fuel_in_the_tank(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A throttled burn that never fires does not empty the tank."""
+    body, sim = _fly_body(_tank_scenario(tmp_path, 0.0005))
+    monkeypatch.setattr(body, "thruster_overrides", lambda on_times: np.zeros_like(on_times))
+    _advance(sim, 10.0)
+    _burn_for_ticks(body, sim, first_tick=10, ticks=2, force_n=3.0)
+    truth = body.truth()
+    assert truth.fuel_remaining_kg == pytest.approx(0.0005, rel=1e-9)
+    assert truth.fuel_ticks_starved == 0.0
 
 
 def test_no_tank_declares_absence_not_zero_stock(tmp_path: Path) -> None:

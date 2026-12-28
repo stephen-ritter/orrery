@@ -72,6 +72,8 @@ class EffectorMixin(VehicleBase):
     _fuel_out: Any
     _fuel_per_ns_per_n: np.ndarray | None
     _fuel_load0_kg: float
+    _dry_at_ns: int | None
+    _thruster_min_on_s: np.ndarray
     _fuel_stats: dict[str, int]
     _burn_stats: dict[str, Any]
     _controller_source: dict[str, Any]
@@ -183,6 +185,8 @@ class EffectorMixin(VehicleBase):
         self._fuel_out = None
         self._fuel_per_ns_per_n: np.ndarray | None = None  # kg per N of thrust-sec, per device
         self._fuel_load0_kg = 0.0
+        self._dry_at_ns = None
+        self._thruster_min_on_s = np.zeros(0)
         self._fuel_stats = {"starved": 0, "throttled": 0}
         # Burns actually applied to the simulation; the FSW's commanded totals are in fcs HK.
         self._burn_stats = {
@@ -206,14 +210,15 @@ class EffectorMixin(VehicleBase):
                 [np.asarray(device.thrDir_B, dtype=float).ravel() for device in devices]
             )
             self._thruster_umax = np.array([float(device.MaxThrust) for device in devices])
+            self._thruster_min_on_s = np.array([float(device.MinOnTime) for device in devices])
             self._fuel_per_ns_per_n = np.array(
                 [1.0 / (float(device.steadyIsp) * G0) for device in devices]
             )
             if thruster.tank is not None:
                 self._fuel_out = thruster.tank.fuelTankOutMsg
                 self._fuel_load0_kg = float(thruster.tank_model.maxFuelMass)
-            # The effector's per-nozzle messages are not written on the on-time path, so
-            # orrery records plume duty itself from the allocation.
+            # The effector's per-nozzle messages hold one instant's thrust, so orrery
+            # records plume duty itself from the allocation.
             self._plumes = register_plumes(
                 ctx,
                 self.name,
@@ -243,12 +248,27 @@ class EffectorMixin(VehicleBase):
     def _fuel_remaining(self) -> float:
         """Return fuel mass remaining, or the declared load before the tank's first write.
 
-        An unwritten message reads all zero; a written one always has maxFuelMass > 0.
+        An unwritten message reads all zero; a written one always has maxFuelMass > 0. Basilisk
+        stops the flow as the tank reaches zero within a step and keeps part of that step's fuel,
+        so a tank whose last fuel a pulse bought reads empty once the pulse ends.
         """
+        if self._dry_at_ns is not None and self._sim.TotalSim.CurrentNanos >= self._dry_at_ns:
+            return 0.0
         msg = self._fuel_out.read()
         if float(msg.maxFuelMass) <= 0.0:
             return self._fuel_load0_kg
         return float(msg.fuelMass)
+
+    def _spend(self, fired_s: np.ndarray) -> None:
+        """Note when the tank runs dry if these on-times burn all it holds."""
+        if self._fuel_out is None or self._fuel_per_ns_per_n is None:
+            return
+        burning = np.where(fired_s >= self._thruster_min_on_s, fired_s, 0.0)
+        cost = float(np.dot(self._thruster_umax * burning, self._fuel_per_ns_per_n))
+        if cost >= self._fuel_remaining() * (1.0 - 1e-9):
+            self._dry_at_ns = int(self._sim.TotalSim.CurrentNanos) + macros.sec2nano(
+                self.control_period_s
+            )
 
     def fuel_remaining_kg(self) -> float | None:
         """Return the fuel left in the tank, or None without one."""
@@ -363,7 +383,9 @@ class EffectorMixin(VehicleBase):
                     alloc = alloc.scaled(remaining / demand)
                 self._fuel_stats["throttled"] += 1
         payload = messaging.THRArrayOnTimeCmdMsgPayload()
-        payload.OnTimeRequest = self.thruster_overrides(alloc.on_times_s).tolist()
+        fired = self.thruster_overrides(alloc.on_times_s)
+        self._spend(fired)
+        payload.OnTimeRequest = fired.tolist()
         # The write time starts the firing window [t, t + on-time].
         self._burn_msg.write(payload, macros.sec2nano(self.sim_time_s))
         self._burn_written_ns = int(self._sim.TotalSim.CurrentNanos)
@@ -421,6 +443,7 @@ class EffectorMixin(VehicleBase):
                 self._fuel_stats["throttled"] += 1
         on = self.thruster_overrides(on)
         payload = messaging.THRArrayOnTimeCmdMsgPayload()
+        self._spend(on)
         payload.OnTimeRequest = on.tolist()
         self._burn_msg.write(payload, macros.sec2nano(self.sim_time_s))
         self._burn_written_ns = int(self._sim.TotalSim.CurrentNanos)
