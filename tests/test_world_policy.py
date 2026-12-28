@@ -140,6 +140,25 @@ def test_plan_and_console_refuse_a_fixed_sun(tmp_path: Path) -> None:
     assert all(d.line is not None for d in errors), errors
 
 
+def test_plan_and_console_refuse_an_orbit_from_a_file(tmp_path: Path) -> None:
+    """An omm orbit names a file the run would not carry; the console marks its line."""
+    from console.validation import validate_text
+    from control.plan import PlanError, plan_scenario
+
+    doc = (SCENARIOS / "chief.toml").read_text(encoding="utf-8")
+    start = doc.index("[spacecraft.orbit]")
+    end = doc.index("\n[", doc.index("\n[spacecraft.orbit.", start) + 1)
+    text = doc[:start] + '[spacecraft.orbit]\ntype = "omm"\nfile = "iss.json"\n' + doc[end:]
+    path = tmp_path / "from_file.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(PlanError, match="a run carries only the scenario"):
+        plan_scenario(path)
+    report = validate_text(text, stem="from_file", scratch=tmp_path)
+    errors = [d for d in report.diagnostics if d.severity == "error" and d.source == "orrery"]
+    assert [tuple(d.path or ()) for d in errors] == [("spacecraft", 0, "orbit")], errors
+    assert all(d.line is not None for d in errors), errors
+
+
 def test_the_consoles_blank_scenario_flies_on_the_kernels() -> None:
     """A scenario made from the console's blank template passes the rule as made."""
     from console.scenarios import BLANK_TEMPLATE

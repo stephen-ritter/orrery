@@ -183,6 +183,57 @@
       "type": "object",
       "x-summary": "One RF antenna end of a link (``simpleAntenna.SimpleAntenna``)."
     },
+    "ArcApproach": {
+      "additionalProperties": false,
+      "description": "A half circle around the target, then a straight approach and a hold.\n\n``arcLineHoldRef`` starts at ``radius_m`` on the target's inertial +y side\nand circles in the plane tilted 45 deg about y to its -y side, blends to\n``blend_y_m`` on the y axis, slows to ``hold_y_m`` and stays there. Positions\nare relative to the target, in the inertial frame, from the start of the run.\n\nAttributes:\n    radius_m: Radius of the arc.\n    blend_y_m: Where on the y axis the blend ends.\n    hold_y_m: Where on the y axis the vehicle holds.\n    circle_s: Seconds on the arc.\n    blend_s: Seconds from the arc to ``blend_y_m``.\n    line_s: Seconds from ``blend_y_m`` to ``hold_y_m``.",
+      "properties": {
+        "radius_m": {
+          "exclusiveMinimum": 0,
+          "title": "Radius M",
+          "type": "number",
+          "x-doc": "Radius of the arc."
+        },
+        "blend_y_m": {
+          "title": "Blend Y M",
+          "type": "number",
+          "x-doc": "Where on the y axis the blend ends."
+        },
+        "hold_y_m": {
+          "title": "Hold Y M",
+          "type": "number",
+          "x-doc": "Where on the y axis the vehicle holds."
+        },
+        "circle_s": {
+          "minimum": 0,
+          "title": "Circle S",
+          "type": "number",
+          "x-doc": "Seconds on the arc."
+        },
+        "blend_s": {
+          "exclusiveMinimum": 0,
+          "title": "Blend S",
+          "type": "number",
+          "x-doc": "Seconds from the arc to ``blend_y_m``."
+        },
+        "line_s": {
+          "exclusiveMinimum": 0,
+          "title": "Line S",
+          "type": "number",
+          "x-doc": "Seconds from ``blend_y_m`` to ``hold_y_m``."
+        }
+      },
+      "required": [
+        "radius_m",
+        "blend_y_m",
+        "hold_y_m",
+        "circle_s",
+        "blend_s",
+        "line_s"
+      ],
+      "title": "ArcApproach",
+      "type": "object",
+      "x-summary": "A half circle around the target, then a straight approach and a hold."
+    },
     "ArmJoint": {
       "additionalProperties": false,
       "description": "A hinge of a thruster arm and where it sits on its parent.\n\nThe parent frame is the previous hinge's frame, or the hub's body frame for\nan arm's first hinge.\n\nAttributes:\n    position_P: Parent hinge to this hinge, in the parent frame [m].\n    axis_P: Spin axis, in the parent frame.\n    dcm_C0P: ``[C0P]`` by rows: parent-frame components to this hinge's\n        frame at zero angle.",
@@ -466,7 +517,7 @@
     },
     "AtmosphereConfig": {
       "additionalProperties": false,
-      "description": "Planetary atmosphere: ``[environment.atmosphere]``.\n\nAttributes:\n    type: ``\"exponential\"`` (preset profile), ``\"msis\"`` (NRLMSISE-00) or\n        ``\"tabular\"`` (density and temperature interpolated by altitude).\n    ap: Geomagnetic Ap index used by MSIS, for the daily and every\n        3-hourly input.\n    f107: F10.7 cm solar radio flux used by MSIS, for the 81-day mean and\n        the previous day. MSIS also reads ``[world].epoch`` when set.\n    space_weather_file: CelesTrak space-weather CSV (``SW-All.csv``\n        columns) MSIS reads by date from ``[world].epoch``, in place of\n        ``ap`` and ``f107``; a relative path is from the scenario file.\n    table: Basilisk support-data table for ``\"tabular\"``.\n    altitude_m: Altitudes of an inline ``\"tabular\"`` profile [m], rising.\n    density: Density at each altitude [kg/m^3].\n    temperature_K: Temperature at each altitude [K].\n    wind: ``\"corotating\"`` gives drag the air velocity of an atmosphere\n        turning with the central body; ``\"none\"`` leaves the air still.",
+      "description": "Planetary atmosphere: ``[environment.atmosphere]``.\n\nAttributes:\n    type: ``\"exponential\"`` (preset profile), ``\"msis\"`` (NRLMSISE-00) or\n        ``\"tabular\"`` (density and temperature interpolated by altitude).\n    ap: Geomagnetic Ap index used by MSIS, for the daily and every\n        3-hourly input.\n    f107: F10.7 cm solar radio flux used by MSIS, for the 81-day mean and\n        the previous day. MSIS also reads ``[world].epoch`` when set.\n    space_weather_file: CelesTrak space-weather CSV (``SW-All.csv``\n        columns) MSIS reads by date from ``[world].epoch``, in place of\n        ``ap`` and ``f107``; a relative path is from the scenario file.\n    table: Basilisk support-data table for ``\"tabular\"``.\n    altitude_m: Altitudes of an inline ``\"tabular\"`` profile [m], rising.\n    density: Density at each altitude [kg/m^3].\n    temperature_K: Temperature at each altitude [K].\n    wind: ``\"corotating\"`` gives drag the air velocity of an atmosphere\n        turning with the central body; ``\"none\"`` leaves the air still.\n    midpoint: Give drag the density and wind halfway through each dynamics\n        step instead of at its start, for steps up to about 2 s. The position\n        is advanced in a straight line, so longer steps lose accuracy.\n    oblate: Measure altitude, and MSIS's latitude, from the central body's\n        ellipsoid instead of a sphere of its equatorial radius (Earth, Mars).\n    solar_time: Local solar time MSIS uses; ``\"apparent\"`` adds the equation\n        of time and needs ``[world].epoch``.\n    ap_history: Give MSIS the 3-hourly Ap history of ``space_weather_file``\n        instead of the daily mean.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -584,6 +635,34 @@
           "title": "Wind",
           "type": "string",
           "x-doc": "``\"corotating\"`` gives drag the air velocity of an atmosphere turning with the central body; ``\"none\"`` leaves the air still."
+        },
+        "midpoint": {
+          "default": false,
+          "title": "Midpoint",
+          "type": "boolean",
+          "x-doc": "Give drag the density and wind halfway through each dynamics step instead of at its start, for steps up to about 2 s. The position is advanced in a straight line, so longer steps lose accuracy."
+        },
+        "oblate": {
+          "default": false,
+          "title": "Oblate",
+          "type": "boolean",
+          "x-doc": "Measure altitude, and MSIS's latitude, from the central body's ellipsoid instead of a sphere of its equatorial radius (Earth, Mars)."
+        },
+        "solar_time": {
+          "default": "mean",
+          "enum": [
+            "mean",
+            "apparent"
+          ],
+          "title": "Solar Time",
+          "type": "string",
+          "x-doc": "Local solar time MSIS uses; ``\"apparent\"`` adds the equation of time and needs ``[world].epoch``."
+        },
+        "ap_history": {
+          "default": false,
+          "title": "Ap History",
+          "type": "boolean",
+          "x-doc": "Give MSIS the 3-hourly Ap history of ``space_weather_file`` instead of the daily mean."
         }
       },
       "title": "AtmosphereConfig",
@@ -1853,7 +1932,7 @@
     },
     "ConstrainedSlewGuidance": {
       "additionalProperties": false,
-      "description": "A planned slew around keep-out and keep-in zones: ``type = \"constrainedSlew\"``.\n\n``constrainedAttitudeManeuver`` searches a grid of attitudes for a path from\nthe attitude at ``at`` to ``sigma_BN_goal`` that keeps every ``keep_out``\nboresight outside its zone and one ``keep_in`` boresight inside, then\nsplines it. Before ``at`` the reference holds the starting attitude; after\nthe path it holds the goal. Only the grid points are checked against the\nzones; a finer ``grid`` lowers the chance the spline cuts a corner.\n\nAttributes:\n    at: When the slew starts [s].\n    sigma_BN_goal: Attitude at the end of the slew.\n    omega_BN_B_goal: Body rate at the end of the slew [rad/s].\n    avg_rate_deg_s: Average rate along the path [deg/s].\n    grid: Grid points per MRP axis.\n    cost: ``distance`` (shortest path) or ``effort`` (least torque).\n    spline: ``interpolate`` through the path or ``approximate`` it.",
+      "description": "A planned slew around keep-out and keep-in zones: ``type = \"constrainedSlew\"``.\n\n``constrainedAttitudeManeuver`` searches a grid of attitudes for a path from\nthe attitude at ``at`` to ``sigma_BN_goal`` that keeps every ``keep_out``\nboresight outside its zone and one ``keep_in`` boresight inside, then\nsplines it. Before ``at`` the reference holds the starting attitude; after\nthe path it holds the goal. Only the grid points are checked against the\nzones; a finer ``grid`` lowers the chance the spline cuts a corner.\n\nAttributes:\n    at: When the slew starts [s].\n    sigma_BN_goal: Attitude at the end of the slew.\n    omega_BN_B_goal: Body rate at the end of the slew [rad/s].\n    avg_rate_deg_s: Average rate along the path [deg/s].\n    grid: Grid points per MRP axis.\n    cost: ``distance`` (fast search for a short path), ``shortest`` (the\n        grid's shortest path, a longer search) or ``effort`` (least torque).\n    spline: ``interpolate`` through the path or ``approximate`` it.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -1914,11 +1993,12 @@
           "default": "distance",
           "enum": [
             "distance",
+            "shortest",
             "effort"
           ],
           "title": "Cost",
           "type": "string",
-          "x-doc": "``distance`` (shortest path) or ``effort`` (least torque)."
+          "x-doc": "``distance`` (fast search for a short path), ``shortest`` (the grid's shortest path, a longer search) or ``effort`` (least torque)."
         },
         "spline": {
           "default": "interpolate",
@@ -3418,7 +3498,7 @@
     },
     "FormationConfig": {
       "additionalProperties": false,
-      "description": "``[[formations]]``: a named vehicle group with relative states.\n\nThe build records the formation's mass-averaged barycenter state\nand, for every member, the deputy-relative state in the\n``relative_to`` vehicle's Hill frame.\n\nAttributes:\n    name: Formation name; prefixes the recorded streams.\n    members: Spacecraft names belonging to the formation.\n    relative_to: Hill-frame chief; defaults to the first member.\n    barycenter: Record the equinoctial-averaged barycenter state.",
+      "description": "``[[formations]]``: a named vehicle group with relative states.\n\nThe build records the formation's mass-averaged barycenter state\nand, for every member, the deputy-relative state in the\n``relative_to`` vehicle's Hill frame.\n\nAttributes:\n    name: Formation name; prefixes the recorded streams.\n    members: Spacecraft names belonging to the formation.\n    relative_to: Hill-frame chief; defaults to the first member.\n    barycenter: Record the barycenter state.\n    averaging: What the barycenter averages by mass: ``cartesian`` states,\n        ``classical`` elements, or ``equinoctial_prograde`` or\n        ``equinoctial_retrograde`` elements, which stay defined on circular\n        and equatorial orbits.",
       "properties": {
         "name": {
           "title": "Name",
@@ -3451,7 +3531,19 @@
           "default": true,
           "title": "Barycenter",
           "type": "boolean",
-          "x-doc": "Record the equinoctial-averaged barycenter state."
+          "x-doc": "Record the barycenter state."
+        },
+        "averaging": {
+          "default": "cartesian",
+          "enum": [
+            "cartesian",
+            "classical",
+            "equinoctial_prograde",
+            "equinoctial_retrograde"
+          ],
+          "title": "Averaging",
+          "type": "string",
+          "x-doc": "What the barycenter averages by mass: ``cartesian`` states, ``classical`` elements, or ``equinoctial_prograde`` or ``equinoctial_retrograde`` elements, which stay defined on circular and equatorial orbits."
         }
       },
       "required": [
@@ -4394,7 +4486,7 @@
     },
     "GroundStationEntry": {
       "additionalProperties": false,
-      "description": "One ground station: ``[[ground_station]]``.\n\nAttributes:\n    lat: Geodetic latitude [deg].\n    elevation: Height above the reference sphere [m].\n    min_elevation: Minimum access elevation, shared by every vehicle.\n    antenna: Station antenna; required for any ``[[spacecraft.link]]`` to\n        this station.",
+      "description": "One ground station: ``[[ground_station]]``.\n\nAttributes:\n    lat: Geodetic latitude [deg].\n    elevation: Height above the reference sphere [m].\n    min_elevation: Minimum access elevation, shared by every vehicle.\n    antenna: Station antenna; required for any ``[[spacecraft.link]]`` to\n        this station.\n    optical: Optical visibility of every vehicle that lists the station.\n    telescope: Mount that tracks one of them; needs ``optical``.",
       "properties": {
         "name": {
           "description": "Unique station name",
@@ -4443,6 +4535,30 @@
           ],
           "default": null,
           "x-doc": "Station antenna; required for any ``[[spacecraft.link]]`` to this station."
+        },
+        "optical": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpticalConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-doc": "Optical visibility of every vehicle that lists the station."
+        },
+        "telescope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TelescopeConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-doc": "Mount that tracks one of them; needs ``optical``."
         }
       },
       "required": [
@@ -5382,7 +5498,7 @@
     },
     "InertialCartFeedbackTranslation": {
       "additionalProperties": false,
-      "description": "Track a point fixed to another vehicle: ``type = \"inertialCartFeedback\"``.\n\n``inertialCartFeedback`` applies an ideal inertial force that cancels the\ncentral body's point-mass gravity, adds the reference's acceleration and\nfeeds back the position and velocity error. The reference sits at\n``offset_N`` from ``target`` and moves with it.\n\nAttributes:\n    target: Vehicle the reference moves with.\n    offset_N: Reference position relative to the target, inertial [m].\n    k: Position gain [N/m].\n    p: Velocity gain [N*s/m].",
+      "description": "Track a point fixed to another vehicle: ``type = \"inertialCartFeedback\"``.\n\n``inertialCartFeedback`` applies an ideal inertial force that cancels the\ncentral body's point-mass gravity, adds the reference's acceleration and\nfeeds back the position and velocity error. The reference sits at\n``offset_N`` from ``target`` and moves with it.\n\nAttributes:\n    target: Vehicle the reference moves with.\n    offset_N: Reference position relative to the target, inertial [m].\n    approach: Path about the target that the reference flies, in place of\n        ``offset_N``.\n    k: Position gain [N/m].\n    p: Velocity gain [N*s/m].",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -5413,6 +5529,18 @@
           "title": "Offset N",
           "type": "array",
           "x-doc": "Reference position relative to the target, inertial [m]."
+        },
+        "approach": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ArcApproach"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-doc": "Path about the target that the reference flies, in place of ``offset_N``."
         },
         "k": {
           "default": 1.0,
@@ -5690,7 +5818,7 @@
     },
     "LambertManeuver": {
       "additionalProperties": false,
-      "description": "A transfer to a point by a set time: ``type = \"lambert\"``.\n\n``lambertPlanner``, ``lambertSolver`` and ``lambertValidator`` re-solve the\ntransfer each FSW step from the vehicle's navigation state; the last\ncommand that passes the validator's checks is applied as an impulse at\n``at``. With ``arrival_velocity_N``, ``lambertSecondDV`` matches that\nvelocity with a second impulse at ``arrive``; with ``arrival_velocity_S``,\n``lambertSurfaceRelativeVelocity`` sets that velocity from the central\nbody's spin at ``target_N`` plus a velocity relative to its surface. The\ncentral body sits at the inertial origin and only its point-mass gravity\nenters the plan.\n\nAttributes:\n    at: Time of the first burn.\n    arrive: Time the vehicle reaches ``target_N``.\n    target_N: Position to reach, central-body inertial frame.\n    revolutions: Whole orbits flown on the way.\n    solver: ``izzo`` or ``gooding``.\n    max_miss_m: Largest miss distance the validator accepts under the\n        navigation uncertainty.\n    min_radius_m: Least orbit radius on the transfer; the central body's\n        equatorial radius when unset.\n    position_sigma_m: Navigation position uncertainty the validator assumes.\n    velocity_sigma: Navigation velocity uncertainty [m/s].\n    dv_sigma: Burn execution uncertainty, fraction of the burn.\n    dv_tolerance: Largest change in the command between FSW steps that\n        still counts as converged [m/s].\n    arrival_velocity_N: Velocity to match on arrival.\n    arrival_velocity_S: Velocity to match on arrival relative to the\n        central body's turning surface: east, north and up [m/s].",
+      "description": "A transfer to a point by a set time: ``type = \"lambert\"``.\n\n``lambertPlanner``, ``lambertSolver`` and ``lambertValidator`` re-solve the\ntransfer each FSW step from the vehicle's navigation state; the last\ncommand that passes the validator's checks is applied as an impulse at\n``at``. With ``arrival_velocity_N``, ``lambertSecondDV`` matches that\nvelocity with a second impulse at ``arrive``; with ``arrival_velocity_S``,\n``lambertSurfaceRelativeVelocity`` sets that velocity from the central\nbody's spin at ``target_N`` plus a velocity relative to its surface. The\ncentral body sits at the inertial origin and only its point-mass gravity\nenters the plan.\n\nAttributes:\n    at: Time of the first burn.\n    arrive: Time the vehicle reaches ``target_N``.\n    target_N: Position to reach, central-body inertial frame.\n    revolutions: Whole orbits flown on the way.\n    solver: ``izzo`` or ``gooding``.\n    direction: Way round the central body, about the inertial z axis.\n    max_miss_m: Largest miss distance the validator accepts under the\n        navigation uncertainty.\n    min_radius_m: Least orbit radius on the transfer; the central body's\n        equatorial radius when unset.\n    position_sigma_m: Navigation position uncertainty the validator assumes.\n    velocity_sigma: Navigation velocity uncertainty [m/s].\n    dv_sigma: Burn execution uncertainty, fraction of the burn.\n    dv_tolerance: Largest change in the command between FSW steps that\n        still counts as converged [m/s].\n    arrival_velocity_N: Velocity to match on arrival.\n    arrival_velocity_S: Velocity to match on arrival relative to the\n        central body's turning surface: east, north and up [m/s].",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -5769,6 +5897,16 @@
           "title": "Solver",
           "type": "string",
           "x-doc": "``izzo`` or ``gooding``."
+        },
+        "direction": {
+          "default": "prograde",
+          "enum": [
+            "prograde",
+            "retrograde"
+          ],
+          "title": "Direction",
+          "type": "string",
+          "x-doc": "Way round the central body, about the inertial z axis."
         },
         "max_miss_m": {
           "default": 1000.0,
@@ -6762,7 +6900,7 @@
     },
     "MonteCarloSection": {
       "additionalProperties": false,
-      "description": "``[monte_carlo]``: repeat the scenario with dispersed initial states.\n\nUsed only by the ``mc`` command. Run ``k`` reseeds the process RNG with\n``10 * k``, so campaigns are reproducible.\n\nAttributes:\n    threads: Parallel worker processes; 1 runs inline.\n    archive_dir: Per-run archive directory; defaults to the logging\n        directory with a ``montecarlo`` suffix.",
+      "description": "``[monte_carlo]``: repeat the scenario with dispersed initial states.\n\nUsed only by the ``mc`` command. Run ``k`` reseeds the process RNG with\n``10 * k``, so campaigns are reproducible.\n\nAttributes:\n    threads: Parallel worker processes; 1 runs inline.\n    runs_per_worker: Runs a worker process flies before a fresh one replaces\n        it; 1 gives every run its own process.\n    archive_dir: Per-run archive directory; defaults to the logging\n        directory with a ``montecarlo`` suffix.",
       "properties": {
         "runs": {
           "minimum": 1,
@@ -6775,6 +6913,13 @@
           "title": "Threads",
           "type": "integer",
           "x-doc": "Parallel worker processes; 1 runs inline."
+        },
+        "runs_per_worker": {
+          "default": 8,
+          "minimum": 1,
+          "title": "Runs Per Worker",
+          "type": "integer",
+          "x-doc": "Runs a worker process flies before a fresh one replaces it; 1 gives every run its own process."
         },
         "archive_dir": {
           "anyOf": [
@@ -7473,7 +7618,7 @@
     },
     "MujocoAttitudeControl": {
       "additionalProperties": false,
-      "description": "Hold a body's attitude with its wheels: ``[mujoco.attitude_control]``.\n\n``simpleNav`` reads the body's centre of mass, ``inertial3D`` and\n``attTrackingError`` give the error, ``mrpFeedback`` the torque and\n``rwMotorTorque`` the wheel commands, each limited to the wheel's\n``max_torque``. Streams ``<scene>.attitude_error`` and\n``<scene>.<joint>_torque`` per wheel.\n\nAttributes:\n    body: Body whose attitude is held.\n    inertia: Principal inertia about the centre of mass [kg\u00b7m^2].\n    sigma_R0N: Reference attitude, as MRP.\n    k: Proportional gain.\n    p: Rate gain.\n    ki: Integral gain; negative turns the integral off.\n    wheels: The body's wheels.",
+      "description": "Hold a body's attitude: ``[mujoco.attitude_control]``.\n\n``simpleNav`` reads the body's centre of mass, ``inertial3D`` and\n``attTrackingError`` give the error, ``mrpFeedback`` the torque and\n``rwMotorTorque`` the wheel commands, each limited to the wheel's\n``max_torque``. With ``site`` the whole torque acts there instead, as an\nideal actuator (``cmdTorqueBodyToTorqueAtSite``). Streams\n``<scene>.attitude_error`` and ``<scene>.<joint>_torque`` per wheel, or\n``<scene>.<site>_torque``.\n\nAttributes:\n    body: Body whose attitude is held.\n    inertia: Principal inertia about the centre of mass [kg\u00b7m^2].\n    sigma_R0N: Reference attitude, as MRP.\n    k: Proportional gain.\n    p: Rate gain.\n    ki: Integral gain; negative turns the integral off.\n    wheels: The body's wheels.\n    site: Site of the body the torque acts at, in place of ``wheels``.\n    sigma_SB: Attitude of the site's frame in the body's, as MRP.",
       "properties": {
         "body": {
           "title": "Body",
@@ -7523,20 +7668,44 @@
           "items": {
             "$ref": "#/$defs/MujocoWheel"
           },
-          "minItems": 1,
           "title": "Wheels",
           "type": "array",
           "x-doc": "The body's wheels."
+        },
+        "site": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Site",
+          "x-doc": "Site of the body the torque acts at, in place of ``wheels``."
+        },
+        "sigma_SB": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Sigma Sb",
+          "type": "array",
+          "x-doc": "Attitude of the site's frame in the body's, as MRP."
         }
       },
       "required": [
         "body",
-        "inertia",
-        "wheels"
+        "inertia"
       ],
       "title": "MujocoAttitudeControl",
       "type": "object",
-      "x-summary": "Hold a body's attitude with its wheels: ``[mujoco.attitude_control]``."
+      "x-summary": "Hold a body's attitude: ``[mujoco.attitude_control]``."
     },
     "MujocoBodyState": {
       "additionalProperties": false,
@@ -7551,6 +7720,7 @@
           "discriminator": {
             "mapping": {
               "elements": "#/$defs/ElementsOrbit",
+              "omm": "#/$defs/OmmOrbit",
               "rv": "#/$defs/RVOrbit"
             },
             "propertyName": "type"
@@ -7561,6 +7731,9 @@
             },
             {
               "$ref": "#/$defs/RVOrbit"
+            },
+            {
+              "$ref": "#/$defs/OmmOrbit"
             }
           ],
           "title": "Orbit",
@@ -8567,6 +8740,56 @@
       "type": "object",
       "x-summary": "Gaussian initial body rate: ``quantity = \"omega_BN_B\"``."
     },
+    "OmmOrbit": {
+      "additionalProperties": false,
+      "description": "Orbit read from an Orbit Mean-Elements Message: ``type = \"omm\"``.\n\n``ommHandling`` reads the CelesTrak XML, JSON, CSV or KVN encodings and turns\nthe record's SGP4 mean elements into the J2000 state at the record's epoch.\n``[world].epoch`` must be that epoch, and Earth the central body.\n\nAttributes:\n    file: OMM file; a relative path is from the scenario file.\n    norad_id: Catalog number of the record to fly.\n    object_name: ``OBJECT_NAME`` of the record to fly. A file with one record\n        needs neither.",
+      "properties": {
+        "type": {
+          "const": "omm",
+          "default": "omm",
+          "title": "Type",
+          "type": "string"
+        },
+        "file": {
+          "minLength": 1,
+          "title": "File",
+          "type": "string",
+          "x-doc": "OMM file; a relative path is from the scenario file."
+        },
+        "norad_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Norad Id",
+          "x-doc": "Catalog number of the record to fly."
+        },
+        "object_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Object Name",
+          "x-doc": "``OBJECT_NAME`` of the record to fly. A file with one record needs neither."
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "title": "OmmOrbit",
+      "type": "object",
+      "x-summary": "Orbit read from an Orbit Mean-Elements Message: ``type = \"omm\"``."
+    },
     "OpNavConfig": {
       "additionalProperties": false,
       "description": "Optical navigation on one of the vehicle's cameras: ``[spacecraft.fsw.opnav]``.\n\nThe image processing finds ``target`` in the frames of camera ``camera``;\n``pixelLineConverter`` (circles) or ``horizonOpNav`` (limb points) turns it\ninto a position relative to the body, streamed as ``<vehicle>.opnav``.\nThe target is the central body, so that position is the inertial one.\n\nAttributes:\n    camera: ``camera_id`` of a ``[[camera]]`` on this vehicle.\n    target: ``\"earth\"``, ``\"mars\"`` or ``\"jupiter\"``.\n    processing: How the body is found in a frame.\n    fault_detection: A second measurement to check the first against.\n    filter: Orbit determination from the measurements.",
@@ -8750,6 +8973,39 @@
       "title": "OpNavPointGuidance",
       "type": "object",
       "x-summary": "Point the camera at the optical-navigation target: ``type = \"opNavPoint\"``."
+    },
+    "OpticalConfig": {
+      "additionalProperties": false,
+      "description": "When a station can see a vehicle in sunlight: ``[ground_station.optical]``.\n\n``groundOpticalVisibility`` writes ``gs_<station>.<vehicle>.optical``:\n``deviceStatus`` is 1 while the station is dark, the vehicle sunlit and the\nline of sight clear of the Sun. It does not look at the horizon; access does.\n\nAttributes:\n    max_sun_elevation_deg: Highest Sun at the station that leaves it dark.\n    min_sun_separation_deg: Least angle between the vehicle and the Sun.\n    min_illumination: Least sunlit fraction at the vehicle, 0 to 1.",
+      "properties": {
+        "max_sun_elevation_deg": {
+          "default": -12.0,
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Max Sun Elevation Deg",
+          "type": "number",
+          "x-doc": "Highest Sun at the station that leaves it dark."
+        },
+        "min_sun_separation_deg": {
+          "default": 30.0,
+          "maximum": 180,
+          "minimum": 0,
+          "title": "Min Sun Separation Deg",
+          "type": "number",
+          "x-doc": "Least angle between the vehicle and the Sun."
+        },
+        "min_illumination": {
+          "default": 0.99,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Min Illumination",
+          "type": "number",
+          "x-doc": "Least sunlit fraction at the vehicle, 0 to 1."
+        }
+      },
+      "title": "OpticalConfig",
+      "type": "object",
+      "x-summary": "When a station can see a vehicle in sunlight: ``[ground_station.optical]``."
     },
     "OrbitElementsDispersion": {
       "additionalProperties": false,
@@ -9707,7 +9963,7 @@
     },
     "ReactionWheelsConfig": {
       "additionalProperties": false,
-      "description": "Reaction-wheel set: ``type = \"reactionWheels\"``.\n\nAttributes:\n    wheels: Individual wheel devices of this set.\n    inertia: Spin-axis moment of inertia, shared by all wheels.\n    voltage: Drive the motors through a voltage.\n    encoder: Give the flight software encoder-measured wheel speeds.\n    recorder: Recorder for the aggregate wheel-speed message.",
+      "description": "Reaction-wheel set: ``type = \"reactionWheels\"``.\n\nAttributes:\n    wheels: Individual wheel devices of this set.\n    inertia: Spin-axis moment of inertia, shared by all wheels.\n    voltage: Drive the motors through a voltage.\n    encoder: Give the flight software encoder-measured wheel speeds.\n    recorder: Recorder for the aggregate wheel-speed message.\n    own_mass: Count each wheel's mass, position and inertia in the vehicle's.\n        The hub's mass properties then leave the wheels out, and every wheel\n        gives its ``mass``. Wheels with\n        ``jitter_model = \"speedDependent\"`` always count their own.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -9760,6 +10016,12 @@
           ],
           "default": null,
           "x-doc": "Give the flight software encoder-measured wheel speeds."
+        },
+        "own_mass": {
+          "default": false,
+          "title": "Own Mass",
+          "type": "boolean",
+          "x-doc": "Count each wheel's mass, position and inertia in the vehicle's. The hub's mass properties then leave the wheels out, and every wheel gives its ``mass``. Wheels with ``jitter_model = \"speedDependent\"`` always count their own."
         },
         "recorder": {
           "$ref": "#/$defs/RecorderConfig",
@@ -10689,6 +10951,7 @@
               "discriminator": {
                 "mapping": {
                   "elements": "#/$defs/ElementsOrbit",
+                  "omm": "#/$defs/OmmOrbit",
                   "rv": "#/$defs/RVOrbit"
                 },
                 "propertyName": "type"
@@ -10699,6 +10962,9 @@
                 },
                 {
                   "$ref": "#/$defs/RVOrbit"
+                },
+                {
+                  "$ref": "#/$defs/OmmOrbit"
                 }
               ]
             },
@@ -12184,6 +12450,93 @@
       "type": "object",
       "x-summary": "A point on the central body."
     },
+    "TelescopeConfig": {
+      "additionalProperties": false,
+      "description": "A mount that tracks one vehicle: ``[ground_station.telescope]``.\n\n``groundTelescope`` slews to ``target`` and follows it while the station has\naccess and optical visibility, and holds otherwise. It writes\n``gs_<station>.telescope_azimuth`` and ``gs_<station>.telescope_elevation``.\nAzimuth is from north toward east. Pairs give azimuth, then elevation.\n\nAttributes:\n    target: Vehicle to track; it lists this station.\n    max_rate_deg_s: Speed limit of each axis [deg/s].\n    gain: Tracking gain of each axis [1/s].\n    initial_deg: Mount angles at the start [deg].\n    azimuth_limits_deg: Azimuth travel [deg].\n    elevation_limits_deg: Elevation travel [deg].",
+      "properties": {
+        "target": {
+          "title": "Target",
+          "type": "string",
+          "x-doc": "Vehicle to track; it lists this station."
+        },
+        "max_rate_deg_s": {
+          "default": [
+            5.0,
+            5.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Max Rate Deg S",
+          "type": "array",
+          "x-doc": "Speed limit of each axis [deg/s]."
+        },
+        "gain": {
+          "default": [
+            0.5,
+            0.5
+          ],
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Gain",
+          "type": "array",
+          "x-doc": "Tracking gain of each axis [1/s]."
+        },
+        "initial_deg": {
+          "default": [
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Initial Deg",
+          "type": "array",
+          "x-doc": "Mount angles at the start [deg]."
+        },
+        "azimuth_limits_deg": {
+          "default": [
+            -180.0,
+            180.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Azimuth Limits Deg",
+          "type": "array",
+          "x-doc": "Azimuth travel [deg]."
+        },
+        "elevation_limits_deg": {
+          "default": [
+            0.0,
+            90.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Elevation Limits Deg",
+          "type": "array",
+          "x-doc": "Elevation travel [deg]."
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "TelescopeConfig",
+      "type": "object",
+      "x-summary": "A mount that tracks one vehicle: ``[ground_station.telescope]``."
+    },
     "TemperatureGaugeConfig": {
       "additionalProperties": false,
       "description": "A thermometer reporting one node: ``[[spacecraft.thermal.gauges]]``.\n\nAttributes:\n    name: Gauge ModelTag suffix; unique within the vehicle.\n    reads: Name of the node this gauge reads.\n    noise_sigma_C: Stationary one-sigma of the reported error [deg C].\n    correlation_time_s: Error correlation time; without it the error is\n        redrawn every call.\n    walk_limit_C: Clamp on the error magnitude; unset means unbounded.\n    fault_state: ``nominal``, ``stuck_current``, ``stuck_value`` or\n        ``spiking``.\n    stuck_value_C: Reported value under ``\"stuck_value\"``.\n    spike_probability: Chance per call of a spike under ``\"spiking\"``.\n    spike_amount: Reading multiplier under ``\"spiking\"``.\n    rng_seed: Error-process RNG seed.",
@@ -13334,7 +13687,7 @@
     },
     "VehicleAccessConfig": {
       "additionalProperties": false,
-      "description": "Line of sight to other vehicles: ``[[spacecraft.vehicle_access]]``.\n\n``spacecraftLocation`` reports ``<vehicle>.<name>.<other>`` for each\nvehicle in ``vehicles``: access needs a line of sight clear of the\ncentral body and, when set, the other vehicle inside the cone, within\n``max_range``, and the sensor lit.\n\nAttributes:\n    name: Stream name between the vehicle and the other.\n    position_B: Sensor or antenna position in the body frame [m].\n    boresight_B: Cone axis; unset means every direction.\n    half_angle_deg: Cone half-angle [deg], with ``boresight_B``.\n    sun_half_angle_deg: Largest Sun incidence on the boresight [deg].\n    min_illumination: Least eclipse illumination factor, 0 to 1.",
+      "description": "Line of sight to other vehicles: ``[[spacecraft.vehicle_access]]``.\n\n``spacecraftLocation`` reports ``<vehicle>.<name>.<other>`` for each\nvehicle in ``vehicles``: access needs a line of sight clear of the\ncentral body and, when set, the other vehicle inside the cone, within\n``max_range``, and the sensor lit.\n\nAttributes:\n    name: Stream name between the vehicle and the other.\n    position_B: Sensor or antenna position in the body frame [m].\n    boresight_B: Cone axis; unset means every direction.\n    half_angle_deg: Cone half-angle [deg], with ``boresight_B``.\n    sun_half_angle_deg: Largest Sun incidence on the boresight [deg].\n    min_illumination: Least eclipse illumination factor, 0 to 1.\n    max_view_angle_deg: Largest angle from ``boresight_B``, taken as a surface\n        normal, to the other vehicle [deg].\n    avoid_glare: Refuse access while the Sun's mirror reflection off the\n        surface points at the other vehicle.\n    glare_threshold: Cosine of the angle from that reflection within which\n        the view counts as glare.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -13443,6 +13796,35 @@
           "default": null,
           "title": "Min Illumination",
           "x-doc": "Least eclipse illumination factor, 0 to 1."
+        },
+        "max_view_angle_deg": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 180,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max View Angle Deg",
+          "x-doc": "Largest angle from ``boresight_B``, taken as a surface normal, to the other vehicle [deg]."
+        },
+        "avoid_glare": {
+          "default": false,
+          "title": "Avoid Glare",
+          "type": "boolean",
+          "x-doc": "Refuse access while the Sun's mirror reflection off the surface points at the other vehicle."
+        },
+        "glare_threshold": {
+          "default": 0.95,
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Glare Threshold",
+          "type": "number",
+          "x-doc": "Cosine of the angle from that reflection within which the view counts as glare."
         }
       },
       "required": [
@@ -13544,7 +13926,7 @@
     },
     "VisualizationSection": {
       "additionalProperties": false,
-      "description": "``[visualization]``: stream the scene to a renderer, live or recorded.\n\nAttributes:\n    enabled: Attach the Basilisk ``vizInterface`` module.\n    live_stream: Stream state in real time (adds a clock-sync module).\n    broadcast_stream: Broadcast messages for listening renderers.\n    save_file: Recording path. A ``.bin`` name is used as is; any other\n        name becomes ``<dir>/_VizFiles/<stem>_UnityViz.bin``.\n    no_display: Run without a display window.",
+      "description": "``[visualization]``: stream the scene to a renderer, live or recorded.\n\nAttributes:\n    enabled: Attach the Basilisk ``vizInterface`` module.\n    live_stream: Stream state in real time (adds a clock-sync module).\n    broadcast_stream: Broadcast messages for listening renderers.\n    save_file: Recording path. A ``.bin`` name is used as is; any other\n        name becomes ``<dir>/_VizFiles/<stem>_UnityViz.bin``.\n    no_display: Run without a display window.\n    startup_timeout_s: Seconds to wait for the renderer to connect and take\n        the first scene; unset keeps Basilisk's 30.\n    frame_timeout_s: Seconds to wait for each image with ``no_display``;\n        unset keeps Basilisk's 30.\n    save_camera_images: Have Vizard save each instrument camera's images\n        itself, every ``render_rate``.",
       "properties": {
         "enabled": {
           "default": false,
@@ -13582,6 +13964,40 @@
           "title": "No Display",
           "type": "boolean",
           "x-doc": "Run without a display window."
+        },
+        "startup_timeout_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Startup Timeout S",
+          "x-doc": "Seconds to wait for the renderer to connect and take the first scene; unset keeps Basilisk's 30."
+        },
+        "frame_timeout_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Timeout S",
+          "x-doc": "Seconds to wait for each image with ``no_display``; unset keeps Basilisk's 30."
+        },
+        "save_camera_images": {
+          "default": false,
+          "title": "Save Camera Images",
+          "type": "boolean",
+          "x-doc": "Have Vizard save each instrument camera's images itself, every ``render_rate``."
         }
       },
       "title": "VisualizationSection",
@@ -13674,7 +14090,7 @@
     },
     "WheelConfig": {
       "additionalProperties": false,
-      "description": "A single reaction wheel device.\n\nAttributes:\n    name: Optional device label (5 characters max).\n    direction_B: Spin-axis unit vector in the body frame.\n    max_speed: Maximum wheel speed.\n    max_torque: Motor torque limit; ``None`` uses the factory default.\n    jitter_model: Jitter model for the effector integration.\n    initial_speed: Wheel speed at ``Reset()``.\n    params: Extra keyword arguments forwarded to\n        :meth:`simIncludeRW.rwFactory.create` (e.g. ``fCoulomb``,\n        ``rWB_B``, ``useRWfriction``).",
+      "description": "A single reaction wheel device.\n\nAttributes:\n    name: Optional device label (5 characters max).\n    direction_B: Spin-axis unit vector in the body frame.\n    max_speed: Maximum wheel speed.\n    max_torque: Motor torque limit; ``None`` uses the factory default.\n    jitter_model: Jitter model for the effector integration.\n    initial_speed: Wheel speed at ``Reset()``.\n    mass: Wheel mass. It counts with ``own_mass``, and with\n        ``jitter_model = \"speedDependent\"``, where unset is Basilisk's 1 kg.\n    position_B: Wheel centre in the body frame [m]; the origin when unset.\n    params: Extra keyword arguments forwarded to\n        :meth:`simIncludeRW.rwFactory.create` (e.g. ``fCoulomb``,\n        ``rWB_B``, ``useRWfriction``).",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -13749,6 +14165,37 @@
           "title": "Initial Speed",
           "type": "number",
           "x-doc": "Wheel speed at ``Reset()``."
+        },
+        "mass": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Wheel mass [kg]",
+          "title": "Mass",
+          "x-doc": "Wheel mass. It counts with ``own_mass``, and with ``jitter_model = \"speedDependent\"``, where unset is Basilisk's 1 kg."
+        },
+        "position_B": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position B",
+          "x-doc": "Wheel centre in the body frame [m]; the origin when unset."
         }
       },
       "title": "WheelConfig",

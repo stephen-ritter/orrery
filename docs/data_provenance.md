@@ -191,7 +191,7 @@ battery means no frame.
 
 **None of these is a measurement.** `SimpleBattery`, `SimplePowerSink`,
 `SimpleSolarPanel`, `ReactionWheelPower` and `FuelTank` have no error model (no
-noise, bias, bounds or seed in Basilisk 2.12). These rows therefore carry no
+noise, bias, bounds or seed in Basilisk 2.13). These rows therefore carry no
 `truth_pair` check; only `gnss`, `attitude` and `opnav` do. Comparing a
 simulation value with itself would always pass.
 

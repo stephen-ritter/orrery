@@ -119,7 +119,7 @@ def test_the_estimator_is_told_where_the_vehicle_is_pointing() -> None:
     assert not horizon.attInMsg.headerPointer.isWritten, "nothing has ticked yet"
 
     # The SWIG stub declares this name as both module and class.
-    state = messaging.SCStatesMsgPayload()  # ty: ignore[not-callable]
+    state = messaging.SCStatesMsgPayload()
     state.r_BN_N = [7000e3, 0.0, 0.0]
     state.v_BN_N = [0.0, 7.5e3, 0.0]
     state.sigma_BN = [0.1, -0.2, 0.05]

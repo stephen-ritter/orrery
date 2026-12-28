@@ -73,7 +73,7 @@ def farthest_range_m(config: ScenarioConfig, vehicle: str) -> float:
         nu = math.radians(float(orbit.elements.trueAnomaly))
         r0 = p / max(1e-9, 1.0 + e * math.cos(nu))
         v0 = math.sqrt(mu * (2.0 / periapsis + 1.0 / abs(a)))
-    else:
+    elif orbit.type == "rv":
         r0 = math.dist(orbit.rv.position, (0.0, 0.0, 0.0))
         v0 = math.dist(orbit.rv.velocity, (0.0, 0.0, 0.0))
         energy = v0 * v0 / 2.0 - mu / r0 if r0 > 0 else 0.0
@@ -82,6 +82,8 @@ def farthest_range_m(config: ScenarioConfig, vehicle: str) -> float:
             h = _angular_momentum(orbit.rv.position, orbit.rv.velocity)
             e = math.sqrt(max(0.0, 1.0 - h * h / (mu * a)))
             return a * (1.0 + e) + radius
+    else:
+        raise ValueError(f"{vehicle}: an orbit of type {orbit.type!r} has no state to bound")
     return r0 + v0 * float(config.simulation.duration) + radius
 
 

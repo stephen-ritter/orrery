@@ -52,7 +52,7 @@ class PlumeTracker:
 
     def _write(self, t_s: float, forces_n: Sequence[float]) -> None:
         for msg, umax, d, force in zip(self._msgs, self._umax, self._dirs, forces_n, strict=True):
-            p = self._messaging.THROutputMsgPayload()  # ty: ignore[not-callable]
+            p = self._messaging.THROutputMsgPayload()
             f = float(np.clip(force, 0.0, umax))
             p.thrustFactor = f / umax if umax > 0 else 0.0
             p.maxThrust = umax

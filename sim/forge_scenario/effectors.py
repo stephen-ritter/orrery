@@ -362,8 +362,7 @@ class EffectorMixin(VehicleBase):
                 if demand > remaining:  # allocation clipping can still overshoot
                     alloc = alloc.scaled(remaining / demand)
                 self._fuel_stats["throttled"] += 1
-        # The type stub exposes this name as a module; at runtime it is the class.
-        payload = messaging.THRArrayOnTimeCmdMsgPayload()  # ty: ignore[not-callable]
+        payload = messaging.THRArrayOnTimeCmdMsgPayload()
         payload.OnTimeRequest = self.thruster_overrides(alloc.on_times_s).tolist()
         # The write time starts the firing window [t, t + on-time].
         self._burn_msg.write(payload, macros.sec2nano(self.sim_time_s))
@@ -421,8 +420,7 @@ class EffectorMixin(VehicleBase):
                 on = on * (remaining / demand)
                 self._fuel_stats["throttled"] += 1
         on = self.thruster_overrides(on)
-        # The type stub exposes this name as a module; at runtime it is the class.
-        payload = messaging.THRArrayOnTimeCmdMsgPayload()  # ty: ignore[not-callable]
+        payload = messaging.THRArrayOnTimeCmdMsgPayload()
         payload.OnTimeRequest = on.tolist()
         self._burn_msg.write(payload, macros.sec2nano(self.sim_time_s))
         self._burn_written_ns = int(self._sim.TotalSim.CurrentNanos)
@@ -493,7 +491,7 @@ class EffectorMixin(VehicleBase):
             return
         devices = self._thruster_umax
         assert devices is not None
-        payload = messaging.THRArrayOnTimeCmdMsgPayload()  # ty: ignore[not-callable]
+        payload = messaging.THRArrayOnTimeCmdMsgPayload()
         payload.OnTimeRequest = [0.0] * len(devices)
         msg.write(payload, macros.sec2nano(self.sim_time_s))
 

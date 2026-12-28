@@ -6,3 +6,8 @@ extra-paths = ["stubs"]
 [src]
 # A pack's extension package imports modules its wheel build generates.
 exclude = ["cfs_mission", "cosmos_plugin/targets/*/procedures", "examples/packs/*/world"]
+
+[analysis]
+# Each Basilisk message payload is a class inside a module of the same name, which reads as
+# the module without stubs.
+replace-imports-with-any = ["Basilisk.**"]

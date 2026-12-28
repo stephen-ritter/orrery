@@ -1,12 +1,12 @@
 [build-system]
-requires = ["scikit-build-core>=0.9.3", "numpy>=1.24", "bsk-sdk==2.12.2", "bsk==2.12.2", "swig==4.5.1"]
+requires = ["scikit-build-core>=0.9.3", "numpy>=1.24", "bsk-sdk==2.13.0", "bsk==2.13.0", "swig==4.5.1"]
 build-backend = "scikit_build_core.build"
 
 [project]
 name = "demo-ext"
-version = "1.0.0"
+version = "1.0.1"
 description = "demo-sat's Basilisk extensions"
-dependencies = ["bsk==2.12.2"]
+dependencies = ["bsk==2.13.0"]
 
 [tool.scikit-build]
 wheel.packages = ["demo_ext"]

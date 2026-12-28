@@ -324,7 +324,7 @@ class FaultMixin(VehicleBase):
         if self._fuel_out is not None and self._fuel_remaining() <= 0.0:
             return
         on_times = self.thruster_overrides(np.zeros(len(self._thruster_umax)))
-        payload = messaging.THRArrayOnTimeCmdMsgPayload()  # ty: ignore[not-callable]
+        payload = messaging.THRArrayOnTimeCmdMsgPayload()
         payload.OnTimeRequest = on_times.tolist()
         self._burn_msg.write(payload, macros.sec2nano(self.sim_time_s))
         self._burn_written_ns = now
