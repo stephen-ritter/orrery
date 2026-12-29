@@ -1,5 +1,5 @@
 # approach: a chaser 3 km behind a station, for planning an approach from the console and
-# flying it. Visualize's Plans panel works out the burns to a list of waypoints, checks them
+# flying it. The run's planner page works out the burns to a list of waypoints, checks them
 # against the rules below, and flies them through cFS, waiting at each hold for a go.
 #
 # No [spacecraft.fsw]: cFS commands both vehicles over the lockstep link. Both start with

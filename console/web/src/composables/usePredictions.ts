@@ -305,14 +305,17 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     if (await launch((id) => api.predict(id, reach, { from: from.id, maneuvers }))) draft.value = null
   }
 
-  /** Open the route editor from the shown prediction, or from the run now without one. */
-  function startRoute(): void {
+  /**
+   * Open the route editor from the shown prediction, or from the run now, at `now`, without a
+   * finished one.
+   */
+  function startRoute(now = 0): void {
     const p = shown.value
-    const t = p?.from.t ?? 0
+    const t = p?.summary ? p.from.t : now
     draft.value = null
-    routeFrom.value = p?.id ?? null
+    routeFrom.value = p?.summary ? p.id : null
     if (p?.route) {
-      route.value = toDraft(p.route, p.route.depart_t ?? t + LEAD_S)
+      route.value = toDraft(p.route, Math.max(p.route.depart_t ?? 0, t + (p.summary ? 0 : LEAD_S)))
       return
     }
     const names = craft()

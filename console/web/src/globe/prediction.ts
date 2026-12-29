@@ -139,7 +139,7 @@ export function scattered(found: SpreadFound): Scattered[] {
 /** What a spread says of each keep-out zone. */
 export function keptOut(found: SpreadFound): { line: string; entered: boolean }[] {
   return found.keep_out.map((k) => ({
-    line: `${k.spacecraft} comes within ${metres(k.radius_m)} of ${k.around} in ${k.entered} of ${found.copies} copies`,
+    line: `${k.spacecraft} breaks into the ${metres(k.radius_m)} zone around ${k.around} in ${k.entered} of ${found.copies} copies`,
     entered: k.entered > 0,
   }))
 }

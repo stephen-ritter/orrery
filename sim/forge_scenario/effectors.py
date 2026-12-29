@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 from Basilisk.architecture import messaging
 from Basilisk.utilities import macros
-from bskforge.schema.fsw import HillFrameRelativeTranslation
+from bskforge.schema.fsw import DockTranslation, HillFrameRelativeTranslation
 
 from sim.eds_link import BurnCommand, ControlModeCommand, encode_container
 from sim.forge_scenario.common import G0, ForgeError, VehicleBase, restore_effector_order
@@ -77,6 +77,7 @@ class EffectorMixin(VehicleBase):
     _fuel_stats: dict[str, int]
     _burn_stats: dict[str, Any]
     _controller_source: dict[str, Any]
+    _onboard_pulses: Any
     _burn_written_ns: int
     _wheel_pending: "np.ndarray | None"
     _actuator_stats: dict[str, int]
@@ -95,10 +96,13 @@ class EffectorMixin(VehicleBase):
         # The Basilisk FSW algorithms the scenario declared, if any.
         fsw = sc_cfg.fsw
         self._attitude_controller = fsw.control.type if fsw is not None and fsw.control else None
-        # A dock approach applies its own force and leaves the nozzles to the ground.
-        hold = fsw.translation if fsw is not None else None
-        hold = hold if isinstance(hold, HillFrameRelativeTranslation) else None
-        self._hold_controller = hold.type if hold is not None else None
+        # A dock approach under ideal authority leaves the nozzles to the ground.
+        translation = fsw.translation if fsw is not None else None
+        hold = translation if isinstance(translation, HillFrameRelativeTranslation) else None
+        flown = hold
+        if isinstance(translation, DockTranslation) and translation.authority == "pulses":
+            flown = translation
+        self._hold_controller = flown.type if flown is not None else None
         self._torque_stats = {"refused_sim_controller": 0, "honoured": 0}
         # Per-wheel motor torques from an ACTUATORS frame, written at the next torque boundary.
         self._wheel_pending = None
@@ -119,6 +123,7 @@ class EffectorMixin(VehicleBase):
             )
             if mounted
         }
+        # None: the algorithm takes the nozzles back from any distance.
         self._hold_band_m = float(hold.outer_m) if hold is not None else None
         # Per-effector command counts for the authority frame; asks = honoured + refused.
         self._authority_table: dict[str, dict[str, int]] = {
@@ -244,6 +249,26 @@ class EffectorMixin(VehicleBase):
             inlet = self._effector_inlet(group)
             if source is not None and inlet is not None and inlet.isSubscribedTo(source):
                 self._controller_source[group] = source
+        self._onboard_pulses = None
+        if "nozzles" in self._controller_source:
+            self._onboard_pulses = messaging.THRArrayOnTimeCmdMsgReader()
+            self._onboard_pulses.subscribeTo(self._controller_source["nozzles"])
+
+    def _draw_onboard_pulses(self) -> None:
+        """Draw what the onboard algorithm's last pulses fire over the coming tick."""
+        pulses = self._onboard_pulses
+        if (
+            self._plumes is None
+            or self._thruster_umax is None
+            or pulses is None
+            or self._authority.get("nozzles") != AUTHORITY_ONBOARD
+            or not pulses.isWritten()
+        ):
+            return
+        since_s = self.sim_time_s - pulses.timeWritten() * macros.NANO2SEC
+        ordered = pulses().OnTimeRequest[: len(self._thruster_umax)]
+        left = np.clip(np.asarray(ordered, dtype=float) - since_s, 0.0, self.control_period_s)
+        self._plumes.order(left.tolist(), self.control_period_s)
 
     def _fuel_remaining(self) -> float:
         """Return fuel mass remaining, or the declared load before the tank's first write.
@@ -568,7 +593,8 @@ class EffectorMixin(VehicleBase):
         if (
             wanted == AUTHORITY_ONBOARD
             and group == "nozzles"
-            and (self._hold_band_m is None or offset_m is None or offset_m > self._hold_band_m)
+            and self._hold_band_m is not None
+            and (offset_m is None or offset_m > self._hold_band_m)
         ):
             self._mode_stats["refused_out_of_band"] += 1
             return "out_of_band"

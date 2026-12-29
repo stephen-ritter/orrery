@@ -61,12 +61,14 @@ from sim.track import (
 from sim.viz_record import apply_recording
 
 #: The bskforge FSW sections a scenario may run in Basilisk; any other belongs to cFS.
-#: Except ``estimator``, ``modes`` and ``default_mode``, each one commands an effector,
+#: Except ``estimator``, ``modes``, ``default_mode`` and ``reference_offset_B``, each one
+#: commands an effector,
 #: which ``ForgeBody`` then leaves to that algorithm instead of the cFS command.
 SIM_FSW_SECTIONS = frozenset(
     {
         "estimator",
         "guidance",
+        "reference_offset_B",
         "modes",
         "default_mode",
         "control",

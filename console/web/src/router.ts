@@ -57,6 +57,13 @@ export const router = createRouter({
       meta: { title: 'Visualize', role: 'observer' },
     },
     {
+      path: '/runs/:id/plan',
+      name: 'run-plan',
+      component: () => import('./views/PlanView.vue'),
+      props: true,
+      meta: { title: 'Plan', role: 'observer' },
+    },
+    {
       path: '/flights/:name/visualize',
       name: 'flight-visualize',
       component: () => import('./views/VisualizeView.vue'),

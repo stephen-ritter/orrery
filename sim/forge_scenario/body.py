@@ -216,6 +216,7 @@ class ForgeBody(
     def truth(self) -> Truth:
         """Return the simulation's truth state, which never reaches the sensor feed."""
         if self._plumes is not None:
+            self._draw_onboard_pulses()
             # One plume write per tick: the recorder keeps one write per timestamp.
             self._plumes.pump(self.sim_time_s)
         payload = self._state_sub()

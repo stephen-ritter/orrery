@@ -1,4 +1,4 @@
-// A route as the Plans panel edits it, and what its result says (`sim/route.py`).
+// A route as the planner edits it, and what its result says (`sim/route.py`).
 import type { ApproachRule, FiredBurn, ManeuverMethod, PredictedSafety, Route, RouteGoal, RouteResult } from '@/api/types'
 import { metres, parseRunTime } from './prediction'
 import { formatElapsed } from './time'

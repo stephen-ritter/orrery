@@ -124,7 +124,7 @@ describe('a spread', () => {
 
   it('counts the copies that enter a keep-out zone', () => {
     expect(keptOut(found)).toEqual([
-      { line: 'chief comes within 100 m of deputy in 3 of 100 copies', entered: true },
+      { line: 'chief breaks into the 100 m zone around deputy in 3 of 100 copies', entered: true },
     ])
   })
 
