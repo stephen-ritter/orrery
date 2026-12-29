@@ -3,13 +3,14 @@
 // times would cost.
 import { computed, ref } from 'vue'
 import type { PredictionSummary, RouteOption } from '@/api/types'
-import { driftLines, reachedLine, violationLines } from '@/globe/route'
+import { correctionLines, driftLines, reachedLine, violationLines } from '@/globe/route'
 import { formatElapsed } from '@/globe/time'
 
 const props = defineProps<{ summary: PredictionSummary }>()
 
 const broken = computed(() => (props.summary.safety ? violationLines(props.summary.safety) : []))
 const adrift = computed(() => (props.summary.safety ? driftLines(props.summary.safety) : []))
+const corrections = computed(() => (props.summary.route ? correctionLines(props.summary.route) : []))
 
 const W = 300
 const H = 90
@@ -47,6 +48,12 @@ function describe(o: RouteOption): string {
       <p v-if="!summary.route.met" class="hint error-text">
         Not every goal is met: a miss is over its tolerance, or a burn ended early.
       </p>
+      <template v-if="corrections.length">
+        <p class="hint">Corrections, each sized when it is due and flown only if it is needed:</p>
+        <ul class="list">
+          <li v-for="line in corrections" :key="line">{{ line }}</li>
+        </ul>
+      </template>
       <figure v-for="p in plots" :key="p.n">
         <figcaption class="hint">Goal {{ p.n + 1 }}: Δv by arrival time</figcaption>
         <svg :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="`Δv to goal ${p.n + 1} by arrival time`" @mouseleave="over = null">

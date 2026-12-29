@@ -34,7 +34,8 @@ import numpy as np
 
 from sim.approach import Pair, relative
 from sim.approach import pairs as ruled_pairs
-from sim.ground_model import MAX_SIGMAS, Belief, GroundModel, belief
+from sim.corrections import CorrectionError, Corrector
+from sim.ground_model import MAX_SIGMAS, Belief, GroundModel, Sensing, belief, sensing
 from sim.ground_model import section as ground_section
 from sim.keep_out import KeepOut
 from sim.keep_out import section as keep_out_section
@@ -69,15 +70,6 @@ _KEY = zlib.crc32(b"orrery.spread")
 
 
 @dataclass(frozen=True)
-class Sensing:
-    """The 1-sigma errors of one spacecraft's readings, zero for one it does not carry."""
-
-    position_m: float = 0.0
-    velocity_mps: float = 0.0
-    attitude_rad: float = 0.0
-
-
-@dataclass(frozen=True)
 class Possible:
     """One way things may truly be, given what the ground knows."""
 
@@ -87,28 +79,44 @@ class Possible:
     turns: dict[str, np.ndarray]
 
 
-def sensing(spacecraft: Sequence[Any]) -> dict[str, Sensing]:
-    """Return each configured spacecraft's sensor errors, by name."""
-    out = {}
-    for craft in spacecraft:
-        found = Sensing()
-        for sensor in craft.sensors or []:
-            if sensor.type == "gpsReceiver":
-                found = replace(
-                    found, position_m=sensor.pos_sigma_m, velocity_mps=sensor.vel_sigma_m_s
-                )
-            elif sensor.type == "starTracker":
-                found = replace(found, attitude_rad=sensor.white_noise or sensor.noise_sigma or 0.0)
-        out[craft.name] = found
-    return out
-
-
 def _walk(steps: np.ndarray) -> np.ndarray:
     """The receiver's error in sigmas: a random walk of unit steps held within 3 sigma."""
     error = np.zeros(steps.shape[1:])
     for step in steps:
         error = np.clip(error + step, -MAX_SIGMAS, MAX_SIGMAS)
     return error
+
+
+def _draw(seed: int, k: int, name: str, *when: int) -> tuple[np.ndarray, np.ndarray]:
+    """Return copy ``k``'s 12 draws for ``name`` and its receiver's error, in sigmas."""
+    rng = np.random.default_rng((_KEY, seed, k, zlib.crc32(name.encode()), *when))
+    normal = np.clip(rng.standard_normal(12), -MAX_SIGMAS, MAX_SIGMAS)
+    return normal, _walk(rng.standard_normal((WALK_STEPS, 6)))
+
+
+def _state_errors(
+    draws: Mapping[str, tuple[np.ndarray, np.ndarray]],
+    sources: Mapping[str, Mapping[str, str]],
+    model: GroundModel,
+    sensors: Mapping[str, Sensing],
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Return each spacecraft's position and velocity error, from its draws."""
+    out: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    for name in sorted(
+        draws, key=lambda n: n in model.state and model.state[n].relative_to is not None
+    ):
+        normal, walk = draws[name]
+        dr, dv = np.zeros(3), np.zeros(3)
+        if name in model.state:
+            stated = model.state[name]
+            dr, dv = stated.position_m * normal[3:6], stated.velocity_mps * normal[6:9]
+            if stated.relative_to is not None:
+                dr, dv = dr + out[stated.relative_to][0], dv + out[stated.relative_to][1]
+        elif sources[name]["orbit"] == "gnss":
+            dr = sensors[name].position_m * walk[:3]
+            dv = sensors[name].velocity_mps * walk[3:]
+        out[name] = dr, dv
+    return out
 
 
 def possible(
@@ -123,30 +131,17 @@ def possible(
     from Basilisk.utilities import RigidBodyKinematics as rbk
 
     crafts = {v.name: v for v in known.vehicles}
-    offsets: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     beliefs, turns, moved = {}, {}, {}
-    for name in sorted(
-        crafts, key=lambda n: n in model.state and model.state[n].relative_to is not None
-    ):
-        rng = np.random.default_rng((_KEY, seed, k, zlib.crc32(name.encode())))
-        normal = np.clip(rng.standard_normal(12), -MAX_SIGMAS, MAX_SIGMAS)
-        walk = _walk(rng.standard_normal((WALK_STEPS, 6)))
+    draws = {name: _draw(seed, k, name) for name in crafts}
+    offsets = _state_errors(draws, sources, model, sensors)
+    for name, (normal, _) in draws.items():
         ground = belief(model, name)
         beliefs[name] = Belief(
             mass=ground.mass / (1.0 + model.mass * normal[0]),
             thrust=ground.thrust / (1.0 + model.thrust * normal[1]),
             isp=ground.isp / (1.0 + model.isp * normal[2]),
         )
-        dr, dv = np.zeros(3), np.zeros(3)
-        if name in model.state:
-            stated = model.state[name]
-            dr, dv = stated.position_m * normal[3:6], stated.velocity_mps * normal[6:9]
-            if stated.relative_to is not None:
-                dr, dv = dr + offsets[stated.relative_to][0], dv + offsets[stated.relative_to][1]
-        elif sources[name]["orbit"] == "gnss":
-            dr = sensors[name].position_m * walk[:3]
-            dv = sensors[name].velocity_mps * walk[3:]
-        offsets[name] = dr, dv
+        dr, dv = offsets[name]
         tilt = np.zeros(3)
         if sources[name]["attitude"] == "star tracker":
             tilt = sensors[name].attitude_rad * normal[9:]
@@ -212,6 +207,12 @@ class Reference:
     ways_in: dict[tuple[str, str], Pair]
     horizon_s: float
     maneuvers: list[dict[str, Any]]
+    #: The scenario with orrery's sections, and the route's corrections and goals.
+    document: dict[str, Any]
+    corrections: list[dict[str, Any]]
+    goals: list[dict[str, Any]]
+    #: The spacecraft that flies the route, if the prediction has one.
+    flies: str
     track: Path
     names: list[str]
     #: Rows of the prediction's track per row of a copy's.
@@ -282,6 +283,10 @@ def reference(scenario: Path, directory: Path, seed: int) -> Reference:
         ways_in={(p.spacecraft, p.around): p for p in ruled_pairs(document) if p.approach},
         horizon_s=horizon,
         maneuvers=maneuvers,
+        document=document,
+        corrections=(summary.get("route") or {}).get("corrections") or [],
+        goals=(summary.get("route") or {}).get("goals") or [],
+        flies=(summary.get("route") or {}).get("spacecraft", ""),
         track=directory / TRACK_DIR,
         names=list(head["spacecraft"]),
         stride=stride,
@@ -300,6 +305,30 @@ def _frames(states: np.ndarray, n: int) -> np.ndarray:
     return np.stack([ric_basis(s[:3], s[3:]) for s in states[:, n]])
 
 
+def places(ref: Reference) -> list[tuple[int, dict[str, Any]]]:
+    """Return the route's goals that are places beside another spacecraft, numbered from 1."""
+    return [(n, g) for n, g in enumerate(ref.goals, start=1) if "around" in g]
+
+
+def _off_goal(
+    ref: Reference,
+    numbered: tuple[int, dict[str, Any]],
+    t: np.ndarray,
+    copy: np.ndarray,
+    plan: np.ndarray,
+) -> float:
+    """Return how far from where the prediction arrives at a goal the copy is then [m]."""
+    goal = numbered[1]
+    row = int(np.argmin(np.abs(t - goal["arrive_t"])))
+    craft = ref.names.index(ref.flies)
+    around = ref.names.index(goal["around"])
+    places = []
+    for states in (copy[row], plan[row]):
+        frame = ric_basis(states[around, :3], states[around, 3:])
+        places.append(frame @ (states[craft, :3] - states[around, :3]))
+    return float(np.linalg.norm(places[0] - places[1]))
+
+
 def fly_one(ref: Reference, k: int) -> dict[str, Any]:
     """Fly copy ``k`` and return how it differs from the prediction."""
     drawn = possible(ref.known, ref.sources, ref.model, ref.sensors, ref.seed, k)
@@ -308,6 +337,34 @@ def fly_one(ref: Reference, k: int) -> dict[str, Any]:
         {**m, "dv_mps": (drawn.turns[m["spacecraft"]] @ np.asarray(m["dv_mps"])).tolist()}
         for m in ref.maneuvers
     ]
+    corrector = Corrector(ref.document, ref.sensors)
+    sized: dict[int, float | None] = {}
+
+    def correct(
+        order: Mapping[str, Any], states: dict[str, np.ndarray], t: float
+    ) -> np.ndarray | None:
+        """Size a correction from what the ground would know of this copy when it is due."""
+        n = ref.corrections.index(dict(order))
+        errors = _state_errors(
+            {name: _draw(ref.seed, k, name, n + 1) for name in states},
+            ref.sources,
+            ref.model,
+            ref.sensors,
+        )
+        seen = {
+            name: np.concatenate([s[:3] + errors[name][0], s[3:6] + errors[name][1], s[6:]])
+            for name, s in states.items()
+        }
+        sized[n] = None
+        try:
+            found = corrector.size(order, seen, t)
+        except CorrectionError:
+            return None
+        if found["dv_N"] is None:
+            return None
+        sized[n] = found["size_mps"]
+        return drawn.turns[order["vehicle"]] @ np.asarray(found["dv_N"])
+
     out = Path(tempfile.mkdtemp(prefix=f"copy{k}-", dir=ref.work))
     try:
         _, flown = fly_copy(
@@ -321,6 +378,8 @@ def fly_one(ref: Reference, k: int) -> dict[str, Any]:
             drawn.beliefs,
             sized_by=ground,
             close_joints=True,
+            corrections=ref.corrections,
+            correct=correct,
         )
         t, copy = ref.states(out)
     finally:
@@ -364,6 +423,8 @@ def fly_one(ref: Reference, k: int) -> dict[str, Any]:
         "offset_ric_m": np.stack(ric, axis=1).tolist(),
         "pairs": pairs,
         "entered": entered,
+        "goals": [_off_goal(ref, goal, t, copy, plan_states) for goal in places(ref)],
+        "corrections": [sized.get(n) for n in range(len(ref.corrections))],
         "delivered_mps": [m["delivered_mps"] for m in flown],
         "ended": [m["ended"] for m in flown],
     }
@@ -433,6 +494,23 @@ def gather(ref: Reference, copies: list[dict[str, Any]]) -> dict[str, Any]:
         }
         for n, m in enumerate(ref.maneuvers)
     ]
+    goals = [
+        {"goal": n, "t": g["arrive_t"], "miss_m": _share([c["goals"][m] for c in copies])}
+        for m, (n, g) in enumerate(places(ref))
+    ]
+    corrections = []
+    for n, order in enumerate(ref.corrections):
+        if order["role"] != "correction":
+            continue
+        sizes = [s for c in copies if (s := c["corrections"][n]) is not None]
+        corrections.append(
+            {
+                "goal": order["goal"],
+                "t": order["t"],
+                "flown": len(sizes),
+                "size_mps": _share(sizes) if sizes else None,
+            }
+        )
     return {
         "copies": len(copies),
         "seed": ref.seed,
@@ -441,6 +519,8 @@ def gather(ref: Reference, copies: list[dict[str, Any]]) -> dict[str, Any]:
         "pairs": pairs,
         "keep_out": keep_out,
         "maneuvers": maneuvers,
+        "goals": goals,
+        "corrections": corrections,
     }
 
 

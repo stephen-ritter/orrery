@@ -125,8 +125,14 @@ export function scattered(found: SpreadFound): Scattered[] {
       row(`closest ${p.a} – ${p.b}`, p.closest_m, metres),
       row(`miss at ${formatElapsed(p.t)}`, p.miss_m, metres),
     ]),
+    ...(found.goals ?? []).map((g) => row(`off goal ${g.goal} at ${formatElapsed(g.t)}`, g.miss_m, metres)),
     ...found.spacecraft.map((c) => row(`${c.spacecraft} off at the end`, c.end_miss_m, metres)),
     ...found.maneuvers.map((m, i) => row(`burn ${i + 1} ${m.spacecraft}`, m.delivered_mps, (v) => `${v.toFixed(3)} m/s`)),
+    ...(found.corrections ?? []).flatMap((c) =>
+      c.size_mps
+        ? [row(`correction to goal ${c.goal}, in ${c.flown} of ${found.copies}`, c.size_mps, (v) => `${v.toFixed(3)} m/s`)]
+        : [],
+    ),
   ]
 }
 

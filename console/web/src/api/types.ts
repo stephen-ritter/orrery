@@ -222,8 +222,8 @@ export interface FlownManeuver {
 
 /** One goal of a route (`sim/route.py`); times are run times, places the target's RIC frame. */
 export type RouteGoal = { hold_s: number; gate: boolean } & (
-  | { kind: 'waypoint'; around: string; position_m: [number, number, number]; t: number | null; hops?: number | null }
-  | { kind: 'phase'; around: string; in_track_m: number; revs: number }
+  | { kind: 'waypoint'; around: string; position_m: [number, number, number]; t: number | null; hops?: number | null; corrections?: number }
+  | { kind: 'phase'; around: string; in_track_m: number; revs: number; corrections?: number }
   | { kind: 'altitude'; altitude_m: number }
   | { kind: 'inclination'; inclination_deg: number }
 )
@@ -246,6 +246,14 @@ export interface RouteOption {
   clear: boolean
 }
 
+/** A burn sized when it is due, from what the ground knows then (`sim/corrections.py`). */
+export interface RouteCorrection {
+  goal: number
+  t: number
+  /** A `departure` or `stop` is a planned burn; a `correction` is one of its own. */
+  role: 'departure' | 'correction' | 'stop'
+}
+
 /** A route as its copy flew it: each goal's miss against what is allowed. */
 export interface RouteResult {
   spacecraft: string
@@ -261,6 +269,7 @@ export interface RouteResult {
   /** Per maneuver, how many go/no-go holds come before it. */
   stages: number[]
   options: RouteOption[][]
+  corrections?: RouteCorrection[]
   passes: number
   met: boolean
 }
@@ -428,6 +437,10 @@ export interface SpreadFound {
   keep_out: { around: string; radius_m: number; spacecraft: string; entered: number }[]
   /** What each burn delivers; `cut` copies ended it early. */
   maneuvers: { spacecraft: string; t: number; delivered_mps: Share; cut: number }[]
+  /** How far the copies are from each of a route's places when it is reached. */
+  goals?: { goal: number; t: number; miss_m: Share }[]
+  /** Each correction burn: the copies that needed it, and its size in those. */
+  corrections?: { goal: number; t: number; flown: number; size_mps: Share | null }[]
 }
 
 export type PredictionStart = 'truth' | 'estimate'
@@ -442,6 +455,27 @@ export interface GroundKnowledge {
   isp: number
 }
 
+export interface FiredBurn {
+  /** Null for a correction, which is not one of the plan's burns. */
+  maneuver: number | null
+  t: number
+  refused: string | null
+  force_n: number | null
+  duration_s: number | null
+  /** Set when the world sized it as it came due; all but a `correction` stand for the maneuver. */
+  role?: RouteCorrection['role']
+  goal?: number
+  size_mps?: number | null
+  /** How far off the arrival is by the plan. */
+  miss_m?: number | null
+  /** Why no burn was sent. */
+  skipped?: string | null
+  /** The part of the change to the plan its approach rules allow; 0 keeps the planned burn. */
+  share?: number | null
+  /** Why a planned burn was not resized. */
+  problem?: string | null
+}
+
 export interface PlanFlight {
   /** `held` once a hold got a no-go or no call, `aborted` after an abort. */
   state: 'flying' | 'withdrawn' | 'held' | 'aborted'
@@ -451,13 +485,7 @@ export interface PlanFlight {
   withdrawn?: number
   gates?: Gate[]
   /** Burns the world has sent or refused, in run time. */
-  fired?: {
-    maneuver: number
-    t: number
-    refused: string | null
-    force_n: number | null
-    duration_s: number | null
-  }[]
+  fired?: FiredBurn[]
 }
 
 /** The live run less a plan at the live run's newest row; RIC in the planned vehicle's frame. */

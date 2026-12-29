@@ -104,14 +104,21 @@ describe('a spread', () => {
     ],
     keep_out: [{ around: 'deputy', radius_m: 100, spacecraft: 'chief', entered: 3 }],
     maneuvers: [{ spacecraft: 'chief', t: 600, delivered_mps: share(0.4), cut: 0 }],
+    goals: [{ goal: 1, t: 900, miss_m: share(4) }],
+    corrections: [
+      { goal: 1, t: 800, flown: 60, size_mps: share(0.02) },
+      { goal: 1, t: 850, flown: 0, size_mps: null },
+    ],
   }
 
   it('gives each distance and burn the range its copies are in', () => {
     expect(scattered(found)).toEqual([
       { what: 'closest chief – deputy', low: '75.0 m', mid: '150 m', high: '300 m' },
       { what: 'miss at T+15:00', low: '10.0 m', mid: '20.0 m', high: '40.0 m' },
+      { what: 'off goal 1 at T+15:00', low: '2.0 m', mid: '4.0 m', high: '8.0 m' },
       { what: 'chief off at the end', low: '3000 m', mid: '6000 m', high: '12.00 km' },
       { what: 'burn 1 chief', low: '0.200 m/s', mid: '0.400 m/s', high: '0.800 m/s' },
+      { what: 'correction to goal 1, in 60 of 100', low: '0.010 m/s', mid: '0.020 m/s', high: '0.040 m/s' },
     ])
   })
 

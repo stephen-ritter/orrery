@@ -4,7 +4,7 @@ import { LoaderCircle, X } from 'lucide-vue-next'
 import { computed } from 'vue'
 import SelectBox from '@/components/ui/SelectBox.vue'
 import { METHODS, type Predictions } from '@/composables/usePredictions'
-import { GOALS, MAX_GOALS } from '@/globe/route'
+import { CORRECTIONS, GOALS, MAX_GOALS } from '@/globe/route'
 
 const props = defineProps<{ plans: Predictions; craft: string[] }>()
 const { route, routeFrom, addGoal, routeProblem, predictRoute, busy } = props.plans
@@ -81,6 +81,13 @@ function remove(i: number): void {
         <input v-model.number="g.inclinationDeg" class="field mono" type="number" step="0.1" :aria-label="`Goal ${i + 1} inclination, degrees`" />
         <span class="faint">°</span>
       </label>
+      <SelectBox
+        v-if="g.kind === 'waypoint' || g.kind === 'phase'"
+        v-model="g.corrections"
+        :options="CORRECTIONS"
+        :aria-label="`Goal ${i + 1} corrections`"
+        title="Small burns on the way, sized when they are due from what the ground knows then. They take out the errors of the burn before."
+      />
       <div v-if="i < route.goals.length - 1" class="row">
         <label class="line">
           <span>Hold</span>

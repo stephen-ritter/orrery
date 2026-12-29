@@ -1,7 +1,10 @@
 // A route as the Plans panel edits it, and what its result says (`sim/route.py`).
-import type { ApproachRule, ManeuverMethod, PredictedSafety, Route, RouteGoal, RouteResult } from '@/api/types'
+import type { ApproachRule, FiredBurn, ManeuverMethod, PredictedSafety, Route, RouteGoal, RouteResult } from '@/api/types'
 import { metres, parseRunTime } from './prediction'
 import { formatElapsed } from './time'
+
+/** How many correction burns each arc may have. */
+export const CORRECTIONS = [0, 1, 2, 3].map((n) => ({ value: n, label: n ? `${n} correction${n > 1 ? 's' : ''}` : 'No corrections' }))
 
 /** The most goals one route may hold. */
 export const MAX_GOALS = 10
@@ -27,6 +30,8 @@ export interface DraftGoal {
   inclinationDeg: number
   holdMin: number
   gate: boolean
+  /** Correction burns along each arc of the way. */
+  corrections: number
 }
 
 export interface DraftRoute {
@@ -49,6 +54,7 @@ export function newGoal(around: string, last?: DraftGoal): DraftGoal {
     inclinationDeg: 0,
     holdMin: 0,
     gate: false,
+    corrections: last?.corrections ?? 0,
   }
 }
 
@@ -78,8 +84,8 @@ export function toRoute(draft: DraftRoute): Route {
   const goals = draft.goals.map((g, i): RouteGoal => {
     const stay = { hold_s: g.holdMin * 60, gate: g.gate && i < draft.goals.length - 1 }
     if (g.kind === 'waypoint')
-      return { kind: g.kind, around: g.around, position_m: [...g.position], t: g.at.trim() ? parseRunTime(g.at) : null, ...stay }
-    if (g.kind === 'phase') return { kind: g.kind, around: g.around, in_track_m: g.inTrackKm * 1000, revs: g.revs, ...stay }
+      return { kind: g.kind, around: g.around, position_m: [...g.position], t: g.at.trim() ? parseRunTime(g.at) : null, corrections: g.corrections, ...stay }
+    if (g.kind === 'phase') return { kind: g.kind, around: g.around, in_track_m: g.inTrackKm * 1000, revs: g.revs, corrections: g.corrections, ...stay }
     if (g.kind === 'altitude') return { kind: g.kind, altitude_m: g.altitudeKm * 1000, ...stay }
     return { kind: g.kind, inclination_deg: g.inclinationDeg, ...stay }
   })
@@ -100,6 +106,7 @@ export function toDraft(route: Route, depart: number, first = 0, keepTimes = tru
       kind: g.kind,
       holdMin: g.hold_s / 60,
       gate: g.gate,
+      corrections: ('corrections' in g && g.corrections) || 0,
       ...(g.kind === 'waypoint'
         ? { position: [...g.position_m] as [number, number, number], at: keepTimes && g.t !== null ? formatElapsed(g.t) : '' }
         : {}),
@@ -131,6 +138,31 @@ export function reachedLine(g: RouteResult['goals'][number]): string {
   const hops = g.hops > 1 ? ` in ${g.hops} hops` : ''
   const hold = g.hold_s > 0 ? `, then ${g.gate ? 'go/no-go by' : 'hold to'} ${formatElapsed(g.depart_t)}` : ''
   return `${formatElapsed(g.arrive_t)} ${goalText(g)}${hops}: ${off}${hold}`
+}
+
+const ROLES = { departure: 'departure for', correction: 'correction to', stop: 'stop at' }
+
+/** One burn of a flying plan: what was sent, or why nothing was. */
+export function firedLine(b: FiredBurn): string {
+  const what = b.role ? `${ROLES[b.role]} goal ${b.goal}` : `burn ${b.maneuver}`
+  const sent = `sent ${b.force_n?.toFixed(2)} N for ${b.duration_s?.toFixed(b.role ? 2 : 1)} s`
+  const why = b.role === 'correction' && b.miss_m != null ? `, ${metres(b.miss_m)} off without it` : ''
+  const part = b.share && b.share < 1 ? `, ${Math.round(b.share * 100)}% of it to keep the approach rules` : ''
+  const did = b.refused
+    ? `refused, ${b.refused}`
+    : b.skipped
+      ? `not flown, ${b.skipped}`
+      : `${sent}${why}${part}${b.problem ? `, as planned: ${b.problem}` : ''}`
+  return `${formatElapsed(b.t)} ${what}: ${did}`
+}
+
+/** When each goal's corrections are due, as lines. */
+export function correctionLines(result: RouteResult): string[] {
+  const goals = new Map<number, string[]>()
+  for (const c of result.corrections ?? []) {
+    if (c.role === 'correction') goals.set(c.goal, [...(goals.get(c.goal) ?? []), formatElapsed(c.t)])
+  }
+  return [...goals].map(([goal, times]) => `Goal ${goal}: ${times.join(', ')}`)
 }
 
 export const RULES: Record<ApproachRule, string> = {

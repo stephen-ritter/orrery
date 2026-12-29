@@ -12,6 +12,9 @@ A route lists where to be rather than what to burn. Its goals, in the order they
 - ``inclination``: an orbit plane tilted to the inertial equator by an angle, by a burn where
   the orbit crosses it.
 
+A waypoint or phase may ask for ``corrections``: burns partway along each arc to it, sized
+when they are due (``sim/corrections.py``). A route fixes their times and aims.
+
 ``solve`` works the burns out on the light orbit model (``sim/orbits.py``), flies them in a
 prediction's copy, and corrects them by what the copy did until every goal is met or
 ``MAX_PASSES`` is spent. The copy is started from what the ground knows, so the route is too.
@@ -52,6 +55,9 @@ DEARER = 1.02
 SPARE_MPS = 0.1
 #: A burn smaller than this is not flown [m/s].
 SMALLEST_MPS = 1e-4
+#: The most a correction may add [m/s], or this share of its arc's burn where that is more.
+CORRECTION_MPS = 0.1
+CORRECTION_SHARE = 0.5
 #: The eccentricity a Hohmann transfer may start from.
 MOST_ECCENTRIC = 0.02
 
@@ -65,7 +71,12 @@ class _Goal(BaseModel):
     gate: bool = False
 
 
-class Waypoint(_Goal):
+class _Place(_Goal):
+    #: Correction burns along each arc of the way, each halving the time that is left.
+    corrections: int = Field(0, ge=0, le=3)
+
+
+class Waypoint(_Place):
     """Be at ``position_m`` (radial, in-track, cross-track of ``around``) at run time ``t``."""
 
     kind: Literal["waypoint"] = "waypoint"
@@ -77,7 +88,7 @@ class Waypoint(_Goal):
     tolerance_m: float | None = Field(None, gt=0, allow_inf_nan=False)
 
 
-class Phase(_Goal):
+class Phase(_Place):
     """Be ``in_track_m`` along ``around``'s orbit from it, ahead when positive."""
 
     kind: Literal["phase"] = "phase"
@@ -565,10 +576,91 @@ class _Solver:
             "goals": reached,
             "stages": stages,
             "options": plan.options,
+            "corrections": self.corrections(plan, dvs, at, targets),
             "passes": passes,
             "met": all(g["met"] for g in reached),
         }
         return maneuvers, record
+
+    def corrections(
+        self,
+        plan: _Schedule,
+        dvs: list[np.ndarray],
+        at: Callable[[str, float], np.ndarray],
+        targets: Mapping[tuple[str, float], np.ndarray],
+    ) -> list[dict[str, Any]]:
+        """Return when each correction is due and what it aims for, from the last copy flown.
+
+        ``drift_m`` is how much further the copy's pair drifts apart by the arrival than the
+        light model's, and ``clear`` whether the plan's vehicle stays clear if thrust stops
+        there. A ``departure`` or ``stop`` stands for the maneuver it names.
+        """
+        out: list[dict[str, Any]] = []
+        maneuver = 0
+        craft = self.route.spacecraft
+        for j, (burn, dv) in enumerate(zip(plan.burns, dvs, strict=True)):
+            size = float(np.linalg.norm(dv))
+            maneuver += size >= SMALLEST_MPS
+            goal = self.route.goals[burn.goal]
+            if not isinstance(goal, Waypoint | Phase) or not goal.corrections:
+                continue
+            until = burn.t if burn.kind == "stop" else plan.burns[j + 1].t
+            there = targets[goal.around, until]
+            aim = burn.offset
+            if aim is None:
+                aim = ric_basis(there[:3], there[3:]) @ (self.place(goal, there)[0] - there[:3])
+            order = {
+                "vehicle": craft,
+                "around": goal.around,
+                "goal": burn.goal + 1,
+                "until": until,
+                "aim_m": aim.tolist(),
+                "limit_mps": max(CORRECTION_MPS, CORRECTION_SHARE * size),
+                "stage": sum(g.gate for g in self.route.goals[: burn.goal]),
+            }
+            if burn.kind == "stop":
+                if size >= SMALLEST_MPS:
+                    out.append({**order, "t": until, "role": "stop", "maneuver": maneuver})
+                continue
+
+            ends = np.stack([at(craft, until), there])
+            due = [(burn.t, {"role": "departure", "maneuver": maneuver}, dv)]
+            if size < SMALLEST_MPS:
+                due = []
+            for k in range(1, goal.corrections + 1):
+                t = self.on_grid(until - (until - burn.t) * 0.5**k)
+                if t - burn.t >= SETTLE_S and until - t >= SETTLE_S:
+                    due.append((t, {"role": "correction"}, np.zeros(3)))
+            for t, what, push in due:
+                drift = self.drift(at, goal.around, t, push, until, ends)
+                clear = self.clear(at, t, push)
+                out.append({**order, **what, "t": t, "drift_m": drift, "clear": clear})
+        return out
+
+    def clear(self, at: Callable[[str, float], np.ndarray], t: float, push: np.ndarray) -> bool:
+        """Whether a drift from the copy's state at ``t``, after ``push``, stays clear."""
+        if self.rules is None or not self.rules.pairs:
+            return True
+        craft = at(self.route.spacecraft, t) + np.concatenate([np.zeros(3), push])
+        return bool(self.rules.clear(craft[None], {k: at(k, t)[None] for k in self.start})[0])
+
+    def drift(
+        self,
+        at: Callable[[str, float], np.ndarray],
+        around: str,
+        t: float,
+        push: np.ndarray,
+        until: float,
+        ends: np.ndarray,
+    ) -> list[float]:
+        """Return how the pair at ``ends`` is apart, less where the light model has it from ``t``.
+
+        ``push`` is the Δv the vehicle gets at ``t``.
+        """
+        now = np.stack([at(self.route.spacecraft, t), at(around, t)])
+        now[0, 3:] += push
+        off = ends - coast(self.gravity, now, until - t)
+        return (off[0] - off[1])[:3].tolist()
 
     def maneuvers(
         self, burns: list[_Burn], dvs: list[np.ndarray], before: list[np.ndarray]

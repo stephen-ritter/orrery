@@ -288,6 +288,31 @@ def _retreats(world: Any, scenario: Path) -> Callable[[str], dict[str, Any]] | N
     return find
 
 
+def _corrections(
+    world: Any,  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
+    scenario: Path,
+) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Return what sizes a correction due now, from what the ground knows of the world."""
+    from sim.corrections import CorrectionError, Corrector
+    from sim.ground_model import sensing
+    from sim.predict import capture
+    from sim.scenario_events import load_document
+
+    corrector = Corrector(load_document(scenario), sensing(world.config.spacecraft))
+
+    def size(order: dict[str, Any]) -> dict[str, Any]:
+        known, sources = capture(world).estimated(corrector.model)
+        for name in (order["vehicle"], order["around"]):
+            if sources[name]["orbit"] == "truth":
+                raise CorrectionError(f"the ground has no estimate of {name}'s orbit")
+        states = {
+            v.name: np.array([*v.r_N, *v.v_N, *v.sigma_BN], dtype=float) for v in known.vehicles
+        }
+        return corrector.size(order, states, known.elapsed_s)
+
+    return size
+
+
 def _attach_control(
     world: Any,  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
     args: argparse.Namespace,
@@ -314,6 +339,7 @@ def _attach_control(
 
         register(control, world, args.predictions)
     instructor.retreats = _retreats(world, Path(args.scenario))
+    instructor.corrections = _corrections(world, Path(args.scenario))
     if args.devices is not None and world.devices:
         world.record_device_trace(args.devices)
     if args.samples is not None:

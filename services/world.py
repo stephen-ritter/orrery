@@ -508,6 +508,11 @@ class World:
                 plan = [m.to_dict() for m in parse(maneuvers, names, snapshot["t"], horizon)]
                 if route is not None:
                     route = parse_route(route, names, snapshot["t"], horizon).model_dump()
+                    if start == "truth" and any(g.get("corrections") for g in route["goals"]):
+                        raise PlanError(
+                            "corrections are sized from what the ground knows; "
+                            "start from the estimate"
+                        )
             except PlanError as exc:
                 if source is None:
                     shutil.rmtree(out, ignore_errors=True)
@@ -915,6 +920,16 @@ def _fired(run: Run, ident: str, offset: float) -> list[dict[str, Any]]:
                 "duration_s": result.get("duration_s"),
             }
         )
+        if record.get("kind") == "correct":
+            fired[-1].update(
+                role=args.get("role"),
+                goal=args.get("goal"),
+                size_mps=result.get("size_mps"),
+                miss_m=result.get("miss_m"),
+                share=result.get("share"),
+                skipped=result.get("skipped"),
+                problem=result.get("problem"),
+            )
     return fired
 
 
@@ -960,6 +975,8 @@ def _orders(run: Run, entry: dict[str, Any], stage: int) -> list[dict[str, Any]]
     flown = entry["summary"]["maneuvers"]
     route = entry["summary"].get("route")
     stages = route["stages"] if route else [0] * len(flown)
+    corrections = (route or {}).get("corrections") or []
+    sized = {c["maneuver"]: c for c in corrections if c["role"] != "correction"}
     burns = []
     for n, (burn, at) in enumerate(zip(flown, stages, strict=True), start=1):
         if at != stage:
@@ -975,9 +992,28 @@ def _orders(run: Run, entry: dict[str, Any], stage: int) -> list[dict[str, Any]]
                 "max_force_n": force,
                 "max_duration_s": longest,
                 "maneuver": n,
+                **(_correction(sized[n], offset) if n in sized else {}),
             }
         )
-    return burns
+    for order in corrections:
+        if order["role"] != "correction" or order["stage"] != stage:
+            continue
+        force, longest = _burn_limits(run, order["vehicle"])
+        limits = {"max_force_n": force, "max_duration_s": longest}
+        numbers = {k: order[k] for k in ("vehicle", "mass_kg", "thrust_scale")}
+        at = float(order["t"]) - offset
+        burns.append({"at": at, **numbers, **limits, **_correction(order, offset)})
+    return sorted(burns, key=lambda b: b["at"])
+
+
+def _correction(order: dict[str, Any], offset: float) -> dict[str, Any]:
+    """What the world needs to size a route's correction when it is due."""
+    return {
+        "kind": "correct",
+        "until": float(order["until"]) - offset,
+        **{k: order[k] for k in ("around", "goal", "aim_m", "limit_mps", "role")},
+        **{k: order[k] for k in ("drift_m", "clear") if k in order},
+    }
 
 
 def _flight(run: Run, directory: Path) -> dict[str, Any] | None:

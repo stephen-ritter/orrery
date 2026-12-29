@@ -29,7 +29,7 @@ import re
 import shutil
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -91,6 +91,10 @@ SAMPLE_S = 1.0
 SUN_RADIUS_M = 6.957e8
 #: TDB seconds past J2000 are counted from this TDB calendar instant.
 J2000_TDB = datetime(2000, 1, 1, 12)
+
+
+#: ``correct(order, states, t)``: the inertial Δv of a correction due now, or None for none.
+Correct = Callable[[Mapping[str, Any], dict[str, np.ndarray], float], "np.ndarray | None"]
 
 
 class PredictError(ValueError):
@@ -485,6 +489,14 @@ def summarize(directory: Path) -> dict[str, Any]:
     }
 
 
+def _state(sc: Any, center: Any) -> np.ndarray:  # noqa: ANN401 - Basilisk
+    """Return a spacecraft's r and v from the central body, and its MRPs."""
+    msg, body = sc.scStateOutMsg.read(), center.read()
+    r = np.asarray(msg.r_BN_N, dtype=float) - np.asarray(body.PositionVector, dtype=float)
+    v = np.asarray(msg.v_BN_N, dtype=float) - np.asarray(body.VelocityVector, dtype=float)
+    return np.concatenate([r, v, np.asarray(msg.sigma_BN, dtype=float)])
+
+
 class _Burner:
     """One vehicle's thrusters and state in the copy, for flying its maneuvers.
 
@@ -528,11 +540,9 @@ class _Burner:
 
     def state(self, center: Any) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:  # noqa: ANN401
         """Return r and v from the central body, sigma_BN and the accumulated Δv (inertial)."""
-        msg = self.sc.scStateOutMsg.read()
-        body = center.read()
-        r = np.asarray(msg.r_BN_N, dtype=float) - np.asarray(body.PositionVector, dtype=float)
-        v = np.asarray(msg.v_BN_N, dtype=float) - np.asarray(body.VelocityVector, dtype=float)
-        return r, v, np.asarray(msg.sigma_BN, dtype=float), np.asarray(msg.TotalAccumDV_CN_N)
+        state = _state(self.sc, center)
+        accumulated = np.asarray(self.sc.scStateOutMsg.read().TotalAccumDV_CN_N)
+        return state[:3], state[3:6], state[6:], accumulated
 
     def kick(self, dv_N: np.ndarray) -> None:
         """Add ``dv_N`` to the hub's velocity."""
@@ -627,6 +637,8 @@ def predict(
         snapshot, sources = snapshot.estimated(model)
         beliefs = {v.name: belief(model, v.name) for v in snapshot.vehicles}
         ground = {name: {**sources[name], **asdict(b)} for name, b in beliefs.items()}
+    if route is not None:
+        _check_known(route, sources if start == "estimate" else {})
     started = time.monotonic()
     flight: dict[str, Any] | None = None
     if route is not None:
@@ -645,6 +657,7 @@ def predict(
         close_joints=start == "estimate",
     )
     if flight is not None:
+        flight["corrections"] = _weighed(flight["corrections"], flown)
         flight["met"] = flight["met"] and all(burn["ended"] == "complete" for burn in flown)
     summary = {
         "from": {"tick": snapshot.tick, "t": snapshot.t},
@@ -663,6 +676,39 @@ def predict(
     }
     (out / SUMMARY_FILE).write_text(json.dumps(summary) + "\n", encoding="utf-8")
     return summary
+
+
+def _check_known(route: Mapping[str, Any], sources: Mapping[str, Mapping[str, str]]) -> None:
+    """Refuse corrections where the ground has no estimate to size them from."""
+    for goal in route.get("goals") or []:
+        if not isinstance(goal, Mapping) or not goal.get("corrections"):
+            continue
+        for name in (route.get("spacecraft"), goal.get("around")):
+            if sources.get(str(name), {}).get("orbit", "truth") == "truth":
+                raise PlanError(
+                    f"corrections are sized from what the ground knows, and here that has no "
+                    f"estimate of {name}'s orbit"
+                )
+
+
+def _weighed(
+    corrections: Sequence[dict[str, Any]], flown: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Return the corrections with the ground's mass and thrust, less any due during a burn."""
+    out = []
+    for order in corrections:
+        if order["role"] != "correction":
+            burn = flown[order["maneuver"] - 1]
+            out.append({**order, **{k: burn[k] for k in ("dv_N", "mass_kg", "thrust_scale")}})
+            continue
+        before = [m for m in flown if m["t"] < order["t"] - 1e-6]
+        if any(m["t"] + m["duration_s"] + 1.0 > order["t"] for m in before):
+            continue
+        last = before[-1] if before else flown[0]
+        spent = float(last["fuel_kg"] or 0.0) if before else 0.0
+        numbers = {"mass_kg": last["mass_kg"] - spent, "thrust_scale": last["thrust_scale"]}
+        out.append({**order, **numbers})
+    return out
 
 
 def _solve_route(
@@ -727,8 +773,12 @@ def fly_copy(
     beliefs: Mapping[str, Belief],
     sized_by: Mapping[str, Belief] | None = None,
     close_joints: bool = False,
+    corrections: Sequence[Mapping[str, Any]] = (),
+    correct: Correct | None = None,
 ) -> tuple[list[Maneuver], list[dict[str, Any]]]:
     """Fly one copy into a track at ``track_dir``; return its maneuvers and what each delivered.
+
+    ``correct`` sizes a route's ``corrections`` as each comes due; without it none is flown.
 
     ``rest`` is the scenario without orrery's sections. The vehicles have ``beliefs``' mass,
     thrust and Isp; their burns are sized by ``sized_by``'s, the same ones when it is None.
@@ -788,6 +838,15 @@ def fly_copy(
         snapshot.t,
     )
     maneuvers = parse(plan, names, snapshot.t, horizon_s)
+    sized = {c["maneuver"]: c for c in corrections if c["role"] != "correction"}
+    due = [(n, m, sized.get(n)) for n, m in enumerate(maneuvers, start=1)]
+    if correct is not None:
+        due += [
+            (0, Maneuver(c["vehicle"], c["t"], [0.0] * 3, "inertial", maneuvers[0].method), c)
+            for c in corrections
+            if c["role"] == "correction"
+        ]
+        due.sort(key=lambda d: d[1].t)
     crafts = {c.name: c for c in config.spacecraft}
     burners = {
         name: _Burner(ctx, name, crafts[name], **sizing.get(name, {}))
@@ -807,7 +866,7 @@ def fly_copy(
             track.tick()
 
     flown = []
-    for n, maneuver in enumerate(maneuvers, start=1):
+    for n, maneuver, order in due:
         at = round((maneuver.t - snapshot.t) / dt) * dt
         if at < elapsed - 1e-9:
             raise PredictError(
@@ -815,11 +874,19 @@ def fly_copy(
                 f"at {_clock(snapshot.t + elapsed)}"
             )
         advance(at)
+        if correct is not None and order is not None:
+            states = {name: _state(ctx.bundles[name].sc, center) for name in names}
+            wanted = correct(order, states, maneuver.t)
+            if wanted is None and not n:
+                continue
+            if wanted is not None:
+                maneuver = replace(maneuver, dv_mps=wanted.tolist(), frame="inertial")
         burner = burners[maneuver.spacecraft]
         mass = burner.mass_kg()
         entry = _fly(maneuver, burner, center, ctx, dt, horizon_s, track)
         rating = known.get(maneuver.spacecraft, Belief()).thrust
-        flown.append({**entry, "mass_kg": mass, "thrust_scale": rating})
+        if n:
+            flown.append({**entry, "mass_kg": mass, "thrust_scale": rating})
         elapsed = ctx.sim.TotalSim.CurrentNanos * 1e-9
     advance(horizon_s)
     track.close()
