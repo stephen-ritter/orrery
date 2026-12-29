@@ -355,6 +355,36 @@ class ServicesBackend:
         write_entry(ctx.run_dir, entry)
         return entry
 
+    async def board(self, ctx: RunContext, ident: str, goal: int) -> dict[str, Any]:
+        """The go/no-go board at a flying route's hold."""
+        try:
+            return await self._world(ctx).board(ident, goal)
+        except AgentError as exc:
+            raise _refusal(exc, "the world has no board") from exc
+
+    async def decide(self, ctx: RunContext, ident: str, goal: int, call: str) -> dict[str, Any]:
+        """Send a route's burns up to its next hold on a go, or drop them on a no-go."""
+        try:
+            entry = await self._world(ctx).decide(ident, goal, call)
+        except AgentError as exc:
+            raise _refusal(exc, "the world refused the call") from exc
+        write_entry(ctx.run_dir, entry)
+        return entry
+
+    async def safety(self, ctx: RunContext) -> dict[str, Any] | None:
+        """How the live run stands by its approach rules."""
+        try:
+            return await self._world(ctx).safety()
+        except AgentError as exc:
+            raise _refusal(exc, "the world cannot check its approach rules") from exc
+
+    async def abort(self, ctx: RunContext, vehicle: str) -> dict[str, Any]:
+        """Drop every plan's burns and fly ``vehicle``'s retreat."""
+        try:
+            return await self._world(ctx).abort(vehicle)
+        except AgentError as exc:
+            raise _refusal(exc, "the world refused the abort") from exc
+
     async def deviation(self, ctx: RunContext, ident: str) -> dict[str, Any] | None:
         """How far the live run is from one finished prediction now."""
         try:

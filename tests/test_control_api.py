@@ -172,6 +172,25 @@ class FakeBackend:
         """Report the live run 3 m in-track of every plan."""
         return {"t": 40.0, "spacecraft": [{"spacecraft": "chief", "ric_m": [0, 3, 0]}]}
 
+    async def board(self, ctx: RunContext, ident: str, goal: int) -> dict[str, Any]:
+        """Report an empty board."""
+        return {"gate": {"goal": goal}, "board": []}
+
+    async def decide(self, ctx: RunContext, ident: str, goal: int, call: str) -> dict[str, Any]:
+        """Keep the call on the plan's flight."""
+        entry = next(e for e in read_entries(ctx.run_dir) if e["id"] == ident)
+        entry["flight"] = {"state": "flying", "gates": [{"goal": goal, "state": call}]}
+        write_entry(ctx.run_dir, entry)
+        return entry
+
+    async def safety(self, ctx: RunContext) -> dict[str, Any] | None:
+        """Report a run without approach rules."""
+        return None
+
+    async def abort(self, ctx: RunContext, vehicle: str) -> dict[str, Any]:
+        """Report the vehicle's burns dropped."""
+        return {"dropped": 2, "vehicle": vehicle}
+
     async def describe(self) -> dict[str, Any]:
         """Name the backend."""
         return {"backend": self.name, "services": {}, "flight_computers": [], "slots": []}
@@ -519,6 +538,36 @@ def test_an_instructor_flies_a_plan_and_withdraws_it(tmp_path: Path) -> None:
         _wait_status(client, run_id, {"stopped"})
         late = client.post(f"{url}/p1/fly")
         assert late.status_code == 409, f"a stopped run flew a plan: {late.text}"
+
+
+def test_an_instructor_flies_a_route_through_its_holds(tmp_path: Path) -> None:
+    """A route, the call at a hold, the safety status and an abort reach the backend."""
+    backend = FakeBackend(hold=True)
+    with _app(tmp_path, backend) as client:
+        run_id = client.post("/api/runs", json=_body()).json()["id"]
+        _wait_status(client, run_id, {"flying"})
+        url = f"/api/runs/{run_id}/predictions"
+        goal = {"kind": "waypoint", "around": "deputy", "position_m": [0, -100, 0]}
+        route = {"spacecraft": "chief", "goals": [goal]}
+        made = client.post(url, json={"horizon_s": 600, "route": route})
+        assert made.status_code == 200, made.text
+        sent = backend.predicted[-1]["route"]
+        assert (sent["spacecraft"], sent["goals"][0]["around"]) == ("chief", "deputy"), sent
+        bad = client.post(
+            url, json={"horizon_s": 600, "route": {**route, "goals": [{"kind": "warp"}]}}
+        )
+        assert bad.status_code == 422, f"an unknown goal was accepted: {bad.text}"
+        assert client.get(f"{url}/p1/gates/1").json()["board"] == []
+        went = client.post(f"{url}/p1/gates/1", json={"call": "go"}).json()
+        assert went["flight"]["gates"] == [{"goal": 1, "state": "go"}], went
+        assert client.post(f"{url}/p1/gates/1", json={"call": "maybe"}).status_code == 422
+        assert client.get(f"/api/runs/{run_id}/safety").json() == {"safety": None}
+        back = client.post(f"/api/runs/{run_id}/abort", json={"vehicle": "chief"})
+        assert back.json() == {"dropped": 2, "vehicle": "chief"}, back.text
+        client.post(f"/api/runs/{run_id}/stop")
+        _wait_status(client, run_id, {"stopped"})
+        late = client.post(f"/api/runs/{run_id}/abort", json={"vehicle": "chief"})
+        assert late.status_code == 409, f"a stopped run took an abort: {late.text}"
 
 
 def test_a_spread_runs_beside_the_run_and_ends_with_it(tmp_path: Path) -> None:

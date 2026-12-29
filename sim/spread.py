@@ -32,6 +32,8 @@ from typing import Any
 
 import numpy as np
 
+from sim.approach import Pair, relative
+from sim.approach import pairs as ruled_pairs
 from sim.ground_model import MAX_SIGMAS, Belief, GroundModel, belief
 from sim.ground_model import section as ground_section
 from sim.keep_out import KeepOut
@@ -206,6 +208,8 @@ class Reference:
     model: GroundModel
     sensors: dict[str, Sensing]
     zones: list[KeepOut]
+    #: The approaches through a zone's corridor, by spacecraft and target.
+    ways_in: dict[tuple[str, str], Pair]
     horizon_s: float
     maneuvers: list[dict[str, Any]]
     track: Path
@@ -275,6 +279,7 @@ def reference(scenario: Path, directory: Path, seed: int) -> Reference:
         model=model,
         sensors=sensors,
         zones=keep_out_section(document),
+        ways_in={(p.spacecraft, p.around): p for p in ruled_pairs(document) if p.approach},
         horizon_s=horizon,
         maneuvers=maneuvers,
         track=directory / TRACK_DIR,
@@ -343,10 +348,17 @@ def fly_one(ref: Reference, k: int) -> dict[str, Any]:
         for n, name in enumerate(ref.names):
             if n == center:
                 continue
-            _, range_m, _ = closest(copy[:, center], copy[:, n], t, half)
-            entered.append(
-                {"around": zone.around, "spacecraft": name, "in": range_m < zone.radius_m}
-            )
+            pair = ref.ways_in.get((name, zone.around))
+            if pair is not None:
+                held = np.broadcast_to(ref.known.vehicles[center].sigma_BN, (len(copy), 3))
+                target = np.concatenate([copy[:, center], held], axis=1)
+                geometry = relative(pair, copy[:, n], target)
+                inside = (geometry.range_m < zone.radius_m) & ~geometry.in_corridor
+                within = bool(inside.any())
+            else:
+                _, range_m, _ = closest(copy[:, center], copy[:, n], t, half)
+                within = range_m < zone.radius_m
+            entered.append({"around": zone.around, "spacecraft": name, "in": within})
     return {
         "k": k,
         "offset_ric_m": np.stack(ric, axis=1).tolist(),

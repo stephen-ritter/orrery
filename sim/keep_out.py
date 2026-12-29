@@ -1,6 +1,7 @@
 """Keep-out zones: the ``[[keep_out]]`` scenario section.
 
-A zone is a sphere around one spacecraft that the others stay out of. A prediction's spread
+A zone is a sphere around one spacecraft that the others stay out of, but for the corridor of
+an ``[[approach]]`` (``sim/approach.py``). A prediction is checked against it, and its spread
 (``sim/spread.py``) counts the copies that enter it; nothing here acts on the live world.
 
     [[keep_out]]

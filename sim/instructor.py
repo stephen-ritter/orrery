@@ -8,7 +8,8 @@ cFS app and a ``memory_upset`` flips a bit of a table through the vehicle's simu
 is logged here and carried out by control, which owns the flight computers. Each tick the
 world times every flight computer's watchdog, and an expired one logs a processor reset
 with source ``watchdog``. ``schedule`` adds a plan's burns to the timeline (``sim/predict.py``)
-and ``withdraw`` drops those not yet fired.
+and ``withdraw`` drops those not yet fired. ``decision`` logs a go or no-go, and ``abort``
+drops every plan's burns, stops the one in progress and flies a retreat (``sim/approach.py``).
 """
 
 from __future__ import annotations
@@ -53,6 +54,8 @@ SIM_FAULT_NAME_BYTES = 20
 TOPIC_SIM_UPSET = b"SIM_UPSET"
 #: ``SIM_UPSET`` payload: table name (cFE's full table name length), byte offset and bit.
 SIM_UPSET = struct.Struct("<40sIB3x")
+#: ``FCS_CMD`` BurnStopCmd: closes the burn in progress.
+FC_BURN_STOP = 3
 #: Simulated seconds between status lines for a spacecraft with active faults.
 WATCH_S = 10.0
 
@@ -124,6 +127,8 @@ class Instructor:
         self.sessions: dict[str, GroundSession] = {}
         self._watch_next = 0.0
         self.control: RunControl | None = None
+        #: ``retreats(vehicle)``: the burn an abort flies, or None without approach rules.
+        self.retreats: Callable[[str], dict[str, Any]] | None = None
 
     def attach(self, control: RunControl) -> None:
         """Register the instructor commands and the timeline on ``control``."""
@@ -141,6 +146,8 @@ class Instructor:
             "burn": self._burn,
             "schedule": self._schedule,
             "withdraw": self._withdraw,
+            "decision": self._decision,
+            "abort": self._abort,
         }
         for kind, handler in handlers.items():
             control.register(kind, handler)
@@ -309,8 +316,8 @@ class Instructor:
         burns = command.get("burns")
         if not isinstance(tag, str) or not tag:
             raise Refused("a schedule names its plan")
-        if not isinstance(burns, list) or not burns:
-            raise Refused("a schedule carries at least one burn")
+        if not isinstance(burns, list):
+            raise Refused("a schedule carries its burns")
         if any(s.tag == tag and not s.fired for s in self.timeline.scheduled):
             raise Refused(f"{tag} is already scheduled")
         now = self.bodies[0].sim_time_s
@@ -332,6 +339,41 @@ class Instructor:
         if not isinstance(tag, str) or not tag:
             raise Refused("a withdrawal names its plan")
         return {"plan": tag, "withdrawn": self.timeline.withdraw(tag)}
+
+    def _decision(self, command: dict[str, Any]) -> dict[str, Any]:
+        """Log the call made at a plan's hold point; control sends or drops the burns after it."""
+        if command.get("call") not in ("go", "no-go"):
+            raise Refused("a decision is go or no-go")
+        if not isinstance(command.get("plan"), str) or type(command.get("goal")) is not int:
+            raise Refused("a decision names its plan and goal")
+        return {}
+
+    def _abort(self, command: dict[str, Any]) -> dict[str, Any]:
+        """Drop every plan's burns, stop the vehicle's burn and fly its retreat from here.
+
+        The burns are dropped and stopped even where no retreat is found.
+        """
+        vehicle = command.get("vehicle")
+        if vehicle not in self.index:
+            raise Refused(f"no spacecraft {vehicle!r}; this scenario has {', '.join(self.index)}")
+        tags = {s.tag for s in self.timeline.scheduled if not s.fired}
+        dropped = sum(self.timeline.withdraw(tag) for tag in tags)
+        stop = {"kind": "uplink", "vehicle": vehicle, "packet": "FCS_CMD", "fc": FC_BURN_STOP}
+        stopped = self.bodies[self.index[vehicle]].burning
+        if stopped:
+            self._uplink(stop)
+        done = {"dropped": dropped, "stopped": stopped}
+        if self.retreats is None:
+            return {**done, "retreat": None, "problem": "this scenario has no approach rules"}
+        try:
+            retreat = self.retreats(vehicle)
+            if retreat["dv_N"] is not None:
+                limits = {k: command[k] for k in ("max_force_n", "max_duration_s") if k in command}
+                order = {"kind": "burn", "vehicle": vehicle, "dv_N": retreat["dv_N"], **limits}
+                retreat = {**retreat, **self._burn(order)}
+        except ValueError as exc:
+            return {**done, "retreat": None, "problem": str(exc)}
+        return {**done, "retreat": retreat, "problem": None}
 
     def _send(self, vehicle: str, frame: bytes) -> dict[str, Any]:
         """Uplink one command through ``vehicle``'s ground station, which numbers it.

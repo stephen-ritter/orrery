@@ -251,7 +251,9 @@ names them ([fault list](docs/architecture.md#instructor-commands-and-scenario-e
 A run can also look ahead and plan: Visualize on a flying run predicts the coming orbits
 from the run's state now, listing passes, eclipses and closest approaches, and flies
 planned maneuvers (impulses or burns on the vehicle's own thrusters) in a copy, set
-beside the coast, without touching the run. A copy can start from the vehicles' GNSS
+beside the coast, without touching the run. A route of waypoints, an altitude or an orbit plane is
+worked out into burns that keep the scenario's approach corridor and speed limits, and is flown
+hold by hold on a go or no-go, with an abort ready. A copy can start from the vehicles' GNSS
 fixes in place of the truth, and a chosen plan can be flown on the run as FCS burn
 commands, with the run's offset from the plan shown as it flies
 ([forward prediction and planning](docs/forward-prediction.md)).
@@ -278,6 +280,7 @@ or an approach's pass criteria. The scenarios that script both are named
 | `lesson_crosslink_relay` | A spacecraft out of ground contact whose telemetry is relayed over a crosslink; a crosslink outage |
 | `fault_protection_overspeed`, `module_telemetry` | LC fault protection; telemetry from any Basilisk module |
 | `articulated_bodies` | An array deployed by a hinge motor, an antenna gimbal and a boom, commanded to new targets from the ground, graded from their telemetry and seen moving by an inspection camera |
+| `approach` | A chaser 3 km behind a station, with a keep-out zone, a corridor and speed limits, for planning a route and flying it through its holds |
 | `docking` | A chaser flying to a station's port and captured by the joint, then undocked and re-armed from the ground and captured again, graded from the joint's status and seen by a camera on each vehicle |
 
 ### Objectives, grade and debrief
@@ -450,7 +453,7 @@ scenario lists in `external_sections`:
 | `[recorder.<vehicle>]`, `[payload.<vehicle>]` | Onboard recording and an imager ([architecture](docs/architecture.md#recorder-payload-and-downlink)) |
 | `[[telemetry.<vehicle>]]` | Any Basilisk module's output as COSMOS telemetry ([adding a scenario](docs/adding_a_scenario.md#telemetry-from-a-module-added-by-class)) |
 | `[ground_model]` | The errors of what the ground knows, for predictions and plans ([forward prediction](docs/forward-prediction.md#what-the-ground-knows)) |
-| `[[keep_out]]` | Keep-out spheres a prediction's spread checks ([forward prediction](docs/forward-prediction.md#the-spread)) |
+| `[[keep_out]]`, `[[approach]]` | Keep-out spheres, and the corridor and speed limits of an approach ([forward prediction](docs/forward-prediction.md#approach-rules)) |
 | `[fault_protection.<vehicle>]` | LC fault-protection rules ([architecture](docs/architecture.md#fault-protection)) |
 
 Pointing modes are bskforge's `[[spacecraft.fsw.modes]]`

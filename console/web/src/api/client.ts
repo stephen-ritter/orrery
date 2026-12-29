@@ -1,42 +1,47 @@
 import type {
+  AbortResult,
+  AccessEvent,
+  BoardLine,
   Briefing,
-  PackDetail,
-  PackEntry,
   CrewRun,
+  DelayOverride,
+  DeviceTraceFilter,
+  DeviceTracePage,
   EditOp,
   FirmwareBuild,
   FirmwarePlan,
-  Reservation,
-  SlotRow,
   FlightGrade,
   FlightRecord,
   FlightTimeline,
   FrameIndex,
+  Gate,
   InstructorCommand,
-  DelayOverride,
-  DeviceTraceFilter,
-  DeviceTracePage,
-  LinkMode,
-  AccessEvent,
-  PathQuery,
-  TrackSummary,
   Library,
+  LinkMode,
+  LiveSafety,
+  Maneuver,
   ModelEntry,
   MujocoEntry,
   MujocoLayout,
-  Registry,
-  Report,
-  RunComponents,
-  RunOptions,
-  RunRecord,
-  Maneuver,
+  PackDetail,
+  PackEntry,
+  PathQuery,
   PlanDeviation,
   Prediction,
   PredictionStart,
+  Registry,
+  Report,
+  Reservation,
+  Route,
+  RunComponents,
+  RunOptions,
+  RunRecord,
   RunTimeline,
   ScenarioFile,
   ScenarioSummary,
+  SlotRow,
   SystemFacts,
+  TrackSummary,
 } from './types'
 import type { JsonSchema } from '@/schema/model'
 import { session } from '@/auth/session'
@@ -291,12 +296,12 @@ export const api = {
     request<{ predictions: Prediction[] }>('GET', `/api/runs/${enc(id)}/predictions`),
   /**
    * Fly a copy of the run `horizon_s` ahead: from a snapshot at its next tick, or from an
-   * earlier prediction's (`from`), flying `maneuvers` if given.
+   * earlier prediction's (`from`), flying `maneuvers`, or a `route` worked out into them.
    */
   predict: (
     id: string,
     horizon_s: number,
-    plan?: { from: string; maneuvers: Maneuver[] },
+    plan?: { from?: string; maneuvers?: Maneuver[]; route?: Route },
     start?: PredictionStart,
   ) => request<Prediction>('POST', `/api/runs/${enc(id)}/predictions`, { horizon_s, ...plan, ...(start ? { start } : {}) }),
   /** Fly `copies` copies of a finished prediction with what the ground may have wrong. */
@@ -311,6 +316,20 @@ export const api = {
   /** Drop a flying plan's burns that have not fired. */
   withdrawPlan: (id: string, predictionId: string) =>
     request<Prediction>('DELETE', `/api/runs/${enc(id)}/predictions/${enc(predictionId)}/fly`),
+  /** The go/no-go board at a flying route's hold. */
+  gateBoard: (id: string, predictionId: string, goal: number) =>
+    request<{ t: number | null; gate: Gate; board: BoardLine[] }>(
+      'GET',
+      `/api/runs/${enc(id)}/predictions/${enc(predictionId)}/gates/${goal}`,
+    ),
+  /** Send a route's burns up to its next hold on a go, or drop them on a no-go. */
+  decideGate: (id: string, predictionId: string, goal: number, call: 'go' | 'no-go') =>
+    request<Prediction>('POST', `/api/runs/${enc(id)}/predictions/${enc(predictionId)}/gates/${goal}`, { call }),
+  /** How the live run stands by its approach rules; null in a scenario without any. */
+  runSafety: (id: string) => request<{ safety: LiveSafety | null }>('GET', `/api/runs/${enc(id)}/safety`),
+  /** Drop every plan's burns, stop the vehicle's burn and fly its retreat. */
+  abortRun: (id: string, vehicle: string) =>
+    request<AbortResult>('POST', `/api/runs/${enc(id)}/abort`, { vehicle }),
   /** How far the live run is from a finished prediction now; null before it starts or after. */
   deviation: (id: string, predictionId: string) =>
     request<{ deviation: PlanDeviation | null }>('GET', `/api/runs/${enc(id)}/predictions/${enc(predictionId)}/deviation`),

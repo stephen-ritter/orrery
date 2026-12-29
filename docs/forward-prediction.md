@@ -108,6 +108,75 @@ A plan starts from an earlier prediction's snapshot (`from`), so every plan of o
 is flown from the same state even while the run flies on. Its **base** is the coast
 prediction that took that snapshot, and a plan of a plan has the same base.
 
+## Routes
+
+A route says where a spacecraft is to be, and the burns are worked out
+([`sim/route.py`](../sim/route.py)). It has one spacecraft, a burn method, a run time for the
+first burn (300 s after the snapshot by default) and up to 10 goals, flown in order:
+
+| Goal | Fields | Meaning |
+| --- | --- | --- |
+| `waypoint` | `around`, `position_m`, `t`, `hops` | be at a place in another spacecraft's RIC frame, and stop there |
+| `phase` | `around`, `in_track_m`, `revs` | be that far along another's orbit (negative is behind) after a number of revolutions |
+| `altitude` | `altitude_m` | be on a circular orbit at that height, by a Hohmann transfer from a near-circular one |
+| `inclination` | `inclination_deg` | tilt the orbit to the inertial equator, by one burn where it crosses it |
+
+Each may have a `hold_s`, a stay before the next goal, and a `gate`: the burns after that hold
+wait for a [go](#holds-go-and-no-go). A held place drifts unless it is on the target's orbit,
+directly ahead or behind.
+
+A waypoint without a `t` is reached at the best time in its share of the window: a way that
+keeps the [approach rules](#approach-rules) before one that does not, then the cheapest, or
+an earlier one within 0.1 m/s or 2% of it. Where no single arc keeps the rules the way is split into
+up to 8 hops along a line; `hops` fixes the number. `route.options` lists every arrival time
+compared, with its Δv and whether it keeps the rules.
+
+The burns are first worked out on a light orbit model ([`sim/orbits.py`](../sim/orbits.py)), then
+flown in a copy and corrected by what the copy did, up to 6 times, until each goal is
+within its tolerance: 0.5 m or 0.2% of a waypoint's distance, 500 m of an orbit's height, 0.05° of
+its tilt. A route is `met` when every goal is and no burn ended early.
+
+A route starts from what the ground knows, so the live run misses by what the ground has
+wrong, and the miss grows with the time the way takes. Planning the rest again at each hold
+takes the errors so far out. A live burn does not turn the vehicle, so a route to
+be flown uses `thrusters`; `point` is for analysis. There is no search over the order of
+goals, and no optimization of long low-thrust burns.
+
+## Approach rules
+
+`[[approach]]` states how one spacecraft may close on another
+([`sim/approach.py`](../sim/approach.py)); `scenarios/approach.toml` has one:
+
+```toml
+[[approach]]
+spacecraft = "chaser"
+around = "station"
+axis = [0.0, -1.0, 0.0]   # up the corridor from the target
+frame = "ric"             # or "body": the target's own axes
+half_angle_deg = 15.0
+radius_m = 5.0            # the corridor's radius at the target
+length_m = 500.0          # how far out it must be flown in
+contact_m = 20.0          # the nearest a drift inside the zone may come
+drift_s = 5400.0          # how long a drift must stay clear
+
+[[approach.speed_limit]]
+within_m = 200.0
+closing_mps = 0.2
+```
+
+| Rule | Broken when |
+| --- | --- |
+| keep-out | the spacecraft is inside a `[[keep_out]]` zone and not in the corridor |
+| corridor | it is within `length_m` and outside the corridor |
+| speed | the range closes faster than the lowest limit that applies at that range |
+
+Every prediction of a scenario with either section lists where its track breaks a rule.
+It also asks, at up to 121 points, what happens if thrust stops there: the pair coasts on the light
+model for `drift_s`, and must stay out of the zone if it starts outside it, or beyond
+`contact_m` if it starts inside.
+
+The console asks the same of the live run every 2 seconds, from its true state.
+
 ## The spread
 
 One copy shows where a plan leads if the ground is right. The **spread**
@@ -141,7 +210,8 @@ It reports, as the 5th percentile, median and 95th percentile of the copies:
   from the prediction's at the prediction's closest approach;
 - how far each spacecraft ends from where the prediction puts it;
 - the Δv each burn delivers, and how many copies cut it short;
-- for each `[[keep_out]]` zone, how many copies enter it:
+- for each `[[keep_out]]` zone, how many copies enter it other than through an
+  `[[approach]]` corridor:
 
 ```toml
 [[keep_out]]
@@ -185,6 +255,34 @@ difference is what the flight software, the attitude and the ground's errors did
 copy did not. The world's dynamics step also rounds each thruster pulse, by up to about a
 third of a step.
 
+### Holds: go and no-go
+
+A route's burns are sent in stages. Flying it schedules those up to its first `gate`. From
+the time that goal is reached until the hold ends, whoever conducts the run may call:
+
+- **go**: the burns up to the next gate are scheduled;
+- **no-go**: the rest are dropped.
+
+With no call by the end of the hold the rest are not sent either. The board
+([`sim/gates.py`](../sim/gates.py)) shows where the vehicle is against its hold point, its
+drift, refused burns, the approach rules, whether a drift is clear, fuel against 1.2 times what the
+burns ahead need, wheel speed, attitude rate, flight software mode, sunlight and ground
+contact. It advises; a go over a red line is sent. The call and the board are kept in
+`events.jsonl` and the debrief.
+
+### Abort
+
+An abort drops every plan's burns, sends `FCS_CMD` `BurnStopCmd` if the vehicle is burning, and
+flies a retreat: the smallest burn, of 26 directions and straight away, up to 5 m/s, that the
+thrusters can push along at the attitude now and whose drift stays clear. From inside a
+zone the drift must also leave it, and come no nearer than 80% of the range now. Where the
+drift is already clear and outside, no burn is sent. Where no burn does it, the abort says so,
+having dropped and stopped the rest.
+
+The world works the retreat out at the tick it applies, so a fast run does not outpace it.
+The commands go up the ground link like any other: without contact the vehicle does not get them.
+It needs a scenario with approach rules or a zone; **Withdraw** drops a plan's burns in any.
+
 ## What it reports
 
 The copy writes a track ([`sim/track.py`](../sim/track.py)) whose time column continues
@@ -201,6 +299,8 @@ the run's, one row per second by default, and `prediction.json`:
 | `passes` | each station pass: `aos` and `los`, null where the window cuts it |
 | `eclipses` | each `penumbra` and `umbra` interval per spacecraft, by a conical shadow |
 | `closest` | each pair of spacecraft's closest approach: run time and range |
+| `route` | for a route, each goal's arrival, hops and `miss`, the `stages` and `options`, and whether it is `met`; else null |
+| `safety` | the `rules`, `violations` and `drift` of the approach rules; null without any |
 | `wall_s` | wall seconds the copy took |
 
 ## Using it
@@ -210,15 +310,22 @@ Whoever conducts the run (the `instructor` role) can, while it flies:
 
 1. choose how far ahead (90 minutes to 24 hours) and where to start (**What the ground
    knows** or **Truth, for analysis**), and press **Predict**, for a coast;
-2. with a prediction shown, press **Plan a maneuver**, set each maneuver's vehicle, run
+2. press **Plan a route**, list where to be, and press **Work out the burns**; from the shown
+   prediction's snapshot, or from the run now with none shown. The panel then shows each goal's
+   miss, the approach rules, the Δv of other arrival times and the approach from the side;
+3. or, with a prediction shown, press **Plan a maneuver**, set each maneuver's vehicle, run
    time (`T+12:00`), method, frame and Δv, and press **Predict plan**;
-3. with a plan shown, press **Change this plan** to edit it and predict it again;
-4. with a finished plan shown, press **Fly on the live run**; the panel lists each burn
+4. with a plan shown, press **Change this route** or **Change its burns** to edit it and
+   predict it again;
+5. with a finished plan shown, press **Fly on the live run**; the panel lists each burn
    as it is sent or refused, the live run's offset from the plan, and **Withdraw burns
    not yet fired**;
-5. with a prediction from what the ground knows shown, choose how many copies and press
+6. at a route's hold, read the board and call **Go** or **No-go**; at a hold or after one,
+   **Plan the rest from here** opens the goals still ahead from the run's state now;
+7. press **Abort** in a scenario with approach rules, whatever is flying;
+8. with a prediction from what the ground knows shown, choose how many copies and press
    **Fly the spread**; it can be cancelled while it runs;
-6. delete a prediction; deleting a coast deletes the plans flown from its snapshot.
+9. delete a prediction; deleting a coast deletes the plans flown from its snapshot.
 
 The shown prediction is drawn dashed on the globe (Earth-fixed and inertial frames) and in
 RIC 3D about the selected spacecraft. A plan lists its maneuvers as flown and sets its
@@ -232,13 +339,17 @@ Through control's API:
 
 | Method | Path | Role | |
 | --- | --- | --- | --- |
-| `POST` | `/api/runs/{run}/predictions` | instructor | `{"horizon_s": 5400, "sample_s": 1, "start": "truth"}` for a coast (without `start`: the estimate where the scenario gives one, else the truth), `{"horizon_s": 5400, "from": "p1", "maneuvers": [...]}` for a plan; 400 for a plan the window cannot fly, 409 while one runs |
+| `POST` | `/api/runs/{run}/predictions` | instructor | `{"horizon_s": 5400, "sample_s": 1, "start": "truth"}` for a coast (without `start`: the estimate where the scenario gives one, else the truth), `{"horizon_s": 5400, "from": "p1", "maneuvers": [...]}` for a plan; with `"route": {"spacecraft": "chaser", "goals": [...]}` in place of `maneuvers` to have them worked out; 400 for a plan the window cannot fly, 409 while one runs |
 | `GET` | `/api/runs/{run}/predictions` | observer | every prediction with its state, base, start, plan, flight and summary |
 | `DELETE` | `/api/runs/{run}/predictions/{id}` | instructor | the prediction and the plans from its snapshot; their ids |
 | `POST` | `/api/runs/{run}/predictions/{id}/spread` | instructor | `{"copies": 100, "seed": 0}`: fly a finished prediction's spread, replacing an earlier one; its progress and findings are the prediction's `spread`; 409 while one runs |
 | `DELETE` | `/api/runs/{run}/predictions/{id}/spread` | instructor | cancel a spread being flown, or delete a finished one |
 | `POST` | `/api/runs/{run}/predictions/{id}/fly` | instructor | schedule a finished plan's burns on the run; 409 while another flies |
 | `DELETE` | `/api/runs/{run}/predictions/{id}/fly` | instructor | drop a flying plan's burns not yet due |
+| `GET` | `/api/runs/{run}/predictions/{id}/gates/{goal}` | observer | a flying route's hold and its board |
+| `POST` | `/api/runs/{run}/predictions/{id}/gates/{goal}` | instructor | `{"call": "go"}` or `"no-go"`; 409 before the hold or after it |
+| `GET` | `/api/runs/{run}/safety` | observer | the live run against its approach rules, with the retreat an abort would fly; null without rules |
+| `POST` | `/api/runs/{run}/abort` | instructor | `{"vehicle": "chaser"}`: what was dropped, stopped and flown |
 | `GET` | `/api/runs/{run}/predictions/{id}/deviation` | observer | the live run less the prediction now, or null outside its window; with a spread, each spacecraft's `sigmas` in it and whether it is `inside` |
 | `GET` | `/api/predictions/{run}.{id}/track[/rows,/access,/path]` | observer | as a run's track |
 
@@ -250,7 +361,7 @@ From a snapshot file:
     uv run python -m sim.predict --scenario S.toml --state state.json --horizon 5400 --out DIR \
         [--plan plan.json] [--start estimate]
 
-where `plan.json` is `{"maneuvers": [...], "base": "p1"}`, and then its spread:
+where `plan.json` is `{"maneuvers": [...], "base": "p1"}` or `{"route": {...}}`, and then its spread:
 
     uv run python -m sim.spread --scenario S.toml --dir DIR --copies 100 [--seed 0] [--workers 4]
 

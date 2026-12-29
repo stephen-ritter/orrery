@@ -220,6 +220,135 @@ export interface FlownManeuver {
   ended: 'complete' | 'fuel' | 'window' | 'limit'
 }
 
+/** One goal of a route (`sim/route.py`); times are run times, places the target's RIC frame. */
+export type RouteGoal = { hold_s: number; gate: boolean } & (
+  | { kind: 'waypoint'; around: string; position_m: [number, number, number]; t: number | null; hops?: number | null }
+  | { kind: 'phase'; around: string; in_track_m: number; revs: number }
+  | { kind: 'altitude'; altitude_m: number }
+  | { kind: 'inclination'; inclination_deg: number }
+)
+
+/** Where one spacecraft is to be, for the world to work the burns out. */
+export interface Route {
+  spacecraft: string
+  goals: RouteGoal[]
+  method: ManeuverMethod
+  depart_t: number | null
+}
+
+/** An arrival time a waypoint could have: its Δv, and whether the way there is safe. */
+export interface RouteOption {
+  t: number
+  dv_mps: number
+  /** Whether the way keeps the approach rules. */
+  kept: boolean
+  /** Whether a drift from each of its burns stays clear. */
+  clear: boolean
+}
+
+/** A route as its copy flew it: each goal's miss against what is allowed. */
+export interface RouteResult {
+  spacecraft: string
+  goals: (RouteGoal & {
+    arrive_t: number
+    depart_t: number
+    hops: number
+    miss: number
+    tolerance: number
+    unit: 'm' | 'deg'
+    met: boolean
+  })[]
+  /** Per maneuver, how many go/no-go holds come before it. */
+  stages: number[]
+  options: RouteOption[][]
+  passes: number
+  met: boolean
+}
+
+/** The rules between two spacecraft (`sim/approach.py`). */
+export interface PairRules {
+  spacecraft: string
+  around: string
+  zone_m: number | null
+  approach: {
+    axis: [number, number, number]
+    frame: 'ric' | 'body'
+    half_angle_deg: number
+    radius_m: number
+    length_m: number
+    contact_m: number
+    drift_s: number
+  } | null
+}
+
+export type ApproachRule = 'keep_out' | 'corridor' | 'speed'
+
+/** Where a prediction breaks its rules, and where a drift from it is not clear. */
+export interface PredictedSafety {
+  rules: PairRules[]
+  violations: {
+    rule: ApproachRule
+    spacecraft: string
+    around: string
+    from: number
+    until: number
+    at: number
+    value: number
+    limit: number
+    range_m: number
+  }[]
+  drift: { spacecraft: string; around: string; from: number; until: number; clear: boolean; nearest_m: number }[]
+}
+
+/** The burn an abort would fly now, or why there is none. */
+export interface Retreat {
+  spacecraft: string
+  error?: string
+  size_mps?: number
+  dv_ric_mps?: [number, number, number]
+  nearest_m?: number
+}
+
+/** How the live run stands by its approach rules at its newest tick. */
+export interface LiveSafety {
+  t: number
+  pairs: (PairRules & {
+    ric_m: [number, number, number]
+    range_m: number
+    closing_mps: number
+    limit_mps: number | null
+    in_corridor: boolean | null
+    broken: ApproachRule[]
+    drift: { clear: boolean; nearest_m: number; limit_m: number; enters_s: number | null; leaves: boolean }
+    abort: Retreat
+  })[]
+}
+
+/** What an abort did. */
+export interface AbortResult {
+  dropped: number
+  stopped: boolean
+  retreat: Retreat | null
+  problem: string | null
+}
+
+/** One question of the go/no-go board; `ok` is null where the scenario gives no answer. */
+export interface BoardLine {
+  id: string
+  label: string
+  ok: boolean | null
+  value: string
+}
+
+/** A route's hold in flight: open from `t`, and lost at `by` without a go. */
+export interface Gate {
+  goal: number
+  t: number
+  by: number
+  state: 'waiting' | 'go' | 'no-go' | 'missed'
+  board?: BoardLine[]
+}
+
 /** What a finished prediction found (`sim/predict.py`). */
 export interface PredictionSummary {
   from: { tick: number; t: number }
@@ -235,6 +364,10 @@ export interface PredictionSummary {
   start?: PredictionStart
   ground?: Record<string, GroundKnowledge>
   wall_s: number
+  /** For a plan worked out from a route, how it meets its goals. */
+  route?: RouteResult | null
+  /** Null in a scenario without approach rules. */
+  safety?: PredictedSafety | null
   passes: PredictedPass[]
   eclipses: PredictedEclipse[]
   closest: PredictedApproach[]
@@ -249,6 +382,8 @@ export interface Prediction {
   base: string | null
   start?: PredictionStart
   plan: Maneuver[]
+  /** The route the plan is worked out from, if it is. */
+  route?: Route | null
   /** A plan flown on the live run: its burns scheduled as FCS commands, or withdrawn. */
   flight?: PlanFlight | null
   /** Many copies flown with what the ground may have wrong, if asked for (`sim/spread.py`). */
@@ -308,11 +443,13 @@ export interface GroundKnowledge {
 }
 
 export interface PlanFlight {
-  state: 'flying' | 'withdrawn'
+  /** `held` once a hold got a no-go or no call, `aborted` after an abort. */
+  state: 'flying' | 'withdrawn' | 'held' | 'aborted'
   /** Run time the plan was committed. */
   t: number
   burns: { t: number; vehicle: string }[]
   withdrawn?: number
+  gates?: Gate[]
   /** Burns the world has sent or refused, in run time. */
   fired?: {
     maneuver: number

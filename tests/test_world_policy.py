@@ -22,6 +22,7 @@ FLOWN = sorted([*SCENARIOS.glob("*.toml"), *(REPO / "examples").glob("**/scenari
 
 # Gravity bodies of each scenario.
 KERNELS_BODIES = {
+    "approach.toml": ["earth", "moon", "sun"],
     "articulated_bodies.toml": ["earth", "sun"],
     "burn.toml": ["earth", "moon", "sun"],
     "camera_downlink.toml": ["earth", "moon", "sun"],

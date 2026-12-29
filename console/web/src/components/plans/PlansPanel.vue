@@ -5,13 +5,21 @@ import { LoaderCircle, Rocket, Trash2, Undo2, X } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import Modal from '@/components/ui/Modal.vue'
 import SelectBox from '@/components/ui/SelectBox.vue'
+import ApproachPlot from './ApproachPlot.vue'
+import ApproachStatus from './ApproachStatus.vue'
+import RouteEditor from './RouteEditor.vue'
+import RouteResult from './RouteResult.vue'
 import SpreadPlot from './SpreadPlot.vue'
 import { COPIES, FRAMES, HORIZONS, MAX_MANEUVERS, METHODS, STARTS, type Predictions } from '@/composables/usePredictions'
 import { flownLine, keptOut, knowledgeLine, scattered, when } from '@/globe/prediction'
 import { formatElapsed } from '@/globe/time'
+import type { ApproachWatch } from '@/composables/useApproach'
 
 const props = defineProps<{
   plans: Predictions
+  /** The live run's standing, holds and abort. */
+  approach: ApproachWatch
+  runId: string
   /** Spacecraft names, for a maneuver's vehicle. */
   craft: string[]
   /** Whether the viewer may predict and plan now: an instructor on a flying run. */
@@ -52,7 +60,31 @@ const {
   spreading,
   flySpread,
   dropSpread,
+  route,
+  startRoute,
+  replan,
 } = props.plans
+/** The goals a flown route has behind it, at a hold or once it takes no more burns; else null. */
+const stoppedAt = computed(() => {
+  const flight = shown.value?.flight
+  if (!shown.value?.route || !flight || (flight.state === 'flying' && !props.approach.open.value)) return null
+  const t = props.approach.now.value ?? Infinity
+  return shown.value.summary?.route?.goals.filter((g) => g.arrive_t <= t).length ?? 0
+})
+const canReplan = computed(
+  () => props.canPredict && stoppedAt.value !== null && stoppedAt.value < (shown.value?.route?.goals.length ?? 0),
+)
+const FLIGHT = {
+  flying: 'Flying on the live run',
+  withdrawn: 'Withdrawn from the live run',
+  held: 'Held: no more burns are sent',
+  aborted: 'Aborted',
+}
+
+function openDraft(): void {
+  route.value = null
+  startPlan()
+}
 const confirming = ref(false)
 const committing = ref(false)
 
@@ -96,6 +128,8 @@ function confirmDelete(): void {
       </button>
     </header>
 
+    <ApproachStatus :approach="approach" :can-act="canPredict" />
+
     <div v-if="canPredict" class="row">
       <SelectBox v-model="horizon" :options="HORIZONS" aria-label="How far ahead to predict" />
       <SelectBox
@@ -119,7 +153,9 @@ function confirmDelete(): void {
     </label>
     <p v-if="error" class="hint error-text">{{ error }}</p>
     <p v-else-if="shown?.state === 'failed'" class="hint error-text">{{ shown.error || 'The prediction failed.' }}</p>
-    <p v-else-if="shown?.state === 'running'" class="hint faint">Flying the copy ahead…</p>
+    <p v-else-if="shown?.state === 'running'" class="hint faint">{{
+      shown.route ? 'Working out the burns and flying them in copies…' : 'Flying the copy ahead…'
+    }}</p>
 
     <template v-if="shown?.summary">
       <p class="hint faint">
@@ -146,7 +182,7 @@ function confirmDelete(): void {
       </ul>
       <section v-if="shown.flight" class="flight">
         <div class="panel-title">
-          {{ shown.flight.state === 'flying' ? 'Flying on the live run' : 'Withdrawn from the live run' }}
+          {{ FLIGHT[shown.flight.state] }}
         </div>
         <p class="hint faint">
           Committed at {{ formatElapsed(shown.flight.t) }}; burns at
@@ -177,10 +213,27 @@ function confirmDelete(): void {
           </tbody>
         </table>
         <p v-else class="hint faint">The live run is outside the plan's window.</p>
+        <button
+          v-if="canReplan"
+          class="btn btn-sm"
+          title="Plan the goals still ahead from where the run is now, so errors so far are taken out"
+          @click="replan(stoppedAt ?? 0, approach.now.value ?? shown.summary.from.t)"
+        >
+          Plan the rest from here
+        </button>
         <button v-if="canPredict && shown.flight.state === 'flying'" class="btn btn-sm" :disabled="busy" @click="withdraw">
           <Undo2 />Withdraw burns not yet fired
         </button>
       </section>
+      <RouteResult v-if="shown.summary.route || shown.summary.safety" :summary="shown.summary" />
+      <ApproachPlot
+        v-if="shown.summary.safety"
+        :key="shown.id"
+        :run-id="runId"
+        :prediction="shown"
+        :craft="craft"
+        :live="approach.safety.value"
+      />
       <label class="toggle">
         <span>Step through it</span>
         <button
@@ -268,9 +321,17 @@ function confirmDelete(): void {
       </template>
     </section>
 
-    <div v-if="shown && (canPredict || canDelete)" class="row">
-      <button v-if="canPredict && shown.summary && !draft" class="btn btn-sm" @click="startPlan">
-        {{ shown.plan.length ? 'Change this plan' : 'Plan a maneuver' }}
+    <div v-if="canPredict || (shown && canDelete)" class="row">
+      <button
+        v-if="canPredict && !route && shown?.state !== 'running'"
+        class="btn btn-sm"
+        title="Say where to be; the burns are worked out"
+        @click="startRoute"
+      >
+        {{ shown?.route ? 'Change this route' : 'Plan a route' }}
+      </button>
+      <button v-if="canPredict && shown?.summary && !draft" class="btn btn-sm" @click="openDraft">
+        {{ shown.plan.length ? 'Change its burns' : 'Plan a maneuver' }}
       </button>
       <button
         v-if="canPredict && canFly"
@@ -282,7 +343,7 @@ function confirmDelete(): void {
         <Rocket />Fly on the live run
       </button>
       <button
-        v-if="canDelete && shown.state !== 'running'"
+        v-if="shown && canDelete && shown.state !== 'running'"
         class="btn btn-ghost btn-sm"
         :title="`Delete ${shown.id}`"
         @click="confirming = true"
@@ -290,6 +351,8 @@ function confirmDelete(): void {
         <Trash2 />Delete {{ shown.id }}
       </button>
     </div>
+
+    <RouteEditor v-if="route" :plans="plans" :craft="craft" />
 
     <section v-if="draft" class="plan">
       <div class="panel-title">Plan from {{ draftFrom }}'s snapshot</div>
@@ -333,6 +396,15 @@ function confirmDelete(): void {
         At each burn's time the ground arms propulsion and sends <span class="mono">FCS_BURN</span> to the vehicle:
         the plan's Δv along the body axis it points at that moment, at the force its thrusters give along it. The
         flight software flies the burn; contact, limits and attitude decide what it delivers.
+      </p>
+      <p v-if="shown?.flight == null && shown?.summary?.route?.stages.some((s) => s > 0)">
+        Burns after a go/no-go are sent only once you call a go at that hold.
+      </p>
+      <p v-if="shown?.summary?.route && !shown.summary.route.met" class="error-text">
+        This route does not meet every goal in its copy.
+      </p>
+      <p v-if="shown?.summary?.safety?.violations.length" class="error-text">
+        This plan breaks the approach rules in its copy.
       </p>
       <p v-if="flying" class="error-text">{{ flying.id }} is flying; withdraw it first.</p>
       <template #footer>

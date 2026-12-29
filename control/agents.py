@@ -328,6 +328,33 @@ class World:
             self.client, "DELETE", f"{self.base}/predictions/{ident}/fly", timeout=45
         )
 
+    async def board(self, ident: str, goal: int) -> dict[str, Any]:
+        """The go/no-go board at a flying route's hold."""
+        return await _call(
+            self.client, "GET", f"{self.base}/predictions/{ident}/gates/{goal}", timeout=30
+        )
+
+    async def decide(self, ident: str, goal: int, call: str) -> dict[str, Any]:
+        """Send a route's burns up to its next hold on a go, or drop them on a no-go."""
+        return await _call(
+            self.client,
+            "POST",
+            f"{self.base}/predictions/{ident}/gates/{goal}",
+            json={"call": call},
+            timeout=75,
+        )
+
+    async def safety(self) -> dict[str, Any] | None:
+        """How the live run stands by its approach rules."""
+        reply = await _call(self.client, "GET", f"{self.base}/safety", timeout=30)
+        return reply.get("safety") if isinstance(reply, dict) else None
+
+    async def abort(self, vehicle: str) -> dict[str, Any]:
+        """Drop every plan's burns and fly ``vehicle``'s retreat."""
+        return await _call(
+            self.client, "POST", f"{self.base}/abort", json={"vehicle": vehicle}, timeout=45
+        )
+
     async def deviation(self, ident: str) -> dict[str, Any] | None:
         """How far the live run is from one finished prediction now."""
         reply = await _call(

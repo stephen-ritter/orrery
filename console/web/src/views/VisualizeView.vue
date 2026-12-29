@@ -24,6 +24,7 @@ import type { FrameIndex } from '@/api/types'
 import { session } from '@/auth/session'
 import DebriefPanel from '@/components/debrief/DebriefPanel.vue'
 import PlansPanel from '@/components/plans/PlansPanel.vue'
+import { useApproach } from '@/composables/useApproach'
 import { usePredictions } from '@/composables/usePredictions'
 import AxesLegend from '@/components/globe/AxesLegend.vue'
 import CameraPanel, { type CameraFeed } from '@/components/globe/CameraPanel.vue'
@@ -321,6 +322,14 @@ function recenter(): void {
 
 /** Instructors predict and plan a run in flight; anyone who sees the run sees them. */
 const canPredict = computed(() => activeRun.value?.status === 'flying' && session.can('instructor'))
+
+/** The live run against its approach rules, and the flying route's holds. */
+const approach = useApproach(
+  () => props.id,
+  () => activeRun.value?.status === 'flying',
+  () => plans.flying.value,
+  plans.refresh,
+)
 
 /** Draw the overlay prediction dashed on the globe, in the frame shown. */
 let predictionAsk = 0
@@ -859,10 +868,12 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
         class="btn btn-ghost btn-sm"
         :class="{ active: plansOpen }"
         :aria-pressed="plansOpen"
-        title="Predict the run ahead and try maneuvers in a copy"
+        title="Predict the run ahead, plan routes and maneuvers, and watch the approach"
         @click="plansOpen = !plansOpen"
       >
         <Route />Plans
+        <span v-if="approach.alert.value === 'danger'" class="flag danger">rules</span>
+        <span v-else-if="approach.alert.value === 'hold'" class="flag">go/no-go</span>
       </button>
       <button
         class="btn btn-ghost btn-sm"
@@ -1047,6 +1058,8 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
       v-if="plansOpen && props.id && track"
       class="glass plans-panel"
       :plans="plans"
+      :approach="approach"
+      :run-id="props.id"
       :craft="track.header.spacecraft"
       :can-predict="canPredict"
       :can-delete="session.can('instructor')"
@@ -1513,6 +1526,17 @@ h1 {
 }
 .legend-panel.wide {
   right: var(--space-3);
+}
+.flag {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.flag.danger {
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .plans-panel {
   top: 68px;

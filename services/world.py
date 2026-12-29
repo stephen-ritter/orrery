@@ -41,7 +41,10 @@ from services.agent import (
 )
 from services.mjcf import MjcfStore
 from services.pack_files import PACK_REF, PackFileError, WheelStore
+from sim.approach import newest
+from sim.approach import now as approach_now
 from sim.fsw_tables import scenario_defaults
+from sim.gates import board
 from sim.ground_model import section
 from sim.maneuvers import PlanError, parse
 from sim.pack_devices import ENV as DEVICES_ENV
@@ -57,6 +60,7 @@ from sim.predict import (
     Snapshot,
     deviation,
 )
+from sim.route import parse_route
 from sim.run_control import EVENTS_FILE, send_command
 from sim.samples import SAMPLES_FILE, last_sample, link_delays
 from sim.scenario_events import load_document
@@ -464,6 +468,11 @@ class World:
             raise HttpError(HTTPStatus.BAD_REQUEST, "sample_s is a positive number of seconds")
         source = body.get("from")
         maneuvers = body.get("maneuvers") or []
+        route = body.get("route")
+        if route is not None and maneuvers:
+            raise HttpError(
+                HTTPStatus.BAD_REQUEST, "a plan is maneuvers or a route they are worked out from"
+            )
         start = body.get("start")
         if start is not None and (source is not None or start not in STARTS):
             raise HttpError(
@@ -497,6 +506,8 @@ class World:
             names = [v["name"] for v in snapshot["vehicles"]]
             try:
                 plan = [m.to_dict() for m in parse(maneuvers, names, snapshot["t"], horizon)]
+                if route is not None:
+                    route = parse_route(route, names, snapshot["t"], horizon).model_dump()
             except PlanError as exc:
                 if source is None:
                     shutil.rmtree(out, ignore_errors=True)
@@ -504,9 +515,10 @@ class World:
             out.mkdir(parents=True, exist_ok=True)
             if source is not None:
                 (out / STATE_FILE).write_text(json.dumps(snapshot) + "\n", encoding="utf-8")
-            planned = source is not None or bool(plan)
+            planned = source is not None or bool(plan) or route is not None
             (out / PLAN_FILE).write_text(
-                json.dumps({"maneuvers": plan, "base": base, "start": start}) + "\n",
+                json.dumps({"maneuvers": plan, "route": route, "base": base, "start": start})
+                + "\n",
                 encoding="utf-8",
             )
             proc = Process(
@@ -561,8 +573,8 @@ class World:
             state = "failed"
         snapshot = json.loads((out / STATE_FILE).read_text(encoding="utf-8"))
         plan = _plan(out)
-        flight = out / FLIGHT_FILE
-        flown = json.loads(flight.read_text(encoding="utf-8")) if flight.is_file() else None
+        solved = json.loads(summary.read_text(encoding="utf-8")) if state == "done" else None
+        flown = _flight(run, out)
         if flown is not None:
             flown["fired"] = _fired(run, ident, float(snapshot["t"]) - float(snapshot["elapsed_s"]))
         return {
@@ -571,11 +583,12 @@ class World:
             "from": {"tick": snapshot["tick"], "t": snapshot["t"]},
             "base": plan.get("base"),
             "start": plan.get("start", "truth"),
-            "plan": plan.get("maneuvers") or [],
+            "plan": plan.get("maneuvers") or (solved or {}).get("plan") or [],
+            "route": plan.get("route"),
             "flight": flown,
             "spread": _spread(run, ident),
             "snapshot": snapshot,
-            "summary": json.loads(summary.read_text(encoding="utf-8")) if state == "done" else None,
+            "summary": solved,
             "error": _last_lines(out / "predict.log") if state == "failed" else None,
         }
 
@@ -594,7 +607,11 @@ class World:
             plans = (p.name for p in run.predictions.glob("*") if _plan(p).get("base") == ident)
             doomed = [ident, *sorted(plans)]
             for name in doomed:
-                if _flying(run.predictions / name) and run.world is not None and run.world.running:
+                if (
+                    _flying(run, run.predictions / name)
+                    and run.world is not None
+                    and run.world.running
+                ):
                     self.control(run_id, {"kind": "withdraw", "plan": name})
                 for proc in (run.forecasts.pop(name, None), run.spreads.pop(name, None)):
                     if proc is not None and proc.running:
@@ -682,34 +699,26 @@ class World:
                 raise HttpError(HTTPStatus.BAD_REQUEST, f"{ident} is not a finished plan")
             if entry["flight"] is not None:
                 raise HttpError(HTTPStatus.CONFLICT, f"{ident} has been flown")
-            other = next((p.name for p in run.predictions.glob("*") if _flying(p)), None)
+            other = next((p.name for p in run.predictions.glob("*") if _flying(run, p)), None)
             if other is not None:
                 raise HttpError(HTTPStatus.CONFLICT, f"{other} is flying; withdraw it first")
-            snapshot = entry["snapshot"]
-            offset = float(snapshot["t"]) - float(snapshot["elapsed_s"])
-            burns = []
-            for n, flown in enumerate(entry["summary"]["maneuvers"], start=1):
-                limits = scenario_defaults(run.scenario, flown["spacecraft"])["FCS.Limits"]
-                force, longest = limits["BurnMaxForceN"], limits["BurnMaxDurationS"]
-                assert isinstance(force, (int, float)) and isinstance(longest, (int, float))
-                burns.append(
-                    {
-                        "at": float(flown["t"]) - offset,
-                        "vehicle": flown["spacecraft"],
-                        "dv_N": flown["dv_N"],
-                        "mass_kg": flown["mass_kg"],
-                        "thrust_scale": flown["thrust_scale"],
-                        "max_force_n": float(force),
-                        "max_duration_s": float(longest),
-                        "maneuver": n,
-                    }
-                )
+            offset = _offset(entry)
+            route = entry["summary"].get("route")
+            burns = _orders(run, entry, 0)
             reply = self.control(run_id, {"kind": "schedule", "plan": ident, "burns": burns})
             flight = {
                 "state": "flying",
                 "tick": reply.get("tick"),
                 "t": float(reply.get("sim_time_s", 0.0)) + offset,
-                "burns": [{"t": b["at"] + offset, "vehicle": b["vehicle"]} for b in burns],
+                "burns": [
+                    {"t": float(b["t"]), "vehicle": b["spacecraft"]}
+                    for b in entry["summary"]["maneuvers"]
+                ],
+                "gates": [
+                    {"goal": n, "t": g["arrive_t"], "by": g["depart_t"], "state": "waiting"}
+                    for n, g in enumerate(route["goals"] if route else [], start=1)
+                    if g["gate"]
+                ],
             }
             (out / FLIGHT_FILE).write_text(json.dumps(flight) + "\n", encoding="utf-8")
         log.info("world: flying plan %s of %s", ident, run.stem)
@@ -719,7 +728,7 @@ class World:
         """Drop a flying plan's burns that have not fired."""
         run = self.get(run_id)
         out = run.predictions / ident
-        if not PREDICTION_ID.match(ident) or not _flying(out):
+        if not PREDICTION_ID.match(ident) or not _flying(run, out):
             raise HttpError(HTTPStatus.NOT_FOUND, f"{ident} is not flying")
         with self.lock:
             reply = self.control(run_id, {"kind": "withdraw", "plan": ident})
@@ -727,6 +736,121 @@ class World:
             flight.update(state="withdrawn", withdrawn=reply.get("withdrawn", 0))
             (out / FLIGHT_FILE).write_text(json.dumps(flight) + "\n", encoding="utf-8")
         return self._forecast(run, ident)
+
+    def board(self, run_id: str, ident: str, goal: int) -> dict[str, Any]:
+        """The go/no-go board at a flying route's hold (``sim/gates.py``), and the hold's state."""
+        run, entry, gate = self._gate(run_id, ident, goal)
+        standing = newest(run.track)
+        t = None if standing is None else float(standing[1][0])
+        return {"t": t, "gate": gate, "board": self._board(run, entry, goal)}
+
+    def decide(self, run_id: str, ident: str, goal: int, call: str) -> dict[str, Any]:
+        """Send a route's burns up to its next hold on a go, or drop them on a no-go.
+
+        Both are logged on the run with the board as it stood.
+        """
+        if call not in ("go", "no-go"):
+            raise HttpError(HTTPStatus.BAD_REQUEST, "call is go or no-go")
+        with self.lock:
+            run, entry, gate = self._gate(run_id, ident, goal)
+            flight = json.loads((run.predictions / ident / FLIGHT_FILE).read_text("utf-8"))
+            if entry["flight"]["state"] != "flying" or gate["state"] != "waiting":
+                raise HttpError(
+                    HTTPStatus.CONFLICT,
+                    f"the hold at goal {goal} of {ident} takes no call: it is {gate['state']}"
+                    + (
+                        "; its departure has passed, so plan again from here"
+                        if gate["state"] == "missed"
+                        else ""
+                    ),
+                )
+            standing = newest(run.track)
+            if call == "go" and (standing is None or standing[1][0] < gate["t"]):
+                raise HttpError(
+                    HTTPStatus.CONFLICT, f"the hold at goal {goal} starts at t={gate['t']:.0f} s"
+                )
+            lines = self._board(run, entry, goal)
+            stage = [g["goal"] for g in flight["gates"]].index(goal) + 1
+            if call == "go":
+                burns = _orders(run, entry, stage)
+                self.control(run_id, {"kind": "schedule", "plan": ident, "burns": burns})
+            self.control(
+                run_id,
+                {
+                    "kind": "decision",
+                    "vehicle": entry["summary"]["route"]["spacecraft"],
+                    "plan": ident,
+                    "goal": goal,
+                    "call": call,
+                    "board": {line["label"]: [line["ok"], line["value"]] for line in lines},
+                },
+            )
+            flight["gates"][stage - 1].update(state=call, board=lines)
+            if call == "no-go":
+                flight["state"] = "held"
+            (run.predictions / ident / FLIGHT_FILE).write_text(
+                json.dumps(flight) + "\n", encoding="utf-8"
+            )
+        log.info("world: %s at goal %s of %s of %s", call, goal, ident, run.stem)
+        return self._forecast(run, ident)
+
+    def _gate(
+        self, run_id: str, ident: str, goal: int
+    ) -> tuple[Run, dict[str, Any], dict[str, Any]]:
+        """A flown route's listing entry and its hold at ``goal``."""
+        run = self.get(run_id)
+        if not PREDICTION_ID.match(ident) or not (run.predictions / ident / STATE_FILE).is_file():
+            raise HttpError(HTTPStatus.NOT_FOUND, f"no prediction {ident}")
+        entry = self._forecast(run, ident)
+        gates = (entry["flight"] or {}).get("gates") or []
+        gate = next((g for g in gates if g["goal"] == goal), None)
+        if gate is None:
+            raise HttpError(HTTPStatus.NOT_FOUND, f"{ident} flies no hold at goal {goal}")
+        return run, entry, gate
+
+    @staticmethod
+    def _board(run: Run, entry: dict[str, Any], goal: int) -> list[dict[str, Any]]:
+        document = load_document(run.scenario)
+        return board(
+            document,
+            entry["summary"]["route"],
+            goal,
+            entry["summary"]["maneuvers"],
+            entry["flight"]["fired"],
+            run.track,
+            last_sample(run.samples),
+            approach_now(document, run.track),
+        )
+
+    def safety(self, run_id: str) -> dict[str, Any] | None:
+        """How the live run stands by its approach rules; None without rules or a track."""
+        run = self.get(run_id)
+        return approach_now(load_document(run.scenario), run.track)
+
+    def abort(self, run_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Drop every flying plan's burns, stop the vehicle's burn and fly its retreat."""
+        run = self.get(run_id)
+        vehicle = require(body, "vehicle", str)
+        if vehicle not in dict(run.vehicles):
+            raise HttpError(HTTPStatus.BAD_REQUEST, f"no spacecraft {vehicle!r} flies here")
+        force, longest = _burn_limits(run, vehicle)
+        with self.lock:
+            reply = self.control(
+                run_id,
+                {
+                    "kind": "abort",
+                    "vehicle": vehicle,
+                    "max_force_n": force,
+                    "max_duration_s": longest,
+                },
+            )
+            for out in run.predictions.glob("*"):
+                if _flying(run, out):
+                    flight = json.loads((out / FLIGHT_FILE).read_text(encoding="utf-8"))
+                    flight.update(state="aborted")
+                    (out / FLIGHT_FILE).write_text(json.dumps(flight) + "\n", encoding="utf-8")
+        log.warning("world: abort of %s in %s", vehicle, run.stem)
+        return {k: reply.get(k) for k in ("dropped", "stopped", "retreat", "problem", "tick")}
 
     def deviation(self, run_id: str, ident: str) -> dict[str, Any] | None:
         """How far the live run is from a finished prediction at the live run's newest row.
@@ -817,10 +941,65 @@ def _spread(run: Run, ident: str) -> dict[str, Any] | None:
     return {"state": state, **progress, "found": found, "error": error}
 
 
-def _flying(directory: Path) -> bool:
-    """Whether a prediction's burns are scheduled on the run and not withdrawn."""
+def _offset(entry: dict[str, Any]) -> float:
+    """The run time at the world's simulated second zero."""
+    return float(entry["snapshot"]["t"]) - float(entry["snapshot"]["elapsed_s"])
+
+
+def _burn_limits(run: Run, vehicle: str) -> tuple[float, float]:
+    """The largest force [N] and the longest burn [s] the vehicle's flight software accepts."""
+    limits = scenario_defaults(run.scenario, vehicle)["FCS.Limits"]
+    force, longest = limits["BurnMaxForceN"], limits["BurnMaxDurationS"]
+    assert isinstance(force, (int, float)) and isinstance(longest, (int, float))
+    return float(force), float(longest)
+
+
+def _orders(run: Run, entry: dict[str, Any], stage: int) -> list[dict[str, Any]]:
+    """A finished plan's burns for the world's timeline, those after ``stage`` go/no-go holds."""
+    offset = _offset(entry)
+    flown = entry["summary"]["maneuvers"]
+    route = entry["summary"].get("route")
+    stages = route["stages"] if route else [0] * len(flown)
+    burns = []
+    for n, (burn, at) in enumerate(zip(flown, stages, strict=True), start=1):
+        if at != stage:
+            continue
+        force, longest = _burn_limits(run, burn["spacecraft"])
+        burns.append(
+            {
+                "at": float(burn["t"]) - offset,
+                "vehicle": burn["spacecraft"],
+                "dv_N": burn["dv_N"],
+                "mass_kg": burn["mass_kg"],
+                "thrust_scale": burn["thrust_scale"],
+                "max_force_n": force,
+                "max_duration_s": longest,
+                "maneuver": n,
+            }
+        )
+    return burns
+
+
+def _flight(run: Run, directory: Path) -> dict[str, Any] | None:
+    """A flown plan's record, or None; a hold whose departure passed without a go is missed."""
     path = directory / FLIGHT_FILE
-    return path.is_file() and json.loads(path.read_text(encoding="utf-8"))["state"] == "flying"
+    if not path.is_file():
+        return None
+    flight: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    waiting = next((g for g in flight.get("gates") or [] if g["state"] == "waiting"), None)
+    if waiting is None or flight["state"] != "flying":
+        return flight
+    standing = newest(run.track)
+    if standing is not None and standing[1][0] >= waiting["by"]:
+        waiting["state"] = "missed"
+        flight["state"] = "held"
+    return flight
+
+
+def _flying(run: Run, directory: Path) -> bool:
+    """Whether a prediction's burns are on the run: not withdrawn, aborted or held."""
+    flight = _flight(run, directory)
+    return flight is not None and flight["state"] == "flying"
 
 
 def _plan(directory: Path) -> dict[str, Any]:
@@ -993,6 +1172,27 @@ def build_server(world: World) -> Server:
     @server.route("DELETE", f"{base}/predictions/(?P<id>[a-z0-9_-]+)/fly")
     def withdraw(request: Request) -> Reply:
         return Reply(json=world.withdraw(request.params["run"], request.params["id"]))
+
+    gate = f"{base}/predictions/(?P<id>[a-z0-9_-]+)/gates/(?P<goal>[0-9]{{1,2}})"
+
+    @server.route("GET", gate)
+    def show_gate(request: Request) -> Reply:
+        params = request.params
+        return Reply(json=world.board(params["run"], params["id"], int(params["goal"])))
+
+    @server.route("POST", gate)
+    def decide(request: Request) -> Reply:
+        params = request.params
+        call = require(request.json(), "call", str)
+        return Reply(json=world.decide(params["run"], params["id"], int(params["goal"]), call))
+
+    @server.route("GET", f"{base}/safety")
+    def safety(request: Request) -> Reply:
+        return Reply(json={"safety": world.safety(request.params["run"])})
+
+    @server.route("POST", f"{base}/abort")
+    def abort(request: Request) -> Reply:
+        return Reply(json=world.abort(request.params["run"], request.json()))
 
     @server.route("GET", f"{base}/predictions/(?P<id>[a-z0-9_-]+)/deviation")
     def deviation(request: Request) -> Reply:
