@@ -89,19 +89,66 @@ def test_an_integer_field_takes_only_whole_numbers() -> None:
         mc.fill(cset, messaging.DeviceStatusMsgPayload(), [0.5])
 
 
-def test_a_dock_translation_leaves_the_nozzles_to_the_ground(tmp_path: Path) -> None:
-    """The dock approach owns no effector orrery hands over; the wheels follow its control."""
+def test_a_dock_approach_owns_the_nozzles_it_fires(tmp_path: Path) -> None:
+    """On pulses the approach flies the nozzles, and the ground can take and return them."""
     world = fz.ForgeFleet(_unrendered(tmp_path), lockstep=False)
     try:
         station, chaser = world.bodies
-        assert chaser.authority == {"wheels": fz.AUTHORITY_ONBOARD}, chaser.authority
-        assert station.authority == {}, station.authority
+        onboard = fz.AUTHORITY_ONBOARD
+        assert chaser.authority == {"wheels": onboard, "nozzles": onboard}, chaser.authority
+        assert station.authority == {"wheels": onboard}, station.authority
+        world.run_to(100.0)
+        for owner in (fz.AUTHORITY_GROUND, onboard):
+            result = world.request_authority("chaser", "nozzles", owner)
+            assert result == "granted", f"nozzles to {owner}: {result}"
+    finally:
+        world.close()
+
+
+def test_an_ideal_dock_approach_leaves_the_nozzles_to_the_ground(tmp_path: Path) -> None:
+    """Under ideal authority the approach applies its own force; the ground burns."""
+    path = _unrendered(tmp_path)
+    path.write_text(path.read_text().replace('authority = "pulses"', 'authority = "ideal"'))
+    world = fz.ForgeFleet(path, lockstep=False)
+    try:
+        chaser = world.bodies[1]
+        assert chaser.authority["nozzles"] == fz.AUTHORITY_GROUND, chaser.authority
+    finally:
+        world.close()
+
+
+def test_the_approach_coasts_on_a_curve_and_burns_its_tank(tmp_path: Path) -> None:
+    """Between the first burn and the stop the path bows off the straight line, nozzles at rest."""
+    world = fz.ForgeFleet(_unrendered(tmp_path), lockstep=False)
+    station, chaser = world.bodies
+
+    def above_m() -> float:
+        """The chaser's height over the station."""
+        there = np.asarray(station.truth().r_bn_n)
+        here = np.asarray(chaser.truth().r_bn_n)
+        return float((here - there) @ there / np.linalg.norm(there))
+
+    try:
+        world.run_to(5.0)
+        chaser.truth()
+        assert max(chaser._plumes.read_forces()) > 1.0, "the first burn draws no plume"
+        world.run_to(60.0)
+        lit = chaser.fuel_remaining_kg()
+        chaser.truth()
+        assert max(chaser._plumes.read_forces()) == 0.0, "a coasting chaser draws a plume"
+        world.run_to(170.0)
+        assert above_m() < -3.0, f"the transfer runs straight: {above_m():.2f} m"
+        world.run_to(300.0)
+        assert lit - chaser.fuel_remaining_kg() < 0.002, "the coast burned too much"
+        world.run_to(360.0)
+        assert abs(above_m()) < 1.0, f"the standoff is {above_m():.2f} m off the axis"
+        assert lit - chaser.fuel_remaining_kg() > 0.01, "the stop burned no fuel"
     finally:
         world.close()
 
 
 def test_the_chaser_docks_undocks_on_command_and_docks_again(tmp_path: Path) -> None:
-    """Captured by 400 s; free after the ground's 0; captured again after its 1."""
+    """Captured by 700 s; free after the ground's 0; captured again after its 1."""
     world = fz.ForgeFleet(_unrendered(tmp_path), lockstep=False)
     station, chaser = world.bodies
     status, load, peak = (message for _, message in chaser._telemetry)
@@ -119,18 +166,18 @@ def test_the_chaser_docks_undocks_on_command_and_docks_again(tmp_path: Path) -> 
     try:
         assert docked_at(100.0) == 0, "docked before the approach"
         assert force(peak) == 0.0, "an open joint reports a peak load"
-        assert docked_at(400.0) == 1, "not captured by 400 s"
+        assert docked_at(700.0) == 1, "not captured by 700 s"
         assert separation() == pytest.approx(2.0, abs=0.01), "the hulls do not meet"
         captured_n = force(peak)
         assert captured_n > 100.0 * force(load), "the peak does not outlast the capture"
-        chaser.apply_module_command(ModuleCommand(400.0, world.frame, 1, (0.0,)))
-        assert docked_at(420.0) == 0, "the ground's 0 did not undock"
+        chaser.apply_module_command(ModuleCommand(700.0, world.frame, 1, (0.0,)))
+        assert docked_at(720.0) == 0, "the ground's 0 did not undock"
         assert force(load) == 0.0, "the open joint pulls"
         assert force(peak) == captured_n, "the release changed the peak"
-        world.run_to(540.0)
-        assert separation() == pytest.approx(7.0, abs=0.2), "the chaser did not back out to 5 m"
-        assert docked_at(545.0) == 0, "recaptured while disarmed"
-        chaser.apply_module_command(ModuleCommand(545.0, world.frame, 1, (1.0,)))
-        assert docked_at(850.0) == 1, "not captured again after re-arming"
+        world.run_to(840.0)
+        assert separation() == pytest.approx(12.0, abs=0.5), "the chaser did not back out to 10 m"
+        assert docked_at(845.0) == 0, "recaptured while disarmed"
+        chaser.apply_module_command(ModuleCommand(845.0, world.frame, 1, (1.0,)))
+        assert docked_at(1170.0) == 1, "not captured again after re-arming"
     finally:
         world.close()

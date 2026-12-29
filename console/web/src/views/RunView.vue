@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { session } from '@/auth/session'
-import { ArrowLeft, CircleAlert, Download, FileCode2, FolderOpen, LoaderCircle, Orbit, Square, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, CircleAlert, Download, FileCode2, FolderOpen, LoaderCircle, Orbit, Route, Square, Trash2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, saveBlob } from '@/api/client'
@@ -315,6 +315,7 @@ async function showSnapshot(): Promise<void> {
         </div>
         <div class="actions">
           <RouterLink :to="`/runs/${encodeURIComponent(run.id)}/visualize`" class="btn btn-primary"><Orbit />Visualize</RouterLink>
+          <RouterLink :to="`/runs/${encodeURIComponent(run.id)}/plan`" class="btn"><Route />Plan</RouterLink>
           <button class="btn" @click="showSnapshot"><FileCode2 />Flown scenario</button>
           <button
             v-if="!active && session.can('instructor')"

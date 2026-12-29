@@ -2525,7 +2525,7 @@
     },
     "DockTranslation": {
       "additionalProperties": false,
-      "description": "Fly a joint's child to its port and in: ``type = \"dock\"``.\n\nThe vehicle holds ``standoff_m`` out from the parent's port along\n``approach_axis_B``, then from ``approach_at_s`` closes at\n``closing_speed`` until its port reaches the parent's, where the joint's\ncapture closes it. ``hillFrameRelativeControl`` follows the moving point\nin the parent's Hill frame and applies an ideal force. It stops while the\njoint holds; after a release it backs out to the standoff and holds while\ncapture is disarmed, and closes again once re-armed. Pair it with\n``dockAlign`` guidance.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with; the vehicle\n        is its child.\n    standoff_m: Hold distance out from the parent's port.\n    closing_speed: Approach speed from the standoff to the port.\n    approach_at_s: Time the approach leaves the standoff.\n    approach_axis_B: Direction out of the parent's port, parent body\n        frame; along ``parent_point_B`` when unset.\n    k: Position gain.\n    p: Rate gain; damping ratio is ``p / (2 * sqrt(k))``.\n    max_force: Force ceiling.\n    mu: Central-body gravitational parameter; taken from the world when unset.",
+      "description": "Fly a joint's child to its port and in: ``type = \"dock\"``.\n\nThe vehicle holds ``standoff_m`` out from the parent's port along\n``approach_axis_B``, then from ``approach_at_s`` closes at\n``closing_speed`` until its port reaches the parent's, where the joint's\ncapture closes it. ``hillFrameRelativeControl`` follows the moving point\nin the parent's Hill frame and applies an ideal force. It stops while the\njoint holds; after a release it backs out to the standoff and holds while\ncapture is disarmed, and closes again once re-armed. Pair it with\n``dockAlign`` guidance.\n\n``authority = \"pulses\"`` flies the approach on the declared thrusters: every\n``period`` seconds it fires the velocity change that puts the vehicle where\nit should be next, from the Clohessy-Wiltshire equations, and coasts on its\norbit between. It reaches the standoff at ``transfer_speed``, stays within\n``hold_m`` of it, and backs out to try again if it passes the port\nuncaptured.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with; the vehicle\n        is its child.\n    standoff_m: Hold distance out from the parent's port.\n    closing_speed: Approach speed from the standoff to the port.\n    approach_at_s: Time the approach leaves the standoff.\n    approach_axis_B: Direction out of the parent's port, parent body\n        frame; along ``parent_point_B`` when unset.\n    k: Position gain.\n    p: Rate gain; damping ratio is ``p / (2 * sqrt(k))``.\n    max_force: Force ceiling.\n    mu: Central-body gravitational parameter; taken from the world when unset.\n    authority: ``\"ideal\"`` applies the control force directly; ``\"pulses\"``\n        fires the declared thrusters and drains the tank. ``k``, ``p``,\n        ``max_force`` and ``mu`` shape the ideal force only;\n        ``transfer_speed``, ``period`` and ``hold_m`` the pulses only.\n    transfer_speed: Average speed to the standoff and of a retreat to it.\n    period: Seconds between firing decisions.\n    hold_m: Drift from the aim point that calls for a pulse.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -2629,6 +2629,40 @@
           "description": "central-body mu [m^3/s^2]",
           "title": "Mu",
           "x-doc": "Central-body gravitational parameter; taken from the world when unset."
+        },
+        "authority": {
+          "default": "ideal",
+          "enum": [
+            "ideal",
+            "pulses"
+          ],
+          "title": "Authority",
+          "type": "string",
+          "x-doc": "``\"ideal\"`` applies the control force directly; ``\"pulses\"`` fires the declared thrusters and drains the tank. ``k``, ``p``, ``max_force`` and ``mu`` shape the ideal force only; ``transfer_speed``, ``period`` and ``hold_m`` the pulses only."
+        },
+        "transfer_speed": {
+          "default": 0.1,
+          "description": "Speed to the standoff [m/s]",
+          "exclusiveMinimum": 0,
+          "title": "Transfer Speed",
+          "type": "number",
+          "x-doc": "Average speed to the standoff and of a retreat to it."
+        },
+        "period": {
+          "default": 10.0,
+          "description": "Firing decision interval [s]",
+          "exclusiveMinimum": 0,
+          "title": "Period",
+          "type": "number",
+          "x-doc": "Seconds between firing decisions."
+        },
+        "hold_m": {
+          "default": 0.3,
+          "description": "Drift allowed at the standoff [m]",
+          "exclusiveMinimum": 0,
+          "title": "Hold M",
+          "type": "number",
+          "x-doc": "Drift from the aim point that calls for a pulse."
         }
       },
       "required": [

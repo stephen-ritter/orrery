@@ -216,7 +216,7 @@ const who = computed(() => `${sessionState.actor ?? 'signed in'}: ${sessionState
 }
 @media (max-width: 760px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
   .rail {

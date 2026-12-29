@@ -341,6 +341,11 @@ def derive(document: dict[str, Any], snapshot: Snapshot, horizon_s: float) -> di
         attitude = craft.setdefault("attitude", {})
         attitude["initial"] = {"sigma_BN": state.sigma_BN, "omega_BN_B": state.omega_BN_B}
         craft.pop("viz", None)
+        translation = (craft.get("fsw") or {}).get("translation") or {}
+        if "approach_at_s" in translation:
+            # The copy's clock starts at the snapshot.
+            due = float(translation["approach_at_s"]) - snapshot.elapsed_s
+            translation["approach_at_s"] = max(due, 0.0)
         wheels = _wheel_entries(craft)
         if state.wheel_speeds_rads is not None and wheels:
             if len(wheels) != len(state.wheel_speeds_rads):

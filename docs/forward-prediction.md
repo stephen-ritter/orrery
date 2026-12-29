@@ -355,31 +355,45 @@ the run's, one row per second by default, and `prediction.json`:
 
 ## Using it
 
-In the console, the **Plans** button on Visualize opens the predictions and plans panel.
+In the console, **Plan** on a run, or **Open the planner** in Visualize's **Plans** panel, opens
+the run's planner page (`/runs/<run>/plan`). It lists every prediction and plan; the chosen one
+fills the page:
+
+- headlines: goals met, whether they hold with the ground's errors, approach rules, drift if
+  thrust stops, Δv and closest approach;
+- **Path**, one vehicle's motion about another from the side or from above, with the keep-out
+  zone, the corridor, the goals, the burns, and the path the live run has flown over it.
+  Scroll to zoom, drag to move. A scenario with one spacecraft shows its distance from the
+  planet's centre instead;
+- **Arrival times**, the Δv of reaching each waypoint at other times, and **Spread**;
+- range and closing speed, with the allowed speed, above a timeline of burns, corrections,
+  holds, passes and eclipses. Pointing at any of them marks the same moment on all;
+- the goals, burns and rules as tables, beside the live approach.
+
 Whoever conducts the run (the `instructor` role) can, while it flies:
 
-1. choose how far ahead (90 minutes to 24 hours) and where to start (**What the ground
-   knows** or **Truth, for analysis**), and press **Predict**, for a coast;
-2. press **Plan a route**, list where to be, and press **Work out the burns**; from the shown
-   prediction's snapshot, or from the run now with none shown. The panel then shows each goal's
-   miss, the approach rules, the Δv of other arrival times and the approach from the side;
-3. or, with a prediction shown, press **Plan a maneuver**, set each maneuver's vehicle, run
+1. press **Plan a route** and list where to be, which marks each waypoint on the path view, then
+   press **Work out the burns**; the route starts from the run now, or from a finished
+   prediction's snapshot with **Plan a route from here**;
+2. choose how far ahead (90 minutes to 24 hours) and where to start (**What the ground
+   knows** or **Truth, for analysis**), and press **Predict a coast**;
+3. with a prediction shown, press **Plan burns by hand**, set each maneuver's vehicle, run
    time (`T+12:00`), method, frame and Δv, and press **Predict plan**;
 4. with a plan shown, press **Change this route** or **Change its burns** to edit it and
    predict it again;
-5. with a finished plan shown, press **Fly on the live run**; the panel lists each burn
+5. with a finished plan shown, press **Fly on the live run**; the page lists each burn
    as it is sent or refused, the live run's offset from the plan, and **Withdraw burns
    not yet fired**;
 6. at a route's hold, read the board and call **Go** or **No-go**; at a hold or after one,
    **Plan the rest from here** opens the goals still ahead from the run's state now;
 7. press **Abort** in a scenario with approach rules, whatever is flying;
-8. with a prediction from what the ground knows shown, choose how many copies and press
-   **Fly the spread**; it can be cancelled while it runs;
+8. under **Spread**, choose how many copies and press **Fly the spread**, for a prediction from
+   what the ground knows; it can be cancelled while it runs;
 9. delete a prediction; deleting a coast deletes the plans flown from its snapshot.
 
-The shown prediction is drawn dashed on the globe (Earth-fixed and inertial frames) and in
-RIC 3D about the selected spacecraft. A plan lists its maneuvers as flown and sets its
-closest approaches, Δv and fuel beside its coast's. **Step through it** puts the
+Visualize's Plans panel keeps the live approach, the go/no-go calls and the abort beside the
+views, and chooses the prediction they draw: dashed on the globe (Earth-fixed and inertial
+frames) and in RIC 3D about the selected spacecraft. **Step through it** puts the
 prediction in the views in place of the run, so the time slider, the trails and the RIC
 views run through the predicted future, with a plan's coast dashed beside it; the run
 flies on meanwhile. Anyone who can see the run can see its predictions; they are kept

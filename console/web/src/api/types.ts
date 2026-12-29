@@ -299,6 +299,8 @@ export interface PairRules {
     length_m: number
     contact_m: number
     drift_s: number
+    /** The fastest the range may close within each distance. */
+    speed_limit?: { within_m: number; closing_mps: number }[]
   } | null
 }
 

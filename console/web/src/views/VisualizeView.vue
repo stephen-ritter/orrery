@@ -54,7 +54,7 @@ const plans = usePredictions(
   () => track.value?.header.spacecraft ?? [],
   () => selected.value ?? 0,
 )
-/** Whether the Plans panel is open beside the views. */
+/** Whether the Plans panel is open beside the views; `?plan=` opens it on that prediction. */
 const plansOpen = ref(false)
 const source = computed<TrackSource>(() =>
   props.id && plans.viewedId.value
@@ -163,6 +163,10 @@ const VIEWS: { value: View; label: string; title: string }[] = [
 ]
 const route = useRoute()
 const router = useRouter()
+if (typeof route.query.plan === 'string') {
+  plans.choice.value = route.query.plan
+  plansOpen.value = true
+}
 const view = computed<View>(() => {
   const asked = route.query.view
   // `?view=ir` and `?view=ic` name a plane of the RIC 2D view.
@@ -320,7 +324,7 @@ function recenter(): void {
 
 // ---- forward prediction and plans: drawing them -----------------------------------------
 
-/** Instructors predict and plan a run in flight; anyone who sees the run sees them. */
+/** Instructors act on a run in flight; anyone who sees the run sees its plans. */
 const canPredict = computed(() => activeRun.value?.status === 'flying' && session.can('instructor'))
 
 /** The live run against its approach rules, and the flying route's holds. */
@@ -868,7 +872,7 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
         class="btn btn-ghost btn-sm"
         :class="{ active: plansOpen }"
         :aria-pressed="plansOpen"
-        title="Predict the run ahead, plan routes and maneuvers, and watch the approach"
+        title="Watch the approach, draw a plan and open the planner"
         @click="plansOpen = !plansOpen"
       >
         <Route />Plans
@@ -1060,9 +1064,7 @@ const planeTitle = computed(() => PLANES.find((p) => p.value === planeView.value
       :plans="plans"
       :approach="approach"
       :run-id="props.id"
-      :craft="track.header.spacecraft"
-      :can-predict="canPredict"
-      :can-delete="session.can('instructor')"
+      :can-act="canPredict"
       @close="plansOpen = false"
     />
     <CameraPanel

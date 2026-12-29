@@ -116,10 +116,22 @@ def test_a_docked_pair_is_predicted_docked(tmp_path: Path) -> None:
     live = fz.ForgeFleet(scenario, lockstep=False)
     live.run_to(20.0)
     assert capture(live).closed == [], "the ports hold before the chaser arrives"
-    live.run_to(430.0)
+    live.run_to(700.0)
     snapshot = capture(live)
     assert snapshot.closed == ["dock"], snapshot.closed
     summary = predict(scenario, snapshot, 30.0, tmp_path / "p1", start="estimate")
     assert json.loads((tmp_path / "p1" / SUMMARY_FILE).read_text())["ground"] == summary["ground"]
     apart = summary["closest"][0]["range_m"]
     assert apart == pytest.approx(2.0, abs=0.02), f"docked hulls are {apart} m apart"
+
+
+def test_a_docking_under_way_is_predicted_from_where_it_is(tmp_path: Path) -> None:
+    """A copy taken on the final approach goes on to the port, not back to the standoff."""
+    scenario = tmp_path / "docking.toml"
+    text = (SCENARIOS / "docking.toml").read_text()
+    scenario.write_text(text.replace("no_display = true\n", ""))
+    live = fz.ForgeFleet(scenario, lockstep=False)
+    live.run_to(500.0)
+    summary = predict(scenario, capture(live), 200.0, tmp_path / "p1", start="truth")
+    apart = summary["closest"][0]["range_m"]
+    assert apart == pytest.approx(2.0, abs=0.02), f"the copy comes within {apart} m"

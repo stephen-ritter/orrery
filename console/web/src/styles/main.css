@@ -314,6 +314,36 @@ code,
   box-shadow: var(--focus);
 }
 
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.tabs button {
+  height: 26px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tabs button:is([aria-checked='true'], [aria-selected='true']) {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 500;
+}
+.tabs button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
 /* ---- surfaces ------------------------------------------------------------------ */
 
 .card {

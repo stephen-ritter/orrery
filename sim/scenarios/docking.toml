@@ -1,10 +1,11 @@
-# docking: a chaser 20 m behind a station flies to a point 5 m off the station's +x port,
-# turns to the station's attitude, closes at 3 cm/s from t = 120 s and is captured as the
-# ports meet. The ground undocks it, the chaser backs out to 5 m, and the ground re-arms
-# the joint; the chaser closes again and is captured a second time.
+# docking: a chaser 60 m behind a station fires once and coasts on a curved path to a point
+# 10 m off the station's port, stops, turns to the station's attitude, closes at 4 cm/s from
+# t = 380 s and is captured as the ports meet. The ground undocks it, the chaser backs out to
+# 10 m, and the ground re-arms the joint; the chaser closes again and is captured a second time.
 #
 # The chaser's approach and pointing are bskforge's dock translation and dockAlign
-# guidance, with an ideal approach force, not cFS. The ground sees the joint as telemetry
+# guidance, not cFS. The approach fires the sixteen thrusters in short pulses and coasts
+# between them; the wheels hold attitude. The ground sees the joint as telemetry
 # set dock_status (SAT_CHASER MODULE_DOCK_STATUS, 1 while docked) and commands it through
 # set dock_command (MODULE_DOCK_COMMAND: 0 undocks and disarms capture, 1 arms capture).
 # Each vehicle has a camera on its port face, storing a frame every 5 s: the station's
@@ -17,7 +18,7 @@ external_sections = ["events", "objectives", "telemetry", "commands", "ground_mo
 
 [simulation]
 name = "docking: approach, capture, undock and re-dock"
-duration = 900.0
+duration = 1260.0
 
 [simulation.dt]
 dynamics = 0.1
@@ -48,8 +49,8 @@ name = "sun"
 type = "centered_dipole"
 
 # --- vehicle 0: the station, the joint's parent ------------------------------
-# No actuators: it flies free, and the docked chaser rides on it. Its +x port points
-# along-track, across the sunline, so neither camera looks into the Sun.
+# Wheels hold it Earth-pointing, one turn an orbit, so its +x port keeps pointing back along
+# the orbit, at the chaser. No thrusters: the docked chaser rides on it.
 
 [[spacecraft]]
 name = "station"  # COSMOS target SAT_STATION
@@ -68,16 +69,57 @@ izz = 2000.0
 [spacecraft.orbit]
 type = "rv"
 
-# On the Sun's side of Earth for the whole run, so both cameras see a lit scene.
+# On the Sun's side of Earth for the whole run, and with the ports across the sunline halfway
+# through it, so both cameras see a lit scene and neither looks into the Sun.
 [spacecraft.orbit.rv]
-position = [-7.0e6, 0.0, 0.0]
+position = [-5440021.730, 4405242.737, 0.0]
 # m/s: circular at r = 7000 km is sqrt(mu/r) = 7546.05 m/s.
-velocity = [0.0, -7546.05, 0.0]
+velocity = [-4748.88314, -5864.38228, 0.0]
 
-# Body +x along inertial +y: 90 deg about z.
+# Body +x back along the orbit, 51 deg about z, turning at the orbit rate.
 [spacecraft.attitude.initial]
-sigma_BN = [0.0, 0.0, 0.414214]
-omega_BN_B = [0.0, 0.0, 0.0]
+sigma_BN = [0.0, 0.0, 0.226277]
+omega_BN_B = [0.0, 0.0, 0.001078007]  # rad/s
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.5
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[spacecraft.fsw]
+# Body +x back along the orbit: the frame that tracks hillPoint is 90 deg on about the orbit normal.
+reference_offset_B = [0.0, 0.0, 0.414214]
+
+[spacecraft.fsw.estimator]
+type = "simpleNav"
+
+[spacecraft.fsw.guidance]
+type = "hillPoint"
+
+[spacecraft.fsw.control]
+type = "mrpFeedback"
+k = 30.0
+p = 600.0
+
+[spacecraft.fsw.allocation]
+type = "rwMotorTorque"
 
 # --- vehicle 1: the chaser, the joint's child ---------------------------------
 
@@ -98,13 +140,13 @@ izz = 80.0
 [spacecraft.orbit]
 type = "rv"
 
-# 20 m behind the station along-track and 3 m above it.
+# 60 m behind the station on the same orbit.
 [spacecraft.orbit.rv]
-position = [-7.000003e6, 20.0, 0.0]
-velocity = [0.0, -7546.05, 0.0]
+position = [-5439983.971, 4405289.366, 0.0]
+velocity = [-4748.93340, -5864.34158, 0.0]
 
 [spacecraft.attitude.initial]
-sigma_BN = [0.05, -0.03, 0.46]
+sigma_BN = [0.05, -0.03, 0.27]
 omega_BN_B = [0.0, 0.0, 0.0]
 
 [[spacecraft.effectors]]
@@ -129,6 +171,158 @@ max_speed = 628.0
 max_torque = 0.5
 jitter_model = "none"
 
+# Sixteen 2 N thrusters in four quads about the hub: a push along any body axis is shared
+# so that it leaves no torque. Station-keeping thrusters of a 200 kg vehicle.
+[[spacecraft.effectors]]
+type = "thrusters"
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, 1.0]
+position_B = [0.0, 0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, -1.0]
+position_B = [0.0, 0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, -0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, -0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, 1.0]
+position_B = [0.0, -0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, -1.0]
+position_B = [0.0, -0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 1.0, 0.0]
+position_B = [0.0, 0.0, 0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, -1.0, 0.0]
+position_B = [0.0, 0.0, 0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, -0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, -0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 1.0, 0.0]
+position_B = [0.0, 0.0, -0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, -1.0, 0.0]
+position_B = [0.0, 0.0, -0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[spacecraft.effectors.fuel_tank]
+fuel_mass = 5.0  # kg; the run uses about 0.1 kg
+
 [spacecraft.fsw.estimator]
 type = "simpleNav"
 
@@ -148,9 +342,11 @@ type = "rwMotorTorque"
 [spacecraft.fsw.translation]
 type = "dock"
 constraint = "dock"
-standoff_m = 5.0
-approach_at_s = 120.0
-closing_speed = 0.03
+authority = "pulses"
+transfer_speed = 0.15
+standoff_m = 10.0
+approach_at_s = 380.0
+closing_speed = 0.04
 
 # The dock approach follows the chaser in the station's Hill frame.
 [[formations]]
@@ -167,6 +363,9 @@ child = "chaser"
 parent_point_B = [1.0, 0.0, 0.0]
 child_point_B = [-1.0, 0.0, 0.0]
 docked = false
+# Latches that pull the ports together over about two seconds, near critical damping for this pair.
+alpha = 20.0
+beta = 270.0
 
 [constraints.capture]
 distance_m = 0.05
@@ -273,7 +472,7 @@ fields = ["deviceStatus"]
 # SetId is the set's place in [[commands.chaser]]: 0 undocks and disarms capture.
 [[events]]
 id = "undock"
-at = 450.0
+at = 750.0
 
 [events.action]
 kind = "uplink"
@@ -288,7 +487,7 @@ Values = [0.0]
 # 1 arms capture; the chaser closes again from its standoff.
 [[events]]
 id = "rearm"
-at = 560.0
+at = 900.0
 
 [events.action]
 kind = "uplink"
@@ -302,35 +501,35 @@ Values = [1.0]
 
 [[objectives]]
 id = "captured"
-description = "The joint holds the chaser from t = 400 s to the undock"
+description = "The joint holds the chaser from t = 700 s to the undock"
 kind = "limit"
 vehicle = "chaser"
 quantity = "module_value"
 item = "dock_status.deviceStatus"
 at_least = 0.5
-from_s = 400.0
-until_s = 449.0
+from_s = 700.0
+until_s = 749.0
 required = true
 
 [[objectives]]
 id = "undocked"
-description = "The chaser is free from t = 455 s until it is re-armed"
+description = "The chaser is free from t = 755 s until it is re-armed"
 kind = "limit"
 vehicle = "chaser"
 quantity = "module_value"
 item = "dock_status.deviceStatus"
 at_most = 0.5
-from_s = 455.0
-until_s = 560.0
+from_s = 755.0
+until_s = 900.0
 required = true
 
 [[objectives]]
 id = "redocked"
-description = "The joint holds the chaser again from t = 850 s on"
+description = "The joint holds the chaser again from t = 1220 s on"
 kind = "limit"
 vehicle = "chaser"
 quantity = "module_value"
 item = "dock_status.deviceStatus"
 at_least = 0.5
-from_s = 850.0
+from_s = 1220.0
 required = true

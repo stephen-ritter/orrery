@@ -34,7 +34,7 @@ function remove(i: number): void {
 
     <div v-for="(g, i) in route.goals" :key="i" class="goal">
       <div class="row">
-        <span class="mono faint">{{ i + 1 }}</span>
+        <span class="count">{{ i + 1 }}</span>
         <SelectBox v-model="g.kind" :options="GOALS" :aria-label="`Goal ${i + 1} kind`" />
         <SelectBox
           v-if="g.kind === 'waypoint' || g.kind === 'phase'"
@@ -47,7 +47,7 @@ function remove(i: number): void {
         </button>
       </div>
       <template v-if="g.kind === 'waypoint'">
-        <div class="row">
+        <div class="row" title="R is up, I is along the target's motion (− is behind it), C is across">
           <label v-for="(axis, j) in ['R', 'I', 'C']" :key="axis" class="axis">
             <span class="faint">{{ axis }}</span>
             <input v-model.number="g.position[j]" class="field mono" type="number" step="10" :aria-label="`Goal ${i + 1} ${axis}, metres`" />
@@ -102,7 +102,7 @@ function remove(i: number): void {
     </div>
 
     <p v-if="routeProblem" class="hint error-text">{{ routeProblem }}</p>
-    <div class="row">
+    <div class="row actions">
       <button class="btn btn-sm" :disabled="route.goals.length >= MAX_GOALS" @click="addGoal">Add goal</button>
       <button class="btn btn-sm btn-primary" :disabled="busy || !!routeProblem" @click="predictRoute">
         <LoaderCircle v-if="busy" class="spin" />
@@ -124,7 +124,8 @@ function remove(i: number): void {
   gap: 6px;
 }
 .goal {
-  padding-top: 8px;
+  padding-top: 10px;
+  margin-top: 4px;
   border-top: 1px solid var(--border);
 }
 .row,
@@ -135,8 +136,26 @@ function remove(i: number): void {
   align-items: center;
   font-size: 12px;
 }
-.row {
+.row :deep(select) {
+  flex: 1;
+  width: auto;
+}
+.count {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1.5px dashed var(--accent-strong);
+  border-radius: 50%;
+}
+.actions {
   flex-wrap: wrap;
+}
+.line > span:first-child {
+  white-space: nowrap;
 }
 .axis {
   flex: 1;
@@ -146,19 +165,20 @@ function remove(i: number): void {
   min-width: 0;
   width: 100%;
   flex: 1;
-  padding: 3px 6px;
-  font-size: 12px;
+  height: 32px;
+  padding: 3px 8px;
+  font-size: 13px;
   background: transparent;
   color: inherit;
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
 }
 .few {
   flex: 0 0 52px;
 }
 .hint {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
 }
 .error-text {
