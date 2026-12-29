@@ -121,6 +121,13 @@ def test_the_approach_coasts_on_a_curve_and_burns_its_tank(tmp_path: Path) -> No
     """Between the first burn and the stop the path bows off the straight line, nozzles at rest."""
     world = fz.ForgeFleet(_unrendered(tmp_path), lockstep=False)
     station, chaser = world.bodies
+    plumes = chaser._plumes
+    assert plumes is not None, "the nozzles draw no plumes"
+
+    def fuel_kg() -> float:
+        left = chaser.fuel_remaining_kg()
+        assert left is not None, "the chaser has no tank"
+        return left
 
     def above_m() -> float:
         """The chaser's height over the station."""
@@ -131,18 +138,18 @@ def test_the_approach_coasts_on_a_curve_and_burns_its_tank(tmp_path: Path) -> No
     try:
         world.run_to(5.0)
         chaser.truth()
-        assert max(chaser._plumes.read_forces()) > 1.0, "the first burn draws no plume"
+        assert max(plumes.read_forces()) > 1.0, "the first burn draws no plume"
         world.run_to(60.0)
-        lit = chaser.fuel_remaining_kg()
+        lit = fuel_kg()
         chaser.truth()
-        assert max(chaser._plumes.read_forces()) == 0.0, "a coasting chaser draws a plume"
+        assert max(plumes.read_forces()) == 0.0, "a coasting chaser draws a plume"
         world.run_to(170.0)
         assert above_m() < -3.0, f"the transfer runs straight: {above_m():.2f} m"
         world.run_to(300.0)
-        assert lit - chaser.fuel_remaining_kg() < 0.002, "the coast burned too much"
+        assert lit - fuel_kg() < 0.002, "the coast burned too much"
         world.run_to(360.0)
         assert abs(above_m()) < 1.0, f"the standoff is {above_m():.2f} m off the axis"
-        assert lit - chaser.fuel_remaining_kg() > 0.01, "the stop burned no fuel"
+        assert lit - fuel_kg() > 0.01, "the stop burned no fuel"
     finally:
         world.close()
 
