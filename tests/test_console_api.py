@@ -9,6 +9,7 @@ import io
 import json
 import zipfile
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -103,6 +104,25 @@ def client(tmp_path: Path, control: FakeControl) -> Iterator[TestClient]:
     """The console on a scratch data directory, with the shipped scenarios as examples."""
     with _console(tmp_path, control) as c:
         yield c
+
+
+def test_the_version_is_the_version_files_text(tmp_path: Path, control: FakeControl) -> None:
+    """The version follows the file while the console runs, and is unknown without one."""
+    settings = replace(_settings(tmp_path), repo=tmp_path)
+    upstream = httpx.AsyncClient(
+        transport=httpx.MockTransport(control.handle), base_url="http://control.invalid:8400"
+    )
+    with TestClient(create_app(settings, upstream, NoFirmware())) as client:
+        assert client.get("/api/version").json() == {"version": "unknown"}
+        for text in ("1.2.3", "1.2.3+fork"):
+            (tmp_path / "VERSION").write_text(f"{text}\n", encoding="utf-8")
+            answer = client.get("/api/version")
+            assert answer.json() == {"version": text}, answer.text
+
+
+def test_the_repository_states_a_version(client: TestClient) -> None:
+    """The checked-in VERSION file reaches the API."""
+    assert client.get("/api/version").json()["version"] not in ("", "unknown")
 
 
 def test_the_examples_are_listed_read_only(client: TestClient) -> None:

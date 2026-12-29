@@ -44,6 +44,17 @@ With `ORRERY_OIDC_ISSUER` set, the console signs people in through that issuer a
 shows each user the actions their roles allow ([sign-in and roles](../docs/auth.md)).
 Without it the console is open: keep it on loopback.
 
+## Version
+
+The console shows orrery's version at the foot of its side rail, and
+`GET /api/version` returns it as `{"version": "..."}`. Both come from the
+`VERSION` file at the repository root. A fork or feature branch names its own
+version by changing that file, or by mounting one over `/opt/orrery/VERSION` in
+the `console` container; the mounted file needs no rebuild.
+
+`main` carries the next version with `-dev`. A release tag's commit carries the
+version it is tagged with.
+
 ## Editing
 
 The TOML text is the only state. The block view sends path edits (`set`,

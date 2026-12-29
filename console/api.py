@@ -211,6 +211,15 @@ def create_app(
     def health() -> dict[str, Any]:
         return {"ok": True, "control": settings.control_url}
 
+    @app.get("/api/version", dependencies=[loopback_or(*ANY_ROLE)])
+    def version() -> dict[str, str]:
+        """The VERSION file's text, read on each request so a mounted file takes effect."""
+        try:
+            text = (settings.repo / "VERSION").read_text(encoding="utf-8").strip()
+        except OSError:
+            text = ""
+        return {"version": text or "unknown"}
+
     @app.get("/api/schema", dependencies=[READER])
     def schema() -> dict[str, Any]:
         return scenario_schema()

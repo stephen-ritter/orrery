@@ -264,6 +264,7 @@ CONTROL = {
 
 CONSOLE = {
     ("GET", "/api/health"): ANY,
+    ("GET", "/api/version"): ANY,
     ("GET", "/api/schema"): ("observer", "author"),
     ("GET", "/api/registry"): ("observer", "author"),
     ("GET", "/api/scenarios"): AUT,
