@@ -1,0 +1,273 @@
+# approach: a chaser 3 km behind a station, for planning an approach from the console and
+# flying it. Visualize's Plans panel works out the burns to a list of waypoints, checks them
+# against the rules below, and flies them through cFS, waiting at each hold for a go.
+#
+# No [spacecraft.fsw]: cFS commands both vehicles over the lockstep link. Both start with
+# zero attitude and rate, and the chaser can push along any axis at any attitude.
+
+external_sections = ["keep_out", "approach", "ground_model"]
+
+[simulation]
+name = "approach: plan waypoints, hold, go or abort"
+duration = 14400.0
+
+[simulation.dt]
+dynamics = 0.1
+# FSW tick; must be an integer multiple of dynamics. Burn quotas are spent per tick.
+fsw = 1.0
+
+[world]
+central_body = "earth"
+# The kernels place the Sun and Moon at the epoch, when the Sun is 0.48 deg off inertial +X.
+epoch = "2026-03-20 12:00:00.0 TDB"
+
+[world.spice]
+enabled = true
+
+[[world.gravities]]
+name = "earth"
+central = true
+
+[[world.gravities]]
+name = "moon"
+
+[[world.gravities]]
+name = "sun"
+
+[environment]
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+# --- vehicle 0: the chaser -----------------------------------------------------
+# Six 10 N thrusters at the hub origin push along each body axis without torque.
+
+[[spacecraft]]
+name = "chaser"  # COSMOS target SAT_CHASER
+
+[spacecraft.hub]
+mass = 150.0
+
+[spacecraft.hub.inertia]
+ixx = 375.0
+iyy = 310.0
+izz = 270.0
+
+[spacecraft.orbit]
+type = "rv"
+
+# On the station's orbit, 3 km behind it.
+[spacecraft.orbit.rv]
+position = [6999999.357143, -2999.999908, 0.0]
+velocity = [3.234022716, 7546.052542202, 0.0]
+
+[spacecraft.attitude.initial]
+sigma_BN = [0.0, 0.0, 0.0]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors]]
+type = "thrusters"
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 10.0
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 10.0
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 1.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 10.0
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, -1.0, 0.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 10.0
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, 1.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 10.0
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, -1.0]
+position_B = [0.0, 0.0, 0.0]
+max_thrust = 10.0
+
+[spacecraft.effectors.fuel_tank]
+fuel_mass = 4.0  # kg
+
+# --- sensing ----------------------------------------------------------------
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css1"
+boresight_B = [1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "coarseSunSensor"
+name = "css2"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 60.0
+noise_sigma = 0.005
+
+[[spacecraft.sensors]]
+type = "magnetometer"
+name = "mag"
+noise_sigma = 1.0e-8
+
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# --- vehicle 1: the station -----------------------------------------------------
+# It never maneuvers: a circular orbit at 7000 km, with no thrusters.
+
+[[spacecraft]]
+name = "station"  # COSMOS target SAT_STATION
+
+[spacecraft.hub]
+mass = 150.0
+
+[spacecraft.hub.inertia]
+ixx = 375.0
+iyy = 310.0
+izz = 270.0
+
+[spacecraft.orbit]
+type = "rv"
+
+[spacecraft.orbit.rv]
+position = [7000000.0, 0.0, 0.0]
+velocity = [0.0, 7546.053235207, 0.0]
+
+[spacecraft.attitude.initial]
+sigma_BN = [0.0, 0.0, 0.0]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.2
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.sensors]]
+type = "imuSensor"
+name = "imu"
+gyro_bias = [2.0e-5, -1.5e-5, 1.0e-5]
+gyro_walk = [1.0e-8, 1.0e-8, 1.0e-8]
+
+[[spacecraft.sensors]]
+type = "starTracker"
+name = "st"
+sigma_SB = [0.0, 0.0, 0.0]
+white_noise = 1.0e-4
+
+[[spacecraft.sensors]]
+type = "gpsReceiver"
+name = "gnss"
+# Its own noise, so the pair's relative navigation carries an error.
+rng_seed = 2
+
+[spacecraft.logging.state]
+sample_time = 1.0
+
+# --- what the ground knows ------------------------------------------------------
+# The station's orbit and the chaser's place relative to it, 1-sigma errors per axis.
+
+[ground_model]
+seed = 7
+mass = 0.01
+thrust = 0.01
+
+[ground_model.state.station]
+position_m = 10.0
+velocity_mps = 0.01
+
+[ground_model.state.chaser]
+relative_to = "station"
+position_m = 0.5
+velocity_mps = 0.001
+
+# --- the rules of the approach ----------------------------------------------------
+# The chaser enters the zone only from behind, through the corridor, slowing as it nears.
+
+[[keep_out]]
+around = "station"
+radius_m = 200.0
+
+[[approach]]
+spacecraft = "chaser"
+around = "station"
+axis = [0.0, -1.0, 0.0]  # behind the station, along its orbit
+half_angle_deg = 15.0
+radius_m = 5.0
+length_m = 500.0
+contact_m = 20.0
+
+[[approach.speed_limit]]
+within_m = 1000.0
+closing_mps = 1.0
+
+[[approach.speed_limit]]
+within_m = 200.0
+closing_mps = 0.2

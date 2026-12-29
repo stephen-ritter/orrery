@@ -70,6 +70,7 @@ from sim.maneuvers import MAX_MANEUVERS
 from sim.pack_devices import TRACE_FILE as DEVICE_TRACE_FILE
 from sim.playback import recorded, summary
 from sim.predict import MAX_HORIZON_S
+from sim.route import Route
 from sim.spread import MAX_COPIES, MIN_COPIES
 
 _FLIGHT = FLIGHT_NAME
@@ -174,7 +175,7 @@ class PredictBody(BaseModel):
     """Look ahead ``horizon_s`` seconds, one track row per ``sample_s``.
 
     From the run's next tick, or from an earlier prediction's snapshot (``from``); with
-    ``maneuvers`` the copy flies that plan.
+    ``maneuvers`` the copy flies that plan, with ``route`` one worked out to reach its goals.
     """
 
     model_config = ConfigDict(populate_by_name=True)
@@ -183,7 +184,20 @@ class PredictBody(BaseModel):
     sample_s: float = Field(1.0, gt=0, le=600)
     from_: str | None = Field(None, alias="from", pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
     maneuvers: list[ManeuverBody] = Field(default_factory=list, max_length=MAX_MANEUVERS)
+    route: Route | None = None
     start: Literal["truth", "estimate"] | None = None
+
+
+class CallBody(BaseModel):
+    """The call at a route's hold: ``go`` sends the burns after it, ``no-go`` drops them."""
+
+    call: Literal["go", "no-go"]
+
+
+class AbortBody(BaseModel):
+    """The spacecraft that retreats; every plan's burns are dropped."""
+
+    vehicle: str
 
 
 class SpreadBody(BaseModel):
@@ -665,7 +679,28 @@ def create_app(
             source=body.from_,
             maneuvers=[m.model_dump() for m in body.maneuvers],
             start=body.start,
+            route=body.route.model_dump() if body.route else None,
         )
+
+    @app.get("/api/runs/{run_id}/predictions/{prediction_id}/gates/{goal}", dependencies=[OBSERVER])
+    async def gate_board(run_id: str, prediction_id: str, goal: int) -> dict[str, Any]:
+        return await runs.board(run_id, prediction_id, goal)
+
+    @app.post(
+        "/api/runs/{run_id}/predictions/{prediction_id}/gates/{goal}", dependencies=[INSTRUCTOR]
+    )
+    async def decide_gate(
+        run_id: str, prediction_id: str, goal: int, body: CallBody
+    ) -> dict[str, Any]:
+        return await runs.decide(run_id, prediction_id, goal, body.call)
+
+    @app.get("/api/runs/{run_id}/safety", dependencies=[OBSERVER])
+    async def run_safety(run_id: str) -> dict[str, Any]:
+        return {"safety": await runs.safety(run_id)}
+
+    @app.post("/api/runs/{run_id}/abort", dependencies=[INSTRUCTOR])
+    async def abort_run(run_id: str, body: AbortBody) -> dict[str, Any]:
+        return await runs.abort(run_id, body.vehicle)
 
     @app.post("/api/runs/{run_id}/predictions/{prediction_id}/spread", dependencies=[INSTRUCTOR])
     async def spread_prediction(

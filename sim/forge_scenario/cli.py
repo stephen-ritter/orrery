@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -267,6 +268,26 @@ def _attach_track(world: Any, args: argparse.Namespace) -> None:  # noqa: ANN401
         print(f"track = {args.track} at every dynamics step", flush=True)
 
 
+def _retreats(world: Any, scenario: Path) -> Callable[[str], dict[str, Any]] | None:  # noqa: ANN401
+    """Return what an abort asks for its burn, or None for a scenario without approach rules."""
+    from sim.approach import pairs, retreat
+    from sim.predict import capture
+    from sim.scenario_events import load_document
+
+    document = load_document(scenario)
+    if not pairs(document):
+        return None
+
+    def find(vehicle: str) -> dict[str, Any]:
+        states = {
+            v.name: np.array([*v.r_N, *v.v_N, *v.sigma_BN], dtype=float)
+            for v in capture(world).vehicles
+        }
+        return retreat(document, states, vehicle)
+
+    return find
+
+
 def _attach_control(
     world: Any,  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
     args: argparse.Namespace,
@@ -292,6 +313,7 @@ def _attach_control(
         from sim.predict import register
 
         register(control, world, args.predictions)
+    instructor.retreats = _retreats(world, Path(args.scenario))
     if args.devices is not None and world.devices:
         world.record_device_trace(args.devices)
     if args.samples is not None:

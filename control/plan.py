@@ -21,6 +21,8 @@ from codegen.emit_startup import AppRow, StartupTableError, load_apps, startup_t
 from codegen.emit_store import StoreConfigError, store_rows
 from codegen.emit_store import render as render_store
 from codegen.emit_tables import vehicle_header
+from sim.approach import ApproachError
+from sim.approach import section as approach
 from sim.crosslinks import CrosslinkError, Link, links, processor_id
 from sim.faults import catalogue
 from sim.fleet import Ports, scenario_vehicles
@@ -147,7 +149,8 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
     try:
         ground_model(load_document(path))
         keep_out(load_document(path))
-    except (GroundModelError, KeepOutError) as exc:
+        approach(load_document(path))
+    except (GroundModelError, KeepOutError, ApproachError) as exc:
         raise PlanError(f"{path.name}: {exc}") from exc
     _check_events(doc, path)
     mujoco = mujoco_models(doc, path)

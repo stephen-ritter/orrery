@@ -103,7 +103,8 @@ the ones it uses in `external_sections` so bskforge skips them:
 | `[memory.<vehicle>]` | MM, MD and CS, and the tables CS checksums | [memory management](architecture.md#memory-management) |
 | `[[telemetry.<vehicle>]]` | a module's outputs as COSMOS telemetry | [below](#telemetry-from-a-module-added-by-class) |
 | `[ground_model]` | the errors of what the ground knows, for predictions and plans | [forward prediction](forward-prediction.md#what-the-ground-knows) |
-| `[[keep_out]]` | a sphere around a spacecraft that the others stay out of, for a spread to count | [the spread](forward-prediction.md#the-spread) |
+| `[[keep_out]]` | a sphere around a spacecraft that the others stay out of | [approach rules](forward-prediction.md#approach-rules) |
+| `[[approach]]` | the corridor, speed limits and contact range of one spacecraft closing on another | [approach rules](forward-prediction.md#approach-rules) |
 | `[crosslink.<name>]` | SBN on both ends of a `[[comm_links]]` crosslink, and the telemetry it relays | [crosslinks](architecture.md#crosslinks) |
 
 ### Lessons: events and objectives

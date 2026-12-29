@@ -5,14 +5,15 @@ A snapshot (``state.json``) is every vehicle's truth at a tick boundary, taken b
 A copy starts from the truth or, with ``start = "estimate"``, from what the ground knows:
 those readings and the scenario's ``[ground_model]`` (``sim/ground_model.py``). The copy is
 the run's scenario with its epoch moved to the snapshot and each vehicle starting from it.
-Only a plan (``plan.json``, ``sim/maneuvers.py``) commands the copy; without one it coasts:
+Only a plan (``plan.json``) commands the copy: maneuvers (``sim/maneuvers.py``), or a route of
+goals its maneuvers are worked out from (``sim/route.py``); without one it coasts:
 wheels keep their speed, thrusters stay off and the
 scenario's ``[[events]]`` do not fire. Cameras, the renderer interface and the
 flight-software link are not built.
 
 The copy writes a track (``sim/track.py``) whose time column continues the run's, and
-``prediction.json``: the maneuvers as flown, station passes, eclipses and each pair's
-closest approach.
+``prediction.json``: the maneuvers as flown, station passes, eclipses, each pair's closest
+approach and where the scenario's approach rules are broken (``sim/approach.py``).
 
     uv run python -m sim.predict --scenario S.toml --state DIR/state.json --horizon 5400 --out DIR \
         [--plan DIR/plan.json] [--start estimate]
@@ -25,6 +26,7 @@ import copy
 import json
 import math
 import re
+import shutil
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -35,7 +37,9 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from sim.approach import ApproachError, Rules, assess
 from sim.ground_model import Belief, GroundModel, GroundModelError, belief, section, state_error
+from sim.keep_out import KeepOutError
 from sim.maneuvers import (
     BURN_TOLERANCE,
     MAX_BURN_S,
@@ -49,6 +53,8 @@ from sim.maneuvers import (
     strongest_axis,
     turned_toward,
 )
+from sim.orbits import Gravity, OrbitError
+from sim.route import parse_route, solve
 from sim.track import (
     ACCESS_FILE,
     HEADER_FILE,
@@ -69,6 +75,8 @@ STATE_FILE = "state.json"
 PLAN_FILE = "plan.json"
 SUMMARY_FILE = "prediction.json"
 TRACK_DIR = "track"
+#: Where the copies that correct a route are flown, inside the prediction's directory.
+SOLVE_DIR = "solve"
 #: A prediction id: it names a directory, so it is a plain slug.
 PREDICTION_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 #: Where a copy starts: the simulation's truth, or what the ground knows.
@@ -346,7 +354,7 @@ def _close_joints(doc: dict[str, Any], closed: Sequence[str]) -> None:
             child.get("attitude", {}).pop("initial", None)
 
 
-def _shadowed(r: np.ndarray, sun: np.ndarray, radius_m: float) -> tuple[np.ndarray, np.ndarray]:
+def shadowed(r: np.ndarray, sun: np.ndarray, radius_m: float) -> tuple[np.ndarray, np.ndarray]:
     """Return (in penumbra or umbra, in umbra) per row; ``r`` and ``sun`` from the body center."""
     to_sun = sun - r
     d_sun = np.linalg.norm(to_sun, axis=1)
@@ -458,7 +466,7 @@ def summarize(directory: Path) -> dict[str, Any]:
     }
     eclipses = []
     for name, r in position.items():
-        shadow, umbra = _shadowed(r, sun, float(head["radius_m"]))
+        shadow, umbra = shadowed(r, sun, float(head["radius_m"]))
         eclipses += [
             {"spacecraft": name, "kind": kind, "entry": a, "exit": b}
             for kind, flag in (("penumbra", shadow & ~umbra), ("umbra", umbra))
@@ -592,12 +600,14 @@ def predict(
     plan: Sequence[dict[str, Any]] | None = None,
     base: str | None = None,
     start: str = "truth",
+    route: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Fly the copy of ``scenario`` from ``snapshot`` for ``horizon_s`` into ``out``.
 
     ``plan`` is maneuvers as ``sim/maneuvers.py`` reads them; ``base`` names the coast
-    prediction they are compared with; ``start`` is one of ``STARTS``. The track keeps one
-    row per ``sample_s``, at least one per dynamics step.
+    prediction they are compared with; ``start`` is one of ``STARTS``. ``route`` is goals as
+    ``sim/route.py`` reads them, which the plan is worked out from. The track keeps one row
+    per ``sample_s``, at least one per dynamics step.
     """
     from sim.scenario_events import load_document, split
 
@@ -618,6 +628,11 @@ def predict(
         beliefs = {v.name: belief(model, v.name) for v in snapshot.vehicles}
         ground = {name: {**sources[name], **asdict(b)} for name, b in beliefs.items()}
     started = time.monotonic()
+    flight: dict[str, Any] | None = None
+    if route is not None:
+        plan, flight = _solve_route(
+            route, scenario, document, rest, snapshot, horizon_s, out, beliefs, start == "estimate"
+        )
     maneuvers, flown = fly_copy(
         scenario,
         rest,
@@ -629,6 +644,8 @@ def predict(
         beliefs,
         close_joints=start == "estimate",
     )
+    if flight is not None:
+        flight["met"] = flight["met"] and all(burn["ended"] == "complete" for burn in flown)
     summary = {
         "from": {"tick": snapshot.tick, "t": snapshot.t},
         "until": snapshot.t + horizon_s,
@@ -639,11 +656,64 @@ def predict(
         "ground": ground,
         "plan": [m.to_dict() for m in maneuvers],
         "maneuvers": flown,
+        "route": flight,
+        "safety": assess(document, out / TRACK_DIR),
         "wall_s": round(time.monotonic() - started, 3),
         **summarize(out / TRACK_DIR),
     }
     (out / SUMMARY_FILE).write_text(json.dumps(summary) + "\n", encoding="utf-8")
     return summary
+
+
+def _solve_route(
+    route: Mapping[str, Any],
+    scenario: Path,
+    document: dict[str, Any],
+    rest: dict[str, Any],
+    snapshot: Snapshot,
+    horizon_s: float,
+    out: Path,
+    beliefs: Mapping[str, Belief],
+    close_joints: bool,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Return the maneuvers that fly ``route``, corrected on copies, and the route's record."""
+    names = [v.name for v in snapshot.vehicles]
+    wanted = parse_route(dict(route), names, snapshot.t, horizon_s)
+    dynamics = float((rest.get("simulation") or {}).get("dt", {}).get("dynamics", 1.0))
+    grid = max(1.0, dynamics)
+    scratch = out / SOLVE_DIR
+
+    def fly(
+        maneuvers: list[dict[str, Any]], until: float
+    ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+        shutil.rmtree(scratch, ignore_errors=True)
+        reach = min(horizon_s, until - snapshot.t + grid)
+        fly_copy(
+            scenario,
+            rest,
+            snapshot,
+            reach,
+            scratch,
+            grid,
+            maneuvers,
+            beliefs,
+            close_joints=close_joints,
+        )
+        rows = np.fromfile(scratch / ROWS_FILE, dtype="<f8")
+        rows = rows.reshape(-1, LEADING + PER_SPACECRAFT * len(names))
+        flown_names = json.loads((scratch / HEADER_FILE).read_text(encoding="utf-8"))["spacecraft"]
+        firsts = {name: LEADING + PER_SPACECRAFT * k for k, name in enumerate(flown_names)}
+        return rows[:, 0], {name: rows[:, k : k + 6] for name, k in firsts.items()}
+
+    states = {v.name: np.array([*v.r_N, *v.v_N], dtype=float) for v in snapshot.vehicles}
+    try:
+        rules = Rules(
+            document, wanted.spacecraft, {v.name: np.array(v.sigma_BN) for v in snapshot.vehicles}
+        )
+        gravity = Gravity.of(document)
+        return solve(wanted, gravity, states, snapshot.t, horizon_s, grid, fly, rules)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
 
 
 def fly_copy(
@@ -898,8 +968,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             plan=plan.get("maneuvers") or [],
             base=plan.get("base"),
             start=args.start,
+            route=plan.get("route"),
         )
-    except (PredictError, PlanError) as exc:
+    except (PredictError, PlanError, OrbitError, ApproachError, KeepOutError) as exc:
         print(f"prediction refused: {exc}", file=sys.stderr)
         return 2
     print(

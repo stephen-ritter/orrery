@@ -335,6 +335,22 @@ class Backend(Protocol):
         """How far the live run is from one finished prediction now."""
         ...
 
+    async def board(self, ctx: RunContext, ident: str, goal: int) -> dict[str, Any]:
+        """The go/no-go board at a flying route's hold, and the hold's state."""
+        ...
+
+    async def decide(self, ctx: RunContext, ident: str, goal: int, call: str) -> dict[str, Any]:
+        """Send a route's burns up to its next hold on a go, or drop them; return its entry."""
+        ...
+
+    async def safety(self, ctx: RunContext) -> dict[str, Any] | None:
+        """How the live run stands by its approach rules, or None without any."""
+        ...
+
+    async def abort(self, ctx: RunContext, vehicle: str) -> dict[str, Any]:
+        """Drop every plan's burns and fly ``vehicle``'s retreat; return what was sent."""
+        ...
+
     async def describe(self) -> dict[str, Any]:
         """Report the backend's name, every service's health and every slot's state."""
         ...
@@ -681,6 +697,7 @@ class RunManager:
         source: str | None = None,
         maneuvers: list[dict[str, Any]] | None = None,
         start: str | None = None,
+        route: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Start a prediction of a flying run, from its next tick or ``source``'s snapshot.
 
@@ -694,6 +711,8 @@ class RunManager:
             body["from"] = source
         if maneuvers:
             body["maneuvers"] = maneuvers
+        if route is not None:
+            body["route"] = route
         if start is not None:
             body["start"] = start
         made = await self.backend.predict(ctx, body)
@@ -728,6 +747,22 @@ class RunManager:
     async def deviation(self, run_id: str, ident: str) -> dict[str, Any] | None:
         """How far the flying run is from one finished prediction now."""
         return await self.backend.deviation(self._flying(run_id), ident)
+
+    async def board(self, run_id: str, ident: str, goal: int) -> dict[str, Any]:
+        """The go/no-go board at a flying route's hold (``sim/gates.py``)."""
+        return await self.backend.board(self._flying(run_id), ident, goal)
+
+    async def decide(self, run_id: str, ident: str, goal: int, call: str) -> dict[str, Any]:
+        """Send a route's burns up to its next hold on a go, or drop them on a no-go."""
+        return await self.backend.decide(self._flying(run_id), ident, goal, call)
+
+    async def safety(self, run_id: str) -> dict[str, Any] | None:
+        """How the flying run stands by its approach rules (``sim/approach.py``)."""
+        return await self.backend.safety(self._flying(run_id))
+
+    async def abort(self, run_id: str, vehicle: str) -> dict[str, Any]:
+        """Drop every plan's burns, stop ``vehicle``'s burn and fly its retreat."""
+        return await self.backend.abort(self._flying(run_id), vehicle)
 
     async def delete_prediction(self, run_id: str, ident: str) -> list[str]:
         """Delete a prediction of the run and every plan based on it; return their ids."""

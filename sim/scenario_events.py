@@ -41,6 +41,7 @@ ORRERY_SECTIONS = (
     "pack",
     "ground_model",
     "keep_out",
+    "approach",
 )
 #: An event or objective id: lowercase letters, digits, ``_`` and ``-``.
 ID_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"

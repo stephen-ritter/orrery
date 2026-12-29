@@ -332,6 +332,12 @@ class EffectorMixin(VehicleBase):
         mass = float(self.bundle.sc.scMassOutMsg.read().massSC) if mass_kg is None else mass_kg
         return force, size * mass / (force * thrust_scale), axis_B.tolist()
 
+    @property
+    def burning(self) -> bool:
+        """Whether a commanded burn thrust in the tick just flown."""
+        since = int(self._sim.TotalSim.CurrentNanos) - self._burn_written_ns
+        return self._burn_written_ns >= 0 and since <= macros.sec2nano(self.control_period_s)
+
     def apply_burn(self, cmd: BurnCommand) -> None:
         """Apply one tick of a burn command; with no fresh command the next tick does not thrust.
 

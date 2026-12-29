@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { Maneuver, ManeuverMethod, PlanDeviation, Prediction, PredictionStart } from '@/api/types'
 import { compare, outlook, parseRunTime } from '@/globe/prediction'
+import { MAX_GOALS, newGoal, routeError, toDraft, toRoute, type DraftRoute } from '@/globe/route'
 import { formatElapsed } from '@/globe/time'
 
 export const HORIZONS = [
@@ -33,6 +34,8 @@ export const COPIES = [
 ]
 /** Milliseconds between looks at a prediction being flown. */
 const POLL_MS = 2000
+/** Seconds from a snapshot to a route's first burn, for working it out and committing it. */
+const LEAD_S = 600
 /** The most maneuvers one plan may hold (`sim/maneuvers.py`). */
 export const MAX_MANEUVERS = 20
 
@@ -63,6 +66,9 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
   /** The plan being written, and the prediction whose snapshot it starts from. */
   const draft = ref<DraftManeuver[] | null>(null)
   const draftFrom = ref<string | null>(null)
+  /** The route being written, and the prediction whose snapshot it starts from; none: from now. */
+  const route = ref<DraftRoute | null>(null)
+  const routeFrom = ref<string | null>(null)
   /** How far the live run is from the shown plan once it is flown on the run. */
   const deviation = ref<PlanDeviation | null>(null)
   let poll = 0
@@ -77,7 +83,7 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     ...predictions.value.map((p) => ({
       value: p.id,
       label:
-        `${p.id} ${p.plan.length ? `plan of ${p.base ?? 'snapshot'}` : 'coast'} from ${formatElapsed(p.from.t)}` +
+        `${p.id} ${p.route ? 'route' : p.plan.length ? `plan of ${p.base ?? 'snapshot'}` : 'coast'} from ${formatElapsed(p.from.t)}` +
         (p.state === 'done' ? '' : ` (${p.state})`),
     })),
   ])
@@ -123,6 +129,7 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
       shownId.value = null
       stepping.value = false
       draft.value = null
+      route.value = null
       void refresh()
     },
     { immediate: true },
@@ -241,6 +248,7 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
       const { deleted } = await api.deletePrediction(id, p.id)
       predictions.value = predictions.value.filter((q) => !deleted.includes(q.id))
       if (draftFrom.value && deleted.includes(draftFrom.value)) draft.value = null
+      if (routeFrom.value && deleted.includes(routeFrom.value)) route.value = null
       shownId.value = null
       stepping.value = false
     } catch (err) {
@@ -297,7 +305,64 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     if (await launch((id) => api.predict(id, reach, { from: from.id, maneuvers }))) draft.value = null
   }
 
+  /** Open the route editor from the shown prediction, or from the run now without one. */
+  function startRoute(): void {
+    const p = shown.value
+    const t = p?.from.t ?? 0
+    draft.value = null
+    routeFrom.value = p?.id ?? null
+    if (p?.route) {
+      route.value = toDraft(p.route, p.route.depart_t ?? t + LEAD_S)
+      return
+    }
+    const names = craft()
+    const spacecraft = names[chosen()] ?? names[0] ?? ''
+    const around = names.find((n) => n !== spacecraft) ?? ''
+    const goal = around ? newGoal(around) : { ...newGoal(''), kind: 'altitude' as const }
+    route.value = { spacecraft, method: 'thrusters', depart: formatElapsed(Math.round(t + LEAD_S)), goals: [goal] }
+  }
+
+  /**
+   * Open the route editor on what is left of the shown route: the goals after `reached`, from
+   * the run as it is at `t`.
+   */
+  function replan(reached: number, t: number): void {
+    const p = shown.value
+    if (!p?.route) return
+    draft.value = null
+    routeFrom.value = null
+    route.value = toDraft(p.route, t + LEAD_S, reached, false)
+  }
+
+  function addGoal(): void {
+    const r = route.value
+    if (!r || r.goals.length >= MAX_GOALS) return
+    const others = craft().filter((n) => n !== r.spacecraft)
+    r.goals.push(newGoal(others[0] ?? '', r.goals.at(-1)))
+  }
+
+  const routeProblem = computed(() => (route.value ? routeError(route.value) : null))
+
+  /** Work the route out from its prediction's snapshot, or from a new one. */
+  async function predictRoute(): Promise<void> {
+    if (!route.value || routeProblem.value) return
+    const from = byId(routeFrom.value)
+    const asked = toRoute(route.value)
+    const plan = from ? { from: from.id, route: asked } : { route: asked }
+    const kind = !from && start.value === 'truth' ? ('truth' as const) : undefined
+    if (await launch((id) => api.predict(id, Math.max(horizon.value, from?.summary?.horizon_s ?? 0), plan, kind)))
+      route.value = null
+  }
+
   return {
+    refresh,
+    route,
+    routeFrom,
+    startRoute,
+    replan,
+    addGoal,
+    routeProblem,
+    predictRoute,
     predictions,
     shownId,
     shown,

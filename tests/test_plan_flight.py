@@ -1,4 +1,4 @@
-"""Flying a plan on the live run, a copy started from the estimate, and live-vs-plan deviation."""
+"""Flying a plan on the live run: its holds, an abort, a start from the estimate, the deviation."""
 
 from __future__ import annotations
 
@@ -14,9 +14,11 @@ from Basilisk.utilities import RigidBodyKinematics as rbk
 from services.agent import HttpError, Process
 from services.world import FLIGHT_FILE, Run, Settings, World
 from sim import forge_scenario as fz
+from sim.debrief import applied_entries
 from sim.forge_scenario.common import ForgeError
 from sim.fsw_tables import scenario_defaults
 from sim.ground_model import GroundModel, belief
+from sim.instructor import FC_BURN_STOP, Instructor
 from sim.maneuvers import along
 from sim.predict import (
     PLAN_FILE,
@@ -30,7 +32,7 @@ from sim.predict import (
     deviation,
     predict,
 )
-from sim.run_control import RunControl
+from sim.run_control import Refused, RunControl
 from sim.scenario_events import Timeline
 from sim.track import LEADING, ROWS_FILE
 
@@ -325,3 +327,173 @@ def test_withdrawing_or_deleting_a_flying_plan_drops_its_burns(
     monkeypatch.setattr(world.runs["r1"], "world", type("Flying", (), {"running": True})())
     assert world.delete_prediction("r1", "p1") == ["p1", "p2"]
     assert sent[-1] == {"kind": "withdraw", "plan": "p2"}, sent
+
+
+def _gated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, now: float
+) -> tuple[World, list[dict], Path]:
+    """A flying route p2 whose second burn waits for a go at t = 1300 to 1400 s; it is ``now``."""
+    world, sent = _world(tmp_path, monkeypatch)
+    run = world.runs["r1"]
+    burns = [
+        {
+            "spacecraft": "chief",
+            "t": t,
+            "dv_N": [0.0, 0.2, 0.0],
+            "mass_kg": 155.0,
+            "thrust_scale": 1.0,
+            "fuel_kg": 0.5,
+        }
+        for t in (1200.0, 1400.0)
+    ]
+    goal = {"kind": "waypoint", "around": "deputy", "position_m": [0.0, -5000.0, 0.0]}
+    route = {
+        "spacecraft": "chief",
+        "goals": [
+            {**goal, "arrive_t": 1300.0, "depart_t": 1400.0, "gate": True},
+            {**goal, "arrive_t": 1900.0, "depart_t": 1960.0, "gate": False},
+        ],
+        "stages": [0, 1],
+    }
+    (run.predictions / "p2" / SUMMARY_FILE).write_text(
+        json.dumps({"maneuvers": burns, "route": route})
+    )
+    _live(run, now)
+    return world, sent, run.predictions / "p2" / FLIGHT_FILE
+
+
+def _live(run: Run, now: float) -> None:
+    """Write a live track whose newest row is chief at rest 5 km behind deputy at ``now``."""
+    run.track.mkdir(parents=True, exist_ok=True)
+    head = {
+        "spacecraft": ["chief", "deputy"],
+        "stations": [],
+        "radius_m": 6378136.6,
+        "row": {"width": LEADING + 18},
+    }
+    (run.track / "track.json").write_text(json.dumps(head))
+    row = np.zeros(LEADING + 18)
+    row[0], row[10] = now, 1.5e11
+    speed = 7546.0
+    row[LEADING : LEADING + 6] = [7.0e6, -5000.0, 0.0, 5000.0 * speed / 7.0e6, speed, 0.0]
+    row[LEADING + 9 : LEADING + 15] = [7.0e6, 0.0, 0.0, 0.0, speed, 0.0]
+    row.astype("<f8").tofile(run.track / ROWS_FILE)
+
+
+def test_burns_after_a_hold_wait_for_a_go(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Flying sends the first stage only; a go at the hold sends the next and is logged."""
+    world, sent, _ = _gated(tmp_path, monkeypatch, 1250.0)
+    entry = world.fly("r1", "p2")
+    assert [b["maneuver"] for b in sent[-1]["burns"]] == [1], sent
+    assert [g["state"] for g in entry["flight"]["gates"]] == ["waiting"], entry["flight"]
+    with pytest.raises(HttpError, match="starts at t=1300"):
+        world.decide("r1", "p2", 1, "go")
+    _live(world.runs["r1"], 1350.0)
+    lines = {line["id"]: line for line in world.board("r1", "p2", 1)["board"]}
+    assert lines["place"]["ok"] and lines["still"]["ok"], lines
+    assert lines["light"]["ok"] and lines["contact"]["ok"] is None, lines
+    went = world.decide("r1", "p2", 1, "go")
+    schedule, decision = sent[-2:]
+    assert [(b["maneuver"], b["at"]) for b in schedule["burns"]] == [(2, 400.0)], schedule
+    assert (decision["kind"], decision["goal"], decision["call"]) == ("decision", 1, "go")
+    assert decision["board"]["At the hold point"][0] is True, decision
+    assert went["flight"]["gates"][0]["state"] == "go", went["flight"]
+    with pytest.raises(HttpError) as twice:
+        world.decide("r1", "p2", 1, "go")
+    assert twice.value.status == 409, twice.value
+
+
+def test_a_no_go_or_a_missed_hold_sends_nothing_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Either ends the flight with the later burns unsent, and leaves room for another plan."""
+    world, sent, _ = _gated(tmp_path / "no", monkeypatch, 1350.0)
+    world.fly("r1", "p2")
+    entry = world.decide("r1", "p2", 1, "no-go")
+    assert entry["flight"]["state"] == "held", entry["flight"]
+    assert [c["kind"] for c in sent] == ["schedule", "decision"], sent
+    world, sent, _ = _gated(tmp_path / "late", monkeypatch, 1350.0)
+    world.fly("r1", "p2")
+    _live(world.runs["r1"], 1400.0)
+    flight = next(p for p in world.predictions("r1") if p["id"] == "p2")["flight"]
+    assert flight["state"] == "held" and flight["gates"][0]["state"] == "missed", flight
+    with pytest.raises(HttpError, match="plan again from here"):
+        world.decide("r1", "p2", 1, "go")
+    assert [c["kind"] for c in sent] == ["schedule"], sent
+
+
+def test_an_abort_marks_every_flying_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The world is told to abort with the vehicle's limits, and the plan no longer flies."""
+    world, sent, flight = _gated(tmp_path, monkeypatch, 1250.0)
+    world.fly("r1", "p2")
+    world.abort("r1", {"vehicle": "chief"})
+    limits = scenario_defaults(world.runs["r1"].scenario, "chief")["FCS.Limits"]
+    assert sent[-1] == {
+        "kind": "abort",
+        "vehicle": "chief",
+        "max_force_n": limits["BurnMaxForceN"],
+        "max_duration_s": limits["BurnMaxDurationS"],
+    }, sent[-1]
+    assert json.loads(flight.read_text())["state"] == "aborted"
+    with pytest.raises(HttpError, match="no spacecraft"):
+        world.abort("r1", {"vehicle": "moon"})
+
+
+def test_an_abort_stops_the_burn_before_it_retreats(
+    rendezvous: Any,  # noqa: ANN401
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Scheduled burns go, the open burn is stopped, then propulsion is armed and burns.
+
+    Without a retreat the burns are dropped and stopped all the same.
+    """
+    chief = next(b for b in rendezvous.track_bodies() if b.name == "chief")
+    monkeypatch.setattr(type(chief), "burning", property(lambda _self: True))
+    instructor = Instructor(rendezvous.track_bodies(), rendezvous.driver, [])
+    sent: list[tuple[str, int | None]] = []
+    monkeypatch.setattr(
+        instructor, "_uplink", lambda c: sent.append((c["packet"], c.get("fc"))) or {}
+    )
+    C_BN = np.asarray(rbk.MRP2C(np.asarray(chief.truth().sigma_bn)))
+    away = (C_BN.T @ np.array([0.0, 0.1, 0.0])).tolist()
+    instructor.retreats = lambda name: {"spacecraft": name, "dv_N": away, "size_mps": 0.1}
+    instructor.timeline.schedule("p2", 1e6, {"kind": "burn"})
+    done = instructor._abort({"vehicle": "chief"})
+    assert done["dropped"] == 1 and done["stopped"] and done["problem"] is None, done
+    assert sent == [("FCS_CMD", FC_BURN_STOP), ("FCS_CMD", 8), ("FCS_BURN", None)], sent
+    sent.clear()
+
+    def none(_name: str) -> dict[str, Any]:
+        raise ValueError("no burn keeps it clear")
+
+    instructor.retreats = none
+    instructor.timeline.schedule("p3", 1e6, {"kind": "burn"})
+    done = instructor._abort({"vehicle": "chief"})
+    assert done["dropped"] == 1 and done["problem"] == "no burn keeps it clear", done
+    assert sent == [("FCS_CMD", FC_BURN_STOP)], sent
+    with pytest.raises(Refused, match="no spacecraft"):
+        instructor._abort({"vehicle": "moon"})
+
+
+def test_the_debrief_names_the_calls_and_the_abort() -> None:
+    """A no-go and an abort stand out on the timeline."""
+    events = [
+        {
+            "kind": "decision",
+            "source": "instructor",
+            "sim_time_s": 5.0,
+            "args": {"vehicle": "chief", "plan": "p2", "goal": 1, "call": "no-go"},
+        },
+        {
+            "kind": "abort",
+            "source": "instructor",
+            "sim_time_s": 9.0,
+            "args": {"vehicle": "chief"},
+            "result": {"retreat": {"size_mps": 0.1}},
+        },
+    ]
+    got = [(e["title"], e["severity"]) for e in applied_entries(events, 0.0, [])]
+    assert got == [
+        ("no-go at goal 1 of plan p2", "warning"),
+        ("abort: retreat 0.1 m/s", "critical"),
+    ]
