@@ -8,8 +8,9 @@ cFS app and a ``memory_upset`` flips a bit of a table through the vehicle's simu
 is logged here and carried out by control, which owns the flight computers. Each tick the
 world times every flight computer's watchdog, and an expired one logs a processor reset
 with source ``watchdog``. ``schedule`` adds a plan's burns to the timeline (``sim/predict.py``)
-and ``withdraw`` drops those not yet fired. ``decision`` logs a go or no-go, and ``abort``
-drops every plan's burns, stops the one in progress and flies a retreat (``sim/approach.py``).
+and ``withdraw`` drops those not yet fired; a ``correct`` among them is sized when it is due
+(``sim/corrections.py``). ``decision`` logs a go or no-go, and ``abort`` drops every plan's
+burns, stops the one in progress and flies a retreat (``sim/approach.py``).
 """
 
 from __future__ import annotations
@@ -129,6 +130,8 @@ class Instructor:
         self.control: RunControl | None = None
         #: ``retreats(vehicle)``: the burn an abort flies, or None without approach rules.
         self.retreats: Callable[[str], dict[str, Any]] | None = None
+        #: ``corrections(order)``: the Δv of a correction due now (``sim/corrections.py``).
+        self.corrections: Callable[[dict[str, Any]], dict[str, Any]] | None = None
 
     def attach(self, control: RunControl) -> None:
         """Register the instructor commands and the timeline on ``control``."""
@@ -144,6 +147,7 @@ class Instructor:
             "frame": self._frame,
             "pointing": self._pointing,
             "burn": self._burn,
+            "correct": self._correct,
             "schedule": self._schedule,
             "withdraw": self._withdraw,
             "decision": self._decision,
@@ -310,6 +314,24 @@ class Instructor:
             "sent": [arm.get("sent"), burn.get("sent")],
         }
 
+    def _correct(self, command: dict[str, Any]) -> dict[str, Any]:
+        """Size a correction from what the ground knows now and command it, or say why not.
+
+        One that stands for a planned burn is flown by its ``dv_N`` when it cannot be sized.
+        """
+        if self.corrections is None:
+            raise Refused("this world sizes no corrections")
+        try:
+            found = self.corrections(command)
+        except ValueError as exc:
+            if command.get("role") == "correction":
+                raise Refused(str(exc)) from exc
+            planned = float(np.linalg.norm(command["dv_N"]))
+            found = {"dv_N": command["dv_N"], "size_mps": planned, "problem": str(exc)}
+        if found["dv_N"] is None:
+            return found
+        return {**found, **self._burn({**command, "dv_N": found["dv_N"]})}
+
     def _schedule(self, command: dict[str, Any]) -> dict[str, Any]:
         """Add a plan's burns to the timeline, each at its simulated second from the start."""
         tag = command.get("plan")
@@ -322,6 +344,8 @@ class Instructor:
             raise Refused(f"{tag} is already scheduled")
         now = self.bodies[0].sim_time_s
         for n, burn in enumerate(burns, start=1):
+            if burn.get("kind", "burn") not in ("burn", "correct"):
+                raise Refused(f"burn {n}: a plan does not hold {burn['kind']!r}")
             if burn.get("vehicle") not in self.index:
                 raise Refused(f"burn {n}: no spacecraft {burn.get('vehicle')!r}")
             if not self.bodies[self.index[burn["vehicle"]]].has_thrusters:

@@ -116,8 +116,8 @@ first burn (300 s after the snapshot by default) and up to 10 goals, flown in or
 
 | Goal | Fields | Meaning |
 | --- | --- | --- |
-| `waypoint` | `around`, `position_m`, `t`, `hops` | be at a place in another spacecraft's RIC frame, and stop there |
-| `phase` | `around`, `in_track_m`, `revs` | be that far along another's orbit (negative is behind) after a number of revolutions |
+| `waypoint` | `around`, `position_m`, `t`, `hops`, `corrections` | be at a place in another spacecraft's RIC frame, and stop there |
+| `phase` | `around`, `in_track_m`, `revs`, `corrections` | be that far along another's orbit (negative is behind) after a number of revolutions |
 | `altitude` | `altitude_m` | be on a circular orbit at that height, by a Hohmann transfer from a near-circular one |
 | `inclination` | `inclination_deg` | tilt the orbit to the inertial equator, by one burn where it crosses it |
 
@@ -138,9 +138,39 @@ its tilt. A route is `met` when every goal is and no burn ended early.
 
 A route starts from what the ground knows, so the live run misses by what the ground has
 wrong, and the miss grows with the time the way takes. Planning the rest again at each hold
-takes the errors so far out. A live burn does not turn the vehicle, so a route to
+takes the errors so far out, and [corrections](#corrections) take out those of the leg being
+flown. A live burn does not turn the vehicle, so a route to
 be flown uses `thrusters`; `point` is for analysis. There is no search over the order of
 goals, and no optimization of long low-thrust burns.
+
+### Corrections
+
+`corrections`, 0 to 3 and 0 by default, adds small burns along each arc of the way to a
+waypoint or phase ([`sim/corrections.py`](../sim/corrections.py)). Each falls when half the
+time then left has passed: at 1/2, 3/4 and 7/8 of the arc. One within 60 s of a burn is left out.
+
+The plan fixes when a correction is flown and the place it aims for, not its Δv. The world works
+that out at the tick it is due, from what the ground knows then: the pair's state by the
+`[ground_model]` or the GNSS receivers, never the simulation's truth. The state is coasted to the
+arrival on the light model, and the burn takes out the miss. It goes to the flight software as
+any planned burn does, and spends fuel. On a leg with corrections the planned burns are sized when they
+are due too: each departure from where the vehicle is, and the stop at the end, which leaves a
+vehicle above or below its place the speed that keeps the place's orbit period, so it does not
+slide away along the track.
+
+A change to the plan is
+
+- not made when it is smaller than the burn the ground's own errors would ask for, so that it
+  would chase noise;
+- cut to 75%, 50% or 25%, or left out, where the way after it would break an approach rule and
+  the vehicle's way without it does not. A way that is not clear if thrust stops holds it back
+  only where the plan's is clear;
+- refused over 0.1 m/s, or half its arc's burn if that is more: the leg has gone wrong in a way
+  that needs a new plan. A departure or stop is then flown as planned.
+
+The prediction flies none, since its copy follows the ground's numbers exactly; its Δv and fuel leave
+them out. [The spread](#the-spread) flies them: compare a route's spread with and without
+corrections to see what they are worth. They need a prediction that starts from the estimate.
 
 ## Approach rules
 
@@ -210,6 +240,8 @@ It reports, as the 5th percentile, median and 95th percentile of the copies:
   from the prediction's at the prediction's closest approach;
 - how far each spacecraft ends from where the prediction puts it;
 - the Δv each burn delivers, and how many copies cut it short;
+- for a route, how far the copies are from each place when it is reached, and how many needed
+  each [correction](#corrections) and how large;
 - for each `[[keep_out]]` zone, how many copies enter it other than through an
   `[[approach]]` corridor:
 

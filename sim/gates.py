@@ -107,7 +107,8 @@ def board(
     if held["kind"] == "waypoint":
         out += _place(held, states[name], states[held["around"]])
     refused = [f for f in fired if f.get("refused")]
-    text = f"{len(refused)} refused" if refused else f"{len(fired)} sent"
+    sent = [f for f in fired if not f.get("skipped")]
+    text = f"{len(refused)} refused" if refused else f"{len(sent)} sent"
     out.append(_line("burns", "Burns so far", not refused, text))
     for pair in (status or {}).get("pairs", []):
         if pair["spacecraft"] != name:

@@ -12,6 +12,7 @@ import RouteResult from './RouteResult.vue'
 import SpreadPlot from './SpreadPlot.vue'
 import { COPIES, FRAMES, HORIZONS, MAX_MANEUVERS, METHODS, STARTS, type Predictions } from '@/composables/usePredictions'
 import { flownLine, keptOut, knowledgeLine, scattered, when } from '@/globe/prediction'
+import { firedLine } from '@/globe/route'
 import { formatElapsed } from '@/globe/time'
 import type { ApproachWatch } from '@/composables/useApproach'
 
@@ -193,8 +194,7 @@ function confirmDelete(): void {
         </p>
         <ul v-if="shown.flight.fired?.length" class="list">
           <li v-for="b in shown.flight.fired" :key="`${b.maneuver}-${b.t}`" class="mono" :class="{ 'error-text': b.refused }">
-            {{ formatElapsed(b.t) }} burn {{ b.maneuver }}:
-            {{ b.refused ? `refused, ${b.refused}` : `sent ${b.force_n?.toFixed(2)} N for ${b.duration_s?.toFixed(1)} s` }}
+            {{ firedLine(b) }}
           </li>
         </ul>
         <table v-if="deviation" class="compare">
@@ -396,6 +396,10 @@ function confirmDelete(): void {
         At each burn's time the ground arms propulsion and sends <span class="mono">FCS_BURN</span> to the vehicle:
         the plan's Δv along the body axis it points at that moment, at the force its thrusters give along it. The
         flight software flies the burn; contact, limits and attitude decide what it delivers.
+      </p>
+      <p v-if="shown?.summary?.route?.corrections?.length">
+        Legs with corrections have their burns sized when they are due, from what the ground knows then, so they will
+        differ from the plan's. Each is held to the approach rules and to a limit on how far it may differ.
       </p>
       <p v-if="shown?.flight == null && shown?.summary?.route?.stages.some((s) => s > 0)">
         Burns after a go/no-go are sent only once you call a go at that hold.

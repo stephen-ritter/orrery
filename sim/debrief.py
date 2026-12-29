@@ -355,6 +355,16 @@ def applied_entries(
                 entry = _entry(t, vehicle, "command", "warning", f"{title} refused", "events")
             else:
                 entry = _entry(t, vehicle, "command", "info", title, "events")
+        elif kind == "correct":
+            result = record.get("result") or {}
+            title = f"plan {args.get('plan')} {args.get('role')} to goal {args.get('goal')}"
+            if record.get("refused"):
+                title, severity = f"{title} refused", "warning"
+            elif result.get("skipped"):
+                title, severity = f"{title} not needed", "info"
+            else:
+                title, severity = f"{title}, {float(result.get('size_mps', 0.0)):.3f} m/s", "info"
+            entry = _entry(t, vehicle, "command", severity, title, "events")
         elif kind == "decision":
             call = str(args.get("call"))
             title = f"{call} at goal {args.get('goal')} of plan {args.get('plan')}"

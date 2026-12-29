@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { PredictedSafety, Route } from '@/api/types'
-import { driftLines, goalText, newGoal, routeError, toDraft, toRoute, violationLines, type DraftRoute } from '../route'
+import type { PredictedSafety, Route, RouteResult } from '@/api/types'
+import { correctionLines, driftLines, firedLine, goalText, newGoal, routeError, toDraft, toRoute, violationLines, type DraftRoute } from '../route'
 
 const draft = (): DraftRoute => ({
   spacecraft: 'chaser',
   method: 'thrusters',
   depart: 'T+10:00',
   goals: [
-    { ...newGoal('station'), position: [0, -1000, 0], holdMin: 5, gate: true },
+    { ...newGoal('station'), position: [0, -1000, 0], holdMin: 5, gate: true, corrections: 2 },
     { ...newGoal('station'), position: [0, -250, 0], at: '1:00:00', gate: true },
   ],
 })
@@ -19,8 +19,8 @@ describe('a route as typed', () => {
       method: 'thrusters',
       depart_t: 600,
       goals: [
-        { kind: 'waypoint', around: 'station', position_m: [0, -1000, 0], t: null, hold_s: 300, gate: true },
-        { kind: 'waypoint', around: 'station', position_m: [0, -250, 0], t: 3600, hold_s: 0, gate: false },
+        { kind: 'waypoint', around: 'station', position_m: [0, -1000, 0], t: null, corrections: 2, hold_s: 300, gate: true },
+        { kind: 'waypoint', around: 'station', position_m: [0, -250, 0], t: 3600, corrections: 0, hold_s: 0, gate: false },
       ],
     })
   })
@@ -58,6 +58,28 @@ describe('what a route comes to', () => {
       goalText({ kind: 'waypoint', around: 'station', position_m, t: null, hold_s: 0, gate: false })
     expect(place([0, -250, 0])).toBe('250 m behind (station)')
     expect(place([-50, 100, 0])).toBe('100 m ahead, 50.0 m below (station)')
+  })
+
+  it('says what became of a correction', () => {
+    const base = { maneuver: null, t: 60, refused: null, force_n: 10, duration_s: 0.3, role: 'correction' as const, goal: 2 }
+    expect(firedLine({ ...base, miss_m: 9 })).toBe('T+1:00 correction to goal 2: sent 10.00 N for 0.30 s, 9.0 m off without it')
+    expect(firedLine({ ...base, force_n: null, duration_s: null, skipped: 'too small' })).toBe(
+      'T+1:00 correction to goal 2: not flown, too small',
+    )
+    expect(firedLine({ ...base, miss_m: 9, share: 0.5 })).toMatch(/50% of it to keep the approach rules$/)
+    expect(firedLine({ ...base, maneuver: 3, role: 'stop' })).toBe('T+1:00 stop at goal 2: sent 10.00 N for 0.30 s')
+    expect(firedLine({ ...base, maneuver: 3, role: undefined })).toBe('T+1:00 burn 3: sent 10.00 N for 0.3 s')
+  })
+
+  it('lists when corrections are due, without the stops', () => {
+    const result = {
+      corrections: [
+        { goal: 1, t: 60, role: 'correction' },
+        { goal: 1, t: 90, role: 'correction' },
+        { goal: 1, t: 120, role: 'stop' },
+      ],
+    } as RouteResult
+    expect(correctionLines(result)).toEqual(['Goal 1: T+1:00, T+1:30'])
   })
 
   it('lists broken rules and unclear drifts', () => {

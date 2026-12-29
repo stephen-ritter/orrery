@@ -403,6 +403,59 @@ def test_burns_after_a_hold_wait_for_a_go(tmp_path: Path, monkeypatch: pytest.Mo
     assert twice.value.status == 409, twice.value
 
 
+def test_corrections_go_up_with_their_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each is an order the world sizes when due, and the listing says what became of it."""
+    world, sent, _ = _gated(tmp_path, monkeypatch, 1350.0)
+    run = world.runs["r1"]
+    path = run.predictions / "p2" / SUMMARY_FILE
+    summary = json.loads(path.read_text())
+    order = {
+        "vehicle": "chief",
+        "around": "deputy",
+        "goal": 1,
+        "until": 1300.0,
+        "aim_m": [0.0, -5000.0, 0.0],
+        "limit_mps": 0.1,
+        "mass_kg": 154.0,
+        "thrust_scale": 1.0,
+    }
+    summary["route"]["corrections"] = [
+        {**order, "t": 1250.0, "role": "correction", "stage": 0, "drift_m": [1.0, 0.0, 0.0]},
+        {**order, "t": 1650.0, "role": "correction", "stage": 1, "drift_m": [2.0, 0.0, 0.0]},
+        {**order, "t": 1400.0, "role": "stop", "stage": 1, "maneuver": 2, "dv_N": [0.0, 0.2, 0.0]},
+    ]
+    path.write_text(json.dumps(summary))
+    world.fly("r1", "p2")
+    first, second = sent[-1]["burns"]
+    assert "kind" not in first and first["maneuver"] == 1, first
+    assert (second["kind"], second["at"], second["until"]) == ("correct", 250.0, 300.0), second
+    assert second["drift_m"] == [1.0, 0.0, 0.0] and second["role"] == "correction", second
+    world.decide("r1", "p2", 1, "go")
+    stop, later = sent[-2]["burns"]
+    assert (stop["kind"], stop["role"], stop["maneuver"], stop["at"]) == (
+        "correct",
+        "stop",
+        2,
+        400.0,
+    )
+    assert stop["dv_N"] == [0.0, 0.2, 0.0] and later["at"] == 650.0, (stop, later)
+    event = {"kind": "correct", "source": "plan", "sim_time_s": 250.0}
+    event["args"] = {"plan": "p2", "vehicle": "chief", "goal": 1, "role": "correction"}
+    event["result"] = {"dv_N": None, "size_mps": 0.001, "miss_m": 0.4, "skipped": "small"}
+    run.events.write_text(json.dumps(event) + "\n")
+    fired = next(p for p in world.predictions("r1") if p["id"] == "p2")["flight"]["fired"][0]
+    assert (
+        fired["role"] == "correction" and fired["skipped"] == "small" and fired["miss_m"] == 0.4
+    ), fired
+    lines = {line["id"]: line for line in world.board("r1", "p2", 1)["board"]}
+    assert lines["burns"]["value"] == "0 sent", lines["burns"]
+    assert (
+        applied_entries([event], 0.0, [])[0]["title"] == "plan p2 correction to goal 1 not needed"
+    )
+
+
 def test_a_no_go_or_a_missed_hold_sends_nothing_more(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

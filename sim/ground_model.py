@@ -23,8 +23,8 @@ errors of the ground's knowledge of them; a prediction started from the estimate
 from __future__ import annotations
 
 import zlib
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -83,6 +83,31 @@ class Belief:
     mass: float = 1.0
     thrust: float = 1.0
     isp: float = 1.0
+
+
+@dataclass(frozen=True)
+class Sensing:
+    """The 1-sigma errors of one spacecraft's readings, zero for one it does not carry."""
+
+    position_m: float = 0.0
+    velocity_mps: float = 0.0
+    attitude_rad: float = 0.0
+
+
+def sensing(spacecraft: Sequence[Any]) -> dict[str, Sensing]:
+    """Return each configured spacecraft's sensor errors, by name."""
+    out = {}
+    for craft in spacecraft:
+        found = Sensing()
+        for sensor in craft.sensors or []:
+            if sensor.type == "gpsReceiver":
+                found = replace(
+                    found, position_m=sensor.pos_sigma_m, velocity_mps=sensor.vel_sigma_m_s
+                )
+            elif sensor.type == "starTracker":
+                found = replace(found, attitude_rad=sensor.white_noise or sensor.noise_sigma or 0.0)
+        out[craft.name] = found
+    return out
 
 
 def section(doc: Mapping[str, Any]) -> GroundModel:
