@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 
 from sim.approach import Rules
+from sim.gates import allowed_m
 from sim.ground_model import GroundModel, Sensing, section
 from sim.maneuvers import ric_basis
 from sim.orbits import Gravity, coast
@@ -49,18 +50,67 @@ def _errors(
     return {**_errors(model, sensors, stated.relative_to), **own}
 
 
-def doubt_mps(
-    model: GroundModel, sensors: Mapping[str, Sensing], craft: str, target: str, seconds: float
-) -> float:
-    """Return the size of the correction that errors in the ground's knowledge alone ask for.
+def relative_errors(
+    model: GroundModel, sensors: Mapping[str, Sensing], craft: str, target: str
+) -> tuple[float, float]:
+    """Return the 1-sigma position and velocity errors per axis of one state from another.
 
     An error the two states share moves both alike, so it is left out.
     """
     a, b = _errors(model, sensors, craft), _errors(model, sensors, target)
     alone = [{**a, **b}[name] for name in a.keys() ^ b.keys()]
-    position = math.hypot(*(p for p, _ in alone))
-    velocity = math.hypot(*(v for _, v in alone))
+    return math.hypot(*(p for p, _ in alone)), math.hypot(*(v for _, v in alone))
+
+
+def doubt_mps(
+    model: GroundModel, sensors: Mapping[str, Sensing], craft: str, target: str, seconds: float
+) -> float:
+    """Return the size of the correction that errors in the ground's knowledge alone ask for."""
+    position, velocity = relative_errors(model, sensors, craft, target)
     return math.sqrt(3.0) * math.hypot(velocity, position / seconds)
+
+
+def foresee(
+    corrector: Corrector,
+    record: Mapping[str, Any],
+    states: Mapping[str, np.ndarray],
+    start_t: float,
+) -> list[dict[str, Any] | None]:
+    """Return, for each place on a worked-out route, the miss the ground's errors alone make.
+
+    The errors are carried to the arrival from the last burn before it sized by a new estimate,
+    or from the snapshot at ``start_t``, whose ``states`` these are. A correction that the
+    ground's errors would need over its limit does not count, since none is flown. ``cause``
+    tells a miss over ``allowed_m`` that corrections can take out (``growth``) from one the
+    ground's knowledge of the place already makes (``navigation``); None where it is allowed.
+    """
+    name = record["spacecraft"]
+    out: list[dict[str, Any] | None] = []
+    for goal in record["goals"]:
+        if "around" not in goal:
+            out.append(None)
+            continue
+        errors = relative_errors(corrector.model, corrector.sensors, name, goal["around"])
+        arrive = float(goal["arrive_t"])
+        since = start_t
+        for order in record["corrections"]:
+            seconds = float(order["until"]) - float(order["t"])
+            if order["role"] == "stop" or order["t"] >= arrive or seconds <= 0.0:
+                continue
+            doubt = doubt_mps(corrector.model, corrector.sensors, name, order["around"], seconds)
+            if doubt <= order["limit_mps"]:
+                since = max(since, float(order["t"]))
+        craft = coast(corrector.gravity, states[name][None, :6], since - start_t)[0]
+        tried = np.repeat(craft[None], 7, axis=0)
+        tried[1:] += np.diag([errors[0]] * 3 + [errors[1]] * 3)
+        ends = coast(corrector.gravity, tried, arrive - since)[:, :3]
+        miss = float(np.linalg.norm(ends[1:] - ends[0]))
+        distance = float(np.linalg.norm(goal.get("position_m", goal.get("in_track_m"))))
+        allowed = allowed_m(distance)
+        known = math.sqrt(3.0) * errors[0]
+        cause = None if miss <= allowed else "navigation" if known > allowed else "growth"
+        out.append({"miss_m": miss, "known_m": known, "allowed_m": allowed, "cause": cause})
+    return out
 
 
 class Corrector:

@@ -12,7 +12,7 @@ import RouteResult from './RouteResult.vue'
 import SpreadPlot from './SpreadPlot.vue'
 import { COPIES, FRAMES, HORIZONS, MAX_MANEUVERS, METHODS, STARTS, type Predictions } from '@/composables/usePredictions'
 import { flownLine, keptOut, knowledgeLine, scattered, when } from '@/globe/prediction'
-import { firedLine } from '@/globe/route'
+import { firedLine, navigationLines } from '@/globe/route'
 import { formatElapsed } from '@/globe/time'
 import type { ApproachWatch } from '@/composables/useApproach'
 
@@ -72,6 +72,8 @@ const stoppedAt = computed(() => {
   const t = props.approach.now.value ?? Infinity
   return shown.value.summary?.route?.goals.filter((g) => g.arrive_t <= t).length ?? 0
 })
+/** The goals of the plan to be flown that the ground's navigation is too coarse for. */
+const coarse = computed(() => (shown.value?.summary?.route ? navigationLines(shown.value.summary.route) : []))
 const canReplan = computed(
   () => props.canPredict && stoppedAt.value !== null && stoppedAt.value < (shown.value?.route?.goals.length ?? 0),
 )
@@ -397,6 +399,7 @@ function confirmDelete(): void {
         the plan's Δv along the body axis it points at that moment, at the force its thrusters give along it. The
         flight software flies the burn; contact, limits and attitude decide what it delivers.
       </p>
+      <p v-for="line in coarse" :key="line" class="warn">{{ line }}</p>
       <p v-if="shown?.summary?.route?.corrections?.length">
         Legs with corrections have their burns sized when they are due, from what the ground knows then, so they will
         differ from the plan's. Each is held to the approach rules and to a limit on how far it may differ.
@@ -461,6 +464,9 @@ header {
   margin: 0;
   font-size: 11.5px;
   line-height: 1.45;
+}
+.warn {
+  color: var(--warning);
 }
 .error-text {
   color: var(--danger);

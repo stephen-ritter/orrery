@@ -37,6 +37,11 @@ def _line(ident: str, label: str, ok: bool | None, value: str) -> dict[str, Any]
     return {"id": ident, "label": label, "ok": ok, "value": value}
 
 
+def allowed_m(distance_m: float) -> float:
+    """Return how far a vehicle may be from a place ``distance_m`` from its target."""
+    return max(PLACE_M, PLACE_SHARE * distance_m)
+
+
 def _place(goal: Mapping[str, Any], craft: np.ndarray, target: np.ndarray) -> list[dict[str, Any]]:
     """Where the vehicle is against its hold point, and how fast it leaves it."""
     frame = ric_basis(target[:3], target[3:6])
@@ -45,7 +50,7 @@ def _place(goal: Mapping[str, Any], craft: np.ndarray, target: np.ndarray) -> li
     drift = float(np.linalg.norm(craft[3:6] - target[3:6] - np.cross(turn, rho)))
     wanted = np.asarray(goal["position_m"], dtype=float)
     off = float(np.linalg.norm(frame @ rho - wanted))
-    allowed = max(PLACE_M, PLACE_SHARE * float(np.linalg.norm(wanted)))
+    allowed = allowed_m(float(np.linalg.norm(wanted)))
     return [
         _line("place", "At the hold point", off <= allowed, f"{off:.1f} m off, {allowed:.0f} m ok"),
         _line("still", "Holding still", drift <= DRIFT_MPS, f"{drift:.3f} m/s"),
