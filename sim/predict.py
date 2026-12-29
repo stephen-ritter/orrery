@@ -38,7 +38,15 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from sim.approach import ApproachError, Rules, assess
-from sim.ground_model import Belief, GroundModel, GroundModelError, belief, section, state_error
+from sim.ground_model import (
+    Belief,
+    GroundModel,
+    GroundModelError,
+    belief,
+    section,
+    sensing,
+    state_error,
+)
 from sim.keep_out import KeepOutError
 from sim.maneuvers import (
     BURN_TOLERANCE,
@@ -619,6 +627,7 @@ def predict(
     ``sim/route.py`` reads them, which the plan is worked out from. The track keeps one row
     per ``sample_s``, at least one per dynamics step.
     """
+    from sim.corrections import Corrector, foresee
     from sim.scenario_events import load_document, split
 
     if not 0.0 < horizon_s <= MAX_HORIZON_S:
@@ -657,6 +666,12 @@ def predict(
         close_joints=start == "estimate",
     )
     if flight is not None:
+        if start == "estimate":
+            corrector = Corrector(document, sensing(_configured(rest, scenario)))
+            states = {v.name: np.array([*v.r_N, *v.v_N]) for v in snapshot.vehicles}
+            found = foresee(corrector, flight, states, snapshot.t)
+            for goal, foreseen in zip(flight["goals"], found, strict=True):
+                goal["foreseen"] = foreseen
         flight["corrections"] = _weighed(flight["corrections"], flown)
         flight["met"] = flight["met"] and all(burn["ended"] == "complete" for burn in flown)
     summary = {
@@ -676,6 +691,13 @@ def predict(
     }
     (out / SUMMARY_FILE).write_text(json.dumps(summary) + "\n", encoding="utf-8")
     return summary
+
+
+def _configured(rest: dict[str, Any], scenario: Path) -> Sequence[Any]:
+    """Return the scenario's spacecraft as bskforge configures them."""
+    from bskforge.loader import validate_scenario
+
+    return validate_scenario(rest, source=str(scenario)).spacecraft
 
 
 def _check_known(route: Mapping[str, Any], sources: Mapping[str, Mapping[str, str]]) -> None:

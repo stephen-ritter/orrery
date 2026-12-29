@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PredictedSafety, Route, RouteResult } from '@/api/types'
-import { correctionLines, driftLines, firedLine, goalText, newGoal, routeError, toDraft, toRoute, violationLines, type DraftRoute } from '../route'
+import { correctionLines, driftLines, firedLine, goalText, navigationLines, newGoal, routeError, toDraft, toRoute, violationLines, type DraftRoute } from '../route'
 
 const draft = (): DraftRoute => ({
   spacecraft: 'chaser',
@@ -80,6 +80,17 @@ describe('what a route comes to', () => {
       ],
     } as RouteResult
     expect(correctionLines(result)).toEqual(['Goal 1: T+1:00, T+1:30'])
+  })
+
+  it('says which goals the navigation is too coarse for, and what would help', () => {
+    const goal = (miss_m: number, known_m: number, cause: 'growth' | 'navigation' | null) => ({
+      foreseen: { miss_m, known_m, allowed_m: 5, cause },
+    })
+    const result = { goals: [goal(1, 0.9, null), goal(22, 0.9, 'growth'), goal(80, 73, 'navigation'), {}] } as RouteResult
+    expect(navigationLines(result)).toEqual([
+      'Goal 2: may miss by 22.0 m or more, 5.0 m is allowed. Add corrections, or plan again from the hold before it.',
+      'Goal 3: may miss by 80.0 m or more, 5.0 m is allowed. The ground knows its place only to 73.0 m; it needs better relative navigation.',
+    ])
   })
 
   it('lists broken rules and unclear drifts', () => {

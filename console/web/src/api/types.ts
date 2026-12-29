@@ -254,6 +254,16 @@ export interface RouteCorrection {
   role: 'departure' | 'correction' | 'stop'
 }
 
+/** The miss that errors in the ground's knowledge alone make at a place, against what is allowed. */
+export interface ForeseenMiss {
+  miss_m: number
+  /** How well the ground knows where the place is from the vehicle. */
+  known_m: number
+  allowed_m: number
+  /** Null within what is allowed; `growth` is what corrections take out, `navigation` is not. */
+  cause: 'growth' | 'navigation' | null
+}
+
 /** A route as its copy flew it: each goal's miss against what is allowed. */
 export interface RouteResult {
   spacecraft: string
@@ -265,6 +275,8 @@ export interface RouteResult {
     tolerance: number
     unit: 'm' | 'deg'
     met: boolean
+    /** For a place, in a prediction from the estimate. */
+    foreseen?: ForeseenMiss | null
   })[]
   /** Per maneuver, how many go/no-go holds come before it. */
   stages: number[]

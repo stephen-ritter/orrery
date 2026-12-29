@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from sim import forge_scenario as fz
-from sim.corrections import RECEIVER_SIGMAS, CorrectionError, Corrector, doubt_mps
+from sim.corrections import RECEIVER_SIGMAS, CorrectionError, Corrector, doubt_mps, foresee
 from sim.forge_scenario.cli import _corrections
 from sim.ground_model import GroundModel, Sensing, StateError
 from sim.instructor import Instructor
@@ -155,6 +155,35 @@ def test_an_error_two_states_share_is_not_doubt_about_their_place() -> None:
     assert doubt_mps(GroundModel(), read, "a", "b", 600.0) == pytest.approx(both)
 
 
+def _record(*orders: dict[str, Any]) -> dict[str, Any]:
+    place = {"around": "station", "position_m": [0.0, -50.0, 0.0], "arrive_t": 4000.0}
+    return {"spacecraft": "chaser", "goals": [place], "corrections": list(orders)}
+
+
+def test_a_miss_the_navigation_makes_is_foreseen(corrector: Corrector) -> None:
+    """Good relative knowledge drifts past what is allowed; a late correction holds it within."""
+    states = _pair(1000.0)
+    (alone,) = foresee(corrector, _record(), states, 0.0)
+    assert alone is not None and alone["cause"] == "growth", alone
+    late = {**_order(until=4000.0), "t": 3700.0}
+    (held,) = foresee(corrector, _record(late), states, 0.0)
+    assert held is not None and held["cause"] is None, held
+    assert held["miss_m"] < 0.2 * alone["miss_m"], (held, alone)
+    weak = {**late, "limit_mps": 1e-6}
+    assert foresee(corrector, _record(weak), states, 0.0) == [alone], "an unflyable one counts"
+
+
+def test_receivers_alone_are_too_coarse_for_a_near_place() -> None:
+    """Without a stated orbit the receivers' errors exceed what 50 m out allows."""
+    document = load_document(APPROACH)
+    del document["ground_model"]["state"]
+    read = {name: Sensing(position_m=15.0, velocity_mps=0.01) for name in ("chaser", "station")}
+    order = {**_order(until=4000.0, limit_mps=5.0), "t": 3700.0}
+    (found,) = foresee(Corrector(document, read), _record(order), _pair(1000.0), 0.0)
+    assert found is not None and found["cause"] == "navigation", found
+    assert found["miss_m"] >= found["known_m"] > found["allowed_m"] == 5.0, found
+
+
 @pytest.fixture(scope="module")
 def live() -> fz.ForgeFleet:
     """The approach fleet at t = 30 s."""
@@ -184,6 +213,8 @@ def test_a_route_lists_its_corrections_and_flies_none_in_the_prediction(
     plain = predict(APPROACH, snapshot, 3000.0, tmp_path / "0", start="estimate", route=_route(0))
     found = predict(APPROACH, snapshot, 3000.0, tmp_path / "2", start="estimate", route=_route(2))
     assert plain["route"]["corrections"] == []
+    misses = [p["route"]["goals"][0]["foreseen"]["miss_m"] for p in (plain, found)]
+    assert misses[1] < misses[0], misses
     orders = found["route"]["corrections"]
     roles = ["departure", "correction", "correction", "stop"]
     assert [o["role"] for o in orders] == roles, orders

@@ -156,6 +156,18 @@ export function firedLine(b: FiredBurn): string {
   return `${formatElapsed(b.t)} ${what}: ${did}`
 }
 
+/** Each goal the ground's navigation cannot be expected to reach, and what would help. */
+export function navigationLines(result: RouteResult): string[] {
+  return result.goals.flatMap((g, i) => {
+    const f = g.foreseen
+    if (!f?.cause) return []
+    const miss = `Goal ${i + 1}: may miss by ${metres(f.miss_m)} or more, ${metres(f.allowed_m)} is allowed.`
+    if (f.cause === 'navigation')
+      return [`${miss} The ground knows its place only to ${metres(f.known_m)}; it needs better relative navigation.`]
+    return [`${miss} Add corrections, or plan again from the hold before it.`]
+  })
+}
+
 /** When each goal's corrections are due, as lines. */
 export function correctionLines(result: RouteResult): string[] {
   const goals = new Map<number, string[]>()

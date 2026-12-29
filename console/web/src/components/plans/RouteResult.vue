@@ -3,7 +3,7 @@
 // times would cost.
 import { computed, ref } from 'vue'
 import type { PredictionSummary, RouteOption } from '@/api/types'
-import { correctionLines, driftLines, reachedLine, violationLines } from '@/globe/route'
+import { correctionLines, driftLines, navigationLines, reachedLine, violationLines } from '@/globe/route'
 import { formatElapsed } from '@/globe/time'
 
 const props = defineProps<{ summary: PredictionSummary }>()
@@ -11,6 +11,7 @@ const props = defineProps<{ summary: PredictionSummary }>()
 const broken = computed(() => (props.summary.safety ? violationLines(props.summary.safety) : []))
 const adrift = computed(() => (props.summary.safety ? driftLines(props.summary.safety) : []))
 const corrections = computed(() => (props.summary.route ? correctionLines(props.summary.route) : []))
+const coarse = computed(() => (props.summary.route ? navigationLines(props.summary.route) : []))
 
 const W = 300
 const H = 90
@@ -48,6 +49,12 @@ function describe(o: RouteOption): string {
       <p v-if="!summary.route.met" class="hint error-text">
         Not every goal is met: a miss is over its tolerance, or a burn ended early.
       </p>
+      <template v-if="coarse.length">
+        <p class="hint warn">The copy flies as if the ground were exactly right. From its errors alone:</p>
+        <ul class="list">
+          <li v-for="line in coarse" :key="line" class="warn">{{ line }}</li>
+        </ul>
+      </template>
       <template v-if="corrections.length">
         <p class="hint">Corrections, each sized when it is due and flown only if it is needed:</p>
         <ul class="list">

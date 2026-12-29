@@ -172,6 +172,24 @@ The prediction flies none, since its copy follows the ground's numbers exactly; 
 them out. [The spread](#the-spread) flies them: compare a route's spread with and without
 corrections to see what they are worth. They need a prediction that starts from the estimate.
 
+### Whether the navigation is good enough
+
+The copy flies as if the ground were exactly right, so a route can be `met` and still be out of the
+ground's reach. In a prediction from the estimate each waypoint and phase carries `foreseen`: the
+miss that errors in the ground's knowledge alone make there (`miss_m`), carried to the arrival from
+the last burn before it that is sized by a new estimate, or from the snapshot. It is set against what
+the go/no-go board allows at a hold: 5 m, or 5% of the distance from the target (`allowed_m`).
+
+Over that, the panel and the **Fly** dialog warn, and say why:
+
+- `growth`: errors grow over the way; corrections, or planning again at the hold before, take them out;
+- `navigation`: the ground does not know the place itself that well (`known_m`), as with GNSS
+  receivers alone near a target; it needs better relative navigation.
+
+It leaves out thrust and mass errors, and corrections held back by a rule or a limit, so the live miss
+may be larger. A plan may be flown over the warning. [The spread](#the-spread) gives the full
+picture.
+
 ## Approach rules
 
 `[[approach]]` states how one spacecraft may close on another
@@ -331,7 +349,7 @@ the run's, one row per second by default, and `prediction.json`:
 | `passes` | each station pass: `aos` and `los`, null where the window cuts it |
 | `eclipses` | each `penumbra` and `umbra` interval per spacecraft, by a conical shadow |
 | `closest` | each pair of spacecraft's closest approach: run time and range |
-| `route` | for a route, each goal's arrival, hops and `miss`, the `stages` and `options`, and whether it is `met`; else null |
+| `route` | for a route, each goal's arrival, hops, `miss` and `foreseen` miss, the `stages` and `options`, and whether it is `met`; else null |
 | `safety` | the `rules`, `violations` and `drift` of the approach rules; null without any |
 | `wall_s` | wall seconds the copy took |
 
