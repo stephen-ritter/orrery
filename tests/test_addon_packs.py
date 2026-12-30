@@ -235,7 +235,8 @@ def test_a_prediction_flies_without_the_scene_module_and_its_readers() -> None:
     loads = {"modules": ["lidar", "nav"]}
     chief: dict[str, Any] = doc["spacecraft"][0]
     chief["power"] = {"loads": loads}
-    chief["fsw"] = {"translation": {"type": "dock", "sensor": "tracker"}}
+    dock = {"type": "dock", "sensor": "tracker", "sensor_attitude": True}
+    chief["fsw"] = {"translation": dock}
     without(doc, {LIDAR})
     assert loads["modules"] == ["nav"]
     assert chief["fsw"]["translation"] == {"type": "dock"}
