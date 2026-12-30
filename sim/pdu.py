@@ -61,6 +61,9 @@ class Switch(_Strict):
         name: Switch name, as commands and telemetry show it.
         kind: The function the switch powers.
         device: Device load whose draw the switch carries (device kinds only).
+        module: In place of ``device`` on a ``load`` switch: a ``[[spacecraft.modules]]`` that
+            ``[spacecraft.power.loads] modules`` lists. The switch writes its
+            ``nodeStatusInMsg`` and the module turns itself off.
         essential: Stays on through the undervoltage cutoff; EPS arms before opening it.
         initially_on: Closed at the start of the run.
         shed_priority: EPS sheds lower numbers first; 0 never sheds.
@@ -76,6 +79,7 @@ class Switch(_Strict):
     name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,11}$")
     kind: Kind
     device: str | None = None
+    module: str | None = None
     essential: bool = False
     initially_on: bool = True
     shed_priority: int = Field(default=0, ge=0, le=MAX_SWITCHES)
@@ -88,7 +92,11 @@ class Switch(_Strict):
 
     @model_validator(mode="after")
     def _consistent(self) -> Switch:
-        if self.kind in DEVICE_KINDS and self.device is None:
+        if self.module is not None and (self.kind != "load" or self.device is not None):
+            raise ValueError(
+                f"switch {self.name!r}: `module` is for a load switch, in place of `device`"
+            )
+        if self.kind in DEVICE_KINDS and self.device is None and self.module is None:
             raise ValueError(f"switch {self.name!r}: a {self.kind} switch names its `device`")
         if self.kind not in DEVICE_KINDS and self.device is not None:
             raise ValueError(
@@ -155,6 +163,9 @@ class Pdu(_Strict):
         devices = [s.device for s in self.switch if s.device is not None]
         if len(set(devices)) != len(devices):
             raise ValueError(f"a device sits on one switch: {devices}")
+        modules = [s.module for s in self.switch if s.module is not None]
+        if len(set(modules)) != len(modules):
+            raise ValueError(f"a module sits on one switch: {modules}")
         return self
 
     @property
@@ -234,6 +245,7 @@ def problems(pdu: Pdu, craft: object) -> list[str]:
         return [f"{name}: a PDU needs [spacecraft.power]"]
     loads = _attr(power, "loads") or {}
     devices = {str(_attr(d, "name")) for d in _attr(loads, "devices", []) or []}
+    modules = [str(m) for m in _attr(loads, "modules", []) or []]
     thermal = _attr(craft, "thermal")
     nodes = {str(_attr(n, "name")) for n in (_attr(thermal, "sensors", []) or [])}
     gauges = {
@@ -246,6 +258,10 @@ def problems(pdu: Pdu, craft: object) -> list[str]:
         if switch.device is not None and switch.device not in devices:
             found.append(
                 f"{where}: no device {switch.device!r} in [[spacecraft.power.loads.devices]]"
+            )
+        if switch.module is not None and switch.module not in modules:
+            found.append(
+                f"{where}: [spacecraft.power.loads] modules does not list {switch.module!r}"
             )
         if switch.kind == "wheels":
             if "reactionWheels" not in effectors:
