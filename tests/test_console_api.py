@@ -306,6 +306,19 @@ def test_a_scenario_with_errors_does_not_fly(client: TestClient, control: FakeCo
     assert control.started == []
 
 
+def test_scenario_text_opens_for_planning_unsaved_but_not_with_errors(
+    client: TestClient, control: FakeControl
+) -> None:
+    """The text as edited reaches control; text with errors answers 422 and does not."""
+    text = client.get("/api/scenarios/examples/approach").json()["text"] + "\n# edited\n"
+    opened = client.post("/api/drafts", json={"scenario_id": "examples/approach", "text": text})
+    assert opened.status_code == 200, opened.text
+    bad = {"scenario_id": "mine/bad", "text": "[simulation]\nduraton = 1\n"}
+    refused = client.post("/api/drafts", json=bad)
+    assert refused.status_code == 422 and refused.json()["report"]["diagnostics"], refused.text
+    assert control.seen == ["POST /api/drafts"], control.seen
+
+
 def test_a_stale_etag_does_not_fly(client: TestClient, control: FakeControl) -> None:
     """A launch naming an older version of the file is refused before control hears of it."""
     refused = client.post("/api/runs", json={"scenario_id": "examples/pair_cam", "etag": "0"})
@@ -328,6 +341,8 @@ def test_an_impossible_pace_is_refused(
     [
         ("GET", "/api/runs"),
         ("GET", "/api/runs/r1"),
+        ("GET", "/api/runs/r1/draft"),
+        ("GET", "/api/drafts/draft-0123456789abcdef"),
         ("POST", "/api/runs/r1/stop"),
         ("GET", "/api/flights"),
         ("GET", "/api/flights/pair_cam-20261216T000000Z/log"),

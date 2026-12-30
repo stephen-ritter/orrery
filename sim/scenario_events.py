@@ -246,7 +246,7 @@ EventAction = Annotated[
 ]
 
 #: Spacecraft quantities a condition may test.
-CONDITION_FIELDS = ("rate_dps", "wheel_speed_rads", "battery_fraction", "fuel_kg")
+CONDITION_FIELDS = ("rate_dps", "wheel_speed_rads", "battery_fraction", "fuel_kg", "range_m")
 
 _OPS: dict[str, Callable[[float, float], bool]] = {
     "<": operator.lt,
@@ -262,15 +262,30 @@ class EventCondition(_Strict):
     Attributes:
         vehicle: Spacecraft name.
         field: ``rate_dps`` (body rate), ``wheel_speed_rads`` (fastest wheel),
-            ``battery_fraction`` or ``fuel_kg``.
+            ``battery_fraction``, ``fuel_kg`` or ``range_m``, the distance to ``of``.
+        of: The other spacecraft of a ``range_m``.
         op: One of ``<``, ``<=``, ``>``, ``>=``.
         value: Threshold in the field's unit.
     """
 
     vehicle: str
-    field: Literal["rate_dps", "wheel_speed_rads", "battery_fraction", "fuel_kg"]
+    field: Literal["rate_dps", "wheel_speed_rads", "battery_fraction", "fuel_kg", "range_m"]
+    of: str | None = None
     op: Literal["<", "<=", ">", ">="]
     value: float
+
+    @model_validator(mode="after")
+    def _range_to_another(self) -> EventCondition:
+        if (self.field == "range_m") != (self.of is not None):
+            raise ValueError("`of` goes with field range_m, and only with it")
+        if self.of == self.vehicle:
+            raise ValueError("a range is to another spacecraft")
+        return self
+
+    @property
+    def quantity(self) -> str:
+        """What the world measures: the field, with ``:<of>`` after a range."""
+        return self.field if self.of is None else f"{self.field}:{self.of}"
 
     def holds(self, measured: float) -> bool:
         """Return whether ``measured`` meets the condition."""
@@ -338,6 +353,8 @@ def check(events: list[ScenarioEvent], found: Catalogue) -> list[tuple[int, str]
                     f"this scenario has {', '.join(found)}",
                 )
             )
+        if event.when is not None and event.when.of is not None and event.when.of not in found:
+            problems.append((index, f"range_m is to no spacecraft {event.when.of!r}"))
         try:
             command = check_command(event.command(), found)
         except ValueError as exc:
@@ -386,7 +403,7 @@ class Timeline:
     ) -> list[tuple[int, dict[str, Any]]]:
         """Return (index, command) of every event that fires at this boundary, marking it fired.
 
-        ``elapsed_s`` is simulated time since the start; ``measure(vehicle, field)`` returns
+        ``elapsed_s`` is simulated time since the start; ``measure(vehicle, quantity)`` returns
         the quantity a condition tests, or None when the spacecraft has none.
         """
         out: list[tuple[int, dict[str, Any]]] = []
@@ -397,7 +414,7 @@ class Timeline:
                 ready = elapsed_s >= event.at - 1e-9
             else:
                 assert event.when is not None
-                measured = measure(event.when.vehicle, event.when.field)
+                measured = measure(event.when.vehicle, event.when.quantity)
                 ready = measured is not None and event.when.holds(measured)
             if ready:
                 self.fired[index] = True

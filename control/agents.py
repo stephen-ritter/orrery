@@ -243,6 +243,10 @@ class World:
         """Start a world for the bound run."""
         return await _call(self.client, "PUT", self.base, json=body, timeout=60)
 
+    async def draft(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Open a scenario for planning before launch under the bound id."""
+        return await _call(self.client, "PUT", f"{self.base}/draft", json=body, timeout=150)
+
     async def state(self) -> dict[str, Any]:
         """Return the bound run's state."""
         return await _call(self.client, "GET", self.base, timeout=10)

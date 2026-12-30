@@ -93,7 +93,8 @@ def module_tag(
     module: str,
 ) -> str:
     """The ModelTag of the module a telemetry or command set of ``sc_cfg``'s vehicle names."""
-    if module in {m.name for m in sc_cfg.modules} | set(part_classes(sc_cfg)):
+    ranging = {s.name for s in sc_cfg.sensors if s.type == "relativeNav"}
+    if module in {m.name for m in sc_cfg.modules} | set(part_classes(sc_cfg)) | ranging:
         return f"{sc_cfg.name}_{module}"
     if any(j.name == module and sc_cfg.name in (j.parent, j.child) for j in config.constraints):
         return f"{module}_switch"

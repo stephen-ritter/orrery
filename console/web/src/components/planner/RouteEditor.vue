@@ -6,7 +6,7 @@ import SelectBox from '@/components/ui/SelectBox.vue'
 import { METHODS, type Predictions } from '@/composables/usePredictions'
 import { CORRECTIONS, GOALS, MAX_GOALS } from '@/globe/route'
 
-const props = defineProps<{ plans: Predictions; craft: string[] }>()
+const props = defineProps<{ plans: Predictions; craft: string[]; beforeLaunch?: boolean }>()
 const { route, routeFrom, addGoal, routeProblem, predictRoute, busy } = props.plans
 
 const names = computed(() => props.craft.map((n) => ({ value: n, label: n })))
@@ -22,7 +22,7 @@ function remove(i: number): void {
 
 <template>
   <section v-if="route" class="route" aria-label="Route">
-    <div class="panel-title">Route from {{ routeFrom ? `${routeFrom}'s snapshot` : 'the run now' }}</div>
+    <div class="panel-title">Route from {{ routeFrom ? `${routeFrom}'s snapshot` : beforeLaunch ? 'the scenario\'s start' : 'the run now' }}</div>
     <div class="row">
       <SelectBox v-model="route.spacecraft" :options="names" aria-label="Spacecraft that flies the route" />
       <SelectBox v-model="route.method" :options="METHODS" aria-label="How the burns are flown" />

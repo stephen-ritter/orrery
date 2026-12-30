@@ -35,7 +35,7 @@ prediction starts from the **estimate** wherever the scenario gives one:
 
 | Quantity | Source |
 | --- | --- |
-| position and velocity | the scenario's `[ground_model.state]`, else the GNSS receiver's fix |
+| position and velocity | the scenario's `[ground_model.state]`, else a `relativeNav` sensor's estimate added to that of its target, else the GNSS receiver's fix |
 | attitude and body rate | the star tracker's and the gyro's readings |
 | wheel speeds and fuel | the wheels' and the tank's telemetry |
 | mass, thrust, specific impulse | the scenario's values with the errors `[ground_model]` states |
@@ -65,6 +65,13 @@ relative_to = "station"
 position_m = 0.05
 velocity_mps = 0.001
 ```
+
+A `relativeNav` sensor places its spacecraft beside another far better than two GNSS fixes
+do: their errors are tens of metres and do not cancel, the sensor's is its filter's own, a
+metre or less at a few kilometres. Its error is taken as the filter states it at the
+snapshot. While the sensor sees nothing the filter carries its estimate, and the stated
+error grows. At a hold the board shows it as **Relative navigation**, red once the estimate
+is too old to steer on.
 
 A state `relative_to` another vehicle's adds its error to that vehicle's estimate, as
 relative navigation does; absolute errors of metres would swamp a docking. The mass,
@@ -353,6 +360,22 @@ the run's, one row per second by default, and `prediction.json`:
 | `safety` | the `rules`, `violations` and `drift` of the approach rules; null without any |
 | `wall_s` | wall seconds the copy took |
 
+## Before launch
+
+**Plan** in the scenario editor opens the same page on a scenario nothing flies: a **draft**.
+Its predictions start from the scenario's opening state, after the first tick, so every
+sensor has a reading ([`sim/opening.py`](../sim/opening.py)); run times count from launch.
+Coasts, routes, burns by hand and spreads work as they do on a run. Nothing can be flown from
+a draft, and it uses no flight slot.
+
+A draft belongs to the scenario's exact text, saved or not: the same text opens on the plans
+it has, and an edit opens another. A run of that text lists the draft's routes on its Plan
+page under **From before launch**; opening one works its burns out from where the run is. The
+arrival times are kept while the first burn is at least three minutes away.
+
+The world service keeps the 8 drafts opened last and control the last 50. Mission pack
+effectors are not attached, as in every prediction.
+
 ## Using it
 
 In the console, **Plan** on a run, or **Open the planner** in Visualize's **Plans** panel, opens
@@ -404,6 +427,9 @@ Through control's API:
 | Method | Path | Role | |
 | --- | --- | --- | --- |
 | `POST` | `/api/runs/{run}/predictions` | instructor | `{"horizon_s": 5400, "sample_s": 1, "start": "truth"}` for a coast (without `start`: the estimate where the scenario gives one, else the truth), `{"horizon_s": 5400, "from": "p1", "maneuvers": [...]}` for a plan; with `"route": {"spacecraft": "chaser", "goals": [...]}` in place of `maneuvers` to have them worked out; 400 for a plan the window cannot fly, 409 while one runs |
+| `POST` | `/api/drafts` | instructor | `{"scenario_id": "examples/approach", "stem": "approach", "text": "..."}`: open a scenario before launch; its `id` stands for the run in the prediction, spread and track routes |
+| `GET` | `/api/drafts/{draft}` | observer | the draft's spacecraft, rules and opening places |
+| `GET` | `/api/runs/{run}/draft` | observer | the draft of the text a run flies and its predictions; a null `id` without one |
 | `GET` | `/api/runs/{run}/predictions` | observer | every prediction with its state, base, start, plan, flight and summary |
 | `DELETE` | `/api/runs/{run}/predictions/{id}` | instructor | the prediction and the plans from its snapshot; their ids |
 | `POST` | `/api/runs/{run}/predictions/{id}/spread` | instructor | `{"copies": 100, "seed": 0}`: fly a finished prediction's spread, replacing an earlier one; its progress and findings are the prediction's `spread`; 409 while one runs |

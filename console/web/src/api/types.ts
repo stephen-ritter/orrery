@@ -347,6 +347,17 @@ export interface LiveSafety {
   })[]
 }
 
+/** A scenario opened for planning before launch: what flies, its rules and where it starts. */
+export interface Draft {
+  id: string
+  scenario_id: string
+  stem: string
+  title: string | null
+  vehicles: string[]
+  pairs: (PairRules & { ric_m: [number, number, number] })[]
+  t: number
+}
+
 /** What an abort did. */
 export interface AbortResult {
   dropped: number

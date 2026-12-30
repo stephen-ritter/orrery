@@ -92,6 +92,8 @@ class Sensing:
     position_m: float = 0.0
     velocity_mps: float = 0.0
     attitude_rad: float = 0.0
+    #: The spacecraft a relative navigation sensor places this one from; its error adds.
+    relative_to: str | None = None
 
 
 def sensing(spacecraft: Sequence[Any]) -> dict[str, Sensing]:

@@ -42,6 +42,7 @@ Quantity = Literal[
     "zone_temp_c",
     "storage_fill_percent",
     "module_value",
+    "range_m",
 ]
 UNITS: dict[str, str] = {
     "attitude_error_deg": "deg",
@@ -53,6 +54,7 @@ UNITS: dict[str, str] = {
     "zone_temp_c": "deg C",
     "storage_fill_percent": "%",
     "module_value": "",
+    "range_m": "m",
 }
 
 
@@ -101,7 +103,10 @@ class _Windowed(_Objective):
 
 
 class _Zoned(BaseModel):
-    """A ``zone_temp_c`` objective names its thermal node, a ``module_value`` one its item.
+    """What some quantities name besides the spacecraft: a thermal node, an item, another craft.
+
+    ``zone_temp_c`` names its thermal node as ``zone``, ``module_value`` its ``item`` and
+    ``range_m`` the other spacecraft as ``of``.
 
     The item is a ``[[telemetry.<vehicle>]]`` value as ``set.field`` or ``set.field[i]``; an
     array field without an index reads as its Euclidean norm.
@@ -117,6 +122,8 @@ class _Zoned(BaseModel):
             raise ValueError("`item` goes with quantity module_value, and only with it")
         if item is not None:
             parse_item(item)
+        if (quantity == "range_m") != (getattr(self, "of", None) is not None):
+            raise ValueError("`of` goes with quantity range_m, and only with it")
         return self
 
 
@@ -127,6 +134,7 @@ class LimitObjective(_Windowed, _Zoned):
         quantity: What is bounded.
         zone: Thermal node of a ``zone_temp_c`` quantity.
         item: Telemetry item of a ``module_value`` quantity.
+        of: The other spacecraft of a ``range_m`` quantity.
         at_most: Upper bound, in the quantity's unit.
         at_least: Lower bound, in the quantity's unit.
         target_sigma_BN: Attitude the error is measured from (MRP); inertial by default.
@@ -137,6 +145,7 @@ class LimitObjective(_Windowed, _Zoned):
     quantity: Quantity
     zone: str | None = None
     item: str | None = None
+    of: str | None = None
     at_most: float | None = None
     at_least: float | None = None
     target_sigma_BN: tuple[float, float, float] = (0.0, 0.0, 0.0)
@@ -156,6 +165,7 @@ class HoldObjective(_Windowed, _Zoned):
         quantity: What is held.
         zone: Thermal node of a ``zone_temp_c`` quantity.
         item: Telemetry item of a ``module_value`` quantity.
+        of: The other spacecraft of a ``range_m`` quantity.
         below: Threshold, in the quantity's unit.
         for_s: Simulated seconds it must stay below.
         accumulate: ``continuous`` needs one unbroken stretch; ``cumulative`` adds them up.
@@ -167,6 +177,7 @@ class HoldObjective(_Windowed, _Zoned):
     quantity: Quantity
     zone: str | None = None
     item: str | None = None
+    of: str | None = None
     below: float
     for_s: float = Field(gt=0)
     accumulate: Literal["continuous", "cumulative"] = "continuous"
@@ -181,6 +192,7 @@ class RecoverObjective(_Objective, _Zoned):
         quantity: What must recover.
         zone: Thermal node of a ``zone_temp_c`` quantity.
         item: Telemetry item of a ``module_value`` quantity.
+        of: The other spacecraft of a ``range_m`` quantity.
         below: Threshold, in the quantity's unit.
         within_s: Simulated seconds allowed after the event fires.
         after_event: The ``[[events]]`` id the clock starts from.
@@ -192,6 +204,7 @@ class RecoverObjective(_Objective, _Zoned):
     quantity: Quantity
     zone: str | None = None
     item: str | None = None
+    of: str | None = None
     below: float
     within_s: float = Field(gt=0)
     after_event: str = Field(pattern=ID_PATTERN)
@@ -333,6 +346,41 @@ class RelayObjective(_Windowed):
         return self
 
 
+class ApproachRulesObjective(_Windowed):
+    """The vehicle breaks no approach rule in the window: ``kind = "approach_rules"``.
+
+    Judges the flown track by the scenario's ``[[keep_out]]`` and ``[[approach]]``
+    (``sim/approach.py``) between the vehicle and everything a rule names.
+
+    Attributes:
+        rules: The rules that count; all of them by default.
+        excuse_s: Longest stretch outside a rule that is excused [s].
+    """
+
+    kind: Literal["approach_rules"] = "approach_rules"
+    rules: list[Literal["keep_out", "corridor", "speed"]] = Field(
+        default=["keep_out", "corridor", "speed"], min_length=1
+    )
+    excuse_s: float = Field(default=0.0, ge=0)
+
+
+class CalledObjective(_Objective):
+    """The crew stops an approach soon enough after an event: ``kind = "called"``.
+
+    Attributes:
+        calls: What counts: an ``abort``, a ``no-go`` at a hold, or a plan's ``withdraw``.
+        after_event: The ``[[events]]`` id the clock starts from.
+        within_s: Simulated seconds allowed.
+    """
+
+    kind: Literal["called"] = "called"
+    calls: list[Literal["abort", "no-go", "withdraw"]] = Field(
+        default=["abort", "no-go", "withdraw"], min_length=1
+    )
+    after_event: str = Field(pattern=ID_PATTERN)
+    within_s: float = Field(gt=0)
+
+
 Objective = Annotated[
     LimitObjective
     | HoldObjective
@@ -345,7 +393,9 @@ Objective = Annotated[
     | DutyObjective
     | PointedCollectionObjective
     | ChecksumObjective
-    | RelayObjective,
+    | RelayObjective
+    | ApproachRulesObjective
+    | CalledObjective,
     Field(discriminator="kind"),
 ]
 
@@ -384,6 +434,9 @@ def check(
                     f"this scenario has {', '.join(vehicles)}",
                 )
             )
+        other = getattr(objective, "of", None)
+        if other is not None and (other not in vehicles or other == objective.vehicle):
+            problems.append((index, f"`of` names another spacecraft, not {other!r}"))
         event = getattr(objective, "after_event", None)
         if event is not None and event not in event_ids:
             known = ", ".join(sorted(event_ids)) or "none"
@@ -412,6 +465,10 @@ def load(path: str | Path) -> tuple[list[Objective], list[ScenarioEvent], list[s
     for i, objective in enumerate(objectives):
         if isinstance(objective, RelayObjective) and objective.link not in crosslinks:
             problems.append((i, f"no crosslink {objective.link!r} in this scenario"))
+        if isinstance(objective, ApproachRulesObjective) and not (
+            doc.get("keep_out") or doc.get("approach")
+        ):
+            problems.append((i, "this scenario has no [[keep_out]] or [[approach]]"))
     if problems:
         raise ValueError(
             "[[objectives]]: "

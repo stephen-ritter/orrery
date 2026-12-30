@@ -299,7 +299,9 @@ def validate_text(text: str, *, stem: str, scratch: Path) -> Report:
             except error as exc:
                 at = [section]
                 report.diagnostics.append(Diagnostic("error", "orrery", str(exc), at, locate(at)))
-        found = catalogue(list(config.spacecraft), pdu_sections(doc), payloads, unresolved)
+        found = catalogue(
+            list(config.spacecraft), pdu_sections(doc), payloads, unresolved, config.constraints
+        )
         for event_index, message in check_events(events, found):
             where: list[PathPart] = [EVENTS_SECTION, event_index]
             report.diagnostics.append(Diagnostic("error", "orrery", message, where, locate(where)))

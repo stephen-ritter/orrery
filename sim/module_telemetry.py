@@ -23,7 +23,9 @@ list output, counting from 0: ``message = "spinningBodyOutMsgs[1]"``. A ``[[cons
 joint the vehicle is parent or child of is named by its joint name; its switch reads
 ``statusInMsg`` and writes ``statusOutMsg`` (``deviceStatus`` 1 while the joint holds),
 ``loadOutMsg`` (the joint's force and torques) and ``peakLoadOutMsg`` (the greatest of
-each since the joint last closed).
+each since the joint last closed). A ``relativeNav`` sensor of the vehicle is named by its
+``name``: it writes ``relOutMsg``, the estimated ``r_DC_H`` and ``v_DC_H`` in its target's
+Hill frame, and ``statusOutMsg`` (``deviceStatus`` 1 while the estimate is fit to steer on).
 
 An array field of n values becomes items ``field[0]`` .. ``field[n-1]`` (COSMOS
 ``FIELD_0`` ..); a limit or unit on an array field applies to each element.
@@ -56,6 +58,8 @@ CONTAINER = "BSK_LINK/ModuleTelemetry"
 _MESSAGE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[(\d+)\])?$")
 #: Class standing in for a joint's switch, which bskforge builds only with its joint.
 JOINT_SWITCH = "sim.module_telemetry.JointSwitchMessages"
+#: Class standing in for a relative navigation sensor, which needs its two vehicles.
+RELATIVE_NAV = "sim.module_telemetry.RelativeNavMessages"
 #: Payload class of each entry of a list output, for a module built without its stages.
 LIST_PAYLOADS = {
     "spinningBodyOutMsgs": "HingedRigidBodyMsgPayload",
@@ -186,13 +190,20 @@ def module_entry(
     joints = vehicle_joints(doc, vehicle)
     if module in joints:
         return f"{module}_switch", JOINT_SWITCH
+    ranging = [
+        str(s.get("name", "relnav"))
+        for s in craft.get("sensors", [])
+        if isinstance(s, Mapping) and s.get("type") == "relativeNav"
+    ]
+    if module in ranging:
+        return f"{vehicle}_{module}", RELATIVE_NAV
     own = [str(e.get("name")) for e in craft.get("modules", []) if isinstance(e, Mapping)]
-    own += sorted(parts) + joints
+    own += sorted(parts) + joints + ranging
     world = [str(e.get("name")) for e in doc.get("modules", []) if isinstance(e, Mapping)]
     raise TelemetryError(
-        f"[[{section}.{vehicle}]] module {module!r} is not a module, hinge, body part or "
-        f"joint of {vehicle} ({', '.join(own) or 'none'}) or a [[modules]] entry "
-        f"({', '.join(world) or 'none'})"
+        f"[[{section}.{vehicle}]] module {module!r} is not a module, hinge, body part, "
+        f"joint or relativeNav sensor of {vehicle} ({', '.join(own) or 'none'}) or a "
+        f"[[modules]] entry ({', '.join(world) or 'none'})"
     )
 
 
@@ -216,6 +227,17 @@ class JointSwitchMessages:
         self.statusOutMsg = messaging.DeviceStatusMsg()
         self.loadOutMsg = messaging.ConstDynEffectorMsg()
         self.peakLoadOutMsg = messaging.ConstDynEffectorMsg()
+
+
+class RelativeNavMessages:
+    """The messages of bskforge's relative navigation sensor, for reading set layouts."""
+
+    def __init__(self) -> None:
+        """Make the sensor's estimate and status messages."""
+        from Basilisk.architecture import messaging
+
+        self.relOutMsg = messaging.HillRelStateMsg()
+        self.statusOutMsg = messaging.DeviceStatusMsg()
 
 
 def sections(doc: Mapping[str, Any]) -> dict[str, list[TelemetrySet]]:

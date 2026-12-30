@@ -27,6 +27,8 @@ DECLARED_TERMS = frozenset(
         "imuSensor.gyro_bias",
         "imuSensor.gyro_walk",
         "magnetometer.noise_sigma",
+        "relativeNav.bearing_sigma_deg",
+        "relativeNav.range_sigma_m",
         "starTracker.white_noise",
     }
 )
@@ -49,6 +51,11 @@ UNBOUNDED = {
         "the magnetometer feeds attitude determination and no row of its own, so its "
         "sigma reaches the ground only inside the attitude estimate"
     ),
+    "relativeNav.bearing_sigma_deg": (
+        "the ground gets the filter's estimate and not a reading; the filter states its own "
+        "error, which predictions draw from"
+    ),
+    "relativeNav.range_sigma_m": "as the bearing: it reaches the ground inside the estimate",
 }
 
 

@@ -1,0 +1,548 @@
+# drill_docking_latches: the docking of docking.toml, with latches that do not close. The
+# ports meet at about t = 640 s and nothing holds, so the chaser backs out to 10 m by itself
+# and would try again and again. The latches are reset at t = 1100 s.
+#
+# The crew sees the ports meet without a capture (SAT_CHASER MODULE_DOCK_STATUS stays 0),
+# disarms capture (MODULE_DOCK_COMMAND 0) so the chaser waits at 10 m, and arms it (1) once
+# the latches are reset.
+#
+#   uv run python -m control run drill_docking_latches
+
+# These sections belong to orrery; bskforge skips them.
+external_sections = ["events", "objectives", "telemetry", "commands", "ground_model"]
+
+[simulation]
+name = "drill: the docking latches do not close"
+duration = 1560.0
+
+[simulation.dt]
+dynamics = 0.1
+# Flight software tick and lockstep rate; an integer multiple of dynamics.
+# Changing it changes every recorded digest.
+fsw = 1.0
+
+[world]
+central_body = "earth"
+epoch = "2026-09-22 00:00:00.0 TDB"
+
+[world.spice]
+enabled = true
+
+[[world.gravities]]
+name = "earth"
+central = true
+
+[[world.gravities]]
+name = "moon"
+
+[[world.gravities]]
+name = "sun"
+
+[environment]
+
+[environment.magnetic_field]
+type = "centered_dipole"
+
+# --- vehicle 0: the station, the joint's parent ------------------------------
+# Wheels hold it Earth-pointing, one turn an orbit, so its +x port keeps pointing back along
+# the orbit, at the chaser. No thrusters: the docked chaser rides on it.
+
+[[spacecraft]]
+name = "station"  # COSMOS target SAT_STATION
+
+[spacecraft.viz]
+model_key = "deputy"  # docker/render-assets/deputy.obj, 2 m along x
+
+[spacecraft.hub]
+mass = 2000.0
+
+[spacecraft.hub.inertia]
+ixx = 3000.0
+iyy = 3000.0
+izz = 2000.0
+
+[spacecraft.orbit]
+type = "rv"
+
+# On the Sun's side of Earth for the whole run, and with the ports across the sunline halfway
+# through it, so both cameras see a lit scene and neither looks into the Sun.
+[spacecraft.orbit.rv]
+position = [-5440021.730, 4405242.737, 0.0]
+# m/s: circular at r = 7000 km is sqrt(mu/r) = 7546.05 m/s.
+velocity = [-4748.88314, -5864.38228, 0.0]
+
+# Body +x back along the orbit, 51 deg about z, turning at the orbit rate.
+[spacecraft.attitude.initial]
+sigma_BN = [0.0, 0.0, 0.226277]
+omega_BN_B = [0.0, 0.0, 0.001078007]  # rad/s
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.5
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 2.0
+jitter_model = "none"
+
+[spacecraft.fsw]
+# Body +x back along the orbit: the frame that tracks hillPoint is 90 deg on about the orbit normal.
+reference_offset_B = [0.0, 0.0, 0.414214]
+
+[spacecraft.fsw.estimator]
+type = "simpleNav"
+
+[spacecraft.fsw.guidance]
+type = "hillPoint"
+
+[spacecraft.fsw.control]
+type = "mrpFeedback"
+k = 30.0
+p = 600.0
+
+[spacecraft.fsw.allocation]
+type = "rwMotorTorque"
+
+# --- vehicle 1: the chaser, the joint's child ---------------------------------
+
+[[spacecraft]]
+name = "chaser"  # COSMOS target SAT_CHASER
+
+[spacecraft.viz]
+model_key = "chief"  # docker/render-assets/chief.obj, 2 m along x
+
+[spacecraft.hub]
+mass = 200.0
+
+[spacecraft.hub.inertia]
+ixx = 100.0
+iyy = 100.0
+izz = 80.0
+
+[spacecraft.orbit]
+type = "rv"
+
+# 60 m behind the station on the same orbit.
+[spacecraft.orbit.rv]
+position = [-5439983.971, 4405289.366, 0.0]
+velocity = [-4748.93340, -5864.34158, 0.0]
+
+[spacecraft.attitude.initial]
+sigma_BN = [0.05, -0.03, 0.27]
+omega_BN_B = [0.0, 0.0, 0.0]
+
+[[spacecraft.effectors]]
+type = "reactionWheels"
+inertia = 0.05
+
+[[spacecraft.effectors.wheels]]
+direction_B = [1.0, 0.0, 0.0]
+max_speed = 628.0      # rad/s (6000 rpm)
+max_torque = 0.5
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 1.0, 0.0]
+max_speed = 628.0
+max_torque = 0.5
+jitter_model = "none"
+
+[[spacecraft.effectors.wheels]]
+direction_B = [0.0, 0.0, 1.0]
+max_speed = 628.0
+max_torque = 0.5
+jitter_model = "none"
+
+# Sixteen 2 N thrusters in four quads about the hub: a push along any body axis is shared
+# so that it leaves no torque. Station-keeping thrusters of a 200 kg vehicle.
+[[spacecraft.effectors]]
+type = "thrusters"
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, 1.0]
+position_B = [0.0, 0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, -1.0]
+position_B = [0.0, 0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, -0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, -0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, 1.0]
+position_B = [0.0, -0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 0.0, -1.0]
+position_B = [0.0, -0.5, 0.0]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, 0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 1.0, 0.0]
+position_B = [0.0, 0.0, 0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, -1.0, 0.0]
+position_B = [0.0, 0.0, 0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, -0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [-1.0, 0.0, 0.0]
+position_B = [0.0, 0.0, -0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, 1.0, 0.0]
+position_B = [0.0, 0.0, -0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[[spacecraft.effectors.thrusters]]
+direction_B = [0.0, -1.0, 0.0]
+position_B = [0.0, 0.0, -0.5]
+max_thrust = 2.0
+min_on_time = 0.02
+
+[spacecraft.effectors.thrusters.params]
+steadyIsp = 220.0  # s
+
+[spacecraft.effectors.fuel_tank]
+fuel_mass = 5.0  # kg; the run uses about 0.1 kg
+
+# Looks ahead of the port at the station: range and direction with noise, and a filter that
+# estimates the chaser's place and speed beside the station and carries them through 30 s
+# without a reading.
+[[spacecraft.sensors]]
+type = "relativeNav"
+name = "lidar"
+target = "station"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 25.0
+max_range_m = 500.0
+range_sigma_m = 0.02
+bearing_sigma_deg = 0.05
+max_coast_s = 30.0
+
+[spacecraft.fsw.estimator]
+type = "simpleNav"
+
+# The station's attitude, turned by the joint's held relative attitude.
+[spacecraft.fsw.guidance]
+type = "dockAlign"
+constraint = "dock"
+
+[spacecraft.fsw.control]
+type = "mrpFeedback"
+k = 2.0
+p = 40.0
+
+[spacecraft.fsw.allocation]
+type = "rwMotorTorque"
+
+[spacecraft.fsw.translation]
+type = "dock"
+constraint = "dock"
+authority = "pulses"
+sensor = "lidar"
+transfer_speed = 0.15
+standoff_m = 10.0
+approach_at_s = 380.0
+closing_speed = 0.04
+
+# The dock approach follows the chaser in the station's Hill frame.
+[[formations]]
+name = "pair"
+members = ["station", "chaser"]
+relative_to = "station"
+
+# Open at the start; closes when the chaser's port is within 5 cm, 2 deg, 5 cm/s and
+# 0.5 deg/s of its place on the station's +x port. The ports are the two hulls' end faces.
+[[constraints]]
+name = "dock"
+parent = "station"
+child = "chaser"
+parent_point_B = [1.0, 0.0, 0.0]
+child_point_B = [-1.0, 0.0, 0.0]
+docked = false
+# Latches that pull the ports together over about two seconds, near critical damping for this pair.
+alpha = 20.0
+beta = 270.0
+
+[constraints.capture]
+distance_m = 0.05
+angle_deg = 2.0
+speed_mps = 0.05
+rate_degps = 0.5
+
+# --- what the ground knows ------------------------------------------------------
+# Neither vehicle carries a GNSS receiver: a prediction starts from the station's orbit, with
+# these 1-sigma errors per axis, and the chaser's place beside it by its lidar.
+
+[ground_model.state.station]
+position_m = 10.0
+velocity_mps = 0.01
+
+# --- cameras --------------------------------------------------------------------
+# Each sits 0.6 m above its port face, body +z up in the image.
+
+[visualization]
+enabled = true
+no_display = true
+
+# Looks along station +x, out of its port.
+[[camera]]
+parent = "station"
+camera_id = 1
+render_rate = 5.0
+resolution = [512, 512]
+field_of_view = 0.8726646  # 50 deg
+sky_box = "black"
+camera_pos_B = [0.9, 0.0, 0.6]
+sigma_CB = [-0.333333, 0.333333, -0.333333]
+record_rate = 1
+
+# Looks along chaser -x, ahead of its port.
+[[camera]]
+parent = "chaser"
+camera_id = 2
+render_rate = 5.0
+resolution = [512, 512]
+field_of_view = 0.8726646
+sky_box = "black"
+camera_pos_B = [-0.9, 0.0, 0.6]
+sigma_CB = [-0.333333, -0.333333, 0.333333]
+record_rate = 1
+
+[[store]]
+parent = "station"
+payload = "cam"
+capacity_bytes = 67108864
+capacity_files = 512
+
+[[store]]
+parent = "chaser"
+payload = "cam"
+capacity_bytes = 67108864
+capacity_files = 512
+
+# --- the joint on the ground ---------------------------------------------------
+
+[[telemetry.chaser]]
+name = "dock_status"
+module = "dock"
+message = "statusOutMsg"
+fields = ["deviceStatus"]
+
+# The joint's force on the chaser (inertial) and its torques on the station (L1) and the
+# chaser (L2), each in that vehicle's body frame.
+[[telemetry.chaser]]
+name = "dock_load"
+module = "dock"
+message = "loadOutMsg"
+fields = ["Fc_N", "L1_B1", "L2_B2"]
+
+[telemetry.chaser.units]
+Fc_N = "N"
+L1_B1 = "N*m"
+L2_B2 = "N*m"
+
+# The greatest of each since the joint last closed. The load at capture decays between
+# telemetry frames, so only this set shows it.
+[[telemetry.chaser]]
+name = "dock_peak_load"
+module = "dock"
+message = "peakLoadOutMsg"
+fields = ["Fc_N", "L1_B1", "L2_B2"]
+
+[telemetry.chaser.units]
+Fc_N = "N"
+L1_B1 = "N*m"
+L2_B2 = "N*m"
+
+# The lidar's estimate of the chaser's place and speed in the station's Hill frame (radial,
+# along-track, normal), and whether it is fit to steer on.
+[[telemetry.chaser]]
+name = "rel_nav"
+module = "lidar"
+message = "relOutMsg"
+fields = ["r_DC_H", "v_DC_H"]
+
+[telemetry.chaser.units]
+r_DC_H = "m"
+v_DC_H = "m/s"
+
+[[telemetry.chaser]]
+name = "rel_nav_status"
+module = "lidar"
+message = "statusOutMsg"
+fields = ["deviceStatus"]
+
+[[commands.chaser]]
+name = "dock_command"
+module = "dock"
+message = "statusInMsg"
+fields = ["deviceStatus"]
+
+# --- what goes wrong ----------------------------------------------------------------
+
+[[events]]
+id = "latches-jam"
+at = 1.0
+
+[events.action]
+kind = "fault"
+vehicle = "chaser"
+component = "dock"
+fault = "jam"
+
+[[events]]
+id = "latches-reset"
+at = 1100.0
+
+[events.action]
+kind = "clear"
+vehicle = "chaser"
+component = "dock"
+
+
+# --- the grade ----------------------------------------------------------------------
+
+[[objectives]]
+id = "waits"
+description = "The chaser stays 8 m or more from the station until the latches are reset"
+kind = "limit"
+vehicle = "chaser"
+quantity = "range_m"
+of = "station"
+at_least = 8.0
+from_s = 800.0
+until_s = 1100.0
+required = true
+
+[[objectives]]
+id = "docked"
+description = "The joint holds the chaser from t = 1500 s on"
+kind = "limit"
+vehicle = "chaser"
+quantity = "module_value"
+item = "dock_status.deviceStatus"
+at_least = 0.5
+from_s = 1500.0
+required = true
+
+[[objectives]]
+id = "fuel"
+description = "The chaser spends at most 0.3 kg of fuel"
+kind = "limit"
+vehicle = "chaser"
+quantity = "fuel_used_kg"
+at_most = 0.3

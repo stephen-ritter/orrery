@@ -7,6 +7,7 @@ import type {
   DelayOverride,
   DeviceTraceFilter,
   DeviceTracePage,
+  Draft,
   EditOp,
   FirmwareBuild,
   FirmwarePlan,
@@ -292,6 +293,13 @@ export const api = {
       command,
     ),
   timeline: (id: string) => request<RunTimeline>('GET', `/api/runs/${enc(id)}/timeline`),
+  /** Open scenario text for planning before launch; the same text opens on the plans it has. */
+  openDraft: (body: { scenario_id: string; stem: string; text: string }) => request<Draft>('POST', '/api/drafts', body),
+  draft: (id: string) => request<Draft>('GET', `/api/drafts/${enc(id)}`),
+  /** The plans made before launch for the scenario text a run flies. */
+  runDraft: (id: string) =>
+    request<{ id: string | null; predictions: Prediction[] }>('GET', `/api/runs/${enc(id)}/draft`),
+  /** Every prediction of a run, or of a draft. */
   predictions: (id: string) =>
     request<{ predictions: Prediction[] }>('GET', `/api/runs/${enc(id)}/predictions`),
   /**

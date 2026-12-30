@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import threading
@@ -47,6 +48,7 @@ from sim.fsw_tables import scenario_defaults
 from sim.gates import board
 from sim.ground_model import section
 from sim.maneuvers import PlanError, parse
+from sim.opening import opening_pairs
 from sim.pack_devices import ENV as DEVICES_ENV
 from sim.pack_devices import TRACE_FILE
 from sim.predict import (
@@ -84,6 +86,10 @@ STEM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 RUN_ID = r"(?P<run>[A-Za-z0-9][A-Za-z0-9_-]{0,63})"
 #: Finished runs kept for collection; older ones are removed when a run starts.
 KEEP_FINISHED = 4
+#: Scenarios kept for planning before launch; the longest unused goes when another opens.
+KEEP_DRAFTS = 8
+#: Wall seconds a scenario may take to give its opening state.
+OPENING_TIMEOUT = 120
 VEHICLE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 STORE = re.compile(r"^cam_store_\w+$")
 #: World options a run may pass through, by flag; values are checked by the world itself.
@@ -181,6 +187,13 @@ class Run:
         self.forecasts: dict[str, Process] = {}
         # Each spread's process, by the id of the prediction it is about.
         self.spreads: dict[str, Process] = {}
+        # A scenario opened for planning before launch: it has an opening state and no world.
+        self.draft = False
+
+    @property
+    def opening(self) -> Path:
+        """A draft's opening state, which its predictions start from (``sim/opening.py``)."""
+        return self.root / "opening.json"
 
     @property
     def scenario(self) -> Path:
@@ -227,7 +240,11 @@ class Run:
         world = self.world.describe() if self.world else None
         return {
             "stem": self.stem,
-            "state": "running" if self.world and self.world.running else "finished",
+            "state": "draft"
+            if self.draft
+            else "running"
+            if self.world and self.world.running
+            else "finished",
             "world": world,
             "argv": self.argv,
             "started": self.started,
@@ -353,6 +370,80 @@ class World:
             log.info("world: %s with %d spacecraft", stem, len(vehicles))
             return run.describe()
 
+    def draft(self, run_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Open the scenario in ``body`` for planning before launch, as ``run_id``.
+
+        A draft already open on the same text keeps its predictions. Returns the rules between
+        its spacecraft and where the opening state puts them.
+        """
+        stem = require(body, "stem", str)
+        text = require(body, "scenario", str)
+        if not STEM.match(stem):
+            raise HttpError(HTTPStatus.BAD_REQUEST, f"'{stem}' is not a scenario stem")
+        names = body.get("mujoco_models") or []
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            raise HttpError(HTTPStatus.BAD_REQUEST, "mujoco_models is a list of model names")
+        with self.lock:
+            run = self.runs.get(run_id)
+            if run is not None and not run.draft:
+                raise HttpError(HTTPStatus.CONFLICT, f"{run_id} is a run")
+            if run is None or run.scenario.read_text(encoding="utf-8") != text:
+                run = self._open_draft(run_id, stem, text, names)
+            run.started = time.time()
+        doc = load_document(run.scenario)
+        snapshot = json.loads(run.opening.read_text(encoding="utf-8"))
+        return {**run.describe(), "pairs": opening_pairs(doc, snapshot), "t": snapshot["t"]}
+
+    def _open_draft(self, run_id: str, stem: str, text: str, names: list[str]) -> Run:
+        models = self.mujoco.resolve(names)
+        self._remove(run_id)
+        drafts = sorted((r.started, k) for k, r in self.runs.items() if r.draft)
+        for _started, old in drafts[: max(0, len(drafts) - KEEP_DRAFTS + 1)]:
+            self._remove(old)
+        root = self.settings.work / "runs" / run_id
+        run = Run(root, stem, [])
+        run.draft = True
+        adopted = (
+            run.opening.is_file()
+            and run.scenario.is_file()
+            and run.scenario.read_text(encoding="utf-8") == text
+        )
+        if not adopted:
+            shutil.rmtree(root, ignore_errors=True)
+        run.stores.mkdir(parents=True, exist_ok=True)
+        run.scenario.write_text(text, encoding="utf-8")
+        for model in models:
+            shutil.copyfile(model.path, root / f"{model.name}.xml")
+            run.mujoco[model.name] = model.record()
+        run.env = {**os.environ, "OMP_NUM_THREADS": "1", "TMPDIR": str(run.stores)}
+        if not adopted:
+            self._first_state(run)
+        self.runs[run_id] = run
+        log.info("world: draft of %s", stem)
+        return run
+
+    @staticmethod
+    def _first_state(run: Run) -> None:
+        """Work out a draft's opening state, or refuse the scenario with what stopped it."""
+        argv = [sys.executable, "-m", "sim.opening", "--scenario", str(run.scenario)]
+        try:
+            done = subprocess.run(
+                [*argv, "--out", str(run.opening)],
+                env=run.env,
+                capture_output=True,
+                text=True,
+                timeout=OPENING_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired as exc:
+            shutil.rmtree(run.root, ignore_errors=True)
+            raise HttpError(
+                HTTPStatus.GATEWAY_TIMEOUT, "the scenario took too long to open"
+            ) from exc
+        if done.returncode or not run.opening.is_file():
+            last = "\n".join(done.stderr.strip().splitlines()[-3:])
+            shutil.rmtree(run.root, ignore_errors=True)
+            raise HttpError(HTTPStatus.BAD_REQUEST, f"the scenario does not open: {last}")
+
     def _pack_sites(self, refs: object) -> list[str]:
         """The import directories of the packs a run names; refuse a pack with no wheels here."""
         if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
@@ -413,7 +504,9 @@ class World:
     def _prune(self) -> None:
         """Drop the oldest finished runs beyond ``KEEP_FINISHED``."""
         done = sorted(
-            (r.started, k) for k, r in self.runs.items() if r.world is None or not r.world.running
+            (r.started, k)
+            for k, r in self.runs.items()
+            if not r.draft and (r.world is None or not r.world.running)
         )
         for _started, run_id in done[: max(0, len(done) - KEEP_FINISHED)]:
             self._remove(run_id)
@@ -500,7 +593,11 @@ class World:
                 raise HttpError(HTTPStatus.CONFLICT, f"prediction {ident} exists")
             if source is None:
                 base = None
-                self.control(run_id, {"kind": "snapshot", "id": ident})
+                if run.draft:
+                    out.mkdir(parents=True)
+                    shutil.copyfile(run.opening, out / STATE_FILE)
+                else:
+                    self.control(run_id, {"kind": "snapshot", "id": ident})
                 snapshot = json.loads((out / STATE_FILE).read_text(encoding="utf-8"))
                 known = Snapshot.from_dict(snapshot).estimable(section(load_document(run.scenario)))
                 if start == "estimate" and not known:
@@ -1126,6 +1223,10 @@ def build_server(world: World) -> Server:
     @server.route("PUT", base)
     def start(request: Request) -> Reply:
         return Reply(json=world.start(request.params["run"], request.json()))
+
+    @server.route("PUT", f"{base}/draft")
+    def draft(request: Request) -> Reply:
+        return Reply(json=world.draft(request.params["run"], request.json()))
 
     @server.route("GET", base)
     def show(request: Request) -> Reply:

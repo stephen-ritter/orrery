@@ -281,6 +281,8 @@ or an approach's pass criteria. The scenarios that script both are named
 | `fault_protection_overspeed`, `module_telemetry` | LC fault protection; telemetry from any Basilisk module |
 | `articulated_bodies` | An array deployed by a hinge motor, an antenna gimbal and a boom, commanded to new targets from the ground, graded from their telemetry and seen moving by an inspection camera |
 | `approach` | A chaser 3 km behind a station, with a keep-out zone, a corridor and speed limits, for planning a route and flying it through its holds |
+| `drill_docking_sensor`, `drill_docking_latches` | The docking with its lidar failing on the final approach, or with latches that do not close; the crew holds the chaser off until it can be trusted |
+| `drill_approach_sensor`, `drill_approach_thruster` | The approach with its lidar lost at 700 m, or a thruster dead from 1500 m; the crew stops it with a no-go, a withdrawal or an abort |
 | `docking` | A chaser coasting to a station's port on thruster pulses and captured by the joint, then undocked and re-armed from the ground and captured again, graded from the joint's status and seen by a camera on each vehicle |
 
 ### Objectives, grade and debrief

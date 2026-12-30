@@ -103,7 +103,10 @@ def _state_errors(
     """Return each spacecraft's position and velocity error, from its draws."""
     out: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for name in sorted(
-        draws, key=lambda n: n in model.state and model.state[n].relative_to is not None
+        draws,
+        key=lambda n: (
+            (model.state[n].relative_to if n in model.state else sensors[n].relative_to) is not None
+        ),
     ):
         normal, walk = draws[name]
         dr, dv = np.zeros(3), np.zeros(3)
@@ -112,6 +115,10 @@ def _state_errors(
             dr, dv = stated.position_m * normal[3:6], stated.velocity_mps * normal[6:9]
             if stated.relative_to is not None:
                 dr, dv = dr + out[stated.relative_to][0], dv + out[stated.relative_to][1]
+        elif sensors[name].relative_to is not None:
+            origin = out[str(sensors[name].relative_to)]
+            dr = origin[0] + sensors[name].position_m * normal[3:6]
+            dv = origin[1] + sensors[name].velocity_mps * normal[6:9]
         elif sources[name]["orbit"] == "gnss":
             dr = sensors[name].position_m * walk[:3]
             dv = sensors[name].velocity_mps * walk[3:]
@@ -171,7 +178,7 @@ def varies(
     read = [
         e
         for name, s in sensors.items()
-        if sources[name]["orbit"] == "gnss"
+        if sources[name]["orbit"] == "gnss" or s.relative_to is not None
         for e in (s.position_m, s.velocity_mps)
     ]
     return any((model.mass, model.thrust, *stated, *read))
@@ -253,8 +260,9 @@ def reference(scenario: Path, directory: Path, seed: int) -> Reference:
     rest, _orrery = split(document)
     model = ground_section(document)
     state = json.loads((directory / STATE_FILE).read_text(encoding="utf-8"))
-    known, sources = Snapshot.from_dict(state).estimated(model)
-    sensors = sensing(validate_scenario(rest, source=str(scenario)).spacecraft)
+    taken = Snapshot.from_dict(state)
+    known, sources = taken.estimated(model)
+    sensors = taken.sensors(sensing(validate_scenario(rest, source=str(scenario)).spacecraft))
     if not varies(model, sources, sensors):
         raise PredictError(
             "the ground's knowledge has no errors here; state some in [ground_model]"

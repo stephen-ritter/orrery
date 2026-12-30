@@ -11,6 +11,7 @@ import {
   Lock,
   PlaneTakeoff,
   Redo2,
+  Route,
   Save,
   Undo2,
 } from 'lucide-vue-next'
@@ -149,6 +150,20 @@ function blockFor(path: DocPath): DocPath {
   return []
 }
 
+const planning = ref(false)
+/** Open the text as it stands, saved or not, for planning before launch. */
+async function plan(): Promise<void> {
+  planning.value = true
+  try {
+    const draft = await api.openDraft({ scenario_id: scenarioId.value, stem: props.stem, text: editor.text })
+    await router.push(`/drafts/${draft.id}`)
+  } catch (err) {
+    toasts.error(err, 'Could not open the scenario for planning')
+  } finally {
+    planning.value = false
+  }
+}
+
 function onStarted(run: RunRecord): void {
   flying.value = false
   void router.push(`/runs/${run.id}`)
@@ -218,6 +233,15 @@ async function onDuplicated(id: string): Promise<void> {
         <button v-if="!editor.writable" class="btn" @click="startDuplicate"><Copy />Duplicate to edit</button>
         <button v-else class="btn" :disabled="!editor.dirty || editor.saving" title="Save (Ctrl+S)" @click="save">
           <Save />Save
+        </button>
+        <button
+          v-if="session.can('instructor')"
+          class="btn"
+          :disabled="editor.loading || !!editor.loadError || planning"
+          title="Plan routes and burns from the scenario's start, before anything flies"
+          @click="plan"
+        >
+          <LoaderCircle v-if="planning" class="spin" /><Route v-else />Plan
         </button>
         <button v-if="session.can('instructor')" class="btn btn-primary" :disabled="editor.loading || !!editor.loadError" @click="flying = true">
           <PlaneTakeoff />Fly

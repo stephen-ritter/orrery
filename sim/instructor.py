@@ -114,7 +114,7 @@ class Instructor:
         for i, event in enumerate(events):
             if event.when is not None and event.when.vehicle in self.index:
                 body = bodies[self.index[event.when.vehicle]]
-                if self.measure(body.name, event.when.field) is None:
+                if self.measure(body.name, event.when.quantity) is None:
                     problems.append((i, f"{body.name} has no {event.when.field} to test"))
             link = getattr(event.action, "link", None)
             if link is not None and link not in driver.crosslink_modes:
@@ -179,6 +179,9 @@ class Instructor:
             return body.battery_fraction()
         if field == "fuel_kg":
             return body.fuel_remaining_kg()
+        if field.startswith("range_m:"):
+            other = self.bodies[self.index[field.partition(":")[2]]]
+            return float(np.linalg.norm(body.place_N - other.place_N))
         return None
 
     # ---- handlers --------------------------------------------------------------------

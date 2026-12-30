@@ -19,6 +19,8 @@ const props = defineProps<{
   /** Run times burns start at. */
   burns: number[]
   live: RelPoint | null
+  /** When `live` is, in words. */
+  liveName?: string
 }>()
 /** The run time pointed at, here or on a chart. */
 const at = defineModel<number | null>('at', { required: true })
@@ -231,7 +233,7 @@ const tip = computed(() => {
         </g>
         <g v-if="live">
           <path :d="`M${x(live) - 8} ${y(live)}l8 -8l8 8l-8 8z`" class="live" />
-          <text :x="x(live) + 12" :y="y(live) - 8" class="name">{{ pair.spacecraft }} now</text>
+          <text :x="x(live) + 12" :y="y(live) - 8" class="name">{{ pair.spacecraft }} {{ liveName ?? 'now' }}</text>
         </g>
         <circle v-if="cursor" :cx="x(cursor)" :cy="y(cursor)" r="5" class="cursor" />
         <g class="ticks">

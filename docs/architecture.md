@@ -162,7 +162,8 @@ target is refused naming the valid ones.
 | thruster | `stuck_on`, `stuck_off` |
 | torquer | `fail`, `stuck` |
 | imu | `bias`, `noise`, `dropout` |
-| star tracker, sun sensor, magnetometer, GNSS | `bias`, `noise`, `dropout`, `stuck` |
+| star tracker, sun sensor, magnetometer, GNSS, relative navigation | `bias`, `noise`, `dropout`, `stuck` |
+| joint (on the spacecraft that docks) | `jam` |
 | battery, solar array | `degrade` |
 | PDU switch | `stuck`, `stuck_on` |
 | payload instrument | `stuck_off` |

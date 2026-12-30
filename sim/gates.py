@@ -140,6 +140,10 @@ def board(
         out.append(
             _line("fuel", "Fuel for the burns ahead", fuel >= need, f"{fuel:.2f} of {need:.2f} kg")
         )
+    seen = craft.get("relative_nav")
+    if seen is not None:
+        text = f"{seen['range_m']:.0f} m to {seen['target']}" if seen["usable"] else "lost"
+        out.append(_line("relative_nav", "Relative navigation", bool(seen["usable"]), text))
     limit, speed = _wheel_limit(doc, name), craft.get("wheel_rads")
     if limit and speed is not None:
         share = float(speed) / limit

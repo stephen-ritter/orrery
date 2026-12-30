@@ -4,8 +4,8 @@
 # 10 m, and the ground re-arms the joint; the chaser closes again and is captured a second time.
 #
 # The chaser's approach and pointing are bskforge's dock translation and dockAlign
-# guidance, not cFS. The approach fires the sixteen thrusters in short pulses and coasts
-# between them; the wheels hold attitude. The ground sees the joint as telemetry
+# guidance, not cFS. The approach steers on the chaser's lidar, fires the sixteen thrusters
+# in short pulses and coasts between them; the wheels hold attitude. The ground sees the joint as telemetry
 # set dock_status (SAT_CHASER MODULE_DOCK_STATUS, 1 while docked) and commands it through
 # set dock_command (MODULE_DOCK_COMMAND: 0 undocks and disarms capture, 1 arms capture).
 # Each vehicle has a camera on its port face, storing a frame every 5 s: the station's
@@ -323,6 +323,20 @@ steadyIsp = 220.0  # s
 [spacecraft.effectors.fuel_tank]
 fuel_mass = 5.0  # kg; the run uses about 0.1 kg
 
+# Looks ahead of the port at the station: range and direction with noise, and a filter that
+# estimates the chaser's place and speed beside the station and carries them through 30 s
+# without a reading.
+[[spacecraft.sensors]]
+type = "relativeNav"
+name = "lidar"
+target = "station"
+boresight_B = [-1.0, 0.0, 0.0]
+fov_deg = 25.0
+max_range_m = 500.0
+range_sigma_m = 0.02
+bearing_sigma_deg = 0.05
+max_coast_s = 30.0
+
 [spacecraft.fsw.estimator]
 type = "simpleNav"
 
@@ -343,6 +357,7 @@ type = "rwMotorTorque"
 type = "dock"
 constraint = "dock"
 authority = "pulses"
+sensor = "lidar"
 transfer_speed = 0.15
 standoff_m = 10.0
 approach_at_s = 380.0
@@ -374,17 +389,12 @@ speed_mps = 0.05
 rate_degps = 0.5
 
 # --- what the ground knows ------------------------------------------------------
-# Neither vehicle carries a GNSS receiver: a prediction starts from the station's orbit and
-# the chaser's state relative to it, with these 1-sigma errors per axis.
+# Neither vehicle carries a GNSS receiver: a prediction starts from the station's orbit, with
+# these 1-sigma errors per axis, and the chaser's place beside it by its lidar.
 
 [ground_model.state.station]
 position_m = 10.0
 velocity_mps = 0.01
-
-[ground_model.state.chaser]
-relative_to = "station"
-position_m = 0.05
-velocity_mps = 0.001
 
 # --- cameras --------------------------------------------------------------------
 # Each sits 0.6 m above its port face, body +z up in the image.
@@ -462,6 +472,24 @@ fields = ["Fc_N", "L1_B1", "L2_B2"]
 Fc_N = "N"
 L1_B1 = "N*m"
 L2_B2 = "N*m"
+
+# The lidar's estimate of the chaser's place and speed in the station's Hill frame (radial,
+# along-track, normal), and whether it is fit to steer on.
+[[telemetry.chaser]]
+name = "rel_nav"
+module = "lidar"
+message = "relOutMsg"
+fields = ["r_DC_H", "v_DC_H"]
+
+[telemetry.chaser.units]
+r_DC_H = "m"
+v_DC_H = "m/s"
+
+[[telemetry.chaser]]
+name = "rel_nav_status"
+module = "lidar"
+message = "statusOutMsg"
+fields = ["deviceStatus"]
 
 [[commands.chaser]]
 name = "dock_command"

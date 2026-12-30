@@ -136,7 +136,7 @@ fault = "fail"
 [[events]]
 [events.when]
 vehicle = "chief"
-field = "rate_dps"           # rate_dps, wheel_speed_rads, battery_fraction or fuel_kg
+field = "rate_dps"           # wheel_speed_rads, battery_fraction, fuel_kg, or range_m with of = "station"
 op = "<"
 value = 0.5
 [events.action]
@@ -176,11 +176,55 @@ required = true
 | `pointed_collection` | the payload collects only while pointed at its target |
 | `checksum` | CS reports no checksum failure later than `within_s` after an event |
 | `relay` | `at_least` or `at_most` packets cross the `[crosslink.<link>]` link in the window |
+| `approach_rules` | the flown track breaks none of the scenario's approach rules in the window |
+| `called` | the crew aborts, calls a no-go or withdraws the plan within `within_s` of an event |
 
 Quantities: `attitude_error_deg`, `pointing_error_deg`, `rate_dps`,
 `battery_percent`, `wheel_speed_rads`, `fuel_used_kg`, `zone_temp_c`,
-`storage_fill_percent` and `module_value`. `in_mode` counts only samples taken
+`storage_fill_percent`, `module_value` and `range_m` (the distance to the spacecraft `of`
+names). `in_mode` counts only samples taken
 in a named pointing mode. `python -m control grade` grades the last flight.
+
+### Drills
+
+The `drill_*` scenarios fail something partway through an approach or a docking and grade
+what the crew does about it. They are made of the same parts: an event that injects a fault
+at a time, or once a range is reached, and objectives on the outcome:
+
+```toml
+[[events]]
+id = "lidar-lost"
+[events.when]
+vehicle = "chaser"
+field = "range_m"
+of = "station"
+op = "<"
+value = 700.0
+[events.action]
+kind = "fault"
+vehicle = "chaser"
+component = "lidar"
+fault = "dropout"
+
+[[objectives]]
+id = "stopped"
+description = "The crew stops the approach within 15 minutes of losing the lidar"
+kind = "called"              # an abort, a no-go or a withdrawal; `calls` narrows it
+vehicle = "chaser"
+after_event = "lidar-lost"
+within_s = 900.0
+required = true
+
+[[objectives]]
+id = "rules"
+description = "The chaser enters the zone only through the corridor, and never too fast"
+kind = "approach_rules"      # every rule without `rules`; `excuse_s` forgives short breaches
+vehicle = "chaser"
+rules = ["keep_out", "speed"]  # a retreat leaves the corridor
+```
+
+A docking's faults are `dropout`, `noise`, `bias` and `stuck` on the chaser's `relativeNav`
+sensor, `jam` on the joint, and `stuck_on` and `stuck_off` on its thrusters.
 
 ### Telemetry from a module added by class
 
@@ -204,6 +248,10 @@ the scenario's COSMOS plugin names the values, `samples.jsonl` keeps them under
 `modules`, the debrief plots them, and objectives grade them with
 `quantity = "module_value"` and `item = "nav_att.omega_BN_B"` (an array without
 an index is its norm). `sim/scenarios/module_telemetry.toml` flies one.
+
+A `relativeNav` sensor is named by its `name`: `relOutMsg` carries its estimate of the
+spacecraft's place `r_DC_H` [m] and speed `v_DC_H` [m/s] in its target's Hill frame, and
+`statusOutMsg` reads 1 while that is fit to steer on. `docking.toml` carries both.
 
 A set of either vehicle of a `[[constraints]]` joint names the joint by its name:
 `module = "dock"`, `message = "statusOutMsg"`, `fields = ["deviceStatus"]`, which

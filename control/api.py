@@ -101,6 +101,14 @@ class RunBody(BaseModel):
     )
 
 
+class DraftBody(BaseModel):
+    """Open scenario text for planning before launch."""
+
+    scenario_id: str = Field(description="where the text came from, e.g. 'examples/pair_ops'")
+    stem: str
+    text: str
+
+
 class RepeatBody(BaseModel):
     """Fly a flight record again with every command on its recorded tick."""
 
@@ -670,6 +678,31 @@ def create_app(
 
     _track_routes(app, "/api/runs/{key}/track", run_base, lambda key: runs.get(key).active)
 
+    # ---- planning: a flying run's, or a scenario's before launch ---------------------
+    # A draft id stands for the run id in the prediction routes that need no live run.
+
+    @app.post("/api/drafts", status_code=201, dependencies=[INSTRUCTOR])
+    async def open_draft(body: DraftBody) -> dict[str, Any]:
+        """Open a scenario at its start; the same text opens on the plans made for it."""
+        if not STEM.match(body.stem):
+            raise HTTPException(422, f"{body.stem!r} is not a scenario stem")
+        summary = summarize(body.text)
+        if "parse_error" in summary:
+            raise HTTPException(422, f"the TOML does not parse: {summary['parse_error']}")
+        return await runs.open_draft(
+            body.scenario_id, body.stem, body.text, summary["spacecraft"], summary["title"]
+        )
+
+    @app.get("/api/drafts/{draft_id}", dependencies=[OBSERVER])
+    async def get_draft(draft_id: str) -> dict[str, Any]:
+        return await runs.draft(draft_id)
+
+    @app.get("/api/runs/{run_id}/draft", dependencies=[OBSERVER])
+    async def run_draft(run_id: str) -> dict[str, Any]:
+        """The plans made before launch for the scenario text the run flies."""
+        ident = runs.draft_of(run_id)
+        return {"id": ident, "predictions": await runs.predictions(ident) if ident else []}
+
     @app.post("/api/runs/{run_id}/predictions", dependencies=[INSTRUCTOR])
     async def predict_run(run_id: str, body: PredictBody) -> dict[str, Any]:
         return await runs.predict(
@@ -736,8 +769,7 @@ def create_app(
         found = TRACK_KEY.match(key)
         if found is None:
             raise HTTPException(404, f"no prediction {key!r}")
-        runs.get(found["run"])
-        return prediction_dir(runs.run_dir(found["run"]), found["id"])
+        return prediction_dir(runs.planned(found["run"]), found["id"])
 
     _track_routes(app, "/api/predictions/{key}/track", prediction_base, lambda _key: False)
     _device_trace_route(app, "/api/runs/{key}/devices", run_base)

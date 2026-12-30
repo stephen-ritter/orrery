@@ -41,7 +41,7 @@ def test_a_joint_is_named_by_its_joint_name_on_either_vehicle() -> None:
     for vehicle in ("station", "chaser"):
         assert mt.module_entry(doc, vehicle, "dock") == ("dock_switch", mt.JOINT_SWITCH)
     doc["constraints"][0]["parent"] = "elsewhere"
-    with pytest.raises(mt.TelemetryError, match="joint of station"):
+    with pytest.raises(mt.TelemetryError, match="sensor of station"):
         mt.module_entry(doc, "station", "dock")
 
 
@@ -67,6 +67,8 @@ def test_the_joint_sets_lay_out_its_status_and_loads() -> None:
         "dock_status": ["deviceStatus"],
         "dock_load": loads,
         "dock_peak_load": loads,
+        "rel_nav": [f"{field}[{i}]" for field in ("r_DC_H", "v_DC_H") for i in range(3)],
+        "rel_nav_status": ["deviceStatus"],
     }, f"telemetry layouts {tlm}"
     assert cmd == {"dock_command": ["deviceStatus"]}, f"command layouts {cmd}"
 
@@ -108,7 +110,8 @@ def test_a_dock_approach_owns_the_nozzles_it_fires(tmp_path: Path) -> None:
 def test_an_ideal_dock_approach_leaves_the_nozzles_to_the_ground(tmp_path: Path) -> None:
     """Under ideal authority the approach applies its own force; the ground burns."""
     path = _unrendered(tmp_path)
-    path.write_text(path.read_text().replace('authority = "pulses"', 'authority = "ideal"'))
+    text = path.read_text().replace('sensor = "lidar"\n', "")
+    path.write_text(text.replace('authority = "pulses"', 'authority = "ideal"'))
     world = fz.ForgeFleet(path, lockstep=False)
     try:
         chaser = world.bodies[1]
@@ -136,7 +139,7 @@ def test_the_approach_coasts_on_a_curve_and_burns_its_tank(tmp_path: Path) -> No
         return float((here - there) @ there / np.linalg.norm(there))
 
     try:
-        world.run_to(5.0)
+        world.run_to(16.0)
         chaser.truth()
         assert max(plumes.read_forces()) > 1.0, "the first burn draws no plume"
         world.run_to(60.0)
@@ -158,7 +161,7 @@ def test_the_chaser_docks_undocks_on_command_and_docks_again(tmp_path: Path) -> 
     """Captured by 700 s; free after the ground's 0; captured again after its 1."""
     world = fz.ForgeFleet(_unrendered(tmp_path), lockstep=False)
     station, chaser = world.bodies
-    status, load, peak = (message for _, message in chaser._telemetry)
+    status, load, peak = (message for _, message in chaser._telemetry[:3])
 
     def docked_at(t: float) -> int:
         world.run_to(t)

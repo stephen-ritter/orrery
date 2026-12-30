@@ -43,6 +43,9 @@ def _errors(
     stated = model.state.get(name)
     if stated is None:
         read = sensors.get(name, Sensing())
+        if read.relative_to is not None:
+            own = {f"{name} beside": (read.position_m, read.velocity_mps)}
+            return {**_errors(model, sensors, read.relative_to), **own}
         return {name: (RECEIVER_SIGMAS * read.position_m, RECEIVER_SIGMAS * read.velocity_mps)}
     own = {name: (stated.position_m, stated.velocity_mps)}
     if stated.relative_to is None:

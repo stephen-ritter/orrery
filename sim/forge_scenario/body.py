@@ -274,6 +274,11 @@ class ForgeBody(
         truth = np.asarray(self.truth().omega_bn_b, dtype=float)
         return truth + self._bias + self._rng.normal(0.0, self._noise_sigma, 3)
 
+    @property
+    def place_N(self) -> np.ndarray:
+        """The true inertial position [m]."""
+        return np.asarray(self._state_sub().r_BN_N, dtype=float).reshape(3)
+
     def rate_norm(self) -> float:
         """Current *true* rate norm [rad/s] from the dynamics, not the gyro."""
         return float(np.linalg.norm(np.asarray(self.truth().omega_bn_b, dtype=float)))
