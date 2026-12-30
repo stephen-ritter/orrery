@@ -41,6 +41,7 @@ from control.slots import (
 )
 from sim.faults import Catalogue, catalogue, check_command
 from sim.grading import grade_summary
+from sim.pack_modules import PackModules
 from sim.pack_section import load as load_packs
 from sim.payload import load as load_payloads
 from sim.pdu import load as load_pdus
@@ -311,6 +312,10 @@ class Backend(Protocol):
 
     def apps(self, ctx: RunContext) -> dict[str, list[str]]:
         """Return each spacecraft's cFS apps from the run's plan."""
+        ...
+
+    def pack_modules(self, scenario: Path) -> PackModules | None:
+        """What a scenario's packs say of their Basilisk modules; None while one is missing."""
         ...
 
     async def timeline(self, ctx: RunContext) -> bytes:
@@ -656,16 +661,18 @@ class RunManager:
                 config, _events = load_config(path)
                 packs = load_packs(path)
                 devices = {name: record.devices.get(name) for name in packs}
+                modules = self.backend.pack_modules(path)
                 cached = catalogue(
                     list(config.spacecraft),
                     load_pdus(path),
                     load_payloads(path),
                     devices,
                     config.constraints,
+                    modules,
                 )
             except (OSError, ValueError) as exc:
                 raise RunError(f"run {run_id}'s scenario does not load: {exc}") from exc
-            if all(name in record.devices for name in packs):
+            if modules is not None and all(name in record.devices for name in packs):
                 self._catalogues[run_id] = cached
         return cached
 

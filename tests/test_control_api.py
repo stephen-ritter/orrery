@@ -27,6 +27,7 @@ from control.config import Settings
 from control.predictions import delete as delete_kept
 from control.predictions import read_entries, write_entry
 from control.runs import Outcome, RunBusy, RunContext, RunError, RunOptions, RunRecord
+from sim.pack_modules import PackModules
 
 REPO = Path(__file__).resolve().parent.parent
 PAIR_CAM = REPO / "sim" / "scenarios" / "pair_cam.toml"
@@ -115,6 +116,10 @@ class FakeBackend:
     def apps(self, ctx: RunContext) -> dict[str, list[str]]:
         """Name the apps each spacecraft of pair_cam runs."""
         return {"chief": ["bsk_link", "fcs", "gs_tcp", "sc"], "deputy": ["bsk_link", "fcs"]}
+
+    def pack_modules(self, scenario: Path) -> PackModules | None:
+        """No scenario here uses a pack."""
+        return {}
 
     async def timeline(self, ctx: RunContext) -> bytes:
         """Return the instructor commands applied so far, one JSON line each."""

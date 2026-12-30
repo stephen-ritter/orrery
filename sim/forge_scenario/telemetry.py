@@ -17,9 +17,11 @@ from sim.module_telemetry import (
     TelemetryError,
     TelemetrySet,
     output_message,
+    output_payload,
     read_values,
     sample,
 )
+from sim.pack_modules import declared
 
 
 class TelemetryMixin(VehicleBase):
@@ -35,6 +37,8 @@ class TelemetryMixin(VehicleBase):
     ) -> None:
         """Find each set's module by ModelTag and check its fields against a live payload."""
         self._telemetry = []
+        packs = declared()
+        classes = {m.name: m.module for m in [*ctx.config.modules, *sc_cfg.modules]}
         for tset in sets:
             tag = module_tag(ctx.config, sc_cfg, tset.module)
             module = ctx.modules_by_tag.get(tag)
@@ -47,13 +51,21 @@ class TelemetryMixin(VehicleBase):
                     f"{tset.message!r}"
                 )
             try:
-                count = len(read_values(tset, message.read()))
+                items = [item for item, _ in read_values(tset, message.read())]
+                source = classes.get(tset.module)
+                if source in packs:
+                    told = read_values(tset, output_payload(source, tset.message, packs))
+                    if [item for item, _ in told] != items:
+                        raise TelemetryError(
+                            f"set {tset.name!r}: {source} {tset.message} differs from what its "
+                            "pack declares; list the set's fields or correct pack.toml"
+                        )
             except TelemetryError as exc:
                 raise ForgeError(f"{self.name}: {exc}") from exc
             self._telemetry.append((tset, message))
             print(
                 f"{self.name}: telemetry set {len(self._telemetry)} {tset.name!r} carries "
-                f"{count} values of {tag}.{tset.message}",
+                f"{len(items)} values of {tag}.{tset.message}",
                 flush=True,
             )
 

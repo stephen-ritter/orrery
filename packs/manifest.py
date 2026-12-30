@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from packs.mapping import DEVICE_HOST, Mapping, MappingError, compile_map, parse_mapping
 from sim.contract import CONTRACT_VERSION
+from sim.pack_modules import CLASS, PackModule
 
 MANIFEST = "pack.toml"
 #: The table the link app reads, placed in the flight image's ``cf``.
@@ -48,7 +49,6 @@ class _Model(BaseModel):
 
 
 #: The import path of a module class.
-CLASS = r"^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)+$"
 
 
 class Pinned(_Model):
@@ -83,6 +83,16 @@ class World(_Model):
     effectors: list[Effector] = Field(default_factory=list)
     #: Classes the world tells the renderer's address and every vehicle's state message.
     scene: list[Annotated[str, Field(pattern=CLASS)]] = Field(default_factory=list)
+    #: What classes report and which faults they take, for telemetry and the instructor.
+    modules: list[PackModule] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _one_table_a_class(self) -> World:
+        classes = [m.module for m in self.modules]
+        twice = sorted({c for c in classes if classes.count(c) > 1})
+        if twice:
+            raise ValueError(f"two [[world.modules]] describe {twice[0]}")
+        return self
 
 
 class Model(_Model):

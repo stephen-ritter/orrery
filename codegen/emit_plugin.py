@@ -48,6 +48,7 @@ from sim.light_time import CfdpTimers, cfdp_timers, max_round_trip_s
 from sim.module_commands import CommandError
 from sim.module_commands import vehicle_layouts as command_layouts
 from sim.module_telemetry import TelemetryError, vehicle_layouts
+from sim.pack_modules import PackModules
 
 GEM_NAME = "openc3-cosmos-orrery"
 #: Leading version fields; the last field is the content digest.
@@ -324,13 +325,15 @@ def write_plugin(
     truth: bool = True,
     port_base: int = 0,
     packs: dict[str, PackTarget] | None = None,
+    modules: PackModules | None = None,
 ) -> list[Vehicle]:
     """Write the scenario's plugin.txt and targets under ``out``; return its vehicles.
 
     Every target under ``out/targets`` is replaced, so ``out`` may be the reference plugin.
     Without ``truth`` no TRUTH_<NAME> target is written. Spacecraft *n* dials the ports of
     slot ``port_base + n``. A spacecraft in ``packs`` gets its pack's target in place of
-    orrery's definitions, screens, limits and procedures.
+    orrery's definitions, screens, limits and procedures. ``modules`` is what the scenario's
+    packs say of their Basilisk modules.
     """
     packs = packs or {}
     defs = reference_defs(reference)
@@ -340,7 +343,7 @@ def write_plugin(
     doc = tomllib.loads(scenario.read_text(encoding="utf-8"))
     flown = [v for v in vehicles if v.name not in packs]
     try:
-        layouts = {v.name: vehicle_layouts(doc, v.name) for v in flown}
+        layouts = {v.name: vehicle_layouts(doc, v.name, modules) for v in flown}
         commands = {v.name: command_layouts(doc, v.name) for v in flown}
     except (TelemetryError, CommandError) as exc:
         raise PluginError(f"{scenario.name}: {exc}") from exc

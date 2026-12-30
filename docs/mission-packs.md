@@ -188,8 +188,33 @@ body the renderer draws. The scenario needs a `[[camera]]`, since the renderer
 runs only for one. [Forward predictions](forward-prediction.md) fly without
 these modules and without any module that reads one.
 
-`[telemetry]` cannot name a pack's module: control resolves telemetry fields
-before a run and does not hold the pack's classes.
+### Telemetry and faults of a pack's modules
+
+A pack describes what its modules report and which faults they take. Only the world
+loads the classes, so control, the console and the COSMOS plugin go by these tables:
+
+```toml
+[[world.modules]]
+module = "bsk_modules.tracker.LidarTracker"
+outputs = { relOutMsg = { r_DC_H = 3, v_DC_H = 3 }, statusOutMsg = { deviceStatus = 1 } }
+
+[[world.modules]]
+module = "bsk_modules.lidar.Lidar"
+faults = [
+  { fault = "dropout", sets = "lost", help = "sees nothing" },
+  { fault = "noise", sets = "rangeNoiseStd", unit = "m", help = "range noise of this size" },
+]
+```
+
+`outputs` names each output message's numeric fields and how many values each
+holds. A `[[telemetry.<vehicle>]]` set then carries them like any module's. The
+world compares a set with the live message before the run starts and refuses one
+that differs.
+
+While a fault is active the world holds the module attribute `sets` names: true,
+or the fault's value when it has a `unit`. Clearing it restores what the scenario
+set. The module is a component of its spacecraft under its `name`, for the
+instructor and for `[[events]]`.
 
 Rust modules in Basilisk are scheduled modules only; a Rust model evaluated
 inside the integrator needs a C++ effector that calls it.

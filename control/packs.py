@@ -15,6 +15,7 @@ import json
 import re
 import shutil
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -23,6 +24,9 @@ import httpx
 
 from packs.manifest import Pack, PackError, load_pack
 from services.pack_files import PACK_REF
+from sim.addons import sections as addon_sections
+from sim.pack_modules import PackModule, PackModules, by_class
+from sim.pack_section import sections as pack_sections
 
 #: The script a flight slot runs in a core's directory; a pack's image gets orrery's.
 CONTAINER_START = (
@@ -63,6 +67,8 @@ class Installed:
     effectors: list[list[str]] = field(default_factory=list)
     #: The module classes that look at the rendered scene.
     scene: list[str] = field(default_factory=list)
+    #: What the pack says of its module classes (sim/pack_modules.py), as JSON.
+    modules: list[dict[str, Any]] = field(default_factory=list)
     #: The devices the pack's mapping places, in mapping order.
     devices: list[str] = field(default_factory=list)
 
@@ -109,6 +115,16 @@ class PackStore:
             path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
         return Installed(**raw)
 
+    def modules(self, doc: Mapping[str, Any]) -> PackModules | None:
+        """What a scenario's packs say of their Basilisk modules; None while one is missing."""
+        refs = [*addon_sections(doc), *pack_sections(doc).values()]
+        found: dict[str, PackModule] = {}
+        for ref in dict.fromkeys(refs):
+            if not (self.root / ref / "record.json").is_file():
+                return None
+            found.update(by_class(self.get(ref).modules))
+        return found
+
     def pack(self, ref: str) -> Pack:
         """The whole installed pack, read back from control's copy."""
         self.get(ref)
@@ -148,6 +164,7 @@ class PackStore:
                 ground=manifest.ground.model_dump() if manifest.ground else None,
                 effectors=[[e.kind, e.module] for e in world.effectors] if world else [],
                 scene=list(world.scene) if world else [],
+                modules=[m.model_dump() for m in world.modules] if world else [],
                 devices=[d.name for d in mapping.device] if mapping else [],
             )
             await services.give(record, pack, image)

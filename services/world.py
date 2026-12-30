@@ -51,6 +51,7 @@ from sim.maneuvers import PlanError, parse
 from sim.opening import opening_pairs
 from sim.pack_devices import ENV as DEVICES_ENV
 from sim.pack_devices import TRACE_FILE
+from sim.pack_modules import ENV as MODULES_ENV
 from sim.predict import (
     MAX_HORIZON_S,
     PLAN_FILE,
@@ -327,6 +328,11 @@ class World:
                 raise HttpError(HTTPStatus.BAD_REQUEST, "pack_scene is a list of module classes")
             if scene:
                 env["ORRERY_PACK_SCENE"] = json.dumps(scene)
+            modules = body.get("pack_modules") or []
+            if not isinstance(modules, list):
+                raise HttpError(HTTPStatus.BAD_REQUEST, "pack_modules is a list of modules")
+            if modules:
+                env[MODULES_ENV] = json.dumps(modules)
             devices = body.get("pack_devices") or {}
             if not isinstance(devices, dict):
                 raise HttpError(HTTPStatus.BAD_REQUEST, "pack_devices maps spacecraft to devices")

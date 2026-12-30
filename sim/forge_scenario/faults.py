@@ -29,11 +29,13 @@ from sim.faults import (
     DEVICE_PREFIX,
     FAIL_FRICTION_NM,
     FAIL_FRICTION_RATIO,
+    MODULE,
     Component,
     joints_of,
     vehicle_components,
 )
 from sim.forge_scenario.common import ForgeError, VehicleBase
+from sim.pack_modules import declared
 from sim.payload import Payload
 from sim.pdu import Pdu
 
@@ -75,6 +77,8 @@ class FaultMixin(VehicleBase):
     _components: dict[str, Component]
     _faults: dict[str, dict[str, dict[str, Any]]]
     _fault_modules: dict[str, Any]
+    #: Each attribute a pack module's fault holds, by component and attribute, without faults.
+    _module_nominal: dict[tuple[str, str], Any]
     _wheel_nominal: dict[int, tuple[float, float, float]]
     _sense_cache: dict[str, tuple[int, np.ndarray | None]]
     _battery_fault: Any
@@ -104,6 +108,7 @@ class FaultMixin(VehicleBase):
             payload,
             self._devices,
             joints_of(ctx.config.constraints, self.name),
+            declared(),
         )
         powered = getattr(sc_cfg, "power", None) is not None
         self._array_panel = ctx.modules_by_tag.get(f"{self.name}_array") if powered else None
@@ -112,6 +117,7 @@ class FaultMixin(VehicleBase):
         )
         self._wheels_powered = None
         self._faults = {}
+        self._module_nominal = {}
         self._fault_modules = {
             sensor.name: ctx.modules_by_tag.get(f"{self.name}_{sensor.name}")
             for sensor in sc_cfg.sensors
@@ -119,10 +125,23 @@ class FaultMixin(VehicleBase):
         for part in self._components.values():
             if part.kind == "joint":
                 self._fault_modules[part.name] = ctx.modules_by_tag[f"{part.name}_switch"]
+            elif part.kind == MODULE:
+                self._wire_pack_module(part, ctx.modules_by_tag[f"{self.name}_{part.name}"])
         self._wheel_nominal = {}
         self._sense_cache = {}
         self._battery_fault = None
         self._burn_written_ns = -1
+
+    def _wire_pack_module(self, part: Component, module: Any) -> None:  # noqa: ANN401 - SWIG type
+        """Keep the module and the attributes its faults hold, as the scenario set them."""
+        self._fault_modules[part.name] = module
+        for fault in part.declared or ():
+            if not hasattr(module, fault.sets):
+                raise ForgeError(
+                    f"{self.name}: fault {fault.fault} of {part.name} sets {fault.sets}, "
+                    "which the module does not have"
+                )
+            self._module_nominal[part.name, fault.sets] = getattr(module, fault.sets)
 
     @property
     def components(self) -> dict[str, Component]:
@@ -213,6 +232,13 @@ class FaultMixin(VehicleBase):
             sensor.stuck = "stuck" in active
             sensor.bias_B = np.zeros(3) + active.get("bias", {}).get("vector", 0.0)
             sensor.extra_noise_m = float(active.get("noise", {}).get("value", 0.0))
+        elif part.kind == MODULE:
+            module = self._fault_modules[part.name]
+            for fault in part.declared or ():
+                value = self._module_nominal[part.name, fault.sets]
+                if fault.fault in active:
+                    value = True if fault.unit is None else active[fault.fault]["value"]
+                setattr(module, fault.sets, value)
         elif part.kind == "joint":
             self._fault_modules[part.name].jammed = "jam" in active
         elif part.kind == "battery":

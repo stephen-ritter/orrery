@@ -5,8 +5,8 @@ thrusters and magnetorquer rods by their ``name`` or ``rw1``/``thr1``/``mtb1``â€
 declaration order, ``battery`` and ``array`` for ``[spacecraft.power]``, each
 ``[pdu.<vehicle>]`` switch by its ``name``, ``instrument`` and ``storage`` for
 ``[payload.<vehicle>]``, a ``[[constraints]]`` joint by its ``name`` on its child, ``fsw`` for
-the flight computer, and ``device:<name>`` for each
-device a mission pack's mapping places. Every
+the flight computer, ``device:<name>`` for each device a mission pack's mapping places, and a
+``[[spacecraft.modules]]`` entry by its ``name`` when its pack declares faults for it. Every
 run-control command an instructor or a scenario sends is checked here before the world
 applies it, so an unknown target is refused with the names that exist.
 """
@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from sim.contract import MAX_DEVICE_LATENCY
 from sim.memory import TABLE_NAME
+from sim.pack_modules import ModuleFault, PackModules
 
 if TYPE_CHECKING:
     from sim.payload import Payload
@@ -123,6 +124,8 @@ KIND_FAULT_HELP = {
     ("device", "stuck"): "its model reads the world values it had when the fault started",
 }
 
+#: The kind of a pack's Basilisk module; its pack declares its faults.
+MODULE = "module"
 #: A mission pack device's component name is this prefix and its mapping name.
 DEVICE_PREFIX = "device:"
 #: Stands for every device of a pack vehicle whose devices are not known yet.
@@ -167,6 +170,22 @@ class Component:
     name: str
     kind: str
     index: int = 0
+    #: A pack module's faults; None for one whose pack is not known yet.
+    declared: tuple[ModuleFault, ...] | None = ()
+
+    @property
+    def faults(self) -> dict[str, str | None]:
+        """Each fault it takes and the unit of its value."""
+        if self.kind == MODULE:
+            return {f.fault: f.unit for f in self.declared or ()}
+        return FAULTS[self.kind]
+
+    def fault_help(self, fault: str) -> str:
+        """What the fault does, for the instructor's menus."""
+        for f in self.declared or ():
+            if f.fault == fault:
+                return f.help
+        return KIND_FAULT_HELP.get((self.kind, fault)) or FAULT_HELP[fault]
 
     def to_json(self) -> dict[str, Any]:
         """Return the component and the faults it takes, for the instructor's menus."""
@@ -177,9 +196,9 @@ class Component:
                 {
                     "fault": fault,
                     "unit": unit,
-                    "help": KIND_FAULT_HELP.get((self.kind, fault), FAULT_HELP[fault]),
+                    "help": self.fault_help(fault),
                 }
-                for fault, unit in FAULTS[self.kind].items()
+                for fault, unit in self.faults.items()
             ],
         }
 
@@ -200,12 +219,14 @@ def vehicle_components(
     payload: Payload | None = None,
     devices: Sequence[str] | None = (),
     joints: Sequence[str] = (),
+    modules: PackModules | None = None,
 ) -> dict[str, Component]:
     """Return one spacecraft's components from its bskforge section (model or TOML table).
 
     ``joints`` are the ``[[constraints]]`` it is the child of, ``pdu`` adds the vehicle's PDU
     switches, ``payload`` its instrument and storage, and ``devices`` its pack's devices in
-    mapping order; None stands for devices not known yet.
+    mapping order; None stands for devices not known yet. ``modules`` is what the packs say of
+    their Basilisk modules; without it a pack's module stands for one that takes any fault.
     """
     out: dict[str, Component] = {}
 
@@ -252,6 +273,13 @@ def vehicle_components(
         add(Component("instrument", "instrument"))
         add(Component("storage", "storage"))
     add(Component("fsw", "fsw"))
+    for index, module in enumerate(_attr(spacecraft, "modules", []) or []):
+        source, name = str(_attr(module, "module")), str(_attr(module, "name"))
+        if modules is None:
+            if not source.startswith(("Basilisk.", "bskforge.")) and name not in out:
+                add(Component(name, MODULE, index, None))
+        elif source in modules and modules[source].faults:
+            add(Component(name, MODULE, index, tuple(modules[source].faults)))
     if devices is None:
         add(Component(ANY_DEVICE, "device", -1))
     for index, device in enumerate(devices or ()):
@@ -265,12 +293,14 @@ def catalogue(
     payloads: Mapping[str, Payload] | None = None,
     devices: Mapping[str, Sequence[str] | None] | None = None,
     constraints: Sequence[Any] = (),
+    modules: PackModules | None = None,
 ) -> Catalogue:
     """Return every spacecraft's components, keyed by spacecraft name.
 
     ``pdus`` holds each vehicle's ``[pdu.<vehicle>]`` section, for its switches,
     ``payloads`` its ``[payload.<vehicle>]`` section, ``constraints`` the scenario's joints,
-    and ``devices`` each pack vehicle's devices, None for a pack whose devices are not known yet.
+    ``devices`` each pack vehicle's devices, None for a pack whose devices are not known yet,
+    and ``modules`` what the packs say of their Basilisk modules, None when not known yet.
     """
     found = pdus or {}
     carried = payloads or {}
@@ -282,6 +312,7 @@ def catalogue(
             carried.get(str(_attr(sc, "name"))),
             placed.get(str(_attr(sc, "name")), ()),
             joints_of(constraints, str(_attr(sc, "name"))),
+            modules,
         )
         for sc in spacecraft
     }
@@ -299,7 +330,7 @@ def joints_of(constraints: Sequence[Any], vehicle: str) -> list[str]:
 def catalogue_json(found: Catalogue) -> dict[str, list[dict[str, Any]]]:
     """Return the catalogue as JSON-ready data."""
     return {
-        v: [c.to_json() for c in comps.values() if c.name != ANY_DEVICE]
+        v: [c.to_json() for c in comps.values() if c.name != ANY_DEVICE and c.declared is not None]
         for v, comps in found.items()
     }
 
@@ -347,7 +378,9 @@ def check_fault(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
     vehicle = _vehicle(command, found)
     component = _component(command, vehicle, found)
     fault = command.get("fault")
-    allowed = FAULTS[component.kind]
+    if component.kind == MODULE:
+        return _module_fault(command, vehicle, component)
+    allowed = component.faults
     if fault not in allowed:
         raise ValueError(
             f"{vehicle} {component.name} ({component.kind}) takes faults "
@@ -413,6 +446,32 @@ def check_fault(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
     return out
 
 
+def _module_fault(command: Mapping[str, Any], vehicle: str, component: Component) -> dict[str, Any]:
+    """A ``fault`` command on a pack's module, checked against what its pack declares."""
+    fault, raw = command.get("fault"), command.get("value")
+    out: dict[str, Any] = {
+        "kind": "fault",
+        "vehicle": vehicle,
+        "component": component.name,
+        "fault": fault,
+    }
+    value = _value(str(fault), raw)
+    if component.declared is None:
+        return out if value is None else {**out, "value": value}
+    if fault not in component.faults:
+        raise ValueError(
+            f"{vehicle} {component.name} takes faults {', '.join(component.faults)}, not {fault!r}"
+        )
+    unit = component.faults[str(fault)]
+    if unit is None:
+        if value is not None:
+            raise ValueError(f"{fault} takes no value")
+        return out
+    if not isinstance(value, float):
+        raise ValueError(f"{fault} on {vehicle} {component.name} needs one number in {unit}")
+    return {**out, "value": value}
+
+
 def _upset(command: Mapping[str, Any]) -> dict[str, Any]:
     """The table, byte and bit a ``memory_upset`` flips; a bit of FCS.Limits by default."""
     table = command.get("table", UPSET_TABLE)
@@ -439,10 +498,10 @@ def check_clear(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
     fault = command.get("fault")
     out: dict[str, Any] = {"kind": "clear", "vehicle": vehicle, "component": component.name}
     if fault is not None:
-        if fault not in FAULTS[component.kind]:
+        if component.declared is not None and fault not in component.faults:
             raise ValueError(
                 f"{vehicle} {component.name} has no fault {fault!r} to clear; it takes "
-                f"{', '.join(FAULTS[component.kind])}"
+                f"{', '.join(component.faults)}"
             )
         out["fault"] = fault
     return out

@@ -17,6 +17,7 @@ import json
 import re
 import shutil
 import tarfile
+import tomllib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,6 +45,7 @@ from control.predictions import directory as prediction_dir
 from control.repeat import compare, simulator
 from control.runs import BuildState, Outcome, RunBusy, RunContext, RunError, SlotMissing
 from control.track import TRACK_DIR
+from sim.addons import AddonError
 from sim.flight_report import (
     CROSSLINK_LOG,
     build_report,
@@ -53,6 +55,8 @@ from sim.flight_report import (
 )
 from sim.grading import grade_flight
 from sim.pack_devices import TRACE_FILE as DEVICE_TRACE_FILE
+from sim.pack_modules import PackModules
+from sim.pack_section import PackSectionError
 from sim.playback import DOWNLINK_DIR
 from sim.run_control import EVENTS_FILE
 from sim.samples import SAMPLES_FILE
@@ -301,6 +305,13 @@ class ServicesBackend:
             return {}
         return {v.name: list(v.apps) for v in flight.plan.vehicles}
 
+    def pack_modules(self, scenario: Path) -> PackModules | None:
+        """What a scenario's packs say of their Basilisk modules; None while one is missing."""
+        try:
+            return self.packs.modules(tomllib.loads(scenario.read_text(encoding="utf-8")))
+        except (AddonError, PackSectionError) as exc:
+            raise PlanError(f"{scenario.name}: {exc}") from exc
+
     async def timeline(self, ctx: RunContext) -> bytes:
         """Return the flying world's applied commands, one JSON line each."""
         flight = self._flights.get(ctx.record.id)
@@ -314,7 +325,7 @@ class ServicesBackend:
     async def draft(self, ctx: RunContext) -> dict[str, Any]:
         """Open the scenario in the context's directory for planning before launch."""
         try:
-            plan = plan_scenario(ctx.scenario_path)
+            plan = plan_scenario(ctx.scenario_path, modules=self.pack_modules(ctx.scenario_path))
             return await self._world(ctx).draft(
                 {
                     "stem": ctx.record.stem,
@@ -499,7 +510,8 @@ class ServicesBackend:
             raise _Stopped
 
     def _plan(self, ctx: RunContext) -> RunPlan:
-        plan = plan_scenario(ctx.scenario_path, ctx.record.slot_base)
+        path = ctx.scenario_path
+        plan = plan_scenario(path, ctx.record.slot_base, self.pack_modules(path))
         for v in plan.vehicles:
             flies = f"pack {v.pack}" if v.pack else f"apps {' '.join(v.apps)}"
             ctx.log(
@@ -714,6 +726,7 @@ class ServicesBackend:
                 "packs": sorted({r.ref for r in flight.with_modules()}),
                 "pack_effectors": flight.effectors(plan),
                 "pack_scene": sorted(flight.scene()),
+                "pack_modules": [m for r in flight.with_modules() for m in r.modules],
                 "pack_devices": {
                     v.name: flight.packs[v.pack].devices
                     for v in plan.vehicles

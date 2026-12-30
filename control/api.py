@@ -876,7 +876,7 @@ def create_app(
     @app.post("/api/builds", status_code=202, dependencies=[INSTRUCTOR])
     async def build(body: RunBody) -> dict[str, Any]:
         """Start building every spacecraft's firmware for scenario text; follow it by id."""
-        plan = await _plan(body.stem, body.text, settings)
+        plan = await _plan(services, body.stem, body.text, settings)
         return builds.start(plan, body.text).to_json()
 
     @app.get("/api/builds/{build_id}", dependencies=[INSTRUCTOR])
@@ -1049,7 +1049,7 @@ async def _slot(
         raise HTTPException(502, str(exc)) from exc
 
 
-async def _plan(stem: str, text: str, settings: Settings) -> RunPlan:
+async def _plan(services: ServicesBackend, stem: str, text: str, settings: Settings) -> RunPlan:
     if not STEM.match(stem):
         raise HTTPException(422, f"{stem!r} is not a scenario stem")
     scratch = settings.state_dir / "scratch"
@@ -1058,7 +1058,8 @@ async def _plan(stem: str, text: str, settings: Settings) -> RunPlan:
         path = Path(tmp) / f"{stem}.toml"
         path.write_text(text, encoding="utf-8")
         try:
-            return await asyncio.to_thread(plan_scenario, path)
+            modules = services.pack_modules(path)
+            return await asyncio.to_thread(plan_scenario, path, 0, modules)
         except (PlanError, tomllib.TOMLDecodeError) as exc:
             raise HTTPException(422, str(exc)) from exc
 
@@ -1066,7 +1067,7 @@ async def _plan(stem: str, text: str, settings: Settings) -> RunPlan:
 async def _plan_json(
     services: ServicesBackend, stem: str, text: str, settings: Settings
 ) -> dict[str, Any]:
-    plan = await _plan(stem, text, settings)
+    plan = await _plan(services, stem, text, settings)
     await services.fleet.discover()
     vehicles = []
     for v in plan.vehicles:
