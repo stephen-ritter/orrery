@@ -37,6 +37,7 @@ from sim.module_commands import CommandError
 from sim.module_commands import vehicle_layouts as command_layouts
 from sim.module_telemetry import TelemetryError, check_item, vehicle_layouts
 from sim.mujoco_library import scene_models
+from sim.pack_modules import PackModules
 from sim.pack_section import PackSectionError
 from sim.pack_section import sections as pack_sections
 from sim.parts import Part, load_registry
@@ -115,8 +116,11 @@ class RunPlan:
     modules: dict[str, list[str]] = field(default_factory=dict)
 
 
-def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
-    """Return the plan for the scenario at ``path``; raise :class:`PlanError` if it cannot fly."""
+def plan_scenario(path: Path, port_base: int = 0, modules: PackModules | None = None) -> RunPlan:
+    """Return the plan for the scenario at ``path``; raise :class:`PlanError` if it cannot fly.
+
+    ``modules`` is what the installed packs say of their Basilisk modules.
+    """
     doc = tomllib.loads(path.read_text(encoding="utf-8"))
     parts = load_registry()
     registry = load_apps()
@@ -159,9 +163,9 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
         approach(load_document(path))
     except (GroundModelError, KeepOutError, ApproachError) as exc:
         raise PlanError(f"{path.name}: {exc}") from exc
-    _check_events(doc, path)
+    _check_events(doc, path, modules)
     mujoco = mujoco_models(doc, path)
-    _check_telemetry(doc, path, [v.name for v in vehicles])
+    _check_telemetry(doc, path, [v.name for v in vehicles], modules)
     _check_commands(doc, path, [v.name for v in vehicles])
     try:
         crosslinks = [
@@ -231,7 +235,7 @@ def _part_models(node: object) -> list[object]:
     return found + [m for key, value in node.items() if key != "viz" for m in _part_models(value)]
 
 
-def _check_events(doc: dict[str, Any], path: Path) -> None:
+def _check_events(doc: dict[str, Any], path: Path, modules: PackModules | None) -> None:
     """Refuse ``[[events]]`` that do not parse or that name a target the scenario lacks."""
     _rest, raw = split_events(doc)
     if not raw:
@@ -248,6 +252,7 @@ def _check_events(doc: dict[str, Any], path: Path) -> None:
         payload_sections(doc),
         unresolved,
         doc.get("constraints", []),
+        modules,
     )
     problems = check_events(events, found)
     names = set(doc.get("crosslink", {}))
@@ -262,10 +267,12 @@ def _check_events(doc: dict[str, Any], path: Path) -> None:
         )
 
 
-def _check_telemetry(doc: dict[str, Any], path: Path, vehicles: list[str]) -> None:
+def _check_telemetry(
+    doc: dict[str, Any], path: Path, vehicles: list[str], modules: PackModules | None
+) -> None:
     """Refuse telemetry sets that do not resolve, and objectives naming items no set carries."""
     try:
-        layouts = {name: vehicle_layouts(doc, name) for name in vehicles}
+        layouts = {name: vehicle_layouts(doc, name, modules) for name in vehicles}
     except TelemetryError as exc:
         raise PlanError(f"{path.name}: {exc}") from exc
     for objective in doc.get("objectives", []):

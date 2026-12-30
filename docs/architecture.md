@@ -541,6 +541,11 @@ the function: unpowered wheels spin down, torquers apply no dipole, the camera
 takes no frames, the link goes dark (`NO TRANSPONDER`), and a heater stops
 warming its node.
 
+A `load` switch can carry one of the vehicle's `[[spacecraft.modules]]` in place of
+a device: `module = "scanner"`, with the module in `[spacecraft.power.loads]
+modules`. The module is a Basilisk power node, from a pack or from Basilisk. The
+switch writes its `nodeStatusInMsg`; the module stops itself and its draw.
+
 The world publishes `BSK_LINK_PDU_STATE_TLM` every frame and applies switch
 commands at tick boundaries. When the battery is empty and the bus draws more
 than the array gives, the undervoltage cutoff opens every non-essential switch;

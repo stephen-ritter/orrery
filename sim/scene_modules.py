@@ -79,7 +79,8 @@ def connect(ctx: Any, config: Any, classes: set[str]) -> list[str]:  # noqa: ANN
 def without(document: dict[str, Any], classes: set[str]) -> None:
     """Take the scene modules out of a document that flies without a renderer.
 
-    A module that reads one goes too, and so does what reads that.
+    A module that reads one goes too, and so does what reads that. A dock approach that steered
+    on one steers on the document's own states.
     """
     crafts = document.get("spacecraft") or []
     entries = [(None, m) for m in document.get("modules") or []]
@@ -104,3 +105,11 @@ def without(document: dict[str, Any], classes: set[str]) -> None:
     for holder, owner in [(document, None), *((c, c.get("name")) for c in crafts)]:
         if holder.get("modules"):
             holder["modules"] = [m for m in holder["modules"] if tag(owner, m) not in gone]
+    for craft in crafts:
+        name = craft.get("name")
+        dock = (craft.get("fsw") or {}).get("translation") or {}
+        if f"{name}_{dock.get('sensor')}" in gone:
+            del dock["sensor"]
+        loads = (craft.get("power") or {}).get("loads") or {}
+        if loads.get("modules"):
+            loads["modules"] = [m for m in loads["modules"] if f"{name}_{m}" not in gone]

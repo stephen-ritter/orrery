@@ -59,6 +59,10 @@ def _check(args: argparse.Namespace) -> int:
             print(f"  world: {effector.module} attaches as a {effector.kind} effector")
         for module in world.scene:
             print(f"  world: {module} looks at the rendered scene")
+        for described in world.modules:
+            faults = ", ".join(f.fault for f in described.faults) or "none"
+            outputs = ", ".join(described.outputs) or "none"
+            print(f"  world: {described.module} reports {outputs}; faults: {faults}")
     if manifest.ground is not None:
         g = manifest.ground
         print(f"  ground: telemetry udp {g.tlm_port}+, commands udp {g.cmd_port}+")

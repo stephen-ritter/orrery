@@ -210,6 +210,57 @@ def test_a_pdu_command_round_trips() -> None:
 # ---- the physics -----------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("switch", "why"),
+    [
+        ({"name": "a", "kind": "load", "device": "x", "module": "y"}, "in place of"),
+        ({"name": "a", "kind": "camera", "module": "y"}, "in place of"),
+    ],
+)
+def test_a_module_sits_on_a_load_switch_alone(switch: dict[str, Any], why: str) -> None:
+    """A switch carries a device or a module, and only a load switch a module."""
+    doc = {"spacecraft": [{"name": "chief"}], "pdu": {"chief": {"switch": [switch]}}}
+    with pytest.raises(PduError, match=why):
+        sections(doc)
+
+
+def test_a_module_the_battery_does_not_feed_is_a_problem() -> None:
+    """The switch needs the module among the loads."""
+    doc = _doc()
+    switch = doc["pdu"]["chief"]["switch"][4]
+    switch["module"] = "scanner"
+    del switch["device"]
+    (problem,) = check_scenario(doc)
+    assert "modules does not list 'scanner'" in problem
+
+
+@NEEDS_EDS
+def test_a_switch_tells_a_module_to_turn_itself_off(tmp_path: Path) -> None:
+    """Basilisk's status message carries the switch; the module drops its own draw."""
+    text = LESSON.read_text(encoding="utf-8")
+    for old, new in (
+        ('kind = "load"\ndevice = "payload"', 'kind = "load"\nmodule = "scanner"'),
+        ("[spacecraft.power.loads]\n", '[spacecraft.power.loads]\nmodules = ["scanner"]\n'),
+    ):
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    path = tmp_path / "module_power.toml"
+    sink = "Basilisk.simulation.simplePowerSink.SimplePowerSink"
+    path.write_text(
+        f'{text}\n[[spacecraft.modules]]\nmodule = "{sink}"\nname = "scanner"\n'
+        "\n[spacecraft.modules.settings]\nnodePowerOut = -20.0\n",
+        encoding="utf-8",
+    )
+    world = fz.ForgeScenario(path, lockstep=False)
+    world.run_to(5.0)
+    before = _pdu_state(world.body)["NetPowerW"]
+    for on, change in ((False, 20.0), (True, 0.0)):
+        _command(world, "payload", on=on)
+        world.run_to(world.sim_time_s + 3.0)
+        net = _pdu_state(world.body)["NetPowerW"]
+        assert net - before == pytest.approx(change, abs=0.5), on
+
+
 @NEEDS_EDS
 def test_opening_a_load_stops_its_draw(world: fz.ForgeScenario) -> None:
     """Opening the 20 W payload raises the battery's net power by 20 W."""
@@ -356,6 +407,7 @@ def test_closing_the_camera_switch_restores_the_commanded_shutter() -> None:
     body = object.__new__(ForgeBody)
     body._pdu = SimpleNamespace(switch=[SimpleNamespace(kind="camera")])  # ty: ignore[invalid-assignment]
     body._switch_nodes = [[]]
+    body._switch_told = {}
     body._cameras = [(1, module, None, None, None, None, None)]
     body._heater_zone = {}
     body._cam_shutter = {1: 1}

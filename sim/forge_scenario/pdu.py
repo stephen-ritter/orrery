@@ -3,7 +3,8 @@
 Each ``[pdu.<vehicle>]`` switch carries Basilisk power nodes (their ``powerStatus``) and a
 function: an open wheels switch leaves the wheels unpowered (no torque, spin-down under
 friction), torquers produce no dipole, a camera keeps its shutter closed, a transponder
-leaves the link dark, and a heater stops warming its thermal node.
+leaves the link dark, and a heater stops warming its thermal node. A switch on one of the
+scenario's modules writes its ``nodeStatusInMsg``, and the module turns itself off.
 
 Changes apply at tick boundaries only. A switch command stamped with frame F applies at
 the boundary after frame F + 1's barrier, so an EPS decision taken on frame F lands on the
@@ -16,6 +17,8 @@ until commanded.
 from __future__ import annotations
 
 from typing import Any
+
+from Basilisk.architecture import messaging
 
 from sim.eds_link import PduCommand, encode_container
 from sim.forge_scenario.common import ForgeError, VehicleBase
@@ -36,6 +39,8 @@ class PduMixin(VehicleBase):
     _switch_on: list[bool]
     _tripped: list[bool]
     _switch_nodes: list[list[Any]]
+    #: The status message a module reads its switch from, by slot.
+    _switch_told: dict[int, Any]
     _switch_subs: list[list[Any]]
     _heater_zone: dict[int, tuple[Any, float, float]]
     _zone_nodes: dict[str, Any]
@@ -56,6 +61,7 @@ class PduMixin(VehicleBase):
         self._switch_on = []
         self._tripped = []
         self._switch_nodes = []
+        self._switch_told = {}
         self._switch_subs = []
         self._heater_zone = {}
         self._zone_nodes = {}
@@ -80,6 +86,15 @@ class PduMixin(VehicleBase):
                 nodes = []
                 while (load := tags.get(f"{self.name}_rwp{len(nodes)}")) is not None:
                     nodes.append(load)
+            elif switch.module is not None:
+                nodes = [tags[f"{self.name}_{switch.module}"]]
+                if not hasattr(nodes[0], "nodeStatusInMsg"):
+                    raise ForgeError(
+                        f"{self.name} switch {switch.name!r}: {switch.module} reads no "
+                        "nodeStatusInMsg, so it cannot be switched"
+                    )
+                self._switch_told[slot] = messaging.DeviceStatusMsg()
+                nodes[0].nodeStatusInMsg.subscribeTo(self._switch_told[slot])
             else:
                 nodes = [tags[f"{self.name}_dev_{switch.device}"]]
             self._switch_nodes.append(nodes)
@@ -262,8 +277,12 @@ class PduMixin(VehicleBase):
         assert self._pdu is not None
         for slot, switch in enumerate(self._pdu.switch):
             on = self._switch_on[slot]
-            for node in self._switch_nodes[slot]:
-                node.powerStatus = 1 if on else 0
+            told = self._switch_told.get(slot)
+            if told is not None:
+                told.write(messaging.DeviceStatusMsgPayload(deviceStatus=int(on)))
+            else:
+                for node in self._switch_nodes[slot]:
+                    node.powerStatus = 1 if on else 0
             if switch.kind == "camera":
                 for camera in self._cameras:
                     camera[1].cameraIsOn = self.powered_shutter(camera) if on else 0

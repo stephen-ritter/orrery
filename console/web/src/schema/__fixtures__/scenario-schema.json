@@ -6249,7 +6249,7 @@
     },
     "LoadsConfig": {
       "additionalProperties": false,
-      "description": "Electrical loads: ``[spacecraft.power.loads]``.\n\nAttributes:\n    housekeeping_w: Constant bus load for everything not modeled per\n        device, built as one ``SimplePowerSink``.\n    wheels: Add a ``ReactionWheelPower`` load per wheel, including\n        regeneration; ignored when the vehicle has no wheels.\n    wheel_efficiency: Electrical-to-mechanical efficiency, both directions.\n    devices: Named constant loads, one ``SimplePowerSink`` each.\n    antennas: Add an ``antennaPower`` load per vehicle antenna, drawing its\n        transmit power while it transmits.\n    antenna_base_w: Draw of each antenna on top of its transmit power [W].",
+      "description": "Electrical loads: ``[spacecraft.power.loads]``.\n\nAttributes:\n    housekeeping_w: Constant bus load for everything not modeled per\n        device, built as one ``SimplePowerSink``.\n    wheels: Add a ``ReactionWheelPower`` load per wheel, including\n        regeneration; ignored when the vehicle has no wheels.\n    wheel_efficiency: Electrical-to-mechanical efficiency, both directions.\n    devices: Named constant loads, one ``SimplePowerSink`` each.\n    antennas: Add an ``antennaPower`` load per vehicle antenna, drawing its\n        transmit power while it transmits.\n    antenna_base_w: Draw of each antenna on top of its transmit power [W].\n    modules: Names of the vehicle's ``[[spacecraft.modules]]`` that draw power:\n        each has a ``PowerNodeUsageMsg`` ``nodePowerOutMsg``, as every Basilisk\n        power node does, and joins the battery's nodes.",
       "properties": {
         "housekeeping_w": {
           "default": 12.0,
@@ -6302,6 +6302,15 @@
           "title": "Antenna Base W",
           "type": "number",
           "x-doc": "Draw of each antenna on top of its transmit power [W]."
+        },
+        "modules": {
+          "description": "modules that draw",
+          "items": {
+            "type": "string"
+          },
+          "title": "Modules",
+          "type": "array",
+          "x-doc": "Names of the vehicle's ``[[spacecraft.modules]]`` that draw power: each has a ``PowerNodeUsageMsg`` ``nodePowerOutMsg``, as every Basilisk power node does, and joins the battery's nodes."
         }
       },
       "title": "LoadsConfig",
@@ -9669,7 +9678,8 @@
             "wheel_efficiency": 0.5,
             "devices": [],
             "antennas": false,
-            "antenna_base_w": 0.0
+            "antenna_base_w": 0.0,
+            "modules": []
           }
         },
         "monitor": {

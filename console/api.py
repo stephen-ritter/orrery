@@ -30,6 +30,9 @@ from console.scenarios import BLANK_TEMPLATE, STEM, LibraryError, ScenarioStore
 from console.schema import SchemaIndex, scenario_schema
 from console.tomledit import EditError, Op, apply_ops, parse_ops
 from console.validation import validate_text
+from sim.addons import AddonError
+from sim.addons import sections as addon_sections
+from sim.pack_modules import PackModule, PackModules, by_class
 from sim.pack_section import PackSectionError
 from sim.pack_section import sections as pack_sections
 from sim.parts import load_registry
@@ -131,13 +134,14 @@ def _cosmos_zip(
     slot_base: int,
     scratch: Path,
     packs: dict[str, emit_plugin.PackTarget] | None = None,
+    modules: PackModules | None = None,
 ) -> bytes:
     """Write ``text`` as ``<stem>.toml`` in a scratch directory and bundle its COSMOS setup."""
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="cosmos-", dir=scratch) as tmp:
         path = Path(tmp) / f"{stem}.toml"
         path.write_text(text, encoding="utf-8")
-        return cosmos_bundle.bundle(path, truth, slot_base, packs)
+        return cosmos_bundle.bundle(path, truth, slot_base, packs, modules)
 
 
 def _split_id(scenario_id: str) -> tuple[str, str]:
@@ -516,11 +520,33 @@ def create_app(
             )
         return found
 
+    async def pack_modules(text: str, request: Request) -> PackModules:
+        """What the scenario's packs say of their Basilisk modules, from control."""
+        try:
+            doc = tomllib.loads(text)
+            refs = dict.fromkeys([*addon_sections(doc), *pack_sections(doc).values()])
+        except (tomllib.TOMLDecodeError, AddonError, PackSectionError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        headers = {k: v for k, v in request.headers.items() if k.lower() == "authorization"}
+        found: dict[str, PackModule] = {}
+        for ref in refs:
+            try:
+                answer = await upstream.get(f"/api/packs/{ref}", headers=headers)
+            except httpx.HTTPError as exc:
+                raise HTTPException(502, f"control does not answer: {exc}") from exc
+            if answer.status_code == 404:
+                raise HTTPException(422, f"the scenario uses {ref}, which is not installed")
+            if answer.status_code >= 400:
+                raise HTTPException(answer.status_code, answer.text)
+            found.update(by_class(answer.json().get("modules", [])))
+        return found
+
     @app.post("/api/cosmos/plugin", dependencies=[AUTHOR])
     async def cosmos_plugin(body: PluginBody, request: Request) -> Response:
         """Return the scenario's COSMOS setup: plugin gem, CFDP plugin.txt and README."""
         stem = body.stem if STEM.match(body.stem) else "scenario"
         packs = await pack_targets(body.text, request)
+        modules = await pack_modules(body.text, request)
         try:
             data = await asyncio.to_thread(
                 _cosmos_zip,
@@ -530,6 +556,7 @@ def create_app(
                 body.slot_base,
                 settings.scratch_dir,
                 packs,
+                modules,
             )
         except (emit_plugin.PluginError, tomllib.TOMLDecodeError) as exc:
             raise HTTPException(422, str(exc)) from exc

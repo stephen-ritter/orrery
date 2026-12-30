@@ -18,6 +18,7 @@ from pathlib import Path
 
 from codegen import emit_plugin
 from sim.fleet import GROUND_ENTITY, Vehicle, cfdp_route, flight_interface, truth_interface
+from sim.pack_modules import PackModules
 
 CFDP_GEM_FILE = "openc3-cosmos-cfdp-0.1.0.gem"
 CFDP_TXT = "cfdp-plugin.txt"
@@ -84,15 +85,17 @@ def bundle(
     truth: bool = True,
     slot_base: int = 0,
     packs: dict[str, emit_plugin.PackTarget] | None = None,
+    modules: PackModules | None = None,
 ) -> bytes:
     """Return the zip of ``scenario``'s COSMOS setup for a run flying from ``slot_base``.
 
-    A spacecraft in ``packs`` flies its mission pack's own COSMOS target.
+    A spacecraft in ``packs`` flies its mission pack's own COSMOS target, and ``modules`` is
+    what the scenario's packs say of their Basilisk modules.
     """
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "plugin"
         vehicles = emit_plugin.write_plugin(
-            scenario, out, truth=truth, port_base=slot_base, packs=packs
+            scenario, out, truth=truth, port_base=slot_base, packs=packs, modules=modules
         )
         gem = emit_plugin.build_gem(out, Path(tmp), emit_plugin.gem_name(scenario.stem, slot_base))
         timers = emit_plugin.scenario_cfdp_timers(scenario)

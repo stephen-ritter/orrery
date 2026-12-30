@@ -27,6 +27,8 @@ each since the joint last closed). A ``relativeNav`` sensor of the vehicle is na
 ``name``: it writes ``relOutMsg``, the estimated ``r_DC_H`` and ``v_DC_H`` in its target's
 Hill frame, and ``statusOutMsg`` (``deviceStatus`` 1 while the estimate is fit to steer on).
 
+A pack's module carries the messages and fields its pack declares (sim/pack_modules.py).
+
 An array field of n values becomes items ``field[0]`` .. ``field[n-1]`` (COSMOS
 ``FIELD_0`` ..); a limit or unit on an array field applies to each element.
 """
@@ -43,6 +45,8 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from sim.pack_modules import DeclaredPayload, PackModules
 
 #: The scenario section that declares module telemetry, one list per vehicle.
 SECTION = "telemetry"
@@ -350,13 +354,28 @@ def sample(tset: TelemetrySet, payload: Any) -> dict[str, float | list[float]]: 
     return out
 
 
-def output_payload(class_path: str, message: str) -> Any:  # noqa: ANN401 - a SWIG payload
-    """A zero payload of a module class's output message; raises TelemetryError."""
+def output_payload(class_path: str, message: str, packs: PackModules | None = None) -> Any:  # noqa: ANN401 - a SWIG payload
+    """A zero payload of a module class's output message; raises TelemetryError.
+
+    ``packs`` describes the pack classes, which only the world can load.
+    """
+    described = (packs or {}).get(class_path)
+    if described is not None:
+        fields = described.outputs.get(message)
+        if fields is None:
+            known = ", ".join(described.outputs) or "none"
+            raise TelemetryError(
+                f"{class_path}: its pack declares no output message {message!r} (it has {known})"
+            )
+        return DeclaredPayload(fields)
     module_path, _, class_name = class_path.rpartition(".")
     try:
         cls = getattr(importlib.import_module(module_path), class_name)
     except (ImportError, AttributeError) as exc:
-        raise TelemetryError(f"cannot load module class {class_path!r}: {exc}") from None
+        raise TelemetryError(
+            f"cannot load module class {class_path!r}: {exc}; a pack's class needs its pack "
+            "installed and its outputs in the pack's [[world.modules]]"
+        ) from None
     instance = cls()
     attr, index = split_message(message)
     msg = output_message(instance, message)
@@ -369,15 +388,19 @@ def output_payload(class_path: str, message: str) -> Any:  # noqa: ANN401 - a SW
     raise TelemetryError(f"{class_path} has no output message {message!r}")
 
 
-def layout(doc: Mapping[str, Any], vehicle: str, tset: TelemetrySet) -> list[Item]:
+def layout(
+    doc: Mapping[str, Any], vehicle: str, tset: TelemetrySet, packs: PackModules | None = None
+) -> list[Item]:
     """The items a set carries, from its module class; raises TelemetryError."""
     _tag, class_path = module_entry(doc, vehicle, tset.module)
-    return [item for item, _ in read_values(tset, output_payload(class_path, tset.message))]
+    return [item for item, _ in read_values(tset, output_payload(class_path, tset.message, packs))]
 
 
-def vehicle_layouts(doc: Mapping[str, Any], vehicle: str) -> list[tuple[TelemetrySet, list[Item]]]:
+def vehicle_layouts(
+    doc: Mapping[str, Any], vehicle: str, packs: PackModules | None = None
+) -> list[tuple[TelemetrySet, list[Item]]]:
     """Every set of a vehicle with its items, in set-id order; raises TelemetryError."""
-    return [(tset, layout(doc, vehicle, tset)) for tset in vehicle_sets(doc, vehicle)]
+    return [(tset, layout(doc, vehicle, tset, packs)) for tset in vehicle_sets(doc, vehicle)]
 
 
 def parse_item(text: str) -> tuple[str, str, int | None]:

@@ -110,6 +110,10 @@ class FrameMixin(VehicleBase):
                         f"{self.name}_dev_{device.name}"
                     ].nodePowerOutMsg.addSubscriber()
                     for device in sc_cfg.power.loads.devices
+                ]
+                + [
+                    ctx.modules_by_tag[f"{self.name}_{module}"].nodePowerOutMsg.addSubscriber()
+                    for module in sc_cfg.power.loads.modules
                 ],
             }
 
