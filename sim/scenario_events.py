@@ -39,6 +39,7 @@ ORRERY_SECTIONS = (
     "pdu",
     "crosslink",
     "pack",
+    "addons",
     "ground_model",
     "keep_out",
     "approach",

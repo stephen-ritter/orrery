@@ -934,10 +934,11 @@ export interface PackEntry {
   name: string
   version: string
   description: string
-  contract: number
-  cfs: string
+  /** Null in a pack of Basilisk modules alone, as are `cfs` and `flight_stamp`. */
+  contract: number | null
+  cfs: string | null
   /** The firmware store's stamp of the pack's flight image. */
-  flight_stamp: string
+  flight_stamp: string | null
   /** Basilisk extension wheels by file, with their sha256. */
   wheels: Record<string, string>
   models: string[]
@@ -949,7 +950,7 @@ export interface PackEntry {
 
 /** An installed pack with its compiled link map. */
 export interface PackDetail extends PackEntry {
-  mapping: string
+  mapping: string | null
   warnings: string[]
 }
 

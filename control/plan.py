@@ -21,6 +21,8 @@ from codegen.emit_startup import AppRow, StartupTableError, load_apps, startup_t
 from codegen.emit_store import StoreConfigError, store_rows
 from codegen.emit_store import render as render_store
 from codegen.emit_tables import vehicle_header
+from sim.addons import AddonError, placed_modules
+from sim.addons import sections as addon_sections
 from sim.approach import ApproachError
 from sim.approach import section as approach
 from sim.crosslinks import CrosslinkError, Link, links, processor_id
@@ -107,6 +109,10 @@ class RunPlan:
     models: list[str] = field(default_factory=list)
     #: The MuJoCo model library names the ``[[mujoco]]`` scenes fly, for the world to pin.
     mujoco_models: list[str] = field(default_factory=list)
+    #: The add-on packs whose Basilisk modules the run loads, by reference.
+    addons: list[str] = field(default_factory=list)
+    #: The module classes each spacecraft places.
+    modules: dict[str, list[str]] = field(default_factory=dict)
 
 
 def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
@@ -120,7 +126,8 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
         raise PlanError(f"store sizes: {exc}") from exc
     try:
         packs = pack_sections(doc)
-    except PackSectionError as exc:
+        addons = addon_sections(doc)
+    except (PackSectionError, AddonError) as exc:
         raise PlanError(f"{path.name}: {exc}") from exc
     listed = scenario_vehicles(path, port_base)
     if not listed:
@@ -183,6 +190,8 @@ def plan_scenario(path: Path, port_base: int = 0) -> RunPlan:
         crosslinks=crosslinks,
         models=model_keys(doc),
         mujoco_models=mujoco,
+        addons=addons,
+        modules=placed_modules(doc),
     )
 
 

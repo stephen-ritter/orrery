@@ -290,6 +290,9 @@ def cmd_plan(client: Client, args: argparse.Namespace) -> int:
         state = "in the store" if fw["stored"] else "builds at launch"
         print(f"{where}  :{v['downlink']}/:{v['uplink']}  firmware {fw['stamp'][:12]} {state}")
         print(f"{'':<10} apps {' '.join(v['apps'])}")
+    for addon in plan["addons"]:
+        state = "installed" if addon["installed"] else "NOT INSTALLED"
+        print(f"{'add-on':<10} {addon['pack']} {state}")
     return 0
 
 
@@ -300,7 +303,9 @@ def cmd_packs(client: Client, args: argparse.Namespace) -> int:
             raise CliError("packs install takes a pack zip")
         data = Path(args.target).read_bytes()
         record = client.call("PUT", "/api/packs", data, timeout=600)
-        print(f"installed {record['ref']}: flight image {record['flight_stamp'][:12]}")
+        stamp = record["flight_stamp"]
+        holds = f"flight image {stamp[:12]}" if stamp else "Basilisk modules"
+        print(f"installed {record['ref']}: {holds}")
         return 0
     if args.action == "remove":
         if not args.target:
@@ -312,6 +317,9 @@ def cmd_packs(client: Client, args: argparse.Namespace) -> int:
     if not packs:
         print("no pack is installed")
     for pack in packs:
+        if pack["flight_stamp"] is None:
+            print(f"{pack['ref']:<28} Basilisk modules for [addons]  by {pack['by']}")
+            continue
         counts = pack["counts"]
         print(
             f"{pack['ref']:<28} contract {pack['contract']}  cFS {pack['cfs']}"

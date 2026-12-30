@@ -93,8 +93,9 @@ onMounted(() => void refresh())
       <div>
         <h1>Mission packs</h1>
         <p>
-          A vehicle maker's flight software, flown unmodified beside orrery's link app. A scenario flies one
-          per spacecraft with <code>[pack]</code>; see <code>docs/mission-packs.md</code> to build one.
+          A vehicle maker's flight software, flown unmodified beside orrery's link app, Basilisk modules, or
+          both. A scenario flies one per spacecraft with <code>[pack]</code> and adds the modules of others
+          with <code>[addons]</code>; see <code>docs/mission-packs.md</code> to build one.
         </p>
       </div>
       <div class="actions">
@@ -128,7 +129,7 @@ onMounted(() => void refresh())
       <section v-if="selected" class="card detail">
         <div class="detail-head">
           <h2 class="mono">{{ selected.ref }}</h2>
-          <span class="badge">contract {{ selected.contract }}</span>
+          <span class="badge">{{ selected.flight_stamp ? `contract ${selected.contract}` : 'modules only' }}</span>
           <div class="spacer" />
           <button v-if="canInstall" class="btn btn-sm btn-ghost" @click="remove(selected)"><Trash2 />Remove</button>
         </div>
@@ -136,23 +137,29 @@ onMounted(() => void refresh())
         <p v-for="(w, i) in detail?.warnings ?? []" :key="i" class="warning">{{ w }}</p>
         <dl class="facts">
           <dt>Uses</dt>
-          <dd><code>[pack]</code> <code>&lt;spacecraft&gt; = "{{ selected.ref }}"</code></dd>
-          <dt>cFS</dt>
-          <dd class="mono">{{ selected.cfs }}</dd>
-          <dt>Actuators</dt>
-          <dd>
-            {{ selected.counts.wheel }} wheels, {{ selected.counts.thruster }} thrusters,
-            {{ selected.counts.rod }} rods; the spacecraft must carry as many
+          <dd v-if="selected.flight_stamp">
+            <code>[pack]</code> <code>&lt;spacecraft&gt; = "{{ selected.ref }}"</code>
           </dd>
-          <dt>Ground</dt>
-          <dd v-if="selected.ground">
-            telemetry UDP {{ selected.ground.tlm_port }}+, commands UDP {{ selected.ground.cmd_port }}+
-            <template v-if="selected.ground.enable_output">
-              , output enable {{ hex(selected.ground.enable_output.mid) }} code
-              {{ selected.ground.enable_output.code }}
-            </template>
+          <dd v-else><code>[addons]</code> <code>packs = ["{{ selected.ref }}"]</code></dd>
+          <template v-if="selected.flight_stamp">
+            <dt>cFS</dt>
+            <dd class="mono">{{ selected.cfs }}</dd>
+            <dt>Actuators</dt>
+            <dd>
+              {{ selected.counts.wheel }} wheels, {{ selected.counts.thruster }} thrusters,
+              {{ selected.counts.rod }} rods; the spacecraft must carry as many
+            </dd>
+            <dt>Ground</dt>
+            <dd v-if="selected.ground">
+              telemetry UDP {{ selected.ground.tlm_port }}+, commands UDP {{ selected.ground.cmd_port }}+
+              <template v-if="selected.ground.enable_output">
+                , output enable {{ hex(selected.ground.enable_output.mid) }} code
+                {{ selected.ground.enable_output.code }}
+    
+          </template>
           </dd>
           <dd v-else class="faint">none: the spacecraft flies without a ground link</dd>
+          </template>
           <template v-if="Object.keys(selected.wheels).length">
             <dt>Extensions</dt>
             <dd>
@@ -169,10 +176,12 @@ onMounted(() => void refresh())
           </template>
           <dt>Installed</dt>
           <dd>{{ new Date(selected.installed * 1000).toLocaleString() }} by {{ selected.by }}</dd>
-          <dt>Flight image</dt>
-          <dd class="mono faint hash">{{ selected.flight_stamp }}</dd>
+          <template v-if="selected.flight_stamp">
+            <dt>Flight image</dt>
+            <dd class="mono faint hash">{{ selected.flight_stamp }}</dd>
+          </template>
         </dl>
-        <details v-if="detail">
+        <details v-if="detail?.mapping">
           <summary>Compiled link map</summary>
           <pre class="mono map">{{ detail.mapping }}</pre>
         </details>

@@ -17,7 +17,23 @@ import zipfile
 from pathlib import Path
 
 from packs.manifest import MANIFEST, PackError, cosmos_target, load_pack, read_files
-from packs.mapping import MappingError, compile_map, load_mapping
+from packs.mapping import Mapping, MappingError, compile_map, load_mapping
+
+
+def _print_mapping(mapping: Mapping) -> None:
+    counts = mapping.counts()
+    print(
+        f"  mapping: {len(mapping.ingress)} ingress, {len(mapping.egress)} egress, "
+        f"{len(mapping.wakeup)} wakeups; {counts['wheel']} wheels, "
+        f"{counts['thruster']} thrusters, {counts['rod']} rods"
+    )
+    for device in mapping.device:
+        where = f" at {device.address:#04x}" if device.address is not None else ""
+        closes = ", closes the step" if device.closes_step else ""
+        print(
+            f"  device: {device.name} on {device.bus} {device.path}{where} "
+            f"({device.model} from {device.library}){closes}"
+        )
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -27,27 +43,22 @@ def _check(args: argparse.Namespace) -> int:
         print(f"refused: {exc}", file=sys.stderr)
         return 1
     manifest = pack.manifest
-    print(
-        f"admitted: {manifest.ref} (link contract {manifest.contract}, cFS {manifest.flight.cfs})"
-    )
-    counts = pack.mapping.counts()
-    print(
-        f"  mapping: {len(pack.mapping.ingress)} ingress, {len(pack.mapping.egress)} egress, "
-        f"{len(pack.mapping.wakeup)} wakeups; {counts['wheel']} wheels, "
-        f"{counts['thruster']} thrusters, {counts['rod']} rods"
-    )
-    for device in pack.mapping.device:
-        where = f" at {device.address:#04x}" if device.address is not None else ""
-        closes = ", closes the step" if device.closes_step else ""
+    if manifest.flight is None:
+        print(f"admitted: {manifest.ref} (Basilisk modules, no flight software)")
+    else:
         print(
-            f"  device: {device.name} on {device.bus} {device.path}{where} "
-            f"({device.model} from {device.library}){closes}"
+            f"admitted: {manifest.ref} "
+            f"(link contract {manifest.contract}, cFS {manifest.flight.cfs})"
         )
+    if pack.mapping is not None:
+        _print_mapping(pack.mapping)
     if manifest.world is not None:
         world = manifest.world
         print(f"  world: {len(world.wheels)} extension wheel(s) for Basilisk {world.basilisk}")
         for effector in world.effectors:
             print(f"  world: {effector.module} attaches as a {effector.kind} effector")
+        for module in world.scene:
+            print(f"  world: {module} looks at the rendered scene")
     if manifest.ground is not None:
         g = manifest.ground
         print(f"  ground: telemetry udp {g.tlm_port}+, commands udp {g.cmd_port}+")
@@ -87,7 +98,8 @@ def _pin(args: argparse.Namespace) -> int:
             print(f"pinned {table['file']}: {digest}")
 
     try:
-        pin(document["flight"]["image"])
+        if "flight" in document:
+            pin(document["flight"]["image"])
         world = document.get("world")
         for wheel in world.get("wheels", []) if world else []:
             pin(wheel)
