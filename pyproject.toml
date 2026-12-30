@@ -13,7 +13,7 @@ dependencies = [
 
 [tool.uv.sources]
 # uv.lock records the commit behind the tag.
-bskforge = { git = "https://github.com/stephen-ritter/bskforge.git", tag = "v0.34.0" }
+bskforge = { git = "https://github.com/stephen-ritter/bskforge.git", rev = "7a2283ff221b51fe2959b31d5ecfb9991c0e1e3f" }
 
 
 [dependency-groups]
