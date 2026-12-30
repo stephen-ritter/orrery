@@ -25,6 +25,8 @@ from codegen.emit_store import StoreConfigError, store_rows
 from console.schema import SchemaIndex
 from console.tomledit import PathPart, path_lines
 from control.plan import VEHICLE_NAME
+from sim.addons import AddonError
+from sim.addons import sections as addon_sections
 from sim.faults import catalogue
 from sim.fleet import scenario_vehicles
 from sim.memory import MemorySectionError
@@ -268,6 +270,13 @@ def validate_text(text: str, *, stem: str, scratch: Path) -> Report:
     except PackSectionError as exc:
         at_pack: list[PathPart] = ["pack"]
         report.diagnostics.append(Diagnostic("error", "orrery", str(exc), at_pack, locate(at_pack)))
+    try:
+        addon_sections(doc)
+    except AddonError as exc:
+        at_addons: list[PathPart] = ["addons"]
+        report.diagnostics.append(
+            Diagnostic("error", "orrery", str(exc), at_addons, locate(at_addons))
+        )
     if schema_ok and config is not None and not pdu_problems:
         report.diagnostics.extend(_orrery_checks(text, doc, stem, scratch, locate))
         try:

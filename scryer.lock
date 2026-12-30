@@ -5,7 +5,7 @@
 repository = "https://github.com/stephen-ritter/scryer.git"
 
 # A full commit hash, not a branch, so a rebuild cannot change what the cameras draw.
-commit = "0a822cac30a1ef77cbe9fe94c87bebe11e925887"
+commit = "d29cfa6048eba07d02733ad748fd8be615082b04"
 
 # The clone lives in the image; RENDERER=scryer-host with SCRYER_HOME uses a host checkout.
 checkout = "in-image: /src/scryer"

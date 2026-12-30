@@ -6,6 +6,10 @@ models and its ground definitions. A pack is a versioned zip owned by whoever
 owns the vehicle. orrery reads it with generic loaders, so adding a vehicle
 never changes orrery's code.
 
+A pack holds flight software, Basilisk modules, or both. One with modules alone
+is an [add-on](#add-on-packs): any spacecraft can carry them, whatever flight
+software it flies.
+
 [The link contract](link-contract.md) is the wire between the world and a
 flight image, [the pack mapping](pack-mapping.md) is how a pack's own messages
 meet it, [pack devices](pack-devices.md) is how its driver apps meet simulated
@@ -74,7 +78,7 @@ tlm_port = 2234                 # each port is a base: the app adds its processo
 cmd_port = 1234
 enable_output = { mid = 0x1880, code = 6 }   # sent with 127.0.0.1 until telemetry flows
 
-[[models]]
+[[models]]                      # optional
 name = "my_sat"
 files = [{ file = "models/my_sat.glb", sha256 = "..." }]
 ```
@@ -152,6 +156,40 @@ A scenario places a module with bskforge's `[[spacecraft.modules]]`. A module
 whose class the pack lists in `[[world.effectors]]` is attached to that
 spacecraft's hub before the simulation starts, as a dynamic or state effector;
 the world log names each attachment.
+
+### Add-on packs
+
+A pack may leave out `[flight]`, and with it `contract`, `[ground]`, the mapping
+and a COSMOS target. A scenario loads the modules of such a pack for the whole
+run and leaves every spacecraft's flight software as it is:
+
+```toml
+[addons]
+packs = ["bsk-modules@0.1.0"]
+```
+
+A pack with flight software can be listed too: the run loads its modules and
+flies nothing else of it. A run is refused when two of its packs hold a Python
+package of the same name.
+
+### Modules that look at the scene
+
+A sensor such as a lidar measures what the renderer draws. A pack lists such
+classes in `[world]`:
+
+```toml
+scene = ["bsk_modules.lidar.Lidar"]
+```
+
+Before the run starts the world gives each placed one `endpoint`, the renderer's
+ZeroMQ address, and `carrier`, its spacecraft's name, and calls
+`addVehicle(name, stateOutMsg)` for every spacecraft, moving part and MuJoCo
+body the renderer draws. The scenario needs a `[[camera]]`, since the renderer
+runs only for one. [Forward predictions](forward-prediction.md) fly without
+these modules and without any module that reads one.
+
+`[telemetry]` cannot name a pack's module: control resolves telemetry fields
+before a run and does not hold the pack's classes.
 
 Rust modules in Basilisk are scheduled modules only; a Rust model evaluated
 inside the integrator needs a C++ effector that calls it.

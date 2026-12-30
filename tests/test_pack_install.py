@@ -43,8 +43,8 @@ class _Services(PackServices):
         self.forgotten: list[str] = []
         self.held = True
 
-    async def give(self, record: Installed, pack: Pack, image: bytes) -> None:
-        assert _sha(image) == record.flight_stamp
+    async def give(self, record: Installed, pack: Pack, image: bytes | None) -> None:
+        assert image is not None and _sha(image) == record.flight_stamp
         self.given.append(record.ref)
 
     async def holds(self, record: Installed) -> bool:
@@ -69,6 +69,7 @@ def test_the_stored_flight_image_is_reproducible_and_carries_the_start_script(
     """Two builds of one pack give one stamp; the image holds the table and container-start."""
     pack = load_pack(_pack(tmp_path))
     first, second = flight_image(pack), flight_image(pack)
+    assert first is not None and second is not None
     assert _sha(first) == _sha(second)
     with tarfile.open(fileobj=io.BytesIO(first)) as archive:
         names = set(archive.getnames())

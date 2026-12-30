@@ -17,7 +17,7 @@ import zipfile
 from dataclasses import dataclass, field
 from importlib import metadata
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from packaging.tags import sys_tags
 from packaging.utils import InvalidWheelFilename, parse_wheel_filename
@@ -47,6 +47,10 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+#: The import path of a module class.
+CLASS = r"^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)+$"
+
+
 class Pinned(_Model):
     """A file of the pack and its sha256."""
 
@@ -65,18 +69,20 @@ class Flight(_Model):
 class Effector(_Model):
     """``[[world.effectors]]``: a module class the world attaches to its spacecraft's hub."""
 
-    module: str = Field(pattern=r"^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)+$")
+    module: str = Field(pattern=CLASS)
     kind: Literal["dynamic", "state"]
 
 
 class World(_Model):
-    """``[world]``: Basilisk extension wheels, the release they were built for, and effectors."""
+    """``[world]``: Basilisk extension wheels, the release they were built for, and their use."""
 
     basilisk: str = Field(min_length=1)
     python: str = Field(pattern=r"^cp3\d+$")
     wheels: list[Pinned] = Field(default_factory=list)
     #: Classes a ``[[spacecraft.modules]]`` entry of a pack spacecraft is attached as.
     effectors: list[Effector] = Field(default_factory=list)
+    #: Classes the world tells the renderer's address and every vehicle's state message.
+    scene: list[Annotated[str, Field(pattern=CLASS)]] = Field(default_factory=list)
 
 
 class Model(_Model):
@@ -106,20 +112,30 @@ class Ground(_Model):
 
 
 class Manifest(_Model):
-    """A whole ``pack.toml``."""
+    """A whole ``pack.toml``: flight software, Basilisk extension wheels, or both."""
 
     name: str = Field(pattern=NAME)
     version: str = Field(pattern=VERSION)
-    contract: int
+    #: The link contract the flight image speaks; a pack without one states none.
+    contract: int | None = None
     description: str = ""
-    flight: Flight
+    flight: Flight | None = None
     world: World | None = None
     ground: Ground | None = None
     models: list[Model] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _contract(self) -> Manifest:
-        if self.contract != CONTRACT_VERSION:
+    def _parts(self) -> Manifest:
+        if self.flight is None:
+            if self.world is None or not self.world.wheels:
+                raise ValueError(
+                    "a pack holds [flight] software, Basilisk extension wheels in [world], or both"
+                )
+            if self.ground is not None:
+                raise ValueError("[ground] serves a flight image, and this pack has no [flight]")
+        elif self.contract is None:
+            raise ValueError("a pack with [flight] states the link contract its image speaks")
+        if self.contract not in (None, CONTRACT_VERSION):
             raise ValueError(
                 f"the pack speaks link contract {self.contract}; orrery runs {CONTRACT_VERSION}"
             )
@@ -136,17 +152,19 @@ class Manifest(_Model):
 
 @dataclass
 class Pack:
-    """A checked pack: its manifest, mapping, compiled table and the bytes of every file."""
+    """A checked pack: its manifest and every file; with a flight image, its mapping and table."""
 
     manifest: Manifest
-    mapping: Mapping
-    link_map: str
+    mapping: Mapping | None
+    link_map: str | None
     files: dict[str, bytes]
     warnings: list[str] = field(default_factory=list)
 
-    def flight_image(self) -> bytes:
-        """The flight image with the compiled table in its ``cf``, as stored."""
-        return with_link_map(self.files[self.manifest.flight.image.file], self.link_map)
+    def flight_image(self, extra: dict[str, tuple[bytes, int]] | None = None) -> bytes | None:
+        """The flight image with the compiled table in its ``cf`` and ``extra`` files added."""
+        if self.manifest.flight is None or self.link_map is None:
+            return None
+        return with_link_map(self.files[self.manifest.flight.image.file], self.link_map, extra)
 
 
 def _safe(name: str) -> str:
@@ -181,7 +199,8 @@ def _named_files(root: Path) -> list[str]:
         return [MANIFEST]
     names = [MANIFEST]
     flight = _table(raw, "flight")
-    names.append(str(flight.get("mapping", "mapping.toml")))
+    if flight:
+        names.append(str(flight.get("mapping", "mapping.toml")))
     pins: list[Any] = [flight.get("image"), *_list(_table(raw, "world"), "wheels")]
     for model in _list(raw, "models"):
         if isinstance(model, dict):
@@ -381,7 +400,21 @@ def load_pack(source: Path | bytes) -> Pack:
         first = exc.errors()[0]
         where = ".".join(str(part) for part in first["loc"]) or MANIFEST
         raise PackError(f"{MANIFEST}: {where}: {first['msg']}") from exc
-    mapping_name = _safe(manifest.flight.mapping)
+    mapping = link_map = None
+    if manifest.flight is not None:
+        mapping, link_map = _check_flight(manifest.flight, files)
+    if cosmos_target(files) is not None and manifest.flight is None:
+        raise PackError(f"{COSMOS_DIR} describes a flight image, and this pack has no [flight]")
+    warnings = check_world(manifest.world, files) if manifest.world is not None else []
+    for model in manifest.models:
+        for pin in model.files:
+            _pinned(files, pin, f"model {model.name} file")
+    return Pack(manifest, mapping, link_map, files, warnings)
+
+
+def _check_flight(flight: Flight, files: dict[str, bytes]) -> tuple[Mapping, str]:
+    """The mapping and compiled table of a pack's flight image, both checked against it."""
+    mapping_name = _safe(flight.mapping)
     if mapping_name not in files:
         raise PackError(f"the mapping {mapping_name} is not in the pack")
     try:
@@ -389,7 +422,7 @@ def load_pack(source: Path | bytes) -> Pack:
         link_map = compile_map(mapping)
     except (MappingError, UnicodeDecodeError) as exc:
         raise PackError(str(exc)) from exc
-    image = _pinned(files, manifest.flight.image, "flight image")
+    image = _pinned(files, flight.image, "flight image")
     members = set(check_flight_image(image))
     if mapping.device:
         for needed in [DEVICE_HOST, *sorted({d.library for d in mapping.device})]:
@@ -397,9 +430,4 @@ def load_pack(source: Path | bytes) -> Pack:
                 raise PackError(
                     f"the mapping places devices, but the flight image has no exe/cpu1/{needed}"
                 )
-    cosmos_target(files)
-    warnings = check_world(manifest.world, files) if manifest.world is not None else []
-    for model in manifest.models:
-        for pin in model.files:
-            _pinned(files, pin, f"model {model.name} file")
-    return Pack(manifest, mapping, link_map, files, warnings)
+    return mapping, link_map

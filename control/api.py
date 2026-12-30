@@ -1057,15 +1057,31 @@ async def _plan_json(
                 ),
             }
         )
-    return {"stem": plan.stem, "cameras": plan.cameras, "vehicles": vehicles}
+    return {
+        "stem": plan.stem,
+        "cameras": plan.cameras,
+        "vehicles": vehicles,
+        "addons": [{"pack": ref, "installed": _installed(services, ref)} for ref in plan.addons],
+    }
 
 
 def _pack_stamp(services: ServicesBackend, ref: str) -> dict[str, Any] | None:
     """The flight image of an installed pack, or None when it is not installed."""
     try:
-        return {"stamp": services.packs.get(ref).flight_stamp, "stored": True}
+        stamp = services.packs.get(ref).flight_stamp
     except PackStoreError:
         return None
+    if stamp is None:
+        raise HTTPException(422, f"{ref} holds no flight software; list it in [addons] packs")
+    return {"stamp": stamp, "stored": True}
+
+
+def _installed(services: ServicesBackend, ref: str) -> bool:
+    try:
+        services.packs.get(ref)
+    except PackStoreError:
+        return False
+    return True
 
 
 def _flight_order(entry: Path) -> tuple[str, str]:

@@ -40,7 +40,7 @@ from services.agent import (
     stop_all,
 )
 from services.mjcf import MjcfStore
-from services.pack_files import PACK_REF, PackFileError, WheelStore
+from services.pack_files import PACK_REF, PackFileError, WheelStore, importable
 from sim.approach import newest
 from sim.approach import now as approach_now
 from sim.fsw_tables import scenario_defaults
@@ -305,6 +305,11 @@ class World:
                 )
             if effectors:
                 env["ORRERY_PACK_EFFECTORS"] = json.dumps(effectors)
+            scene = body.get("pack_scene") or []
+            if not isinstance(scene, list):
+                raise HttpError(HTTPStatus.BAD_REQUEST, "pack_scene is a list of module classes")
+            if scene:
+                env["ORRERY_PACK_SCENE"] = json.dumps(scene)
             devices = body.get("pack_devices") or {}
             if not isinstance(devices, dict):
                 raise HttpError(HTTPStatus.BAD_REQUEST, "pack_devices maps spacecraft to devices")
@@ -353,10 +358,18 @@ class World:
         if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
             raise HttpError(HTTPStatus.BAD_REQUEST, "packs is a list of name@version")
         sites: list[str] = []
+        holders: dict[str, str] = {}
         for ref in refs:
             site = self.wheels.site(ref)
             if site is None:
                 raise HttpError(HTTPStatus.CONFLICT, f"pack {ref} has no wheels on this world")
+            for name in importable(site):
+                if name in holders:
+                    raise HttpError(
+                        HTTPStatus.CONFLICT,
+                        f"packs {holders[name]} and {ref} both hold the Python package {name}",
+                    )
+                holders[name] = ref
             sites.append(str(site))
         return sites
 

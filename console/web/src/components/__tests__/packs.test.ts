@@ -50,6 +50,29 @@ describe('PacksView', () => {
     expect(wrapper.find('pre.map').text()).toContain('counts 3 0 0')
   })
 
+  it('shows a pack of modules alone as an add-on, without flight software facts', async () => {
+    const modules: PackEntry = {
+      ...DEMO,
+      ref: 'bsk-modules@0.1.0',
+      description: 'A flash lidar',
+      contract: null,
+      cfs: null,
+      flight_stamp: null,
+      ground: null,
+      wheels: { 'world/bsk_modules.whl': 'a'.repeat(64) },
+    }
+    vi.spyOn(api, 'packs').mockResolvedValue({ packs: [modules] })
+    vi.spyOn(api, 'pack').mockResolvedValue({ ...modules, mapping: null, warnings: [] })
+    const wrapper = await view(['author'])
+    const text = wrapper.text()
+    expect(text).toContain('packs = ["bsk-modules@0.1.0"]')
+    expect(text).toContain('modules only')
+    expect(text).toContain('world/bsk_modules.whl')
+    for (const absent of ['cFS', 'Actuators', 'Flight image', 'Compiled link map']) {
+      expect(wrapper.find('section').text()).not.toContain(absent)
+    }
+  })
+
   it('offers install and remove to an admin only', async () => {
     const buttons = (w: Awaited<ReturnType<typeof view>>) => w.findAll('button').map((b) => b.text())
     const author = await view(['author'])
