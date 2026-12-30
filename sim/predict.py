@@ -63,6 +63,8 @@ from sim.maneuvers import (
 )
 from sim.orbits import Gravity, OrbitError
 from sim.route import parse_route, solve
+from sim.scene_modules import declared as scene_modules
+from sim.scene_modules import without
 from sim.track import (
     ACCESS_FILE,
     HEADER_FILE,
@@ -323,9 +325,11 @@ def derive(document: dict[str, Any], snapshot: Snapshot, horizon_s: float) -> di
         raise PredictError("a prediction needs the central body at the inertial origin")
     if snapshot.epoch:
         world["epoch"] = epoch_after(snapshot.epoch, snapshot.elapsed_s)
-    # The copy draws nothing; a renderer interface would wait for a renderer at reset.
+    # The copy draws nothing; a renderer interface would wait for a renderer at reset, and a
+    # module that looks at the scene would ask the run's own.
     doc.pop("camera", None)
     doc.pop("visualization", None)
+    without(doc, scene_modules())
     simulation = doc.setdefault("simulation", {})
     simulation["duration"] = float(horizon_s)
     states = {v.name: v for v in snapshot.vehicles}

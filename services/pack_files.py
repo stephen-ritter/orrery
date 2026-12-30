@@ -102,6 +102,17 @@ class WheelStore:
             shutil.rmtree(self.root / ref, ignore_errors=True)
 
 
+def importable(site: Path) -> list[str]:
+    """The top-level names Python would import from an unpacked site directory."""
+    names = {
+        path.name.split(".", 1)[0]
+        for path in site.iterdir()
+        if not path.name.endswith((".dist-info", ".data", ".libs"))
+        and (path.is_dir() or path.suffix in (".py", ".so"))
+    }
+    return sorted(names)
+
+
 def unpack_flight_image(data: bytes, staged: Path) -> None:
     """Unpack a flight image's ``exe/`` into ``staged``, refusing members that leave it."""
     try:

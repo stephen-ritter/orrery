@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-from packs.manifest import Pack, PackError, load_pack, with_link_map
+from packs.manifest import Pack, PackError, load_pack
 from services.pack_files import PACK_REF
 
 #: The script a flight slot runs in a core's directory; a pack's image gets orrery's.
@@ -48,9 +48,10 @@ class Installed:
     name: str
     version: str
     description: str
-    contract: int
-    cfs: str
-    flight_stamp: str
+    contract: int | None
+    #: The flight image's cFS release and stamp; None in a pack of Basilisk modules alone.
+    cfs: str | None
+    flight_stamp: str | None
     wheels: dict[str, str]
     models: list[str]
     installed: float
@@ -60,6 +61,8 @@ class Installed:
     ground: dict[str, Any] | None = None
     #: ``[kind, module class]`` of each effector the world attaches for the pack.
     effectors: list[list[str]] = field(default_factory=list)
+    #: The module classes that look at the rendered scene.
+    scene: list[str] = field(default_factory=list)
     #: The devices the pack's mapping places, in mapping order.
     devices: list[str] = field(default_factory=list)
 
@@ -68,11 +71,9 @@ class Installed:
         return dict(self.__dict__)
 
 
-def flight_image(pack: Pack) -> bytes:
+def flight_image(pack: Pack) -> bytes | None:
     """The pack's flight image as the firmware store keeps it: table and start script added."""
-    image = pack.files[pack.manifest.flight.image.file]
-    extra = {"exe/cpu1/container-start": (CONTAINER_START.read_bytes(), 0o755)}
-    return with_link_map(image, pack.link_map, extra)
+    return pack.flight_image({"exe/cpu1/container-start": (CONTAINER_START.read_bytes(), 0o755)})
 
 
 class PackStore:
@@ -104,7 +105,7 @@ class PackStore:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if "devices" not in raw:
             pack = load_pack((path.parent / "pack.zip").read_bytes())
-            raw["devices"] = [d.name for d in pack.mapping.device]
+            raw["devices"] = [d.name for d in pack.mapping.device] if pack.mapping else []
             path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
         return Installed(**raw)
 
@@ -130,24 +131,24 @@ class PackStore:
                     409,
                 )
             image = flight_image(pack)
+            world, flight, mapping = manifest.world, manifest.flight, pack.mapping
             record = Installed(
                 ref=ref,
                 name=manifest.name,
                 version=manifest.version,
                 description=manifest.description,
                 contract=manifest.contract,
-                cfs=manifest.flight.cfs,
-                flight_stamp=hashlib.sha256(image).hexdigest(),
-                wheels={w.file: w.sha256 for w in manifest.world.wheels} if manifest.world else {},
+                cfs=flight.cfs if flight else None,
+                flight_stamp=hashlib.sha256(image).hexdigest() if image is not None else None,
+                wheels={w.file: w.sha256 for w in world.wheels} if world else {},
                 models=[m.name for m in manifest.models],
                 installed=time.time(),
                 by=by,
-                counts=pack.mapping.counts(),
+                counts=mapping.counts() if mapping else {"wheel": 0, "thruster": 0, "rod": 0},
                 ground=manifest.ground.model_dump() if manifest.ground else None,
-                effectors=[[e.kind, e.module] for e in manifest.world.effectors]
-                if manifest.world
-                else [],
-                devices=[d.name for d in pack.mapping.device],
+                effectors=[[e.kind, e.module] for e in world.effectors] if world else [],
+                scene=list(world.scene) if world else [],
+                devices=[d.name for d in mapping.device] if mapping else [],
             )
             await services.give(record, pack, image)
             staged = self.root / f".{ref}"
@@ -192,15 +193,16 @@ class PackServices:
                 detail = answer.text
             raise PackStoreError(f"{what}: {detail}", 502)
 
-    async def give(self, record: Installed, pack: Pack, image: bytes) -> None:
+    async def give(self, record: Installed, pack: Pack, image: bytes | None) -> None:
         """Put the flight image, the wheels and the models where they are used."""
-        answer = await self.client.put(
-            f"{self.firmware_url}/firmware/{record.flight_stamp}.tar.gz",
-            params={"pack": record.ref},
-            content=image,
-            timeout=120,
-        )
-        await self._check(answer, "the firmware store refused the flight image")
+        if image is not None:
+            answer = await self.client.put(
+                f"{self.firmware_url}/firmware/{record.flight_stamp}.tar.gz",
+                params={"pack": record.ref},
+                content=image,
+                timeout=120,
+            )
+            await self._check(answer, "the firmware store refused the flight image")
         for file, sha256 in record.wheels.items():
             name = PurePosixPath(file).name
             answer = await self.client.put(
@@ -222,11 +224,12 @@ class PackServices:
 
     async def holds(self, record: Installed) -> bool:
         """Whether the firmware store and the world hold every part of the pack."""
-        firmware = await self.client.get(
-            f"{self.firmware_url}/firmware/{record.flight_stamp}", timeout=10
-        )
-        if firmware.status_code != 200:
-            return False
+        if record.flight_stamp is not None:
+            firmware = await self.client.get(
+                f"{self.firmware_url}/firmware/{record.flight_stamp}", timeout=10
+            )
+            if firmware.status_code != 200:
+                return False
         if not record.wheels:
             return True
         world = await self.client.get(f"{self.world_url}/packs", timeout=10)

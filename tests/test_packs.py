@@ -128,6 +128,7 @@ def test_a_whole_pinned_pack_is_admitted_with_its_compiled_table(tmp_path: Path)
     """The manifest, mapping and image check out and the table compiles."""
     pack = load_pack(_pack(tmp_path))
     assert pack.manifest.ref == "demo-sat@1.0.0"
+    assert pack.mapping is not None and pack.link_map is not None
     assert pack.mapping.counts() == {"wheel": 3, "thruster": 0, "rod": 0}
     assert pack.link_map.splitlines()[:3] == ["orrery-link-map 1", "counts 3 0 0", "end 2201"]
 
@@ -222,8 +223,10 @@ def test_a_link_inside_the_image_is_admitted() -> None:
 def test_the_stored_image_carries_the_compiled_table(tmp_path: Path) -> None:
     """The table lands in cf/, replacing any the image carried."""
     pack = load_pack(_pack(tmp_path))
+    stored = pack.flight_image()
+    assert stored is not None and pack.link_map is not None
     stale = _tar({**FLIGHT, "exe/cpu1/cf/orrery_link.map": b"stale"})
-    for image in (pack.flight_image(), with_link_map(stale, pack.link_map)):
+    for image in (stored, with_link_map(stale, pack.link_map)):
         with tarfile.open(fileobj=io.BytesIO(image)) as archive:
             names = archive.getnames()
             body = archive.extractfile("exe/cpu1/cf/orrery_link.map")
@@ -392,7 +395,8 @@ def test_a_pack_placing_devices_needs_the_host_and_its_models(tmp_path: Path) ->
     image = _tar({**FLIGHT, "exe/cpu1/orrery_devices.so": b"", "exe/cpu1/devices/models.so": b""})
     root = _pack(tmp_path / "whole", flight=image)
     (root / "mapping.toml").write_text(MAPPING + DEVICE)
-    assert [d.name for d in load_pack(root).mapping.device] == ["wheels", "gyro"]
+    mapping = load_pack(root).mapping
+    assert mapping is not None and [d.name for d in mapping.device] == ["wheels", "gyro"]
 
 
 def test_the_demo_scenario_flies_the_demo_pack_version_and_its_wheels() -> None:

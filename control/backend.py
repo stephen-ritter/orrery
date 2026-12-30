@@ -85,6 +85,8 @@ class _Flight:
     stamps: dict[str, str] = field(default_factory=dict)
     #: The installed packs the run's pack vehicles fly, by reference.
     packs: dict[str, Installed] = field(default_factory=dict)
+    #: The installed packs that bring the run Basilisk modules alone.
+    addons: list[Installed] = field(default_factory=list)
     computers: dict[str, FlightComputer] = field(default_factory=dict)
     world_started: bool = False
     link_started: bool = False
@@ -96,6 +98,26 @@ class _Flight:
     followers: list[asyncio.Task[None]] = field(default_factory=list)
     #: Lines of the world's events file already acted on.
     events_seen: int = 0
+
+    def with_modules(self) -> list[Installed]:
+        """The packs that bring the run Basilisk modules."""
+        return [r for r in [*self.packs.values(), *self.addons] if r.wheels]
+
+    def scene(self) -> set[str]:
+        """The module classes that look at the rendered scene."""
+        return {module for r in self.with_modules() for module in r.scene}
+
+    def effectors(self, plan: RunPlan) -> dict[str, list[list[str]]]:
+        """Each spacecraft's ``[kind, class]`` effectors: its pack's, and an add-on's it places."""
+        found: dict[str, list[list[str]]] = {}
+        for v in plan.vehicles:
+            mine = list(self.packs[v.pack].effectors) if v.pack else []
+            placed = plan.modules.get(v.name, [])
+            mine += [e for r in self.addons for e in r.effectors if e[1] in placed]
+            unique = [e for i, e in enumerate(mine) if e not in mine[:i]]
+            if unique:
+                found[v.name] = unique
+        return found
 
 
 class ServicesBackend:
@@ -487,6 +509,26 @@ class ServicesBackend:
                 f"{offered}; deploy more flight computers or raise ORRERY_FSW_SLOTS"
             )
 
+    async def _ready_addons(self, ctx: RunContext, plan: RunPlan, flight: _Flight) -> None:
+        """Have the world hold each add-on's wheels, and refuse a scene module with no scene."""
+        for ref in plan.addons:
+            try:
+                record = await self.packs.ensure(ref, self.pack_services)
+            except PackStoreError as exc:
+                raise Failed(f"[addons] {ref}: {exc}") from exc
+            if not record.wheels:
+                raise Failed(f"[addons] {ref} holds no Basilisk modules; fly it with [pack]")
+            flight.addons.append(record)
+            ctx.log("build", f"Basilisk modules of {ref}")
+        scene = flight.scene()
+        for name, placed in plan.modules.items():
+            looking = [module for module in placed if module in scene]
+            if looking and not plan.cameras:
+                raise Failed(
+                    f"{name}: {looking[0]} looks at the rendered scene, and only a scenario "
+                    "with a [[camera]] has one"
+                )
+
     async def _build_all(self, ctx: RunContext, plan: RunPlan, flight: _Flight) -> None:
         for v in plan.vehicles:
             if v.pack is None:
@@ -496,11 +538,17 @@ class ServicesBackend:
             except PackStoreError as exc:
                 ctx.build_state(v.name, "failed")
                 raise Failed(f"{v.name}: {exc}") from exc
+            if record.flight_stamp is None:
+                ctx.build_state(v.name, "failed")
+                raise Failed(
+                    f"{v.name}: {v.pack} holds no flight software; list it in [addons] packs"
+                )
             flight.packs[v.pack] = record
             flight.stamps[v.name] = record.flight_stamp
             ctx.record.devices[v.name] = list(record.devices)
             ctx.build_state(v.name, "stored")
             ctx.log("build", f"{v.name}: flight image of {v.pack} ({record.flight_stamp[:12]})")
+        await self._ready_addons(ctx, plan, flight)
         flight.stamps.update(
             await self.build(
                 plan, lambda line: ctx.log("build", line), ctx.stopping, ctx.build_state
@@ -647,12 +695,9 @@ class ServicesBackend:
                 "scenario": ctx.scenario_path.read_text(encoding="utf-8"),
                 "mujoco_models": plan.mujoco_models,
                 "vehicles": [{"name": v.name, "instance": v.slot} for v in plan.vehicles],
-                "packs": sorted(ref for ref, r in flight.packs.items() if r.wheels),
-                "pack_effectors": {
-                    v.name: flight.packs[v.pack].effectors
-                    for v in plan.vehicles
-                    if v.pack and flight.packs[v.pack].effectors
-                },
+                "packs": sorted({r.ref for r in flight.with_modules()}),
+                "pack_effectors": flight.effectors(plan),
+                "pack_scene": sorted(flight.scene()),
                 "pack_devices": {
                     v.name: flight.packs[v.pack].devices
                     for v in plan.vehicles

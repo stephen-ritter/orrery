@@ -50,6 +50,9 @@ from sim.pdu import Pdu, PduError
 from sim.pdu import load as load_pdus
 from sim.pointing import pointing_wrap
 from sim.scenario_events import ScenarioEvent, load_config
+from sim.scene_modules import SceneModuleError
+from sim.scene_modules import connect as connect_scene
+from sim.scene_modules import declared as scene_modules
 from sim.track import (
     Camera,
     Recorders,
@@ -210,6 +213,11 @@ class _ForgeWorld:
         except PackEffectorError as exc:
             raise ForgeError(f"{scenario_path}: {exc}") from exc
         _aim_renderer(built.context)
+        try:
+            for line in connect_scene(built.context, config, scene_modules()):
+                print(line)
+        except SceneModuleError as exc:
+            raise ForgeError(f"{scenario_path}: {exc}") from exc
         self.ctx = built.context
         self.config = config
         self.scenario_path = str(scenario_path)
