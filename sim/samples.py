@@ -36,6 +36,9 @@ way, null before it reports. ``momentum`` holds the norm of the total wheel mome
 body frame [N m s] and whether the magnetorquers apply an fcs dipole outside DETUMBLE (fcs unloading
 the wheels), null without wheels. ``modules`` holds each ``[[telemetry.<vehicle>]]`` set's
 fields as the module wrote them, a number or a flat list, null without sets.
+``relative_nav`` holds the range the relative navigation sensor's estimate has to its target
+[m] and whether that is fit to steer on, null without a sensor or before its first
+measurement. ``ranges_m`` holds the true distance to every other spacecraft.
 """
 
 from __future__ import annotations
@@ -84,7 +87,17 @@ def body_sample(body: ForgeBody, fcs_mode: int | None) -> dict[str, Any]:
         "link": body.link_flight,
         "momentum": momentum_sample(body, fcs_mode),
         "modules": body.module_sample(),
+        "relative_nav": relative_sample(body),
     }
+
+
+def relative_sample(body: ForgeBody) -> dict[str, Any] | None:
+    """The relative navigation estimate's range and whether it is usable, or None without one."""
+    fix = body.relative_fix()
+    if fix is None:
+        return None
+    distance = round(float(np.linalg.norm(fix["r_H"])), 3)
+    return {"target": fix["target"], "range_m": distance, "usable": fix["usable"]}
 
 
 def momentum_sample(body: ForgeBody, fcs_mode: int | None) -> dict[str, Any] | None:
@@ -156,6 +169,13 @@ class SampleRecorder:
         row: dict[str, Any] = {"t": float(sim_time_s)}
         for body, mode in zip(self.bodies, modes, strict=True):
             row[body.name] = body_sample(body, mode)
+        places = {body.name: body.place_N for body in self.bodies}
+        for name, here in places.items():
+            row[name]["ranges_m"] = {
+                other: round(float(np.linalg.norm(there - here)), 3)
+                for other, there in places.items()
+                if other != name
+            }
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row, separators=(",", ":")) + "\n")
 

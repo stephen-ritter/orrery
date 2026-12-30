@@ -234,7 +234,11 @@ def _check_events(doc: dict[str, Any], path: Path) -> None:
     # The pack's devices are known once control resolves it; the world checks their names.
     unresolved: dict[str, list[str] | None] = dict.fromkeys(pack_sections(doc))
     found = catalogue(
-        doc.get("spacecraft", []), pdu_sections(doc), payload_sections(doc), unresolved
+        doc.get("spacecraft", []),
+        pdu_sections(doc),
+        payload_sections(doc),
+        unresolved,
+        doc.get("constraints", []),
     )
     problems = check_events(events, found)
     names = set(doc.get("crosslink", {}))

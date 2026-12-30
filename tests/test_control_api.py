@@ -26,7 +26,7 @@ from control.backend import ServicesBackend
 from control.config import Settings
 from control.predictions import delete as delete_kept
 from control.predictions import read_entries, write_entry
-from control.runs import Outcome, RunBusy, RunContext, RunOptions, RunRecord
+from control.runs import Outcome, RunBusy, RunContext, RunError, RunOptions, RunRecord
 
 REPO = Path(__file__).resolve().parent.parent
 PAIR_CAM = REPO / "sim" / "scenarios" / "pair_cam.toml"
@@ -119,6 +119,12 @@ class FakeBackend:
     async def timeline(self, ctx: RunContext) -> bytes:
         """Return the instructor commands applied so far, one JSON line each."""
         return b"".join(json.dumps(line).encode() + b"\n" for line in self.applied)
+
+    async def draft(self, ctx: RunContext) -> dict[str, Any]:
+        """Open a draft whose scenario carries no rules, or refuse one named ``broken``."""
+        if ctx.record.stem == "broken":
+            raise RunError("the scenario cannot fly")
+        return {"state": "draft", "pairs": [], "t": 1.0}
 
     async def predict(self, ctx: RunContext, body: dict[str, Any]) -> dict[str, Any]:
         """Finish a prediction at once: a copy of the fake track, from t = 10 s."""
@@ -486,6 +492,44 @@ def test_an_instructor_predicts_a_flying_run_and_reads_the_track(tmp_path: Path)
         assert [p["id"] for p in kept] == ["p1", "p2", "p3"], (
             "the kept predictions outlive the flight"
         )
+
+
+def test_a_scenario_is_planned_before_launch_and_its_run_finds_the_plans(tmp_path: Path) -> None:
+    """A draft predicts without a run, opens on its plans, and is no run itself."""
+    with _app(tmp_path, FakeBackend(hold=True)) as client:
+        text = _body()["text"]
+        asked = {"scenario_id": _body()["scenario_id"], "stem": _body()["stem"], "text": text}
+        opened = client.post("/api/drafts", json=asked)
+        assert opened.status_code == 201, opened.text
+        draft = opened.json()
+        assert draft["vehicles"] and draft["t"] == 1.0, draft
+        url = f"/api/runs/{draft['id']}/predictions"
+        assert client.post(url, json={"horizon_s": 600}).json()["id"] == "p1"
+        assert client.get(f"/api/predictions/{draft['id']}.p1/track").json()["header"]
+        assert client.post("/api/drafts", json=asked).json()["id"] == draft["id"]
+        assert client.get(f"/api/drafts/{draft['id']}").json() == draft
+        assert [p["id"] for p in client.get(url).json()["predictions"]] == ["p1"]
+        assert client.get("/api/runs").json()["runs"] == [], "a draft is listed as a run"
+        assert client.post(f"{url}/p1/fly").status_code == 404, "a draft was flown"
+        run_id = client.post("/api/runs", json=_body()).json()["id"]
+        found = client.get(f"/api/runs/{run_id}/draft").json()
+        assert found["id"] == draft["id"], found
+        assert [p["id"] for p in found["predictions"]] == ["p1"], found
+        changed = client.post("/api/runs", json={**_body(), "text": text + "\n# changed\n"})
+        other = client.get(f"/api/runs/{changed.json()['id']}/draft").json()
+        assert other == {"id": None, "predictions": []}, other
+        assert client.delete(f"{url}/p1").json() == {"deleted": ["p1"]}
+
+
+def test_a_scenario_that_does_not_open_leaves_no_draft(tmp_path: Path) -> None:
+    """A refusal is passed on, and its id then names nothing."""
+    with _app(tmp_path, FakeBackend()) as client:
+        asked = {"scenario_id": "mine/broken", "stem": "broken", "text": _body()["text"]}
+        refused = client.post("/api/drafts", json=asked)
+        assert refused.status_code == 400 and "cannot fly" in refused.text, refused.text
+        assert list(_settings(tmp_path).drafts_dir.iterdir()) == []
+        assert client.get("/api/drafts/draft-0123456789abcdef").status_code == 404
+        assert client.post("/api/drafts", json={**asked, "text": "= ="}).status_code == 422
 
 
 def test_an_instructor_deletes_a_prediction_with_its_plans(tmp_path: Path) -> None:

@@ -30,6 +30,7 @@ from sim.faults import (
     FAIL_FRICTION_NM,
     FAIL_FRICTION_RATIO,
     Component,
+    joints_of,
     vehicle_components,
 )
 from sim.forge_scenario.common import ForgeError, VehicleBase
@@ -97,7 +98,13 @@ class FaultMixin(VehicleBase):
     ) -> None:
         """Name this vehicle's components and find the Basilisk modules their faults touch."""
         self._devices = list(devices or [])
-        self._components = vehicle_components(sc_cfg, pdu, payload, self._devices)
+        self._components = vehicle_components(
+            sc_cfg,
+            pdu,
+            payload,
+            self._devices,
+            joints_of(ctx.config.constraints, self.name),
+        )
         powered = getattr(sc_cfg, "power", None) is not None
         self._array_panel = ctx.modules_by_tag.get(f"{self.name}_array") if powered else None
         self._array_efficiency = (
@@ -109,6 +116,9 @@ class FaultMixin(VehicleBase):
             sensor.name: ctx.modules_by_tag.get(f"{self.name}_{sensor.name}")
             for sensor in sc_cfg.sensors
         }
+        for part in self._components.values():
+            if part.kind == "joint":
+                self._fault_modules[part.name] = ctx.modules_by_tag[f"{part.name}_switch"]
         self._wheel_nominal = {}
         self._sense_cache = {}
         self._battery_fault = None
@@ -197,6 +207,14 @@ class FaultMixin(VehicleBase):
             state = magnetometer.MAG_FAULT_STUCK_CURRENT if "stuck" in active else MAG_NOMINAL
             for axis in range(3):
                 module.setFaultState(axis, state)
+        elif part.kind == "relative_nav":
+            sensor = self._fault_modules[part.name]
+            sensor.lost = "dropout" in active
+            sensor.stuck = "stuck" in active
+            sensor.bias_B = np.zeros(3) + active.get("bias", {}).get("vector", 0.0)
+            sensor.extra_noise_m = float(active.get("noise", {}).get("value", 0.0))
+        elif part.kind == "joint":
+            self._fault_modules[part.name].jammed = "jam" in active
         elif part.kind == "battery":
             self._apply_battery(active)
         elif part.kind == "solar_array":
@@ -205,8 +223,13 @@ class FaultMixin(VehicleBase):
         elif part.kind == "switch" and "stuck_on" in active:
             self._set(part.index, True, "stuck on")
             self._push_switches()
-        elif part.kind == "thruster" and self._burn_msg is None:
-            raise ForgeError(f"{self.name}: no thruster effector for {part.name}")
+        elif part.kind == "thruster":
+            if self._burn_msg is None:
+                raise ForgeError(f"{self.name}: no thruster effector for {part.name}")
+            flown = self.bundle.fsw.get("thruster_firing")
+            if hasattr(flown, "stuck_off"):
+                stuck = self._stuck_thrusters()
+                flown.stuck_on, flown.stuck_off = stuck["stuck_on"], stuck["stuck_off"]
         elif part.kind == "torquer" and getattr(self, "_dipole_msg", None) is None:
             raise ForgeError(f"{self.name}: no magnetorquers for {part.name}")
 

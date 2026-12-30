@@ -2525,7 +2525,7 @@
     },
     "DockTranslation": {
       "additionalProperties": false,
-      "description": "Fly a joint's child to its port and in: ``type = \"dock\"``.\n\nThe vehicle holds ``standoff_m`` out from the parent's port along\n``approach_axis_B``, then from ``approach_at_s`` closes at\n``closing_speed`` until its port reaches the parent's, where the joint's\ncapture closes it. ``hillFrameRelativeControl`` follows the moving point\nin the parent's Hill frame and applies an ideal force. It stops while the\njoint holds; after a release it backs out to the standoff and holds while\ncapture is disarmed, and closes again once re-armed. Pair it with\n``dockAlign`` guidance.\n\n``authority = \"pulses\"`` flies the approach on the declared thrusters: every\n``period`` seconds it fires the velocity change that puts the vehicle where\nit should be next, from the Clohessy-Wiltshire equations, and coasts on its\norbit between. It reaches the standoff at ``transfer_speed``, stays within\n``hold_m`` of it, and backs out to try again if it passes the port\nuncaptured.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with; the vehicle\n        is its child.\n    standoff_m: Hold distance out from the parent's port.\n    closing_speed: Approach speed from the standoff to the port.\n    approach_at_s: Time the approach leaves the standoff.\n    approach_axis_B: Direction out of the parent's port, parent body\n        frame; along ``parent_point_B`` when unset.\n    k: Position gain.\n    p: Rate gain; damping ratio is ``p / (2 * sqrt(k))``.\n    max_force: Force ceiling.\n    mu: Central-body gravitational parameter; taken from the world when unset.\n    authority: ``\"ideal\"`` applies the control force directly; ``\"pulses\"``\n        fires the declared thrusters and drains the tank. ``k``, ``p``,\n        ``max_force`` and ``mu`` shape the ideal force only;\n        ``transfer_speed``, ``period`` and ``hold_m`` the pulses only.\n    transfer_speed: Average speed to the standoff and of a retreat to it.\n    period: Seconds between firing decisions.\n    hold_m: Drift from the aim point that calls for a pulse.",
+      "description": "Fly a joint's child to its port and in: ``type = \"dock\"``.\n\nThe vehicle holds ``standoff_m`` out from the parent's port along\n``approach_axis_B``, then from ``approach_at_s`` closes at\n``closing_speed`` until its port reaches the parent's, where the joint's\ncapture closes it. ``hillFrameRelativeControl`` follows the moving point\nin the parent's Hill frame and applies an ideal force. It stops while the\njoint holds; after a release it backs out to the standoff and holds while\ncapture is disarmed, and closes again once re-armed. Pair it with\n``dockAlign`` guidance.\n\n``authority = \"pulses\"`` flies the approach on the declared thrusters: every\n``period`` seconds it fires the velocity change that puts the vehicle where\nit should be next, from the Clohessy-Wiltshire equations, and coasts on its\norbit between. It reaches the standoff at ``transfer_speed``, stays within\n``hold_m`` of it, and backs out to try again if it passes the port\nuncaptured. With ``sensor`` it steers on that ``relativeNav`` sensor's\nestimate: it waits for one before its first pulse, and one that is lost for\nlonger than the sensor carries it sends the vehicle back to its standoff,\nwhere it waits for the sensor.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with; the vehicle\n        is its child.\n    standoff_m: Hold distance out from the parent's port.\n    closing_speed: Approach speed from the standoff to the port.\n    approach_at_s: Time the approach leaves the standoff.\n    approach_axis_B: Direction out of the parent's port, parent body\n        frame; along ``parent_point_B`` when unset.\n    k: Position gain.\n    p: Rate gain; damping ratio is ``p / (2 * sqrt(k))``.\n    max_force: Force ceiling.\n    mu: Central-body gravitational parameter; taken from the world when unset.\n    authority: ``\"ideal\"`` applies the control force directly; ``\"pulses\"``\n        fires the declared thrusters and drains the tank. ``k``, ``p``,\n        ``max_force`` and ``mu`` shape the ideal force only;\n        ``transfer_speed``, ``period`` and ``hold_m`` the pulses only.\n    transfer_speed: Average speed to the standoff and of a retreat to it.\n    period: Seconds between firing decisions.\n    hold_m: Drift from the aim point that calls for a pulse.\n    sensor: ``relativeNav`` sensor on the joint's parent to steer on; the\n        vehicles' true states when unset. Pulses only.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -2663,6 +2663,19 @@
           "title": "Hold M",
           "type": "number",
           "x-doc": "Drift from the aim point that calls for a pulse."
+        },
+        "sensor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sensor",
+          "x-doc": "``relativeNav`` sensor on the joint's parent to steer on; the vehicles' true states when unset. Pulses only."
         }
       },
       "required": [
@@ -10096,6 +10109,112 @@
       "type": "object",
       "x-summary": "Recorder settings for a single message stream."
     },
+    "RelativeNavConfig": {
+      "additionalProperties": false,
+      "description": "Ranging sensor on another vehicle, with its filter: ``type = \"relativeNav\"``.\n\nMeasures range and direction to ``target`` while it is within ``max_range_m`` and\n``fov_deg`` of the boresight, as a lidar or a camera with a ranger does. A Kalman\nfilter on the Clohessy-Wiltshire equations estimates the vehicle's position and\nvelocity in the target's Hill frame, written to ``relOutMsg`` each FSW step, and\ncarries the estimate through an outage. ``statusOutMsg`` reads 1 while the\nestimate is fit to steer on: settled, and at most ``max_coast_s`` past its last\nmeasurement. The vehicle's own attitude and the target's orbit are taken as known.\n\nAttributes:\n    name: Sensor ModelTag; unique within the vehicle.\n    target: Spacecraft it measures.\n    boresight_B: Middle of the field of view, body frame.\n    fov_deg: Half-angle field of view.\n    range_sigma_m: Range noise at any distance.\n    range_sigma_ratio: Range noise per distance, combined with ``range_sigma_m``.\n    bearing_sigma_deg: Direction noise about each axis across the line of sight.\n    rng_seed: Noise seed; the fixed default keeps the noise independent of the\n        vehicle name.",
+      "properties": {
+        "params": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Params",
+          "type": "object"
+        },
+        "type": {
+          "const": "relativeNav",
+          "default": "relativeNav",
+          "title": "Type",
+          "type": "string"
+        },
+        "name": {
+          "default": "relnav",
+          "title": "Name",
+          "type": "string",
+          "x-doc": "Sensor ModelTag; unique within the vehicle."
+        },
+        "target": {
+          "title": "Target",
+          "type": "string",
+          "x-doc": "Spacecraft it measures."
+        },
+        "boresight_B": {
+          "default": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Boresight B",
+          "type": "array",
+          "x-doc": "Middle of the field of view, body frame."
+        },
+        "fov_deg": {
+          "default": 25.0,
+          "description": "Half-angle FOV [deg]",
+          "exclusiveMinimum": 0,
+          "maximum": 180,
+          "title": "Fov Deg",
+          "type": "number",
+          "x-doc": "Half-angle field of view."
+        },
+        "max_range_m": {
+          "default": 5000.0,
+          "description": "Longest range [m]",
+          "exclusiveMinimum": 0,
+          "title": "Max Range M",
+          "type": "number"
+        },
+        "range_sigma_m": {
+          "default": 0.02,
+          "description": "Range noise sigma [m]",
+          "exclusiveMinimum": 0,
+          "title": "Range Sigma M",
+          "type": "number",
+          "x-doc": "Range noise at any distance."
+        },
+        "range_sigma_ratio": {
+          "default": 0.0005,
+          "description": "Range noise per m",
+          "minimum": 0,
+          "title": "Range Sigma Ratio",
+          "type": "number",
+          "x-doc": "Range noise per distance, combined with ``range_sigma_m``."
+        },
+        "bearing_sigma_deg": {
+          "default": 0.02,
+          "description": "Bearing noise [deg]",
+          "exclusiveMinimum": 0,
+          "title": "Bearing Sigma Deg",
+          "type": "number",
+          "x-doc": "Direction noise about each axis across the line of sight."
+        },
+        "max_coast_s": {
+          "default": 30.0,
+          "description": "Longest outage carried [s]",
+          "minimum": 0,
+          "title": "Max Coast S",
+          "type": "number"
+        },
+        "rng_seed": {
+          "default": 5391692,
+          "description": "Noise RNG seed",
+          "minimum": 1,
+          "title": "Rng Seed",
+          "type": "integer",
+          "x-doc": "Noise seed; the fixed default keeps the noise independent of the vehicle name."
+        },
+        "recorder": {
+          "$ref": "#/$defs/RecorderConfig"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "RelativeNavConfig",
+      "type": "object",
+      "x-summary": "Ranging sensor on another vehicle, with its filter: ``type = \"relativeNav\"``."
+    },
     "RemovedDownlinkConfig": {
       "additionalProperties": true,
       "description": "Rejects ``type = \"downlink\"`` with a message naming the replacement.\n\nGround stations are declared in ``[[ground_station]]`` and linked through\n``[[spacecraft.link]]``.",
@@ -11031,6 +11150,7 @@
                 "gpsReceiver": "#/$defs/GpsReceiverConfig",
                 "imuSensor": "#/$defs/ImuSensorConfig",
                 "magnetometer": "#/$defs/MagnetometerConfig",
+                "relativeNav": "#/$defs/RelativeNavConfig",
                 "starTracker": "#/$defs/StarTrackerConfig"
               },
               "propertyName": "type"
@@ -11050,6 +11170,9 @@
               },
               {
                 "$ref": "#/$defs/GpsReceiverConfig"
+              },
+              {
+                "$ref": "#/$defs/RelativeNavConfig"
               },
               {
                 "$ref": "#/$defs/CameraConfig"
@@ -14533,7 +14656,7 @@
     },
     "EventCondition": {
       "additionalProperties": false,
-      "description": "A test on one spacecraft's truth, checked at every tick boundary.\n\nAttributes:\n    vehicle: Spacecraft name.\n    field: ``rate_dps`` (body rate), ``wheel_speed_rads`` (fastest wheel),\n        ``battery_fraction`` or ``fuel_kg``.\n    op: One of ``<``, ``<=``, ``>``, ``>=``.\n    value: Threshold in the field's unit.",
+      "description": "A test on one spacecraft's truth, checked at every tick boundary.\n\nAttributes:\n    vehicle: Spacecraft name.\n    field: ``rate_dps`` (body rate), ``wheel_speed_rads`` (fastest wheel),\n        ``battery_fraction``, ``fuel_kg`` or ``range_m``, the distance to ``of``.\n    of: The other spacecraft of a ``range_m``.\n    op: One of ``<``, ``<=``, ``>``, ``>=``.\n    value: Threshold in the field's unit.",
       "properties": {
         "vehicle": {
           "title": "Vehicle",
@@ -14545,11 +14668,25 @@
             "rate_dps",
             "wheel_speed_rads",
             "battery_fraction",
-            "fuel_kg"
+            "fuel_kg",
+            "range_m"
           ],
           "title": "Field",
           "type": "string",
-          "x-doc": "``rate_dps`` (body rate), ``wheel_speed_rads`` (fastest wheel), ``battery_fraction`` or ``fuel_kg``."
+          "x-doc": "``rate_dps`` (body rate), ``wheel_speed_rads`` (fastest wheel), ``battery_fraction``, ``fuel_kg`` or ``range_m``, the distance to ``of``."
+        },
+        "of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Of",
+          "x-doc": "The other spacecraft of a ``range_m``."
         },
         "op": {
           "enum": [
@@ -15082,6 +15219,123 @@
       "type": "object",
       "x-summary": "Send a ground command through the space link: ``kind = \"uplink\"``."
     },
+    "ApproachRulesObjective": {
+      "additionalProperties": false,
+      "description": "The vehicle breaks no approach rule in the window: ``kind = \"approach_rules\"``.\n\nJudges the flown track by the scenario's ``[[keep_out]]`` and ``[[approach]]``\n(``sim/approach.py``) between the vehicle and everything a rule names.\n\nAttributes:\n    rules: The rules that count; all of them by default.\n    excuse_s: Longest stretch outside a rule that is excused [s].",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "vehicle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vehicle"
+        },
+        "weight": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "after_event": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Event"
+        },
+        "from_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From S"
+        },
+        "until_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Until S"
+        },
+        "kind": {
+          "const": "approach_rules",
+          "default": "approach_rules",
+          "title": "Kind",
+          "type": "string"
+        },
+        "rules": {
+          "default": [
+            "keep_out",
+            "corridor",
+            "speed"
+          ],
+          "items": {
+            "enum": [
+              "keep_out",
+              "corridor",
+              "speed"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Rules",
+          "type": "array",
+          "x-doc": "The rules that count; all of them by default."
+        },
+        "excuse_s": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Excuse S",
+          "type": "number",
+          "x-doc": "Longest stretch outside a rule that is excused [s]."
+        }
+      },
+      "required": [
+        "id",
+        "description"
+      ],
+      "title": "ApproachRulesObjective",
+      "type": "object",
+      "x-summary": "The vehicle breaks no approach rule in the window: ``kind = \"approach_rules\"``."
+    },
     "BrownoutObjective": {
       "additionalProperties": false,
       "description": "The PDU's undervoltage cutoff trips no more often than allowed: ``kind = \"brownout\"``.\n\nAttributes:\n    at_most: Most cutoffs allowed.",
@@ -15140,6 +15394,91 @@
       "title": "BrownoutObjective",
       "type": "object",
       "x-summary": "The PDU's undervoltage cutoff trips no more often than allowed: ``kind = \"brownout\"``."
+    },
+    "CalledObjective": {
+      "additionalProperties": false,
+      "description": "The crew stops an approach soon enough after an event: ``kind = \"called\"``.\n\nAttributes:\n    calls: What counts: an ``abort``, a ``no-go`` at a hold, or a plan's ``withdraw``.\n    after_event: The ``[[events]]`` id the clock starts from.\n    within_s: Simulated seconds allowed.",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "vehicle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vehicle"
+        },
+        "weight": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "called",
+          "default": "called",
+          "title": "Kind",
+          "type": "string"
+        },
+        "calls": {
+          "default": [
+            "abort",
+            "no-go",
+            "withdraw"
+          ],
+          "items": {
+            "enum": [
+              "abort",
+              "no-go",
+              "withdraw"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Calls",
+          "type": "array",
+          "x-doc": "What counts: an ``abort``, a ``no-go`` at a hold, or a plan's ``withdraw``."
+        },
+        "after_event": {
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "title": "After Event",
+          "type": "string",
+          "x-doc": "The ``[[events]]`` id the clock starts from."
+        },
+        "within_s": {
+          "exclusiveMinimum": 0,
+          "title": "Within S",
+          "type": "number",
+          "x-doc": "Simulated seconds allowed."
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "after_event",
+        "within_s"
+      ],
+      "title": "CalledObjective",
+      "type": "object",
+      "x-summary": "The crew stops an approach soon enough after an event: ``kind = \"called\"``."
     },
     "ChecksumObjective": {
       "additionalProperties": false,
@@ -15447,7 +15786,7 @@
     },
     "HoldObjective": {
       "additionalProperties": false,
-      "description": "A quantity stays under a threshold for long enough: ``kind = \"hold\"``.\n\nAttributes:\n    quantity: What is held.\n    zone: Thermal node of a ``zone_temp_c`` quantity.\n    item: Telemetry item of a ``module_value`` quantity.\n    below: Threshold, in the quantity's unit.\n    for_s: Simulated seconds it must stay below.\n    accumulate: ``continuous`` needs one unbroken stretch; ``cumulative`` adds them up.\n    target_sigma_BN: Attitude the error is measured from (MRP); inertial by default.\n    in_mode: Count only samples taken in this pointing mode.",
+      "description": "A quantity stays under a threshold for long enough: ``kind = \"hold\"``.\n\nAttributes:\n    quantity: What is held.\n    zone: Thermal node of a ``zone_temp_c`` quantity.\n    item: Telemetry item of a ``module_value`` quantity.\n    of: The other spacecraft of a ``range_m`` quantity.\n    below: Threshold, in the quantity's unit.\n    for_s: Simulated seconds it must stay below.\n    accumulate: ``continuous`` needs one unbroken stretch; ``cumulative`` adds them up.\n    target_sigma_BN: Attitude the error is measured from (MRP); inertial by default.\n    in_mode: Count only samples taken in this pointing mode.",
       "properties": {
         "id": {
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
@@ -15537,7 +15876,8 @@
             "fuel_used_kg",
             "zone_temp_c",
             "storage_fill_percent",
-            "module_value"
+            "module_value",
+            "range_m"
           ],
           "title": "Quantity",
           "type": "string",
@@ -15568,6 +15908,19 @@
           "default": null,
           "title": "Item",
           "x-doc": "Telemetry item of a ``module_value`` quantity."
+        },
+        "of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Of",
+          "x-doc": "The other spacecraft of a ``range_m`` quantity."
         },
         "below": {
           "title": "Below",
@@ -15640,7 +15993,7 @@
     },
     "LimitObjective": {
       "additionalProperties": false,
-      "description": "A quantity stays within a bound for the whole window: ``kind = \"limit\"``.\n\nAttributes:\n    quantity: What is bounded.\n    zone: Thermal node of a ``zone_temp_c`` quantity.\n    item: Telemetry item of a ``module_value`` quantity.\n    at_most: Upper bound, in the quantity's unit.\n    at_least: Lower bound, in the quantity's unit.\n    target_sigma_BN: Attitude the error is measured from (MRP); inertial by default.\n    in_mode: Count only samples taken in this pointing mode.",
+      "description": "A quantity stays within a bound for the whole window: ``kind = \"limit\"``.\n\nAttributes:\n    quantity: What is bounded.\n    zone: Thermal node of a ``zone_temp_c`` quantity.\n    item: Telemetry item of a ``module_value`` quantity.\n    of: The other spacecraft of a ``range_m`` quantity.\n    at_most: Upper bound, in the quantity's unit.\n    at_least: Lower bound, in the quantity's unit.\n    target_sigma_BN: Attitude the error is measured from (MRP); inertial by default.\n    in_mode: Count only samples taken in this pointing mode.",
       "properties": {
         "id": {
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
@@ -15730,7 +16083,8 @@
             "fuel_used_kg",
             "zone_temp_c",
             "storage_fill_percent",
-            "module_value"
+            "module_value",
+            "range_m"
           ],
           "title": "Quantity",
           "type": "string",
@@ -15761,6 +16115,19 @@
           "default": null,
           "title": "Item",
           "x-doc": "Telemetry item of a ``module_value`` quantity."
+        },
+        "of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Of",
+          "x-doc": "The other spacecraft of a ``range_m`` quantity."
         },
         "at_most": {
           "anyOf": [
@@ -15982,7 +16349,7 @@
     },
     "RecoverObjective": {
       "additionalProperties": false,
-      "description": "A quantity is back under a threshold soon enough after an event: ``kind = \"recover\"``.\n\nAttributes:\n    quantity: What must recover.\n    zone: Thermal node of a ``zone_temp_c`` quantity.\n    item: Telemetry item of a ``module_value`` quantity.\n    below: Threshold, in the quantity's unit.\n    within_s: Simulated seconds allowed after the event fires.\n    after_event: The ``[[events]]`` id the clock starts from.\n    target_sigma_BN: Attitude the error is measured from (MRP); inertial by default.\n    in_mode: Count only samples taken in this pointing mode.",
+      "description": "A quantity is back under a threshold soon enough after an event: ``kind = \"recover\"``.\n\nAttributes:\n    quantity: What must recover.\n    zone: Thermal node of a ``zone_temp_c`` quantity.\n    item: Telemetry item of a ``module_value`` quantity.\n    of: The other spacecraft of a ``range_m`` quantity.\n    below: Threshold, in the quantity's unit.\n    within_s: Simulated seconds allowed after the event fires.\n    after_event: The ``[[events]]`` id the clock starts from.\n    target_sigma_BN: Attitude the error is measured from (MRP); inertial by default.\n    in_mode: Count only samples taken in this pointing mode.",
       "properties": {
         "id": {
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
@@ -16033,7 +16400,8 @@
             "fuel_used_kg",
             "zone_temp_c",
             "storage_fill_percent",
-            "module_value"
+            "module_value",
+            "range_m"
           ],
           "title": "Quantity",
           "type": "string",
@@ -16064,6 +16432,19 @@
           "default": null,
           "title": "Item",
           "x-doc": "Telemetry item of a ``module_value`` quantity."
+        },
+        "of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Of",
+          "x-doc": "The other spacecraft of a ``range_m`` quantity."
         },
         "below": {
           "title": "Below",
@@ -16483,7 +16864,9 @@
       "items": {
         "discriminator": {
           "mapping": {
+            "approach_rules": "#/$defs/ApproachRulesObjective",
             "brownout": "#/$defs/BrownoutObjective",
+            "called": "#/$defs/CalledObjective",
             "checksum": "#/$defs/ChecksumObjective",
             "commands": "#/$defs/CommandsObjective",
             "downlink": "#/$defs/DownlinkObjective",
@@ -16534,6 +16917,12 @@
           },
           {
             "$ref": "#/$defs/RelayObjective"
+          },
+          {
+            "$ref": "#/$defs/ApproachRulesObjective"
+          },
+          {
+            "$ref": "#/$defs/CalledObjective"
           }
         ]
       },

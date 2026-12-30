@@ -35,6 +35,11 @@ class Settings:
         return self.state_dir / "runs"
 
     @property
+    def drafts_dir(self) -> Path:
+        """One directory per scenario opened for planning before launch, with its predictions."""
+        return self.state_dir / "drafts"
+
+    @property
     def flights_dir(self) -> Path:
         """Flight records: world log, report and camera stores, one directory per flight."""
         return self.state_dir / "flights"
@@ -58,5 +63,5 @@ class Settings:
 
     def ensure_dirs(self) -> None:
         """Create the directories control writes into."""
-        for path in (self.runs_dir, self.flights_dir):
+        for path in (self.runs_dir, self.drafts_dir, self.flights_dir):
             path.mkdir(parents=True, exist_ok=True)

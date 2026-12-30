@@ -12,9 +12,9 @@ const LIVE_POLL_MS = 1000
 
 /**
  * Load a run's, flight record's or prediction's track and keep exact rows held around the time shown.
- * `revision` changes whenever rows or the span change, for views that redraw on new data.
+ * Without a source there is no track. `revision` changes whenever rows or the span change, for views that redraw on new data.
  */
-export function useTrack(source: Ref<TrackSource>) {
+export function useTrack(source: Ref<TrackSource | null>) {
   const track = shallowRef<Track | null>(null)
   const live = ref(false)
   const loading = ref(true)
@@ -92,6 +92,11 @@ export function useTrack(source: Ref<TrackSource>) {
     loading.value = true
     fetching = false
     const s = source.value
+    if (!s) {
+      base.value = null
+      loading.value = false
+      return
+    }
     base.value =
       s.kind === 'run'
         ? api.trackBase('run', s.id)

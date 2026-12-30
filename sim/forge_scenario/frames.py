@@ -44,6 +44,7 @@ class FrameMixin(VehicleBase):
     _css_names: list[str]
     _mag_name: str | None
     _gps_name: str | None
+    _fault_modules: dict[str, Any]
 
     def _wire_telemetry(
         self,
@@ -551,6 +552,29 @@ class FrameMixin(VehicleBase):
             np.asarray(msg.r_BN_N, dtype=float).reshape(3),
             np.asarray(msg.v_BN_N, dtype=float).reshape(3),
         )
+
+    def relative_fix(self) -> dict[str, Any] | None:
+        """Return the relative navigation sensor's estimate, or None without one.
+
+        ``r_H`` and ``v_H`` are in the Hill frame of ``target``; ``usable`` tells an estimate
+        fit to steer on from one carried too long, whose errors have grown.
+        """
+        for sensor in self.bundle.config.sensors:
+            if sensor.type != "relativeNav":
+                continue
+            found = self._fault_modules[sensor.name]
+            if found.state is None:
+                continue
+            spread = np.sqrt(found.covariance.diagonal())
+            return {
+                "target": sensor.target,
+                "r_H": found.state[:3].tolist(),
+                "v_H": found.state[3:].tolist(),
+                "position_m": float(spread[:3].max()),
+                "velocity_mps": float(spread[3:].max()),
+                "usable": bool(found.usable),
+            }
+        return None
 
     def attitude_reading(self) -> np.ndarray | None:
         """Return the star tracker's attitude before faults as an MRP, or None without one."""

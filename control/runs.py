@@ -25,6 +25,7 @@ from auth.api import by_actor, current_actor
 from control.config import Settings
 from control.crew import CrewError
 from control.crew import check as check_crew
+from control.drafts import DRAFT_ID, draft_id, prune, read_draft, write_draft
 from control.events import Channel
 from control.frames import dump_frames
 from control.predictions import delete as delete_kept
@@ -94,6 +95,12 @@ class RunBusy(RunError):
 
 class RunNotFound(RunError):
     """No run by that id."""
+
+    status = 404
+
+
+class DraftNotFound(RunError):
+    """No scenario is open for planning by that id."""
 
     status = 404
 
@@ -229,9 +236,14 @@ class RunContext:
         emit: Callable[[str, str], None],
         set_status: Callable[[Status], None],
         changed: Callable[[], None] = lambda: None,
+        draft: bool = False,
     ) -> None:
-        """Bind a run's record, directory and callbacks."""
+        """Bind a run's record, directory and callbacks.
+
+        A ``draft`` is a scenario open for planning before launch; nothing flies it.
+        """
         self.record = record
+        self.draft = draft
         self.run_dir = run_dir
         self.settings = settings
         self.stopping = asyncio.Event()
@@ -305,8 +317,12 @@ class Backend(Protocol):
         """Return the flying world's applied commands, one JSON line each."""
         ...
 
+    async def draft(self, ctx: RunContext) -> dict[str, Any]:
+        """Open the context's scenario for planning before launch; return where it starts."""
+        ...
+
     async def predict(self, ctx: RunContext, body: dict[str, Any]) -> dict[str, Any]:
-        """Snapshot the flying world and start a prediction (``sim/predict.py``) from it."""
+        """Start a prediction (``sim/predict.py``) from the flying world or a draft's opening."""
         ...
 
     async def predictions(self, ctx: RunContext) -> list[dict[str, Any]]:
@@ -641,7 +657,11 @@ class RunManager:
                 packs = load_packs(path)
                 devices = {name: record.devices.get(name) for name in packs}
                 cached = catalogue(
-                    list(config.spacecraft), load_pdus(path), load_payloads(path), devices
+                    list(config.spacecraft),
+                    load_pdus(path),
+                    load_payloads(path),
+                    devices,
+                    config.constraints,
                 )
             except (OSError, ValueError) as exc:
                 raise RunError(f"run {run_id}'s scenario does not load: {exc}") from exc
@@ -701,11 +721,12 @@ class RunManager:
     ) -> dict[str, Any]:
         """Start a prediction of a flying run, from its next tick or ``source``'s snapshot.
 
-        ``start`` is ``truth`` or ``estimate`` for a new snapshot; a plan takes its source's.
+        A draft's starts from its opening state. ``start`` is ``truth`` or ``estimate`` for a
+        new snapshot; a plan takes its source's.
         """
-        ctx = self._flying(run_id)
+        ctx = await self._planned(run_id)
         known = await self.backend.predictions(ctx)
-        ident = next_id(known, self.run_dir(run_id))
+        ident = next_id(known, ctx.run_dir)
         body: dict[str, Any] = {"id": ident, "horizon_s": horizon_s, "sample_s": sample_s}
         if source is not None:
             body["from"] = source
@@ -716,8 +737,87 @@ class RunManager:
         if start is not None:
             body["start"] = start
         made = await self.backend.predict(ctx, body)
-        issue(self.run_dir(run_id), ident)
+        issue(ctx.run_dir, ident)
         return made
+
+    # ---- planning before launch ----------------------------------------------------
+
+    async def open_draft(
+        self, scenario_id: str, stem: str, text: str, vehicles: list[str], title: str | None
+    ) -> dict[str, Any]:
+        """Open scenario text for planning before launch; the same text opens on its plans."""
+        ident = draft_id(scenario_id, text)
+        directory = self.plan_dir(ident)
+        record = {"scenario_id": scenario_id, "stem": stem, "vehicles": vehicles, "title": title}
+        write_draft(directory, {"id": ident, **record}, text)
+        prune(self.settings.drafts_dir)
+        try:
+            return await self.draft(ident)
+        except RunError:
+            if not read_entries(directory):
+                shutil.rmtree(directory, ignore_errors=True)
+            raise
+
+    async def draft(self, ident: str) -> dict[str, Any]:
+        """Return a draft: its scenario, its rules and where its spacecraft start."""
+        ctx, record = self._draft(ident)
+        opened = await self.backend.draft(ctx)
+        return {**record, "pairs": opened["pairs"], "t": opened["t"]}
+
+    def draft_of(self, run_id: str) -> str | None:
+        """Return the id of the draft of the text a run flies, or None without one."""
+        record = self.get(run_id)
+        path = self.run_dir(run_id) / f"{record.stem}.toml"
+        if not path.is_file():
+            return None
+        ident = draft_id(record.scenario_id, path.read_text(encoding="utf-8"))
+        return ident if read_draft(self.plan_dir(ident)) is not None else None
+
+    def _draft(self, ident: str) -> tuple[RunContext, dict[str, Any]]:
+        """A draft's context and record."""
+        directory = self.plan_dir(ident)
+        kept = read_draft(directory)
+        if kept is None:
+            raise DraftNotFound(f"no draft {ident!r}")
+        record = RunRecord(
+            id=ident,
+            scenario_id=kept["scenario_id"],
+            stem=kept["stem"],
+            title=kept["title"],
+            created="",
+            status="preparing",
+            options=RunOptions(duration=None),
+            vehicles=kept["vehicles"],
+            cameras=[],
+        )
+
+        def ignore(*_: object) -> None:
+            """Nothing follows a draft's log or status."""
+
+        ctx = RunContext(
+            record, directory, self.settings, emit=ignore, set_status=ignore, draft=True
+        )
+        return ctx, kept
+
+    def plan_dir(self, ident: str) -> Path:
+        """Return the directory that keeps a run's or a draft's predictions."""
+        return self.settings.drafts_dir / ident if DRAFT_ID.match(ident) else self.run_dir(ident)
+
+    def planned(self, ident: str) -> Path:
+        """Return ``plan_dir`` of a run or draft that exists."""
+        if DRAFT_ID.match(ident):
+            self._draft(ident)
+        else:
+            self.get(ident)
+        return self.plan_dir(ident)
+
+    async def _planned(self, ident: str) -> RunContext:
+        """The context of a flying run, or of a draft the world has open."""
+        if not DRAFT_ID.match(ident):
+            return self._flying(ident)
+        ctx, _record = self._draft(ident)
+        await self.backend.draft(ctx)
+        return ctx
 
     def _flying(self, run_id: str) -> RunContext:
         """The context of a flying run; RunNotFlying otherwise."""
@@ -730,11 +830,11 @@ class RunManager:
     async def spread(self, run_id: str, ident: str, copies: int, seed: int) -> dict[str, Any]:
         """Start flying many copies of a finished prediction (``sim/spread.py``)."""
         body = {"copies": copies, "seed": seed}
-        return await self.backend.spread(self._flying(run_id), ident, body)
+        return await self.backend.spread(await self._planned(run_id), ident, body)
 
     async def drop_spread(self, run_id: str, ident: str) -> dict[str, Any]:
         """Delete a prediction's spread, stopping it if it is being flown."""
-        return await self.backend.spread(self._flying(run_id), ident, None)
+        return await self.backend.spread(await self._planned(run_id), ident, None)
 
     async def fly_plan(self, run_id: str, ident: str) -> dict[str, Any]:
         """Schedule a finished plan's burns on the flying run as FCS burn commands."""
@@ -766,6 +866,11 @@ class RunManager:
 
     async def delete_prediction(self, run_id: str, ident: str) -> list[str]:
         """Delete a prediction of the run and every plan based on it; return their ids."""
+        if DRAFT_ID.match(run_id):
+            deleted = await self.backend.delete_prediction(await self._planned(run_id), ident)
+            if not deleted:
+                raise PredictionNotFound(f"{run_id} has no prediction {ident!r}")
+            return deleted
         record = self.get(run_id)
         ctx = self._contexts.get(run_id)
         if record.status == "flying" and ctx is not None and not ctx.stopping.is_set():
@@ -777,7 +882,18 @@ class RunManager:
         return deleted
 
     async def predictions(self, run_id: str) -> list[dict[str, Any]]:
-        """Every prediction of a run: the world's while it flies, the kept ones after."""
+        """Every prediction of a run: the world's while it flies, the kept ones after.
+
+        A draft's are the kept ones, with the world's news of those it has.
+        """
+        if DRAFT_ID.match(run_id):
+            draft, _record = self._draft(run_id)
+            hosted = {str(e["id"]) for e in await self.backend.predictions(draft)}
+            entries = read_entries(draft.run_dir)
+            for entry in entries:
+                if entry["state"] == "running" and str(entry["id"]) not in hosted:
+                    entry.update(state="failed", error="the world restarted before it finished")
+            return entries
         self.get(run_id)
         ctx = self._contexts.get(run_id)
         if ctx is not None and not ctx.stopping.is_set():

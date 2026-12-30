@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // The planner of a run (`docs/forward-prediction.md`): predict it, plan routes and burns, see
-// what they do, and fly one while the live run is drawn over it.
+// what they do, and fly one while the live run is drawn over it. Before launch it plans from a
+// scenario's start, and a run of that scenario then finds the routes.
 import { ArrowLeft, CircleAlert, CircleCheck, CircleX, LoaderCircle, Orbit, Pencil, Rocket, Route, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
+import type { Draft, Prediction } from '@/api/types'
 import { session } from '@/auth/session'
 import ApproachView from '@/components/planner/ApproachView.vue'
 import ArrivalCosts from '@/components/planner/ArrivalCosts.vue'
@@ -31,7 +33,11 @@ import { formatElapsed } from '@/globe/time'
 import { useTrack, type TrackSource } from '@/globe/useTrack'
 import { isActive, useRunsStore } from '@/stores/runs'
 
-const props = defineProps<{ id: string }>()
+const props = defineProps<{
+  /** A run, or a draft with `beforeLaunch`. */
+  id: string
+  beforeLaunch?: boolean
+}>()
 const url = useRoute()
 const router = useRouter()
 
@@ -40,17 +46,36 @@ const run = computed(() => runs.runs.find((r) => r.id === props.id) ?? null)
 watch(
   () => props.id,
   (id) => {
-    if (!run.value) void api.run(id).then(runs.upsert, () => undefined)
+    if (!props.beforeLaunch && !run.value) void api.run(id).then(runs.upsert, () => undefined)
   },
   { immediate: true },
 )
 const activeRun = computed(() => (run.value && isActive(run.value.status) ? run.value : null))
 const flying = computed(() => activeRun.value?.status === 'flying')
-const canPredict = computed(() => flying.value && session.can('instructor'))
+/** The scenario planned before launch. */
+const scenario = ref<Draft | null>(null)
+const openError = ref<string | null>(null)
+watch(
+  () => props.id,
+  async (id) => {
+    if (!props.beforeLaunch) return
+    scenario.value = null
+    openError.value = null
+    try {
+      scenario.value = await api.draft(id)
+    } catch (err) {
+      openError.value = err instanceof Error ? err.message : String(err)
+    }
+  },
+  { immediate: true },
+)
+const canPredict = computed(() => (props.beforeLaunch ? !!scenario.value : flying.value) && session.can('instructor'))
 
-const source = computed<TrackSource>(() => ({ kind: 'run', id: props.id }))
+const source = computed<TrackSource | null>(() => (props.beforeLaunch ? null : { kind: 'run', id: props.id }))
 const { track, error: trackError, revision } = useTrack(source)
-const craft = computed(() => track.value?.header.spacecraft ?? [])
+const craft = computed(() => scenario.value?.vehicles ?? track.value?.header.spacecraft ?? [])
+/** The rules between spacecraft, and where they are: live, or at the scenario's start. */
+const standing = computed(() => approach.safety.value?.pairs ?? scenario.value?.pairs)
 /** The run time flown so far. */
 const now = computed(() => {
   void revision.value
@@ -61,7 +86,7 @@ const plans = usePredictions(
   () => props.id,
   () => craft.value,
   // The vehicle with approach rules is the one that moves.
-  () => Math.max(craft.value.indexOf(approach.safety.value?.pairs[0]?.spacecraft ?? ''), 0),
+  () => Math.max(craft.value.indexOf(standing.value?.[0]?.spacecraft ?? ''), 0),
 )
 const { predictions, shown, choice, busy, error, horizon, start, route, draft, canFly } = plans
 const approach = useApproach(
@@ -83,7 +108,7 @@ watch(choice, (id) => {
   if (id && id !== url.query.plan) void router.replace({ query: { ...url.query, plan: id } })
 })
 
-const pairs = computed(() => pairsOf(shown.value, craft.value, approach.safety.value?.pairs, route.value))
+const pairs = computed(() => pairsOf(shown.value, craft.value, standing.value, route.value))
 const pairIndex = ref(0)
 watch(
   () => shown.value?.id,
@@ -102,8 +127,8 @@ const { planned, flown, radius, loading } = useRelativePaths(
 const summary = computed(() => shown.value?.summary ?? null)
 const at = ref<number | null>(null)
 const live = computed<RelPoint | null>(() => {
-  const p = approach.safety.value?.pairs.find((q) => q.spacecraft === pair.value?.spacecraft && q.around === pair.value?.around)
-  if (p) return { t: approach.safety.value!.t, r: p.ric_m[0], i: p.ric_m[1], c: p.ric_m[2] }
+  const p = standing.value?.find((q) => q.spacecraft === pair.value?.spacecraft && q.around === pair.value?.around)
+  if (p) return { t: approach.safety.value?.t ?? 0, r: p.ric_m[0], i: p.ric_m[1], c: p.ric_m[2] }
   return flying.value ? (flown.value[flown.value.length - 1] ?? null) : null
 })
 const burns = computed(() => (summary.value?.maneuvers ?? []).filter((m) => m.spacecraft === pair.value?.spacecraft).map((m) => m.t))
@@ -143,6 +168,28 @@ function planFromNow(): void {
   plans.startRoute(now.value ?? 0)
   stage.value = 'path'
 }
+/** Finished routes planned on this scenario before launch. */
+const earlier = ref<Prediction[]>([])
+watch(
+  () => (props.beforeLaunch ? null : props.id),
+  async (id) => {
+    earlier.value = []
+    if (!id) return
+    try {
+      const { predictions: made } = await api.runDraft(id)
+      earlier.value = made.filter((p) => p.route && p.state === 'done').reverse()
+    } catch {
+      /* a run without them plans as usual */
+    }
+  },
+  { immediate: true },
+)
+function adopt(p: Prediction): void {
+  if (!p.route) return
+  choice.value = ''
+  plans.adopt(p.route, now.value ?? 0)
+  stage.value = 'path'
+}
 function editBurns(): void {
   route.value = null
   plans.startPlan()
@@ -165,12 +212,19 @@ const km = (v: number) => `${v.toFixed(1)} km`
 <template>
   <div class="planner">
     <header>
-      <RouterLink :to="`/runs/${encodeURIComponent(id)}`" class="btn btn-ghost btn-icon" aria-label="Back to the run"><ArrowLeft /></RouterLink>
-      <h1>Plan <span class="mono">{{ track?.header.scenario ?? run?.stem ?? id }}</span></h1>
+      <RouterLink
+        :to="beforeLaunch ? `/scenarios/${scenario?.scenario_id ?? ''}` : `/runs/${encodeURIComponent(id)}`"
+        class="btn btn-ghost btn-icon"
+        :aria-label="beforeLaunch ? 'Back to the scenario' : 'Back to the run'"
+        ><ArrowLeft
+      /></RouterLink>
+      <h1>Plan <span class="mono">{{ scenario?.stem ?? track?.header.scenario ?? run?.stem ?? id }}</span></h1>
+      <span v-if="beforeLaunch" class="badge badge-accent" title="From the scenario's start; nothing is flying">before launch</span>
       <RunChip v-if="activeRun" :run="activeRun" :can-control="session.can('instructor')" @updated="runs.upsert" />
       <span v-else-if="run" class="badge">not flying</span>
       <span v-if="now !== null" class="clock mono">{{ formatElapsed(now) }}</span>
       <RouterLink
+        v-if="!beforeLaunch"
         :to="{ path: `/runs/${encodeURIComponent(id)}/visualize`, query: shown ? { plan: shown.id } : {} }"
         class="btn btn-sm to3d"
       >
@@ -183,7 +237,7 @@ const km = (v: number) => `${v.toFixed(1)} km`
         <button class="btn btn-primary" :disabled="!!route" title="Say where to be; the burns are worked out" @click="planFromNow">
           <Route />Plan a route
         </button>
-        <button class="btn" :disabled="busy" title="Snapshot the run now and coast a copy ahead" @click="plans.predictNow">
+        <button class="btn" :disabled="busy" :title="beforeLaunch ? 'Coast a copy from the scenario\'s start' : 'Snapshot the run now and coast a copy ahead'" @click="plans.predictNow">
           <LoaderCircle v-if="busy" class="spin" />Predict a coast
         </button>
         <label class="field">
@@ -195,14 +249,30 @@ const km = (v: number) => `${v.toFixed(1)} km`
           <SelectBox v-model="start" :options="STARTS" aria-label="Where the copy starts" />
         </label>
       </template>
-      <p v-else class="faint small">
+      <p v-else-if="!beforeLaunch" class="faint small">
         {{ flying ? 'An instructor plans this run.' : 'Planning needs a flying run. What was planned stays here.' }}
+      </p>
+      <div v-if="earlier.length && canPredict" class="earlier">
+        <span class="panel-title">From before launch</span>
+        <button
+          v-for="p in earlier"
+          :key="p.id"
+          class="btn btn-sm"
+          :disabled="!!route"
+          title="Open this route, to work its burns out from where the run is now"
+          @click="adopt(p)"
+        >
+          {{ p.id }}: {{ p.route!.goals.length }} goal{{ p.route!.goals.length > 1 ? 's' : '' }}
+        </button>
+      </div>
+      <p v-if="beforeLaunch && predictions.length" class="faint small">
+        A run of this scenario offers these routes on its Plan page.
       </p>
       <PlanList v-if="predictions.length" v-model="choice" :predictions="predictions" class="list" />
     </aside>
 
     <main>
-      <p v-if="error || trackError" class="problem" role="alert"><CircleAlert />{{ error ?? trackError }}</p>
+      <p v-if="error || trackError || openError" class="problem" role="alert"><CircleAlert />{{ error ?? trackError ?? openError }}</p>
       <div v-if="headlines.length" class="verdicts">
         <div v-for="v in headlines" :key="v.label" class="card verdict" :class="v.tone" :title="`${v.label}: ${v.value}, ${v.note}`">
           <span class="what"><component :is="ICONS[v.tone]" v-if="ICONS[v.tone]" />{{ v.label }}</span>
@@ -225,6 +295,7 @@ const km = (v: number) => `${v.toFixed(1)} km`
               :draft="drafted"
               :burns="burns"
               :live="live"
+              :live-name="beforeLaunch ? 'at the start' : 'now'"
             >
               <StageTabs v-if="summary" v-model="stage" :stages="stages" />
               <SelectBox v-if="pairs.length > 1" v-model="pairIndex" :options="pairChoices" aria-label="Motion shown" class="pair" />
@@ -251,7 +322,7 @@ const km = (v: number) => `${v.toFixed(1)} km`
           </div>
           <div v-else-if="shown?.state === 'failed'" class="cover bad"><CircleAlert />{{ shown.error || 'The prediction failed.' }}</div>
           <div v-else-if="!summary && !route" class="cover">
-            {{ canPredict ? 'Plan a route: say where to be, and the burns are worked out on copies of the run.' : 'Nothing has been planned on this run.' }}
+            {{ canPredict ? 'Plan a route: say where to be, and the burns are worked out on copies.' : 'Nothing has been planned on this run.' }}
           </div>
         </div>
       </section>
@@ -292,11 +363,11 @@ const km = (v: number) => `${v.toFixed(1)} km`
 
     <aside class="right card" aria-label="Plan">
       <ApproachStatus :approach="approach" :can-act="canPredict" />
-      <RouteEditor v-if="route" :plans="plans" :craft="craft" />
+      <RouteEditor v-if="route" :plans="plans" :craft="craft" :before-launch="beforeLaunch" />
       <ManeuverEditor v-else-if="draft" :plans="plans" :craft="craft" />
       <template v-if="shown && !editing">
         <div class="actions">
-          <button v-if="canPredict && canFly" class="btn btn-primary" :disabled="busy" title="Command these burns on the live run through its flight software" @click="committing = true">
+          <button v-if="canPredict && canFly && !beforeLaunch" class="btn btn-primary" :disabled="busy" title="Command these burns on the live run through its flight software" @click="committing = true">
             <Rocket />Fly on the live run
           </button>
           <button v-if="canPredict && (summary || (shown.route && shown.state === 'failed'))" class="btn btn-sm" @click="plans.startRoute(now ?? 0)"><Pencil />{{ shown.route ? 'Change this route' : 'Plan a route from here' }}</button>
@@ -383,6 +454,10 @@ h1 {
   gap: 4px;
   font-size: 12px;
   color: var(--text-muted);
+}
+.earlier {
+  display: grid;
+  gap: 6px;
 }
 .small {
   margin: 0;

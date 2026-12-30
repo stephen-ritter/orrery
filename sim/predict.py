@@ -42,6 +42,7 @@ from sim.ground_model import (
     Belief,
     GroundModel,
     GroundModelError,
+    Sensing,
     belief,
     section,
     sensing,
@@ -126,6 +127,8 @@ class VehicleState:
     #: The star tracker's attitude and the gyro's rate.
     fix_sigma_BN: list[float] | None = None
     fix_omega_BN_B: list[float] | None = None
+    #: The relative navigation estimate (``ForgeBody.relative_fix``).
+    fix_relative: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -150,12 +153,28 @@ class Snapshot:
 
     def estimable(self, model: GroundModel) -> bool:
         """Whether the ground knows any vehicle's orbit: from a receiver, or as ``model`` states."""
-        return bool(model.state) or any(v.fix_r_N is not None for v in self.vehicles)
+        return bool(model.state) or any(
+            v.fix_r_N is not None or v.fix_relative is not None for v in self.vehicles
+        )
+
+    def sensors(self, base: Mapping[str, Sensing]) -> dict[str, Sensing]:
+        """Return ``base`` with the errors each relative navigation estimate has now."""
+        out = dict(base)
+        for v in self.vehicles:
+            if v.fix_relative is not None:
+                out[v.name] = replace(
+                    base.get(v.name, Sensing()),
+                    position_m=v.fix_relative["position_m"],
+                    velocity_mps=v.fix_relative["velocity_mps"],
+                    relative_to=v.fix_relative["target"],
+                )
+        return out
 
     def estimated(self, model: GroundModel) -> tuple[Snapshot, dict[str, dict[str, str]]]:
         """Return the snapshot as the ground knows it, and each vehicle's sources.
 
-        An orbit ``model`` states is the truth plus its error, else the receiver's fix; the
+        An orbit ``model`` states is the truth plus its error, else what a relative navigation
+        sensor adds to its target's estimate, else the receiver's fix; the
         attitude and rate are the sensors' readings. What nothing reads stays the truth.
         """
         if not self.estimable(model):
@@ -169,7 +188,11 @@ class Snapshot:
         # A relative state adds to the estimate of the vehicle it is relative to.
         for v in sorted(
             self.vehicles,
-            key=lambda v: v.name in model.state and model.state[v.name].relative_to is not None,
+            key=lambda v: (
+                model.state[v.name].relative_to is not None
+                if v.name in model.state
+                else v.fix_relative is not None
+            ),
         ):
             r, vel, orbit = v.r_N, v.v_N, "truth"
             if v.name in model.state:
@@ -180,6 +203,10 @@ class Snapshot:
                     dv = dv + np.subtract(known[origin].v_N, truth[origin].v_N)
                 r, vel = (np.asarray(r) + dr).tolist(), (np.asarray(vel) + dv).tolist()
                 orbit = "stated" if origin is None else f"stated from {origin}"
+            elif v.fix_relative is not None and v.fix_relative["target"] in known:
+                target = known[v.fix_relative["target"]]
+                r, vel = _beside(target, v.fix_relative)
+                orbit = f"relative nav from {target.name}"
             elif v.fix_r_N is not None and v.fix_v_N is not None:
                 r, vel, orbit = list(v.fix_r_N), list(v.fix_v_N), "gnss"
             sigma, omega = v.fix_sigma_BN, v.fix_omega_BN_B
@@ -210,6 +237,16 @@ class Snapshot:
         )
 
 
+def _beside(target: VehicleState, fix: Mapping[str, Any]) -> tuple[list[float], list[float]]:
+    """Return the inertial position and velocity a relative estimate puts beside ``target``."""
+    r, v = np.asarray(target.r_N), np.asarray(target.v_N)
+    frame = ric_basis(r, v)
+    place = frame.T @ np.asarray(fix["r_H"])
+    turn = np.cross(r, v) / float(r @ r)
+    speed = frame.T @ np.asarray(fix["v_H"]) + np.cross(turn, place)
+    return (r + place).tolist(), (v + speed).tolist()
+
+
 def capture(world: Any) -> Snapshot:  # noqa: ANN401 - ForgeScenario or ForgeFleet, duck-typed
     """Return ``world``'s state now; call it only between ticks."""
     planet = world._planet_msg.read()
@@ -234,6 +271,7 @@ def capture(world: Any) -> Snapshot:  # noqa: ANN401 - ForgeScenario or ForgeFle
                 fix_v_N=None if fix is None else (fix[1] - center_v).tolist(),
                 fix_sigma_BN=None if sigma is None else sigma.tolist(),
                 fix_omega_BN_B=None if omega is None else omega.tolist(),
+                fix_relative=body.relative_fix(),
             )
         )
     elapsed = world.ctx.sim.TotalSim.CurrentNanos * 1e-9
@@ -672,7 +710,8 @@ def predict(
     )
     if flight is not None:
         if start == "estimate":
-            corrector = Corrector(document, sensing(_configured(rest, scenario)))
+            sensors = snapshot.sensors(sensing(_configured(rest, scenario)))
+            corrector = Corrector(document, sensors)
             states = {v.name: np.array([*v.r_N, *v.v_N]) for v in snapshot.vehicles}
             found = foresee(corrector, flight, states, snapshot.t)
             for goal, foreseen in zip(flight["goals"], found, strict=True):

@@ -358,6 +358,18 @@ def assess(doc: Mapping[str, Any], directory: Path) -> dict[str, Any] | None:
     return {"rules": rules, "violations": broken, "drift": stretches}
 
 
+def broken(doc: Mapping[str, Any], directory: Path) -> list[dict[str, Any]]:
+    """Return every stretch in which a track breaks a rule, as :func:`violations` gives them."""
+    names, rows = _track(directory)
+    rows = rows[:: max(1, math.ceil(len(rows) / MAX_ROWS))]
+    out: list[dict[str, Any]] = []
+    for pair in pairs(doc):
+        craft = _craft(rows, names.index(pair.spacecraft))
+        target = _craft(rows, names.index(pair.around))
+        out += violations(pair, rows[:, 0], relative(pair, craft, target))
+    return out
+
+
 def newest(directory: Path) -> tuple[list[str], np.ndarray] | None:
     """Return a track's spacecraft and its newest row, or None before the first."""
     if not (directory / HEADER_FILE).is_file() or not (directory / ROWS_FILE).is_file():

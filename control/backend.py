@@ -289,10 +289,26 @@ class ServicesBackend:
         except AgentError:
             return b""
 
+    async def draft(self, ctx: RunContext) -> dict[str, Any]:
+        """Open the scenario in the context's directory for planning before launch."""
+        try:
+            plan = plan_scenario(ctx.scenario_path)
+            return await self._world(ctx).draft(
+                {
+                    "stem": ctx.record.stem,
+                    "scenario": ctx.scenario_path.read_text(encoding="utf-8"),
+                    "mujoco_models": plan.mujoco_models,
+                }
+            )
+        except PlanError as exc:
+            raise RunError(f"the scenario cannot fly: {exc}") from exc
+        except AgentError as exc:
+            raise _refusal(exc, "the world refused the scenario") from exc
+
     async def predict(self, ctx: RunContext, body: dict[str, Any]) -> dict[str, Any]:
-        """Snapshot the flying world and start a prediction from it."""
+        """Start a prediction from a snapshot of the flying world, or a draft's opening state."""
         flight = self._flights.get(ctx.record.id)
-        if flight is None or not flight.world_started:
+        if not ctx.draft and (flight is None or not flight.world_started):
             raise RunError(f"run {ctx.record.id} is not flying")
         try:
             entry = await self._world(ctx).predict(body)

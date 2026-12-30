@@ -23,11 +23,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from sim.approach import broken
 from sim.flight_report import CROSSLINK_LOG, LINK_DIR, ONBOARD_DIR
 from sim.module_telemetry import sampled_value
 from sim.objectives import (
     UNITS,
+    ApproachRulesObjective,
     BrownoutObjective,
+    CalledObjective,
     ChecksumObjective,
     CommandsObjective,
     DownlinkObjective,
@@ -45,10 +48,14 @@ from sim.objectives import (
 )
 from sim.run_control import EVENTS_FILE
 from sim.samples import SAMPLES_FILE, read_samples
+from sim.scenario_events import load_document
+from sim.track import HEADER_FILE, ROWS_FILE
 from sim.truth_checks import _angle_gap_rad, _mrp_to_quat
 
 #: FCS mode the step ack reports while the flight software is in safe mode.
 FCS_SAFE = 2
+#: The flight track inside a record (``sim/track.py``).
+TRACK_DIR = "track"
 #: Evidence lines kept per objective.
 EVIDENCE_KEEP = 6
 #: Onboard events that mean the command counter refused an uplinked command.
@@ -81,6 +88,8 @@ class Evidence:
     onboard: dict[str, list[str]] = field(default_factory=dict)
     link: dict[str, list[str]] = field(default_factory=dict)
     crosslink: list[str] | None = None
+    #: Each stretch the flown track broke an approach rule in; None without a track or rules.
+    broken: list[dict[str, Any]] | None = None
 
     @property
     def end_s(self) -> float | None:
@@ -124,7 +133,19 @@ def load_evidence(flight_dir: Path, vehicles: list[str], event_ids: list[str | N
     crosslink = flight_dir / LINK_DIR / f"{CROSSLINK_LOG}.log"
     if crosslink.is_file():
         evidence.crosslink = crosslink.read_text("utf-8", errors="replace").splitlines()
+    evidence.broken = _broken_rules(flight_dir)
     return evidence
+
+
+def _broken_rules(flight_dir: Path) -> list[dict[str, Any]] | None:
+    track = flight_dir / TRACK_DIR
+    if not (track / HEADER_FILE).is_file() or not (track / ROWS_FILE).is_file():
+        return None
+    try:
+        doc = load_document(scenario_of(flight_dir))
+    except (OSError, ValueError):
+        return None
+    return broken(doc, track) if doc.get("keep_out") or doc.get("approach") else None
 
 
 # ---- quantities --------------------------------------------------------------------------
@@ -138,6 +159,7 @@ def _series(
     in_mode: str | None = None,
     zone: str | None = None,
     item: str | None = None,
+    of: str | None = None,
 ) -> list[float | None]:
     """Return one quantity at every sample, None where the spacecraft lacks it.
 
@@ -149,6 +171,8 @@ def _series(
     elif quantity == "module_value":
         assert item is not None
         values = [sampled_value(r, item) for r in rows]
+    elif quantity == "range_m":
+        values = [(r.get("ranges_m") or {}).get(of) for r in rows]
     else:
         values = _quantity(rows, quantity, target)
     if in_mode is None:
@@ -223,7 +247,11 @@ def _result(
 
 
 def _window(
-    objective: LimitObjective | HoldObjective | DutyObjective | RelayObjective,
+    objective: LimitObjective
+    | HoldObjective
+    | DutyObjective
+    | RelayObjective
+    | ApproachRulesObjective,
     evidence: Evidence,
 ) -> tuple[float, float] | str:
     """Return the objective's (start, end) from the start of the run, or why it has none."""
@@ -279,6 +307,7 @@ def _limit(objective: LimitObjective, vehicle: str, evidence: Evidence) -> dict[
         objective.in_mode,
         objective.zone,
         objective.item,
+        objective.of,
     )
     seen = _in_window(evidence, values, start, stop)
     if not seen:
@@ -324,6 +353,7 @@ def _hold(objective: HoldObjective, vehicle: str, evidence: Evidence) -> dict[st
         objective.in_mode,
         objective.zone,
         objective.item,
+        objective.of,
     )
     seen = _in_window(evidence, values, start, stop)
     if not seen:
@@ -386,6 +416,7 @@ def _recover(objective: RecoverObjective, vehicle: str, evidence: Evidence) -> d
         objective.in_mode,
         objective.zone,
         objective.item,
+        objective.of,
     )
     after = _in_window(evidence, values, fired, evidence.end_s)
     if not after:
@@ -745,6 +776,72 @@ def _relay(objective: RelayObjective, vehicle: str, evidence: Evidence) -> dict[
     )
 
 
+def _approach_rules(
+    objective: ApproachRulesObjective, vehicle: str, evidence: Evidence
+) -> dict[str, Any]:
+    target = f"{', '.join(r.replace('_', '-') for r in objective.rules)} kept"
+    if evidence.broken is None:
+        why = "the record has no track, or its scenario no approach rules"
+        return _result(objective, vehicle, "no data", unit="s", target=target, evidence=[why])
+    window = _window(objective, evidence)
+    if isinstance(window, str):
+        return _result(objective, vehicle, "no data", unit="s", target=target, evidence=[window])
+    start, stop = window
+    stretches = []
+    for v in evidence.broken:
+        a = max(v["from"] - evidence.time_origin_s, start)
+        b = min(v["until"] - evidence.time_origin_s, stop)
+        if v["spacecraft"] == vehicle and v["rule"] in objective.rules and b >= a:
+            stretches.append((a, b, v))
+    over = [s for s in stretches if s[1] - s[0] >= objective.excuse_s]
+    worst = max((b - a for a, b, _ in stretches), default=0.0)
+    lines = [f"{len(over)} breaches from t={_fmt(start)} s to t={_fmt(stop)} s"] + [
+        f"t={_fmt(a)}..{_fmt(b)} s: {v['rule'].replace('_', '-')} of {v['around']}, "
+        f"{_fmt(v['value'])} against {_fmt(v['limit'])}"
+        for a, b, v in over
+    ]
+    return _result(
+        objective,
+        vehicle,
+        "missed" if over else "met",
+        measured=worst,
+        unit="s",
+        target=target,
+        decided_s=over[0][0] if over else stop,
+        evidence=lines,
+    )
+
+
+def _called(objective: CalledObjective, vehicle: str, evidence: Evidence) -> dict[str, Any]:
+    words = " or ".join(objective.calls)
+    target = f"{words} within {_fmt(objective.within_s)} s of {objective.after_event}"
+    fired = evidence.fired_s(objective.after_event)
+    if fired is None:
+        why = f"event {objective.after_event!r} never fired"
+        return _result(objective, vehicle, "no data", unit="s", target=target, evidence=[why])
+    calls = []
+    for record in evidence.events:
+        args = record.get("args") or {}
+        what = args.get("call") if record.get("kind") == "decision" else record.get("kind")
+        t = float(record.get("sim_time_s", 0.0)) - evidence.time_origin_s
+        if what in objective.calls and t >= fired - 1e-9 and "refused" not in record:
+            calls.append((t, str(what)))
+    lines = [f"{objective.after_event} fired at t={_fmt(fired)} s"]
+    lines += [f"{what} at t={_fmt(t)} s, {_fmt(t - fired)} s after" for t, what in calls]
+    took = calls[0][0] - fired if calls else None
+    met = took is not None and took <= objective.within_s + 1e-9
+    return _result(
+        objective,
+        vehicle,
+        "met" if met else "missed",
+        measured=took,
+        unit="s",
+        target=target,
+        decided_s=calls[0][0] if met else fired + objective.within_s,
+        evidence=lines if calls else [*lines, f"no {words} after it"],
+    )
+
+
 _JUDGES: dict[type, Callable[[Any, str, Evidence], dict[str, Any]]] = {
     LimitObjective: _limit,
     HoldObjective: _hold,
@@ -758,6 +855,8 @@ _JUDGES: dict[type, Callable[[Any, str, Evidence], dict[str, Any]]] = {
     PointedCollectionObjective: _pointed_collection,
     ChecksumObjective: _checksum,
     RelayObjective: _relay,
+    ApproachRulesObjective: _approach_rules,
+    CalledObjective: _called,
 }
 
 

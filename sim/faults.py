@@ -4,7 +4,8 @@ A component is named as the scenario names it: sensors by their ``name``, wheels
 thrusters and magnetorquer rods by their ``name`` or ``rw1``/``thr1``/``mtb1``… in
 declaration order, ``battery`` and ``array`` for ``[spacecraft.power]``, each
 ``[pdu.<vehicle>]`` switch by its ``name``, ``instrument`` and ``storage`` for
-``[payload.<vehicle>]``, ``fsw`` for the flight computer, and ``device:<name>`` for each
+``[payload.<vehicle>]``, a ``[[constraints]]`` joint by its ``name`` on its child, ``fsw`` for
+the flight computer, and ``device:<name>`` for each
 device a mission pack's mapping places. Every
 run-control command an instructor or a scenario sends is checked here before the world
 applies it, so an unknown target is refused with the names that exist.
@@ -37,6 +38,7 @@ SENSOR_KINDS = {
     "coarseSunSensor": "css",
     "magnetometer": "magnetometer",
     "gpsReceiver": "gnss",
+    "relativeNav": "relative_nav",
 }
 
 #: bskforge's sensor name when a scenario table gives none.
@@ -46,6 +48,7 @@ SENSOR_DEFAULT_NAMES = {
     "coarseSunSensor": "css",
     "magnetometer": "magnetometer",
     "gpsReceiver": "gnss",
+    "relativeNav": "relnav",
 }
 
 #: Faults per component kind, each with the unit of its ``value`` (None: takes no value).
@@ -58,6 +61,8 @@ FAULTS: dict[str, dict[str, str | None]] = {
     "css": {"bias": "cosine", "noise": "cosine", "dropout": None, "stuck": None},
     "magnetometer": {"bias": "T", "noise": "T", "dropout": None, "stuck": None},
     "gnss": {"bias": "m", "noise": "m", "dropout": None, "stuck": None},
+    "relative_nav": {"bias": "m", "noise": "m", "dropout": None, "stuck": None},
+    "joint": {"jam": None},
     "battery": {"degrade": "fraction of capacity"},
     "solar_array": {"degrade": "fraction of output"},
     "switch": {"stuck": None, "stuck_on": None},
@@ -92,6 +97,7 @@ FAULT_HELP = {
     "noise": "adds Gaussian noise of this standard deviation",
     "dropout": "no data (the IMU repeats its last reading: its frame clocks the barrier)",
     "stuck": "repeats the reading it had when the fault started",
+    "jam": "the latches do not close when the ports meet",
     "degrade": "scales the battery capacity; charge above it is lost",
     "app_kill": "deletes one cFS app; HS or the ground restarts it with ES START_APP",
     "processor_reset": "the core restarts and keeps its critical data store and files",
@@ -106,6 +112,8 @@ FAULT_HELP = {
 #: Help text where a fault means something else on this kind of component.
 KIND_FAULT_HELP = {
     ("device", "dropout"): "loses each bus transaction with this probability",
+    ("relative_nav", "bias"): "adds an offset to the measured target, in the body frame",
+    ("relative_nav", "dropout"): "sees nothing; the filter carries its estimate a while",
     ("torquer", "fail"): "the rod produces no dipole",
     ("torquer", "stuck"): "the rod holds the dipole it applied when the fault started",
     ("solar_array", "degrade"): "scales the array's conversion efficiency",
@@ -191,11 +199,13 @@ def vehicle_components(
     pdu: Pdu | None = None,
     payload: Payload | None = None,
     devices: Sequence[str] | None = (),
+    joints: Sequence[str] = (),
 ) -> dict[str, Component]:
     """Return one spacecraft's components from its bskforge section (model or TOML table).
 
-    ``pdu`` adds the vehicle's PDU switches, ``payload`` its instrument and storage, and
-    ``devices`` its pack's devices in mapping order; None stands for devices not known yet.
+    ``joints`` are the ``[[constraints]]`` it is the child of, ``pdu`` adds the vehicle's PDU
+    switches, ``payload`` its instrument and storage, and ``devices`` its pack's devices in
+    mapping order; None stands for devices not known yet.
     """
     out: dict[str, Component] = {}
 
@@ -234,6 +244,8 @@ def vehicle_components(
     if _attr(spacecraft, "power") is not None:
         add(Component("battery", "battery"))
         add(Component("array", "solar_array"))
+    for index, joint in enumerate(joints):
+        add(Component(joint, "joint", index))
     for index, switch in enumerate(pdu.switch if pdu is not None else []):
         add(Component(switch.name, "switch", index))
     if payload is not None:
@@ -252,12 +264,13 @@ def catalogue(
     pdus: Mapping[str, Pdu] | None = None,
     payloads: Mapping[str, Payload] | None = None,
     devices: Mapping[str, Sequence[str] | None] | None = None,
+    constraints: Sequence[Any] = (),
 ) -> Catalogue:
     """Return every spacecraft's components, keyed by spacecraft name.
 
     ``pdus`` holds each vehicle's ``[pdu.<vehicle>]`` section, for its switches,
-    ``payloads`` its ``[payload.<vehicle>]`` section, and ``devices`` each pack vehicle's
-    devices, None for a pack whose devices are not known yet.
+    ``payloads`` its ``[payload.<vehicle>]`` section, ``constraints`` the scenario's joints,
+    and ``devices`` each pack vehicle's devices, None for a pack whose devices are not known yet.
     """
     found = pdus or {}
     carried = payloads or {}
@@ -268,9 +281,19 @@ def catalogue(
             found.get(str(_attr(sc, "name"))),
             carried.get(str(_attr(sc, "name"))),
             placed.get(str(_attr(sc, "name")), ()),
+            joints_of(constraints, str(_attr(sc, "name"))),
         )
         for sc in spacecraft
     }
+
+
+def joints_of(constraints: Sequence[Any], vehicle: str) -> list[str]:
+    """Return the names of the joints that close on capture and ``vehicle`` is the child of."""
+    return [
+        str(_attr(joint, "name"))
+        for joint in constraints or ()
+        if _attr(joint, "child") == vehicle and _attr(joint, "capture") is not None
+    ]
 
 
 def catalogue_json(found: Catalogue) -> dict[str, list[dict[str, Any]]]:

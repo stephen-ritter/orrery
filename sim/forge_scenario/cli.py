@@ -298,10 +298,13 @@ def _corrections(
     from sim.predict import capture
     from sim.scenario_events import load_document
 
-    corrector = Corrector(load_document(scenario), sensing(world.config.spacecraft))
+    sensors = sensing(world.config.spacecraft)
+    corrector = Corrector(load_document(scenario), sensors)
 
     def size(order: dict[str, Any]) -> dict[str, Any]:
-        known, sources = capture(world).estimated(corrector.model)
+        now = capture(world)
+        corrector.sensors = now.sensors(sensors)
+        known, sources = now.estimated(corrector.model)
         for name in (order["vehicle"], order["around"]):
             if sources[name]["orbit"] == "truth":
                 raise CorrectionError(f"the ground has no estimate of {name}'s orbit")

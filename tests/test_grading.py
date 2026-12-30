@@ -534,6 +534,8 @@ def test_the_sample_recorder_writes_rows_the_grader_reads(tmp_path: Path) -> Non
         link_flight=None,
         wheel_momentum_b=lambda: np.array([0.3, 0.0, -0.4]),
         module_sample=lambda: None,
+        relative_fix=lambda: None,
+        place_N=np.zeros(3),
         has_torquers=True,
         fcs_torquing=True,
     )

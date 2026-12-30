@@ -69,6 +69,13 @@ class CreateBody(BaseModel):
     source: str | None = Field(default=None, description="'<library>/<stem>' to copy")
 
 
+class DraftBody(BaseModel):
+    """Scenario text to plan on before launch, and the scenario it is of."""
+
+    scenario_id: str
+    text: str
+
+
 class TextBody(BaseModel):
     """Scenario text to check, planned as the file ``<stem>.toml``."""
 
@@ -374,7 +381,33 @@ def create_app(
             raise HTTPException(502, f"control does not answer: {exc}") from exc
         return JSONResponse(answer.json(), status_code=answer.status_code)
 
-    # ---- ahead of a run: firmware builds and the COSMOS setup ------------------------
+    # ---- ahead of a run: plans, firmware builds and the COSMOS setup ------------------
+
+    @app.post("/api/drafts", status_code=201, response_model=None, dependencies=[INSTRUCTOR])
+    async def open_draft(body: DraftBody, request: Request) -> Response:
+        """Open scenario text, saved or not, for planning before launch."""
+        library, stem = _split_id(body.scenario_id)
+        report = await asyncio.to_thread(
+            validate_text, body.text, stem=stem, scratch=settings.scratch_dir
+        )
+        if not report.ok:
+            return JSONResponse(
+                {"detail": "the scenario has errors", "report": report.to_json()}, status_code=422
+            )
+        try:
+            answer = await upstream.post(
+                "/api/drafts",
+                headers={k: v for k, v in request.headers.items() if k.lower() == "authorization"},
+                json={"scenario_id": f"{library}/{stem}", "stem": stem, "text": body.text},
+                timeout=180,
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"control does not answer: {exc}") from exc
+        return JSONResponse(answer.json(), status_code=answer.status_code)
+
+    @app.api_route("/api/drafts/{draft_id}", methods=["GET"], dependencies=[SIGNED_IN])
+    async def show_draft(request: Request, draft_id: str) -> Response:
+        return await forward(request, f"/api/drafts/{draft_id}")
 
     @app.post("/api/builds", status_code=202, response_model=None, dependencies=[INSTRUCTOR])
     async def start_build(body: TextBody, request: Request) -> Response:

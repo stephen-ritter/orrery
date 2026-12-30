@@ -2,7 +2,7 @@
 // plan being written, and the actions on them. The Plans panel and the views share one.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '@/api/client'
-import type { Maneuver, ManeuverMethod, PlanDeviation, Prediction, PredictionStart } from '@/api/types'
+import type { Maneuver, ManeuverMethod, PlanDeviation, Prediction, PredictionStart, Route } from '@/api/types'
 import { compare, outlook, parseRunTime } from '@/globe/prediction'
 import { MAX_GOALS, newGoal, routeError, toDraft, toRoute, type DraftRoute } from '@/globe/route'
 import { formatElapsed } from '@/globe/time'
@@ -36,6 +36,8 @@ export const COPIES = [
 const POLL_MS = 2000
 /** Seconds from a snapshot to a route's first burn, for working it out and committing it. */
 const LEAD_S = 600
+/** The least time before its first burn at which a route made before launch keeps its times. */
+const KEEP_LEAD_S = 180
 /** The most maneuvers one plan may hold (`sim/maneuvers.py`). */
 export const MAX_MANEUVERS = 20
 
@@ -337,6 +339,16 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     route.value = toDraft(p.route, t + LEAD_S, reached, false)
   }
 
+  /** Open the route editor on a route made before launch, to be worked out from the run at `now`. */
+  function adopt(made: Route, now: number): void {
+    const due = made.depart_t ?? 0
+    const kept = due >= now + KEEP_LEAD_S
+    draft.value = null
+    shownId.value = null
+    routeFrom.value = null
+    route.value = toDraft(made, kept ? due : now + LEAD_S, 0, kept)
+  }
+
   function addGoal(): void {
     const r = route.value
     if (!r || r.goals.length >= MAX_GOALS) return
@@ -363,6 +375,7 @@ export function usePredictions(runId: () => string | undefined, craft: () => str
     routeFrom,
     startRoute,
     replan,
+    adopt,
     addGoal,
     routeProblem,
     predictRoute,
