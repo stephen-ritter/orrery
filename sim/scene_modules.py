@@ -109,7 +109,8 @@ def without(document: dict[str, Any], classes: set[str]) -> None:
         name = craft.get("name")
         dock = (craft.get("fsw") or {}).get("translation") or {}
         if f"{name}_{dock.get('sensor')}" in gone:
-            del dock["sensor"]
+            for key in ("sensor", "sensor_attitude", "planned_sigma_PH"):
+                dock.pop(key, None)
         loads = (craft.get("power") or {}).get("loads") or {}
         if loads.get("modules"):
             loads["modules"] = [m for m in loads["modules"] if f"{name}_{m}" not in gone]

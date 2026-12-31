@@ -2496,7 +2496,7 @@
     },
     "DockAlignGuidance": {
       "additionalProperties": false,
-      "description": "Hold the docked attitude toward a joint's parent: ``type = \"dockAlign\"``.\n\nThe reference is the parent's attitude turned by the joint's\n``sigma_child_parent``, turning at the parent's rate, read from the\nvehicles' states. The vehicle is the joint's child.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with.",
+      "description": "Hold the docked attitude toward a joint's parent: ``type = \"dockAlign\"``.\n\nThe reference is the parent's attitude turned by the joint's\n``sigma_child_parent``, turning at the parent's rate. Both are read from the\nparent's state, or from the sensor of a ``dock`` translation on the same joint\nwith ``sensor_attitude``. The vehicle is the joint's child.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -2525,7 +2525,7 @@
     },
     "DockTranslation": {
       "additionalProperties": false,
-      "description": "Fly a joint's child to its port and in: ``type = \"dock\"``.\n\nThe vehicle holds ``standoff_m`` out from the parent's port along\n``approach_axis_B``, then from ``approach_at_s`` closes at\n``closing_speed`` until its port reaches the parent's, where the joint's\ncapture closes it. ``hillFrameRelativeControl`` follows the moving point\nin the parent's Hill frame and applies an ideal force. It stops while the\njoint holds; after a release it backs out to the standoff and holds while\ncapture is disarmed, and closes again once re-armed. Pair it with\n``dockAlign`` guidance.\n\n``authority = \"pulses\"`` flies the approach on the declared thrusters: every\n``period`` seconds it fires the velocity change that puts the vehicle where\nit should be next, from the Clohessy-Wiltshire equations, and coasts on its\norbit between. It reaches the standoff at ``transfer_speed``, stays within\n``hold_m`` of it, and backs out to try again if it passes the port\nuncaptured. With ``sensor`` it steers on that sensor's estimate: it waits\nfor one before its first pulse, and one that is lost for longer than the\nsensor carries it sends the vehicle back to its standoff, where it waits for\nthe sensor.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with; the vehicle\n        is its child.\n    standoff_m: Hold distance out from the parent's port.\n    closing_speed: Approach speed from the standoff to the port.\n    approach_at_s: Time the approach leaves the standoff.\n    approach_axis_B: Direction out of the parent's port, parent body\n        frame; along ``parent_point_B`` when unset.\n    k: Position gain.\n    p: Rate gain; damping ratio is ``p / (2 * sqrt(k))``.\n    max_force: Force ceiling.\n    mu: Central-body gravitational parameter; taken from the world when unset.\n    authority: ``\"ideal\"`` applies the control force directly; ``\"pulses\"``\n        fires the declared thrusters and drains the tank. ``k``, ``p``,\n        ``max_force`` and ``mu`` shape the ideal force only;\n        ``transfer_speed``, ``period`` and ``hold_m`` the pulses only.\n    transfer_speed: Average speed to the standoff and of a retreat to it.\n    period: Seconds between firing decisions.\n    hold_m: Drift from the aim point that calls for a pulse.\n    sensor: What to steer on: a ``relativeNav`` sensor on the joint's parent,\n        or one of the vehicle's ``modules`` with that sensor's ``relOutMsg`` and\n        ``statusOutMsg``; the vehicles' true states when unset. Pulses only.",
+      "description": "Fly a joint's child to its port and in: ``type = \"dock\"``.\n\nThe vehicle holds ``standoff_m`` out from the parent's port along\n``approach_axis_B``, then from ``approach_at_s`` closes at\n``closing_speed`` until its port reaches the parent's, where the joint's\ncapture closes it. ``hillFrameRelativeControl`` follows the moving point\nin the parent's Hill frame and applies an ideal force. It stops while the\njoint holds; after a release it backs out to the standoff and holds while\ncapture is disarmed, and closes again once re-armed. Pair it with\n``dockAlign`` guidance.\n\n``authority = \"pulses\"`` flies the approach on the declared thrusters: every\n``period`` seconds it fires the velocity change that puts the vehicle where\nit should be next, from the Clohessy-Wiltshire equations, and coasts on its\norbit between. It reaches the standoff at ``transfer_speed``, stays within\n``hold_m`` of it, and backs out to try again if it passes the port\nuncaptured. With ``sensor`` it steers on that sensor's estimate: it waits\nfor one before its first pulse, and one that is lost for longer than the\nsensor carries it sends the vehicle back to its standoff, where it waits for\nthe sensor.\n\nAttributes:\n    constraint: The ``[[constraints]]`` joint to dock with; the vehicle\n        is its child.\n    standoff_m: Hold distance out from the parent's port.\n    closing_speed: Approach speed from the standoff to the port.\n    approach_at_s: Time the approach leaves the standoff.\n    approach_axis_B: Direction out of the parent's port, parent body\n        frame; along ``parent_point_B`` when unset.\n    k: Position gain.\n    p: Rate gain; damping ratio is ``p / (2 * sqrt(k))``.\n    max_force: Force ceiling.\n    mu: Central-body gravitational parameter; taken from the world when unset.\n    authority: ``\"ideal\"`` applies the control force directly; ``\"pulses\"``\n        fires the declared thrusters and drains the tank. ``k``, ``p``,\n        ``max_force`` and ``mu`` shape the ideal force only;\n        ``transfer_speed``, ``period`` and ``hold_m`` the pulses only.\n    transfer_speed: Average speed to the standoff and of a retreat to it.\n    period: Seconds between firing decisions.\n    hold_m: Drift from the aim point that calls for a pulse.\n    sensor: What to steer on: a ``relativeNav`` sensor on the joint's parent,\n        or one of the vehicle's ``modules`` with that sensor's ``relOutMsg`` and\n        ``statusOutMsg``; the vehicles' true states when unset. Pulses only.\n    sensor_attitude: Take the parent's attitude from ``sensor`` too, a module with\n        ``attOutMsg`` and ``attStatusOutMsg``, for the approach and for\n        ``dockAlign`` on the same joint. The approach closes only while it is\n        usable. The true attitude when false.\n    planned_sigma_PH: Attitude the parent is meant to hold in its Hill frame,\n        which stands in until ``sensor`` has a usable one.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -2676,6 +2676,25 @@
           "default": null,
           "title": "Sensor",
           "x-doc": "What to steer on: a ``relativeNav`` sensor on the joint's parent, or one of the vehicle's ``modules`` with that sensor's ``relOutMsg`` and ``statusOutMsg``; the vehicles' true states when unset. Pulses only."
+        },
+        "sensor_attitude": {
+          "default": false,
+          "title": "Sensor Attitude",
+          "type": "boolean",
+          "x-doc": "Take the parent's attitude from ``sensor`` too, a module with ``attOutMsg`` and ``attStatusOutMsg``, for the approach and for ``dockAlign`` on the same joint. The approach closes only while it is usable. The true attitude when false."
+        },
+        "planned_sigma_PH": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Planned Sigma Ph",
+          "type": "array",
+          "x-doc": "Attitude the parent is meant to hold in its Hill frame, which stands in until ``sensor`` has a usable one."
         }
       },
       "required": [
