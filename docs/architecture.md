@@ -163,6 +163,7 @@ target is refused naming the valid ones.
 | torquer | `fail`, `stuck` |
 | imu | `bias`, `noise`, `dropout` |
 | star tracker, sun sensor, magnetometer, GNSS, relative navigation | `bias`, `noise`, `dropout`, `stuck` |
+| navigation (a craft with `[spacecraft.fsw.estimator.errors]`) | `bias`, `noise`, `drift` |
 | joint (on the spacecraft that docks) | `jam` |
 | battery, solar array | `degrade` |
 | PDU switch | `stuck`, `stuck_on` |

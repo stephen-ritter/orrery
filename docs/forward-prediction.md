@@ -73,6 +73,9 @@ snapshot. While the sensor sees nothing the filter carries its estimate, and the
 error grows. At a hold the board shows it as **Relative navigation**, red once the estimate
 is too old to steer on.
 
+The ground does not know the errors a craft's own navigation makes
+(`[spacecraft.fsw.estimator.errors]`), so a prediction flies without them.
+
 A state `relative_to` another vehicle's adds its error to that vehicle's estimate, as
 relative navigation does; absolute errors of metres would swamp a docking. The mass,
 thrust and specific impulse are drawn once from the seed, so every prediction of a

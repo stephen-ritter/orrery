@@ -103,6 +103,43 @@ def test_a_lidar_and_a_joint_take_their_faults(tmp_path: Path) -> None:
         fleet.close()
 
 
+def test_navigation_takes_faults_once_it_has_errors(tmp_path: Path) -> None:
+    """The faults reach the navigation flight software reads, and clearing them takes them off."""
+    text = (SCENARIOS / "docking.toml").read_text(encoding="utf-8")
+    plain = catalogue(load_document(SCENARIOS / "docking.toml")["spacecraft"])
+    assert "navigation" not in plain["chaser"]
+    estimator = '[spacecraft.fsw.estimator]\ntype = "simpleNav"\n'
+    chaser_from = text.index(estimator, text.index('name = "chaser"'))
+    head, tail = text[:chaser_from], text[chaser_from + len(estimator) :]
+    errors = "\n[spacecraft.fsw.estimator.errors]\n"
+    path = tmp_path / "docking.toml"
+    path.write_text(
+        (head + estimator + errors + tail).replace("no_display = true\n", ""), encoding="utf-8"
+    )
+    drift = {"kind": "fault", "vehicle": "chaser", "component": "navigation", "fault": "drift"}
+    found = catalogue(load_document(path)["spacecraft"])
+    assert check_fault({**drift, "value": 0.01}, found) == {**drift, "value": 0.01}
+    with pytest.raises(ValueError, match="negative"):
+        check_fault({**drift, "value": -0.01}, found)
+    fleet = fz.ForgeFleet(path, lockstep=False)
+    try:
+        chaser = fleet.bodies[1]
+        nav = fleet.ctx.modules_by_tag["chaser_nav"]
+        chaser.inject_fault("navigation", "bias", [0.0, 0.02, 0.0])
+        fleet.run_to(5.0)
+        known = np.asarray(nav.attOutMsg.read().sigma_BN)
+        true = np.asarray(chaser.bundle.sc.scStateOutMsg.read().sigma_BN)
+        off = 4.0 * float(np.linalg.norm(known - true))
+        assert 0.01 < off < 0.04, f"the attitude read is {off:.4f} rad off"
+        chaser.inject_fault("navigation", "noise", 0.005)
+        chaser.inject_fault("navigation", "drift", 0.01)
+        assert (nav.extra_jitter, nav.extra_drift) == (0.005, 0.01)
+        chaser.clear_fault("navigation")
+        assert not (nav.extra_offset_B.any() or nav.extra_jitter or nav.extra_drift)
+    finally:
+        fleet.close()
+
+
 def test_a_joint_is_a_component_of_the_craft_that_docks() -> None:
     """The child carries the latches; its parent, and a joint without capture, do not."""
     doc = load_document(SCENARIOS / "docking.toml")

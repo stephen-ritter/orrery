@@ -8773,6 +8773,113 @@
       "type": "object",
       "x-summary": "``nHingedRigidBodyStateEffector``: panels end to end on parallel hinges."
     },
+    "NavigationErrors": {
+      "additionalProperties": false,
+      "description": "Errors on a vehicle's own navigation: ``[spacecraft.fsw.estimator.errors]``.\n\nAn offset is constant, a drift is a Gauss-Markov error with ``drift_time_s``, and\njitter and noise are new each FSW step. Sigmas are per axis.\n\nAttributes:\n    attitude_offset_deg: Constant attitude error, a body-frame rotation vector.\n    attitude_drift_deg: Sigma of the attitude's drift.\n    attitude_jitter_deg: Sigma of the attitude's jitter.\n    rate_offset_degps: Constant body rate error.\n    rate_noise_degps: Sigma of the body rate's noise.\n    accel_scale: Share by which the measured velocity change is too large.\n    accel_noise_mps: Sigma of the measured velocity change over one second.\n    position_drift_m: Sigma of the position's drift, inertial axes.\n    velocity_drift_mps: Sigma of the velocity's drift, inertial axes.\n    drift_time_s: Correlation time of the drifts.\n    rng_seed: Noise seed; the fixed default keeps the noise independent of the\n        vehicle name.",
+      "properties": {
+        "attitude_offset_deg": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Attitude Offset Deg",
+          "type": "array",
+          "x-doc": "Constant attitude error, a body-frame rotation vector."
+        },
+        "attitude_drift_deg": {
+          "default": 0.0,
+          "description": "Attitude drift [deg]",
+          "minimum": 0,
+          "title": "Attitude Drift Deg",
+          "type": "number",
+          "x-doc": "Sigma of the attitude's drift."
+        },
+        "attitude_jitter_deg": {
+          "default": 0.0,
+          "description": "Attitude jitter [deg]",
+          "minimum": 0,
+          "title": "Attitude Jitter Deg",
+          "type": "number",
+          "x-doc": "Sigma of the attitude's jitter."
+        },
+        "rate_offset_degps": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "items": {
+            "type": "number"
+          },
+          "title": "Rate Offset Degps",
+          "type": "array",
+          "x-doc": "Constant body rate error."
+        },
+        "rate_noise_degps": {
+          "default": 0.0,
+          "description": "Rate noise [deg/s]",
+          "minimum": 0,
+          "title": "Rate Noise Degps",
+          "type": "number",
+          "x-doc": "Sigma of the body rate's noise."
+        },
+        "accel_scale": {
+          "default": 0.0,
+          "description": "Velocity change scale error",
+          "exclusiveMinimum": -1,
+          "title": "Accel Scale",
+          "type": "number",
+          "x-doc": "Share by which the measured velocity change is too large."
+        },
+        "accel_noise_mps": {
+          "default": 0.0,
+          "description": "Noise in one second [m/s]",
+          "minimum": 0,
+          "title": "Accel Noise Mps",
+          "type": "number",
+          "x-doc": "Sigma of the measured velocity change over one second."
+        },
+        "position_drift_m": {
+          "default": 0.0,
+          "description": "Position drift [m]",
+          "minimum": 0,
+          "title": "Position Drift M",
+          "type": "number",
+          "x-doc": "Sigma of the position's drift, inertial axes."
+        },
+        "velocity_drift_mps": {
+          "default": 0.0,
+          "description": "Velocity drift [m/s]",
+          "minimum": 0,
+          "title": "Velocity Drift Mps",
+          "type": "number",
+          "x-doc": "Sigma of the velocity's drift, inertial axes."
+        },
+        "drift_time_s": {
+          "default": 300.0,
+          "description": "Drift correlation time [s]",
+          "exclusiveMinimum": 0,
+          "title": "Drift Time S",
+          "type": "number",
+          "x-doc": "Correlation time of the drifts."
+        },
+        "rng_seed": {
+          "default": 5128534,
+          "description": "Noise RNG seed",
+          "minimum": 1,
+          "title": "Rng Seed",
+          "type": "integer",
+          "x-doc": "Noise seed; the fixed default keeps the noise independent of the vehicle name."
+        }
+      },
+      "title": "NavigationErrors",
+      "type": "object",
+      "x-summary": "Errors on a vehicle's own navigation: ``[spacecraft.fsw.estimator.errors]``."
+    },
     "OmegaDispersion": {
       "additionalProperties": false,
       "description": "Gaussian initial body rate: ``quantity = \"omega_BN_B\"``.",
@@ -10140,7 +10247,7 @@
     },
     "RelativeNavConfig": {
       "additionalProperties": false,
-      "description": "Ranging sensor on another vehicle, with its filter: ``type = \"relativeNav\"``.\n\nMeasures range and direction to ``target`` while it is within ``max_range_m`` and\n``fov_deg`` of the boresight, as a lidar or a camera with a ranger does. A Kalman\nfilter on the Clohessy-Wiltshire equations estimates the vehicle's position and\nvelocity in the target's Hill frame, written to ``relOutMsg`` each FSW step, and\ncarries the estimate through an outage. ``statusOutMsg`` reads 1 while the\nestimate is fit to steer on: settled, and at most ``max_coast_s`` past its last\nmeasurement. The vehicle's own attitude and the target's orbit are taken as known.\n\nAttributes:\n    name: Sensor ModelTag; unique within the vehicle.\n    target: Spacecraft it measures.\n    boresight_B: Middle of the field of view, body frame.\n    fov_deg: Half-angle field of view.\n    range_sigma_m: Range noise at any distance.\n    range_sigma_ratio: Range noise per distance, combined with ``range_sigma_m``.\n    bearing_sigma_deg: Direction noise about each axis across the line of sight.\n    rng_seed: Noise seed; the fixed default keeps the noise independent of the\n        vehicle name.",
+      "description": "Ranging sensor on another vehicle, with its filter: ``type = \"relativeNav\"``.\n\nMeasures range and direction to ``target`` while it is within ``max_range_m`` and\n``fov_deg`` of the boresight, as a lidar or a camera with a ranger does. A Kalman\nfilter on the Clohessy-Wiltshire equations estimates the vehicle's position and\nvelocity in the target's Hill frame, written to ``relOutMsg`` each FSW step, and\ncarries the estimate through an outage. ``statusOutMsg`` reads 1 while the\nestimate is fit to steer on: settled, and at most ``max_coast_s`` past its last\nmeasurement. The vehicle's own attitude and the target's orbit are taken as known;\nunder ``[spacecraft.fsw.estimator.errors]`` both come from the vehicle's navigation.\n\nAttributes:\n    name: Sensor ModelTag; unique within the vehicle.\n    target: Spacecraft it measures.\n    boresight_B: Middle of the field of view, body frame.\n    fov_deg: Half-angle field of view.\n    range_sigma_m: Range noise at any distance.\n    range_sigma_ratio: Range noise per distance, combined with ``range_sigma_m``.\n    bearing_sigma_deg: Direction noise about each axis across the line of sight.\n    rng_seed: Noise seed; the fixed default keeps the noise independent of the\n        vehicle name.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -10491,7 +10598,7 @@
     },
     "SimpleNavEstimator": {
       "additionalProperties": false,
-      "description": "Truth-pass-through navigation: ``type = \"simpleNav\"``.",
+      "description": "The vehicle's true state, with ``errors`` if given: ``type = \"simpleNav\"``.\n\nAttributes:\n    errors: Errors on the attitude, rate, position and velocity that flight\n        software reads. With them, a ``dock`` approach and a ``relativeNav`` sensor\n        read this navigation in place of the vehicle's true state.",
       "properties": {
         "params": {
           "additionalProperties": true,
@@ -10504,11 +10611,23 @@
           "default": "simpleNav",
           "title": "Type",
           "type": "string"
+        },
+        "errors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NavigationErrors"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "x-doc": "Errors on the attitude, rate, position and velocity that flight software reads. With them, a ``dock`` approach and a ``relativeNav`` sensor read this navigation in place of the vehicle's true state."
         }
       },
       "title": "SimpleNavEstimator",
       "type": "object",
-      "x-summary": "Truth-pass-through navigation: ``type = \"simpleNav\"``."
+      "x-summary": "The vehicle's true state, with ``errors`` if given: ``type = \"simpleNav\"``."
     },
     "SimulationSection": {
       "additionalProperties": false,

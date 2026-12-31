@@ -4,8 +4,9 @@ A component is named as the scenario names it: sensors by their ``name``, wheels
 thrusters and magnetorquer rods by their ``name`` or ``rw1``/``thr1``/``mtb1``… in
 declaration order, ``battery`` and ``array`` for ``[spacecraft.power]``, each
 ``[pdu.<vehicle>]`` switch by its ``name``, ``instrument`` and ``storage`` for
-``[payload.<vehicle>]``, a ``[[constraints]]`` joint by its ``name`` on its child, ``fsw`` for
-the flight computer, ``device:<name>`` for each device a mission pack's mapping places, and a
+``[payload.<vehicle>]``, a ``[[constraints]]`` joint by its ``name`` on its child,
+``navigation`` for a craft whose own navigation has errors, ``fsw`` for the flight computer,
+``device:<name>`` for each device a mission pack's mapping places, and a
 ``[[spacecraft.modules]]`` entry by its ``name`` when its pack declares faults for it. Every
 run-control command an instructor or a scenario sends is checked here before the world
 applies it, so an unknown target is refused with the names that exist.
@@ -63,6 +64,7 @@ FAULTS: dict[str, dict[str, str | None]] = {
     "magnetometer": {"bias": "T", "noise": "T", "dropout": None, "stuck": None},
     "gnss": {"bias": "m", "noise": "m", "dropout": None, "stuck": None},
     "relative_nav": {"bias": "m", "noise": "m", "dropout": None, "stuck": None},
+    "navigation": {"bias": "rad", "noise": "rad", "drift": "rad"},
     "joint": {"jam": None},
     "battery": {"degrade": "fraction of capacity"},
     "solar_array": {"degrade": "fraction of output"},
@@ -96,6 +98,7 @@ FAULT_HELP = {
     "stuck_off": "never fires",
     "bias": "adds a constant offset to every reading",
     "noise": "adds Gaussian noise of this standard deviation",
+    "drift": "adds an error that wanders over minutes with this standard deviation",
     "dropout": "no data (the IMU repeats its last reading: its frame clocks the barrier)",
     "stuck": "repeats the reading it had when the fault started",
     "jam": "the latches do not close when the ports meet",
@@ -113,6 +116,8 @@ FAULT_HELP = {
 #: Help text where a fault means something else on this kind of component.
 KIND_FAULT_HELP = {
     ("device", "dropout"): "loses each bus transaction with this probability",
+    ("navigation", "bias"): "turns the attitude flight software reads by a constant angle",
+    ("navigation", "noise"): "adds jitter of this size to the attitude flight software reads",
     ("relative_nav", "bias"): "adds an offset to the measured target, in the body frame",
     ("relative_nav", "dropout"): "sees nothing; the filter carries its estimate a while",
     ("torquer", "fail"): "the rod produces no dipole",
@@ -124,6 +129,8 @@ KIND_FAULT_HELP = {
     ("device", "stuck"): "its model reads the world values it had when the fault started",
 }
 
+#: The component of a vehicle whose own navigation has ``[spacecraft.fsw.estimator.errors]``.
+NAVIGATION = "navigation"
 #: The kind of a pack's Basilisk module; its pack declares its faults.
 MODULE = "module"
 #: A mission pack device's component name is this prefix and its mapping name.
@@ -262,6 +269,9 @@ def vehicle_components(
         counts[kind] = index + 1
         name = _attr(sensor, "name") or SENSOR_DEFAULT_NAMES[str(_attr(sensor, "type"))]
         add(Component(str(name), kind, index))
+    estimator = _attr(_attr(spacecraft, "fsw"), "estimator")
+    if _attr(estimator, "errors") is not None:
+        add(Component(NAVIGATION, "navigation"))
     if _attr(spacecraft, "power") is not None:
         add(Component("battery", "battery"))
         add(Component("array", "solar_array"))
@@ -402,13 +412,14 @@ def check_fault(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
             "torque_limit",
             "degrade",
             "noise",
+            "drift",
             "corrupt",
             "dropout",
             "latency",
         ):
             raise ValueError(f"{fault} takes one number, not {value!r}")
         scalar = value if isinstance(value, float) else None
-        if fault in ("friction", "noise") and scalar is not None and scalar < 0:
+        if fault in ("friction", "noise", "drift") and scalar is not None and scalar < 0:
             raise ValueError(f"{fault} must not be negative, not {scalar:g}")
         if fault == "torque_limit" and scalar is not None and scalar <= 0:
             raise ValueError(f"torque_limit must be positive, not {scalar:g}")
