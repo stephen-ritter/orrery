@@ -226,6 +226,22 @@ rules = ["keep_out", "speed"]  # a retreat leaves the corridor
 A docking's faults are `dropout`, `noise`, `bias` and `stuck` on the chaser's `relativeNav`
 sensor, `jam` on the joint, and `stuck_on` and `stuck_off` on its thrusters.
 
+The chaser knows its own attitude and orbit exactly unless its `[spacecraft.fsw.estimator]` has
+an `errors` table:
+
+```toml
+[spacecraft.fsw.estimator]
+type = "simpleNav"
+
+[spacecraft.fsw.estimator.errors]
+attitude_offset_deg = [0.1, 0.1, -0.1]
+attitude_jitter_deg = 0.02   # sigma per axis, new each step
+```
+
+Its wheels, pulses and sensors then use the navigation with those errors. The craft gains a
+`navigation` component with the faults `bias`, `noise` and `drift`, all on its attitude and in
+radians; an empty table adds the component alone. The joint captures on the true positions.
+
 ### Telemetry from a module added by class
 
 A Basilisk module the scenario adds with `[[spacecraft.modules]]` or `[[modules]]`

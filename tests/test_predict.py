@@ -98,6 +98,16 @@ def _snapshot(vehicles: list[VehicleState] | None = None) -> Snapshot:
     )
 
 
+def test_the_copy_flies_without_the_navigation_errors() -> None:
+    """The ground does not know them, so the copy's flight software reads the truth."""
+    doc = _document()
+    errors = {"attitude_offset_deg": [1.0, 0.0, 0.0]}
+    doc["spacecraft"][0]["fsw"] = {"estimator": {"type": "simpleNav", "errors": errors}}
+    assert derive(doc, _snapshot(), 900.0)["spacecraft"][0]["fsw"] == {
+        "estimator": {"type": "simpleNav"}
+    }
+
+
 def test_the_copy_starts_from_the_snapshot_and_draws_nothing() -> None:
     """Orbit, attitude, wheels, fuel and epoch come from the snapshot; renderer parts go."""
     doc = derive(_document(), _snapshot(), 900.0)

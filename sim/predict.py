@@ -383,7 +383,10 @@ def derive(document: dict[str, Any], snapshot: Snapshot, horizon_s: float) -> di
         attitude = craft.setdefault("attitude", {})
         attitude["initial"] = {"sigma_BN": state.sigma_BN, "omega_BN_B": state.omega_BN_B}
         craft.pop("viz", None)
-        translation = (craft.get("fsw") or {}).get("translation") or {}
+        flown = craft.get("fsw") or {}
+        # The ground does not know the errors the craft's navigation makes.
+        (flown.get("estimator") or {}).pop("errors", None)
+        translation = flown.get("translation") or {}
         if "approach_at_s" in translation:
             # The copy's clock starts at the snapshot.
             due = float(translation["approach_at_s"]) - snapshot.elapsed_s

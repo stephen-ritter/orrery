@@ -30,6 +30,7 @@ from sim.faults import (
     FAIL_FRICTION_NM,
     FAIL_FRICTION_RATIO,
     MODULE,
+    NAVIGATION,
     Component,
     joints_of,
     vehicle_components,
@@ -125,6 +126,8 @@ class FaultMixin(VehicleBase):
         for part in self._components.values():
             if part.kind == "joint":
                 self._fault_modules[part.name] = ctx.modules_by_tag[f"{part.name}_switch"]
+            elif part.name == NAVIGATION:
+                self._fault_modules[part.name] = ctx.modules_by_tag[f"{self.name}_nav"]
             elif part.kind == MODULE:
                 self._wire_pack_module(part, ctx.modules_by_tag[f"{self.name}_{part.name}"])
         self._wheel_nominal = {}
@@ -232,6 +235,11 @@ class FaultMixin(VehicleBase):
             sensor.stuck = "stuck" in active
             sensor.bias_B = np.zeros(3) + active.get("bias", {}).get("vector", 0.0)
             sensor.extra_noise_m = float(active.get("noise", {}).get("value", 0.0))
+        elif part.name == NAVIGATION:
+            nav = self._fault_modules[part.name]
+            nav.extra_offset_B = np.zeros(3) + active.get("bias", {}).get("vector", 0.0)
+            nav.extra_jitter = float(active.get("noise", {}).get("value", 0.0))
+            nav.extra_drift = float(active.get("drift", {}).get("value", 0.0))
         elif part.kind == MODULE:
             module = self._fault_modules[part.name]
             for fault in part.declared or ():
