@@ -2,10 +2,21 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
-import type { RunComponents, RunRecord, TimelineEvent } from '@/api/types'
+import type { GroundCommand, RunComponents, RunRecord, TimelineEvent } from '@/api/types'
+import CommandPanel from '@/components/run/CommandPanel.vue'
+import { contactState } from '@/components/run/contact'
 import EventTimeline from '@/components/run/EventTimeline.vue'
 import InstructorPanel from '@/components/run/InstructorPanel.vue'
-import { activeFaults, describeScheduled, faultCommand, parseValue } from '@/components/run/instructor'
+import LinkModes from '@/components/run/LinkModes.vue'
+import {
+  activeFaults,
+  describeEvent,
+  describeScheduled,
+  faultCommand,
+  parseValue,
+  timed,
+  uplinkCommand,
+} from '@/components/run/instructor'
 
 const RUN = {
   id: '20261217T000000Z-abcdef',
@@ -117,7 +128,109 @@ describe('InstructorPanel', () => {
   })
 })
 
+const BURN: GroundCommand = {
+  app: 'fcs',
+  packet: 'FCS_BURN',
+  fc: 0,
+  command: '',
+  fields: [
+    { name: 'ForceN', type: 'float', length: 1, states: [], help: 'thrust [N]' },
+    { name: 'AxisB', type: 'float', length: 3, states: [], help: 'unit axis' },
+  ],
+}
+const ENABLE: GroundCommand = { app: 'fcs', packet: 'FCS_CMD', fc: 1, command: 'EnableCmd', fields: [] }
+
+describe('commands set for later', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('wraps a command in its time, and refuses a time that is not above zero', () => {
+    const note = { kind: 'note', text: 'x' } as const
+    expect(timed(note, { mode: 'now', seconds: 'junk' })).toEqual(note)
+    expect(timed(note, { mode: 'in', seconds: '30' })).toEqual({ kind: 'later', in_s: 30, action: note })
+    expect(timed(note, { mode: 'at', seconds: '120.5' })).toEqual({ kind: 'later', at: 120.5, action: note })
+    for (const seconds of ['', '0', '-5', 'soon']) expect(timed(note, { mode: 'in', seconds })).toBeNull()
+  })
+
+  it('builds an uplink only when every field reads as what it holds', () => {
+    expect(uplinkCommand('chief', BURN, { ForceN: '2', AxisB: '1 0 0' })?.args).toEqual({ ForceN: 2, AxisB: [1, 0, 0] })
+    expect(uplinkCommand('chief', BURN, { ForceN: '', AxisB: '1 0 0' })).toBeNull()
+    expect(uplinkCommand('chief', BURN, { ForceN: '2', AxisB: '1 0' })).toBeNull()
+    expect(uplinkCommand('chief', ENABLE, {})).toEqual({ kind: 'uplink', vehicle: 'chief', packet: 'FCS_CMD', fc: 1 })
+  })
+
+  it('sends the chosen command at the chosen time', async () => {
+    vi.spyOn(api, 'commands').mockResolvedValue({ vehicles: { chief: [ENABLE, BURN] } })
+    const inject = vi.spyOn(api, 'inject').mockResolvedValue({ ok: true, tick: 5, sim_time_s: 5, id: 'c1', at: 65 })
+    const panel = mount(CommandPanel, { props: { run: RUN } })
+    await flushPromises()
+    await panel.find('select[aria-label="Command"]').setValue('FCS_BURN')
+    expect(panel.find('button.btn').attributes('disabled'), 'a blank field can be sent').toBeDefined()
+    await panel.find('input[aria-label="ForceN"]').setValue('2')
+    await panel.find('input[aria-label="AxisB"]').setValue('1, 0, 0')
+    await panel.find('select[aria-label="When"]').setValue('in')
+    await panel.find('input[aria-label="Seconds"]').setValue('60')
+    await panel.find('button.btn').trigger('click')
+    await flushPromises()
+    expect(inject).toHaveBeenLastCalledWith(RUN.id, {
+      kind: 'later',
+      in_s: 60,
+      action: { kind: 'uplink', vehicle: 'chief', packet: 'FCS_BURN', fc: 0, args: { ForceN: 2, AxisB: [1, 0, 0] } },
+    })
+    expect(panel.emitted('applied')).toHaveLength(1)
+  })
+
+  it('lists what waits with a cancel button, and only what waits', async () => {
+    const inject = vi.spyOn(api, 'inject').mockResolvedValue({ ok: true, tick: 5, sim_time_s: 5 })
+    const action = { kind: 'fault', vehicle: 'chief', component: 'rw1', fault: 'fail' }
+    const queued = [
+      { id: 'c1', at: 60, action, state: 'fired' as const },
+      { id: 'c2', at: 90, action, state: 'waiting' as const },
+    ]
+    const timeline = { events: [], scheduled: [], queued }
+    const view = mount(EventTimeline, { props: { timeline, cancelIn: RUN.id } })
+    expect(view.findAll('li')).toHaveLength(1)
+    await view.find('button[aria-label="Cancel c2"]').trigger('click')
+    await flushPromises()
+    expect(inject).toHaveBeenLastCalledWith(RUN.id, { kind: 'cancel', id: 'c2' })
+    expect(view.find('li').text()).not.toContain('after the run ends')
+    await view.setProps({ duration: 80 })
+    expect(view.find('li').text()).toContain('after the run ends')
+    expect(mount(EventTimeline, { props: { timeline } }).find('button').exists(), 'an observer may cancel').toBe(false)
+  })
+
+  it('says why a command that fired was refused, and keeps its fault inactive', () => {
+    const { result: _, ...event } = applied('fault', { vehicle: 'chief', component: 'rw1', fault: 'fail' })
+    const refused = { ...event, refused: 'no rw1', queued: 'c1' }
+    expect(describeEvent(refused)).toBe('chief rw1 fail (refused: no rw1)')
+    expect(activeFaults([refused])).toEqual({})
+  })
+})
+
+describe('contact', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('tells no station in view from a blocked link, and a one-way link from both', () => {
+    expect(contactState(undefined)).toBeNull()
+    expect(contactState({ access: null, uplink: true, downlink: true })?.label).toBe('in contact')
+    expect(contactState({ access: true, uplink: false, downlink: true })?.label).toBe('telemetry only')
+    expect(contactState({ access: false, uplink: false, downlink: false })?.reason).toBe('no ground station in view')
+    expect(contactState({ access: true, uplink: false, downlink: false })?.reason).toBe('the link is blocked')
+  })
+
+  it('explains the missing telemetry of a spacecraft no station sees', () => {
+    const shut = { access: false, uplink: false, downlink: false }
+    const view = mount(LinkModes, { props: { run: { ...RUN, contact: { chief: shut } } } })
+    expect(view.find('.badge').text()).toBe('out of contact')
+    expect(view.find('.notice').text()).toContain('No ground station sees chief')
+    const open = { access: true, uplink: true, downlink: true }
+    const seen = mount(LinkModes, { props: { run: { ...RUN, contact: { chief: open } } } })
+    expect(seen.find('.notice').exists()).toBe(false)
+  })
+})
+
 describe('EventTimeline', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
   it('lists applied commands with their tick and source, then pending events', () => {
     const view = mount(EventTimeline, {
       props: {

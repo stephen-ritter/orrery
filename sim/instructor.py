@@ -10,7 +10,8 @@ world times every flight computer's watchdog, and an expired one logs a processo
 with source ``watchdog``. ``schedule`` adds a plan's burns to the timeline (``sim/predict.py``)
 and ``withdraw`` drops those not yet fired; a ``correct`` among them is sized when it is due
 (``sim/corrections.py``). ``decision`` logs a go or no-go, and ``abort`` drops every plan's
-burns, stops the one in progress and flies a retreat (``sim/approach.py``).
+burns, stops the one in progress and flies a retreat (``sim/approach.py``). ``later`` sets an
+instructor's command for a later time and ``cancel`` drops one that has not fired.
 """
 
 from __future__ import annotations
@@ -27,11 +28,13 @@ from sim import ground_commands
 from sim.faults import (
     RESETS,
     Catalogue,
+    check_cancel,
     check_clear,
     check_crosslink,
     check_delay,
     check_fault,
     check_frame,
+    check_later,
     check_link,
     check_note,
     check_pointing,
@@ -152,6 +155,8 @@ class Instructor:
             "withdraw": self._withdraw,
             "decision": self._decision,
             "abort": self._abort,
+            "later": self._later,
+            "cancel": self._cancel,
         }
         for kind, handler in handlers.items():
             control.register(kind, handler)
@@ -218,12 +223,15 @@ class Instructor:
             cmd = check_crosslink(command)
         except ValueError as exc:
             raise Refused(str(exc)) from exc
-        modes = self.driver.crosslink_modes
-        if cmd["link"] not in modes:
-            known = ", ".join(modes) or "none"
-            raise Refused(f"this scenario has no crosslink {cmd['link']!r}; it has {known}")
-        modes[cmd["link"]] = cmd["mode"]
+        self._known_crosslink(cmd["link"])
+        self.driver.crosslink_modes[cmd["link"]] = cmd["mode"]
         return {"link": cmd["link"], "mode": cmd["mode"]}
+
+    def _known_crosslink(self, link: str) -> None:
+        modes = self.driver.crosslink_modes
+        if link not in modes:
+            known = ", ".join(modes) or "none"
+            raise Refused(f"this scenario has no crosslink {link!r}; it has {known}")
 
     def _delay(self, command: dict[str, Any]) -> dict[str, Any]:
         cmd = self._checked(check_delay, command)
@@ -247,13 +255,44 @@ class Instructor:
         self._checked(lambda c, _found: check_note(c), command)
         return {}
 
+    def _later(self, command: dict[str, Any]) -> dict[str, Any]:
+        """Set a command for a later time, refusing now what would be refused then."""
+        cmd = self._checked(check_later, command)
+        action = cmd["action"]
+        elapsed = self.control.elapsed_s if self.control is not None else 0.0
+        at = cmd["at"] if "at" in cmd else elapsed + cmd["in_s"]
+        if at <= elapsed:
+            raise Refused(f"{at:g} s has passed; the run is at {elapsed:g} s")
+        if action["kind"] == "uplink":
+            self._uplink_packet(action)
+        elif action["kind"] == "pointing":
+            self._pointing_packet(action)
+        elif action["kind"] == "crosslink":
+            self._known_crosslink(action["link"])
+        if action["kind"] in ("uplink", "frame", "pointing"):
+            self._needs_uplink(action["vehicle"])
+        entry = self.timeline.queue(at, action)
+        return {"id": entry.id, "at": at}
+
+    def _cancel(self, command: dict[str, Any]) -> dict[str, Any]:
+        """Drop a command set for later that has not fired."""
+        cmd = self._checked(lambda c, _found: check_cancel(c), command)
+        if not self.timeline.cancel(cmd["id"]):
+            raise Refused(f"no command {cmd['id']!r} is waiting")
+        return {}
+
     def _uplink(self, command: dict[str, Any]) -> dict[str, Any]:
         cmd = self._checked(check_uplink, command)
+        return self._send(cmd["vehicle"], self._uplink_packet(cmd))
+
+    @staticmethod
+    def _uplink_packet(cmd: dict[str, Any]) -> bytes:
+        """The command packet of a checked ``uplink``."""
         try:
             packet, payload = ground_commands.encode(cmd["packet"], cmd["fc"], cmd.get("args", {}))
         except ValueError as exc:
             raise Refused(str(exc)) from exc
-        return self._send(cmd["vehicle"], _command(packet.msgid, cmd["fc"], payload))
+        return _command(packet.msgid, cmd["fc"], payload)
 
     def _frame(self, command: dict[str, Any]) -> dict[str, Any]:
         cmd = self._checked(check_frame, command)
@@ -261,6 +300,11 @@ class Instructor:
 
     def _pointing(self, command: dict[str, Any]) -> dict[str, Any]:
         cmd = self._checked(check_pointing, command)
+        frame, mode_id, values = self._pointing_packet(cmd)
+        return {**self._send(cmd["vehicle"], frame), "mode_id": mode_id, "values": values}
+
+    def _pointing_packet(self, cmd: dict[str, Any]) -> tuple[bytes, int, list[float]]:
+        """The command packet of a checked ``pointing``, its mode id and parameter values."""
         body = self.bodies[self.index[cmd["vehicle"]]]
         if not body.has_sim_guidance:
             raise Refused(f"{body.name} declares no [[spacecraft.fsw.modes]]")
@@ -271,8 +315,7 @@ class Instructor:
             raise Refused(f"{body.name}: {exc}") from exc
         packet = ground_commands.packets()["FCS_SET_POINTING"]
         payload = set_pointing_payload(mode.id, values)
-        sent = self._send(body.name, _command(packet.msgid, 0, payload))
-        return {**sent, "mode_id": mode.id, "values": values}
+        return _command(packet.msgid, 0, payload), mode.id, values
 
     def _burn(self, command: dict[str, Any]) -> dict[str, Any]:
         """Arm propulsion and command a burn that gives ``dv_N`` at the vehicle's attitude now.
@@ -407,8 +450,7 @@ class Instructor:
 
         The result names the frame, so a repeat of the run can tell it in the command record.
         """
-        if vehicle not in self.uplinks:
-            raise Refused(f"{vehicle} has no ground link in this world")
+        self._needs_uplink(vehicle)
         session = self.sessions.get(vehicle)
         if session is None:
             session = self.sessions[vehicle] = GroundSession(*self.uplinks[vehicle])
@@ -421,6 +463,10 @@ class Instructor:
         # The command is in flight or on the bus before the next tick, so the run repeats.
         self.driver.await_uplink(self.index[vehicle], mark)
         return {"sent": sent, "frame": frame.hex()}
+
+    def _needs_uplink(self, vehicle: str) -> None:
+        if vehicle not in self.uplinks:
+            raise Refused(f"{vehicle} has no ground link in this world")
 
     def _checked(
         self,

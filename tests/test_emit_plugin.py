@@ -210,3 +210,15 @@ def test_a_pack_spacecraft_gets_its_pack_target_and_nothing_of_orrerys(tmp_path:
     deputy = next(v for v in vehicles if v.name == "deputy")
     assert list((tmp_path / "targets" / deputy.cosmos_target / "cmd_tlm").glob("*_tlm_def.txt"))
     assert f"TARGET {chief.cosmos_target}" in (tmp_path / "plugin.txt").read_text()
+
+
+def test_a_plugin_moves_to_another_runs_ports_by_its_variables(pair: Path) -> None:
+    """Filling the port variables with other ports moves the interfaces and nothing else."""
+    raw = (pair / "plugin.txt").read_text()
+    moved = emit_plugin.fill(raw, raw, port_uplink_chief="5063", port_downlink_chief="5062")
+    usual = emit_plugin.fill(raw, raw)
+    changed = [
+        (a, b) for a, b in zip(usual.splitlines(), moved.splitlines(), strict=True) if a != b
+    ]
+    assert len(changed) == 1, f"expected one interface to move, saw {changed}"
+    assert " 5051 5050 " in changed[0][0] and " 5063 5062 " in changed[0][1], changed

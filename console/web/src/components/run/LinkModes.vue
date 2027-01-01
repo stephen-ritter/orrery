@@ -1,9 +1,10 @@
 <script setup lang="ts">
-/** Each spacecraft's instructor link mode and delay override; the world applies them at its next tick. */
-import { RadioTower } from 'lucide-vue-next'
-import { ref } from 'vue'
+/** Each spacecraft's contact, and the instructor's link mode and delay override for it. */
+import { RadioTower, TriangleAlert } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import { LINK_MODES, type LinkMode, type RunRecord } from '@/api/types'
+import { contactState } from '@/components/run/contact'
 import SelectBox from '@/components/ui/SelectBox.vue'
 import {
   DELAY_CHOICES,
@@ -28,6 +29,14 @@ const LABELS: Record<LinkMode, string> = {
 }
 const options = LINK_MODES.map((value) => ({ value, label: LABELS[value] }))
 const delayOptions = DELAY_CHOICES.map((value) => ({ value, label: delayLabel(value) }))
+
+const states = computed(() =>
+  Object.fromEntries(props.run.vehicles.map((v) => [v, contactState(props.run.contact?.[v])])),
+)
+/** The spacecraft no station sees, which forcing the link brings into contact. */
+const unseen = computed(() =>
+  props.run.vehicles.filter((v) => states.value[v]?.reason && props.run.contact?.[v]?.access === false && mode(v) === 'enforce'),
+)
 
 function delay(vehicle: string): DelayChoice {
   return delayChoice(props.run.delays?.[vehicle])
@@ -65,8 +74,20 @@ async function set(vehicle: string, state: LinkMode): Promise<void> {
 <template>
   <div class="links">
     <div class="panel-title"><RadioTower />Space link</div>
+    <p v-if="unseen.length" class="notice" role="status">
+      <TriangleAlert />
+      <span>
+        No ground station sees {{ unseen.join(' or ') }}, so COSMOS gets no telemetry and commands do not arrive until the
+        next pass. Choose “{{ LABELS['force-link'] }}” to talk to it now.
+      </span>
+    </p>
     <div v-for="vehicle in run.vehicles" :key="vehicle" class="row">
       <span class="mono name">{{ vehicle }}</span>
+      <span class="contact">
+        <span v-if="states[vehicle]" class="badge" :class="states[vehicle].tone" :title="states[vehicle].reason ?? undefined">
+          {{ states[vehicle].label }}
+        </span>
+      </span>
       <SelectBox
         :model-value="mode(vehicle)"
         :options="options"
@@ -108,6 +129,22 @@ async function set(vehicle: string, state: LinkMode): Promise<void> {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+.contact {
+  min-width: 110px;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--warning);
+  font-size: 13px;
+}
+.notice svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 .name {
   min-width: 90px;

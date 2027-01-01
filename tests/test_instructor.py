@@ -347,6 +347,41 @@ def test_an_instructor_fault_at_a_tick_equals_the_same_fault_scheduled_there(
     assert sources == ["scenario", "instructor", "instructor"], sources
 
 
+@needs_world
+def test_a_fault_set_for_later_equals_the_same_fault_in_the_scenario(tmp_path: Path) -> None:
+    """Set at t=2 s for t=10 s, it flies the trajectory the scenario's event at t=10 s does."""
+    first, _, _ = _fly(_scenario_with(tmp_path, _WHEEL_FAIL), 30.0)
+    paused = tmp_path / "later.toml"
+    paused.write_text(
+        CHIEF.read_text(encoding="utf-8") + '\n[[events]]\nat = 2.0\naction = { kind = "pause" }\n',
+        encoding="utf-8",
+    )
+    endpoint = f"ipc://{tmp_path}/later.ipc"
+    result: dict[str, Any] = {}
+    flight = threading.Thread(
+        target=lambda: result.update(
+            zip(("digest", "events", "world"), _fly(paused, 30.0, endpoint), strict=True)
+        ),
+        daemon=True,
+    )
+    flight.start()
+    log = tmp_path / f"{paused.stem}-30.0-True.jsonl"
+    deadline = time.monotonic() + 120
+    while not (log.is_file() and '"pause"' in log.read_text()):
+        assert time.monotonic() < deadline, "the scheduled pause never applied"
+        time.sleep(0.05)
+    past = send_command(endpoint, {"kind": "later", "at": 1.0, "action": _RW_FAIL}, 30.0)
+    assert not past["ok"] and "has passed" in past["error"], past
+    reply = send_command(endpoint, {"kind": "later", "in_s": 8.0, "action": _RW_FAIL}, 30.0)
+    assert reply.get("ok") and reply["at"] == pytest.approx(10.0), reply
+    send_command(endpoint, {"kind": "resume"}, 30.0)
+    flight.join(120)
+    assert result["digest"] == first, "a fault set for later and a scheduled one diverged"
+    fired = json.loads(result["events"].read_text().splitlines()[-1])
+    assert (fired["kind"], fired["source"], fired["queued"]) == ("fault", "instructor", reply["id"])
+    assert fired["sim_time_s"] == pytest.approx(10.0), fired
+
+
 _POWER = """
 [spacecraft.power]
 [spacecraft.power.battery]
@@ -451,3 +486,97 @@ def test_a_whole_frame_is_accepted() -> None:
     """A recorded command packet passes as it is."""
     command = {"kind": "frame", "vehicle": "chief", "data": "18c840000001016f"}
     assert check_command(command, catalogue(_CHIEF_DOC["spacecraft"])) == command
+
+
+@pytest.mark.parametrize(
+    ("command", "names"),
+    [
+        ({"action": _RW_FAIL}, "exactly one"),
+        ({"at": 5, "in_s": 5, "action": _RW_FAIL}, "exactly one"),
+        ({"in_s": 0, "action": _RW_FAIL}, "more than 0"),
+        ({"at": float("nan"), "action": _RW_FAIL}, "number of seconds"),
+        ({"at": 5, "action": {"kind": "pause"}}, "action of kind"),
+        ({"at": 5, "action": {"kind": "later", "at": 9, "action": _RW_FAIL}}, "action of kind"),
+        ({"at": 5, "action": {**_RW_FAIL, "component": "rw9"}}, "rw1, rw2"),
+    ],
+)
+def test_a_command_set_for_later_is_checked_when_it_is_set(
+    command: dict[str, Any], names: str
+) -> None:
+    """A missing time, a time command and a misnamed target are refused before they wait."""
+    with pytest.raises(ValueError, match=names):
+        check_command({"kind": "later", **command}, catalogue(_CHIEF_DOC["spacecraft"]))
+
+
+def _control_with(fired: list[dict[str, Any]], events: Path) -> RunControl:
+    """A run control whose faults are recorded and whose ``rw9`` is refused."""
+    from sim.run_control import Refused
+
+    def fault(command: dict[str, Any]) -> dict[str, Any]:
+        if command["component"] == "rw9":
+            raise Refused("no rw9")
+        fired.append(command)
+        return {}
+
+    control = RunControl(None, events)
+    control.register("fault", fault)
+    control.timeline = Timeline([])
+    return control
+
+
+def test_queued_commands_fire_once_on_their_tick_in_time_order(tmp_path: Path) -> None:
+    """Each fires at the first boundary at or after its time, logged as the instructor's."""
+    fired: list[dict[str, Any]] = []
+    log = tmp_path / "events.jsonl"
+    control = _control_with(fired, log)
+    assert control.timeline is not None
+    late = control.timeline.queue(3.0, {**_RW_FAIL, "component": "rw2"})
+    early = control.timeline.queue(1.5, _RW_FAIL)
+    dropped = control.timeline.queue(2.0, {**_RW_FAIL, "component": "rw3"})
+    bad = control.timeline.queue(4.0, {**_RW_FAIL, "component": "rw9"})
+    assert control.timeline.cancel(dropped.id)
+    assert not control.timeline.cancel(dropped.id), "a cancelled command was cancelled twice"
+    for tick in range(1, 7):
+        control.run_scheduled(tick, float(tick), float(tick))
+    assert [c["component"] for c in fired] == ["rw1", "rw2"]
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    assert [(r["tick"], r["queued"], r["source"]) for r in rows] == [
+        (2, early.id, "instructor"),
+        (3, late.id, "instructor"),
+        (4, bad.id, "instructor"),
+    ]
+    assert rows[-1]["refused"] == "no rw9" and "result" not in rows[-1]
+    assert not control.timeline.cancel(early.id), "a fired command was cancelled"
+
+
+def test_every_listed_ground_command_is_one_the_world_sends() -> None:
+    """Each command a spacecraft is listed with passes the uplink check and encodes."""
+    from sim import ground_commands
+
+    if not ground_commands.available():
+        pytest.skip("needs fetched cFS")
+    found = catalogue(_CHIEF_DOC["spacecraft"])
+    listed = ground_commands.for_apps(["fcs", "obc_hk", "cf", "sc"])
+    assert {"fcs", "obc", "cf", "sc", "cfe_es"} == {
+        c["app"] for c in listed if not c["app"].startswith("cfe_") or c["app"] == "cfe_es"
+    }
+    burn = next(c for c in listed if c["packet"] == "FCS_BURN")
+    assert [(f["name"], f["length"]) for f in burn["fields"]] == [
+        ("ForceN", 1),
+        ("DurationS", 1),
+        ("AxisB", 3),
+    ]
+    for command in listed:
+        args: dict[str, Any] = {}
+        for f in command["fields"]:
+            one = f["states"][0] if f["states"] else "0" if f["type"] == "text" else 0
+            args[f["name"]] = one if f["length"] == 1 else [0] * f["length"]
+        uplink = {
+            "kind": "uplink",
+            "vehicle": "chief",
+            "packet": command["packet"],
+            "fc": command["fc"],
+            "args": args,
+        }
+        checked = check_command(uplink, found)
+        ground_commands.encode(checked["packet"], checked["fc"], checked.get("args", {}))

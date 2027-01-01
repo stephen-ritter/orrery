@@ -38,6 +38,9 @@ const clock = computed(() => {
   return `${c.paused ? 'paused' : pace} at t = ${formatDuration(c.sim_time_s)}`
 })
 
+/** The crew member's spacecraft no ground station sees. */
+const unseen = computed(() => Object.entries(run.value?.access ?? {}).filter(([, seen]) => seen === false).map(([name]) => name))
+
 /** Each of the crew member's spacecraft with its target and ground ports. */
 function portRows(seen: CrewRun): PortRow[] {
   return Object.entries(seen.targets).map(([name, target]) => ({
@@ -70,6 +73,9 @@ function portRows(seen: CrewRun): PortRow[] {
       <section class="card">
         <div class="panel-title"><Satellite />Your spacecraft</div>
         <PortsTable :rows="portRows(run)" />
+        <p v-if="run.status === 'flying' && unseen.length" class="notice warning" role="status">
+          <CircleAlert />No ground station sees {{ unseen.join(' or ') }}: telemetry returns at the next pass.
+        </p>
         <p class="faint hint">
           Command and monitor these targets in COSMOS; each interface dials orrery's address on the ports shown.
         </p>
@@ -118,10 +124,15 @@ function portRows(seen: CrewRun): PortRow[] {
 .objectives li > span + span {
   margin-left: var(--space-2);
 }
-.notice.error {
+.notice {
   display: flex;
   gap: var(--space-2);
   align-items: center;
+}
+.notice.error {
   color: var(--danger);
+}
+.notice.warning {
+  color: var(--warning);
 }
 </style>

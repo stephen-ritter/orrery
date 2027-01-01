@@ -137,9 +137,28 @@ export interface RunComponents {
   apps: Record<string, string[]>
 }
 
-/** A command the instructor sends to a flying run (fault, clear, link, delay, note, uplink). */
+/** One payload field of a ground command; `length` counts an array's values. */
+export interface CommandField {
+  name: string
+  type: 'uint' | 'int' | 'float' | 'text' | 'binary'
+  length: number
+  states: string[]
+  help: string
+}
+
+/** A ground command a spacecraft's flight software takes. */
+export interface GroundCommand {
+  app: string
+  packet: string
+  fc: number
+  /** The function code's name; empty for a packet with one command. */
+  command: string
+  fields: CommandField[]
+}
+
+/** A command the instructor sends to a flying run; `later` sets its `action` for a later time. */
 export interface InstructorCommand {
-  kind: 'fault' | 'clear' | 'link' | 'delay' | 'note' | 'uplink'
+  kind: 'fault' | 'clear' | 'link' | 'delay' | 'note' | 'uplink' | 'later' | 'cancel'
   vehicle?: string
   component?: string
   fault?: string
@@ -148,14 +167,34 @@ export interface InstructorCommand {
   mode?: LinkMode
   note?: string
   text?: string
+  packet?: string
+  fc?: number
+  args?: Record<string, number | string | number[]>
+  /** Simulated seconds from the start of the run. */
+  at?: number
+  /** Simulated seconds from the tick the command is taken. */
+  in_s?: number
+  action?: InstructorCommand
+  id?: string
+}
+
+/** Whether a ground station reaches a spacecraft and which way its link passes. */
+export interface LinkContact {
+  access: boolean | null
+  uplink: boolean
+  downlink: boolean
 }
 
 /** A command the world applied, with the tick it applied at. */
 export interface TimelineEvent {
   kind: string
-  source: 'instructor' | 'scenario'
+  source: 'instructor' | 'scenario' | 'plan' | 'watchdog'
   args: Record<string, unknown>
-  result: Record<string, unknown>
+  /** Absent when the command was refused as it fired. */
+  result?: Record<string, unknown>
+  refused?: string
+  /** The id it waited under, for a command set for later. */
+  queued?: string
   tick: number
   sim_time_s: number
   event?: number
@@ -527,9 +566,18 @@ export interface PlanDeviation {
   }[]
 }
 
+/** A command an instructor set for a later time. */
+export interface QueuedCommand {
+  id: string
+  at: number
+  action: Record<string, unknown> & { kind: string }
+  state: 'waiting' | 'fired' | 'refused' | 'cancelled'
+}
+
 export interface RunTimeline {
   events: TimelineEvent[]
   scheduled: ScheduledEvent[]
+  queued?: QueuedCommand[]
 }
 
 /** One objective's result in a flight's grade. */
@@ -657,6 +705,8 @@ export interface RunRecord {
   delays?: Record<string, DelayOverride>
   /** Each spacecraft's one-way link delay in force [s], as the world last reported it. */
   link_delays?: Record<string, number>
+  /** Each spacecraft's station access (null without a ground station) and open link directions. */
+  contact?: Record<string, LinkContact>
   /** Each crew member's spacecraft; an empty list is every spacecraft. */
   crew?: Record<string, string[]>
   /** The first flight slot; spacecraft n flies in slot_base + n. */
@@ -729,6 +779,8 @@ export interface CrewRun {
   targets: Record<string, string>
   /** Each of those spacecraft's ground ports, without truth. */
   ports?: Record<string, Omit<GroundPorts, 'truth'>>
+  /** Whether a ground station reaches each of those spacecraft; null without a station. */
+  access?: Record<string, boolean | null>
   graded: boolean
 }
 

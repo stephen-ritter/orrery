@@ -1,10 +1,11 @@
 <script setup lang="ts">
-/** Inject and clear faults on a flying run's spacecraft components; each applies at the next tick. */
+/** Inject faults on a flying run's spacecraft components, now or later, and clear them. */
 import { Siren, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { FaultComponent, RunComponents, RunRecord, TimelineEvent } from '@/api/types'
-import { activeFaults, faultCommand, parseValue } from '@/components/run/instructor'
+import { activeFaults, faultCommand, parseValue, timed, type When } from '@/components/run/instructor'
+import WhenPicker from '@/components/run/WhenPicker.vue'
 import SelectBox from '@/components/ui/SelectBox.vue'
 import { useToasts } from '@/stores/toasts'
 
@@ -20,6 +21,7 @@ const fault = ref('')
 const value = ref('')
 const app = ref('')
 const note = ref('')
+const when = ref<When>({ mode: 'now', seconds: '' })
 
 const parts = computed<FaultComponent[]>(() => props.components?.vehicles[vehicle.value] ?? [])
 const part = computed(() => parts.value.find((c) => c.name === componentName.value) ?? null)
@@ -42,20 +44,33 @@ watch(apps, (list) => {
 
 const needsValue = computed(() => spec.value?.unit !== null && spec.value?.unit !== undefined)
 const parsed = computed(() => (needsValue.value ? parseValue(value.value) : null))
+const message = computed(() =>
+  timed(
+    faultCommand(
+      vehicle.value,
+      componentName.value,
+      fault.value,
+      parsed.value,
+      fault.value === 'app_kill' ? app.value : null,
+    ),
+    when.value,
+  ),
+)
 const ready = computed(
   () =>
     !busy.value &&
+    message.value !== null &&
     props.run.status === 'flying' &&
     !!spec.value &&
     (!needsValue.value || parsed.value !== null) &&
     (fault.value !== 'app_kill' || !!app.value),
 )
 
-async function send(label: string, action: () => Promise<{ tick: number }>): Promise<void> {
+async function send(label: string, action: () => Promise<{ tick: number; at?: unknown }>): Promise<void> {
   busy.value = true
   try {
     const reply = await action()
-    toasts.info(`${label} at tick ${reply.tick}`)
+    toasts.info(reply.at === undefined ? `${label} at tick ${reply.tick}` : `${label} set for t=${reply.at} s`)
     emit('applied')
   } catch (err) {
     toasts.error(err, `${label} failed`)
@@ -65,13 +80,8 @@ async function send(label: string, action: () => Promise<{ tick: number }>): Pro
 }
 
 function inject(): void {
-  const command = faultCommand(
-    vehicle.value,
-    componentName.value,
-    fault.value,
-    parsed.value,
-    fault.value === 'app_kill' ? app.value : null,
-  )
+  const command = message.value
+  if (!command) return
   void send(`${vehicle.value} ${componentName.value} ${fault.value}`, () => api.inject(props.run.id, command))
 }
 
@@ -118,7 +128,8 @@ function addNote(): void {
           :options="apps.map((a) => ({ value: a, label: a }))"
           aria-label="Application"
         />
-        <button class="btn btn-danger" :disabled="!ready" title="Applies at the next tick" @click="inject">Inject</button>
+        <WhenPicker v-model="when" />
+        <button class="btn btn-danger" :disabled="!ready" @click="inject">Inject</button>
       </div>
       <p v-if="spec" class="faint help">{{ spec.help }}</p>
       <div v-for="(byComponent, target) in active" :key="target" class="active">
@@ -200,5 +211,9 @@ function addNote(): void {
 .tiny svg {
   width: 12px;
   height: 12px;
+}
+.row :deep(.select) {
+  width: auto;
+  max-width: 320px;
 }
 </style>

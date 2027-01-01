@@ -40,6 +40,7 @@ class FakeControl:
         self.started: list[dict[str, Any]] = []
         self.seen: list[str] = []
         self.reserved: list[dict[str, Any]] = []
+        self.finished: str | None = None
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         """Record the request and answer it."""
@@ -53,6 +54,14 @@ class FakeControl:
         if request.method == "POST" and request.url.path == "/api/reservations":
             self.reserved.append(json.loads(request.content))
             return httpx.Response(201, json={"id": "h1", "base": 3})
+        if request.url.path == "/api/runs/live":
+            record = {"stem": "pair_ops", "slot_base": 3, "finished": self.finished}
+            return httpx.Response(200, json=record)
+        if request.url.path == "/api/runs/live/scenario":
+            text = (REPO / "sim" / "scenarios" / "pair_ops.toml").read_text("utf-8")
+            return httpx.Response(200, json={"text": text})
+        if request.url.path == "/api/runs/gone":
+            return httpx.Response(404, json={"detail": "no run gone"})
         if request.url.path == "/api/runs/r1/frames/001-cam1.png":
             return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
         return httpx.Response(
@@ -295,6 +304,22 @@ def test_the_cosmos_setup_downloads_as_a_zip(client: TestClient) -> None:
     assert "README.txt" in names and "cfdp-plugin.txt" in names, names
     bad = client.post("/api/cosmos/plugin", json={"text": "[simulation", "stem": "x"})
     assert bad.status_code == 422, bad.text
+
+
+def test_an_active_runs_cosmos_setup_downloads_on_its_own_slots(
+    client: TestClient, control: FakeControl
+) -> None:
+    """The zip follows the flown scenario and the run's slots, until the run ends."""
+    got = client.get("/api/runs/live/cosmos-plugin", params={"truth": "false"})
+    assert got.status_code == 200, got.text
+    assert got.headers["content-disposition"] == 'attachment; filename="pair_ops-cosmos.zip"'
+    readme = zipfile.ZipFile(io.BytesIO(got.content)).read("README.txt").decode()
+    assert "5057 (commands), 5056 (telemetry)" in readme, readme
+    assert "TRUTH_CHIEF" not in readme
+    assert client.get("/api/runs/gone/cosmos-plugin").status_code == 404
+    control.finished = "2026-01-01T00:00:00Z"
+    ended = client.get("/api/runs/live/cosmos-plugin")
+    assert ended.status_code == 409, ended.text
 
 
 def test_a_scenario_with_errors_does_not_fly(client: TestClient, control: FakeControl) -> None:

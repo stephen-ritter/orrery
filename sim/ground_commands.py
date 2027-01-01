@@ -101,6 +101,78 @@ def payload_bytes(packet: Packet, args: dict[str, Any]) -> bytes:
     return bytes(out)
 
 
+#: Payload fields that only align the packet.
+_PAD = re.compile(r"(^|\.)(Pad|Spare|Padding)(_\d+)?$")
+#: Requests the onboard schedule sends, and the resync, which has its own command kind.
+_NOT_SENT = re.compile(
+    r"_(SEND_HK|WAKEUP|WAKE_UP|SEND_COMBINED_PKT|BACKGROUND_CYCLE)$|^GS_TCP_RESYNC$"
+)
+
+
+def _fields(packet: Packet) -> list[dict[str, Any]]:
+    """Return a command's payload fields, an array as one field with its length."""
+    from codegen.eds_model import Leaf
+
+    out: list[dict[str, Any]] = []
+    for item in packet.items:
+        if ".Payload." not in item.name or not isinstance(item, Leaf) or _PAD.search(item.name):
+            continue
+        name = item.name.split(".Payload.", 1)[1]
+        array = re.match(r"^(.*)_(\d+)$", name)
+        if array is not None:
+            name, index = array[1], int(array[2])
+            if index > 0 and out and (out[-1]["name"], out[-1]["length"]) == (name, index):
+                out[-1]["length"] += 1
+                continue
+            if index > 0:
+                name = array[0]
+        out.append(
+            {
+                "name": name,
+                "type": "text" if item.cbase == "string" else item.cbase,
+                "length": 1,
+                "states": [item.states[k] for k in sorted(item.states)],
+                "help": item.description,
+            }
+        )
+    return out
+
+
+@lru_cache(maxsize=1)
+def dictionary() -> list[dict[str, Any]]:
+    """Return every command an operator may send: its packet, function code and fields.
+
+    A packet that dispatches on function codes gives one command per code. A command with a
+    nested payload field is left out: an ``uplink`` names top-level fields only.
+    """
+    out: list[dict[str, Any]] = []
+    for packet in packets().values():
+        if packet.direction != "cmd" or _NOT_SENT.search(packet.name):
+            continue
+        codes = packet.function_codes or {"": 0}
+        for name, fc in sorted(codes.items(), key=lambda kv: kv[1]):
+            fields = _fields(dispatched(packet, fc))
+            if any("." in f["name"] for f in fields):
+                continue
+            out.append(
+                {
+                    "app": packet.target_app.lower(),
+                    "packet": packet.name,
+                    "fc": fc,
+                    "command": name,
+                    "fields": fields,
+                }
+            )
+    return out
+
+
+def for_apps(apps: list[str]) -> list[dict[str, Any]]:
+    """Return the commands a spacecraft running ``apps`` takes, with the cFE core's."""
+    core = ("cfe_es", "cfe_evs", "cfe_sb", "cfe_tbl", "cfe_time")
+    running = {*apps, *core, *(app.removesuffix("_hk") for app in apps)}
+    return [c for c in dictionary() if c["app"] in running and c["app"] != "bsk_link"]
+
+
 def encode(name: str, fc: int, args: dict[str, Any]) -> tuple[Packet, bytes]:
     """Return a command packet and its packed payload; raises ValueError on a misnamed part.
 

@@ -67,7 +67,10 @@ def assigned(record: dict[str, Any], user: str | None) -> list[str] | None:
 
 
 def view(record: dict[str, Any], vehicles: list[str]) -> dict[str, Any]:
-    """Return what a crew member flying ``vehicles`` may read of a run record."""
+    """Return what a crew member flying ``vehicles`` may read of a run record.
+
+    Of a link it gives the station access alone: an instructor's outage is theirs to find.
+    """
     out = {key: record.get(key) for key in _VIEW_FIELDS}
     out["duration"] = (record.get("options") or {}).get("duration")
     out["vehicles"] = vehicles
@@ -76,6 +79,11 @@ def view(record: dict[str, Any], vehicles: list[str]) -> dict[str, Any]:
     order = list(record.get("vehicles") or [])
     out["ports"] = {
         name: _flight_ports(base + order.index(name)) for name in vehicles if name in order
+    }
+    out["access"] = {
+        name: seen.get("access")
+        for name, seen in (record.get("contact") or {}).items()
+        if name in vehicles
     }
     out["graded"] = bool((record.get("flight") or {}).get("grade"))
     return out

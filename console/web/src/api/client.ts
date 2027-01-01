@@ -16,6 +16,7 @@ import type {
   FlightTimeline,
   FrameIndex,
   Gate,
+  GroundCommand,
   InstructorCommand,
   Library,
   LinkMode,
@@ -202,6 +203,13 @@ export const api = {
     return response.blob()
   },
 
+  /** The COSMOS setup of an active run, on the slots it flies in. */
+  runCosmosPlugin: async (id: string, truth: boolean): Promise<Blob> => {
+    const response = await authFetch(`/api/runs/${enc(id)}/cosmos-plugin?truth=${truth}`)
+    if (!response.ok) throw await failure(response)
+    return response.blob()
+  },
+
   /** Every model a scenario may name: uploads, then examples, then scryer's own. */
   models: () => request<{ models: ModelEntry[] }>('GET', '/api/models'),
   modelFileUrl: (name: string, file: string) => `/api/models/${enc(name)}/files/${enc(file)}`,
@@ -292,6 +300,9 @@ export const api = {
       `/api/runs/${enc(id)}/inject`,
       command,
     ),
+  /** The ground commands each of a run's spacecraft takes. */
+  commands: (id: string) =>
+    request<{ vehicles: Record<string, GroundCommand[]> }>('GET', `/api/runs/${enc(id)}/commands`),
   timeline: (id: string) => request<RunTimeline>('GET', `/api/runs/${enc(id)}/timeline`),
   /** Open scenario text for planning before launch; the same text opens on the plans it has. */
   openDraft: (body: { scenario_id: string; stem: string; text: string }) => request<Draft>('POST', '/api/drafts', body),

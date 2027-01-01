@@ -70,7 +70,7 @@ class FrameMixin(VehicleBase):
         self._transponder_locks = 0
         self._link_mode = "enforce"
         self._downlink_load: dict[str, float] | None = None
-        self._link_flight: dict[str, float] | None = None
+        self._link_flight: dict[str, float | bool | None] | None = None
         for station, _ in self._contact_pairs:
             budget = ctx.link_budgets.get((station, self.name))
             if budget is None:
@@ -432,8 +432,8 @@ class FrameMixin(VehicleBase):
         return self._downlink_load
 
     @property
-    def link_flight(self) -> dict[str, float] | None:
-        """The link emulator's one-way delay and frames in flight; None before any report."""
+    def link_flight(self) -> dict[str, float | bool | None] | None:
+        """The link emulator's delay, frames in flight and contact; None before any report."""
         return self._link_flight
 
     def apply_link_state(self, payload: bytes, sim_time_s: float, frame: int) -> None:
@@ -451,6 +451,9 @@ class FrameMixin(VehicleBase):
             "delay_s": round(float(fields[14]), 6),
             "uplink_in_flight": int(fields[15]),
             "downlink_in_flight": int(fields[16]),
+            "access": bool(fields[1]) if self._contact_pairs else None,
+            "uplink": bool(fields[2]),
+            "downlink": bool(fields[3]),
         }
         index = fields[0]
         mode = MODES[index] if index < len(MODES) else "enforce"

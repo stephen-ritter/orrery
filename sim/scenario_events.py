@@ -389,6 +389,16 @@ class Scheduled:
     fired: bool = False
 
 
+@dataclass
+class Queued:
+    """An instructor command set for a later time of a flying run."""
+
+    id: str
+    at: float
+    command: dict[str, Any]
+    fired: bool = False
+
+
 class Timeline:
     """A scenario's events, each fired at the first tick boundary that meets it."""
 
@@ -397,6 +407,8 @@ class Timeline:
         self.events = list(events)
         self.fired = [False] * len(self.events)
         self.scheduled: list[Scheduled] = []
+        self.queued: list[Queued] = []
+        self._numbered = 0
 
     def due(
         self, elapsed_s: float, measure: Callable[[str, str], float | None]
@@ -437,6 +449,30 @@ class Timeline:
         out = sorted(
             (s for s in self.scheduled if not s.fired and elapsed_s >= s.at - 1e-9),
             key=lambda s: s.at,
+        )
+        for entry in out:
+            entry.fired = True
+        return out
+
+    def queue(self, at: float, command: dict[str, Any]) -> Queued:
+        """Add an instructor's ``command`` to fire at ``at`` simulated seconds."""
+        self._numbered += 1
+        entry = Queued(f"c{self._numbered}", at, command)
+        self.queued.append(entry)
+        return entry
+
+    def cancel(self, ident: str) -> bool:
+        """Drop the queued command ``ident``; False when none by that id is waiting."""
+        kept = [q for q in self.queued if q.fired or q.id != ident]
+        found = len(kept) < len(self.queued)
+        self.queued = kept
+        return found
+
+    def due_queued(self, elapsed_s: float) -> list[Queued]:
+        """Return the queued commands that fire at this boundary, in time order."""
+        out = sorted(
+            (q for q in self.queued if not q.fired and elapsed_s >= q.at - 1e-9),
+            key=lambda q: q.at,
         )
         for entry in out:
             entry.fired = True

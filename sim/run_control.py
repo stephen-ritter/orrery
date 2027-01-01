@@ -5,7 +5,8 @@ lands inside a tick. A request is one JSON object with a ``kind``; the reply com
 command is applied and names the tick it applied at. A scenario's ``[[events]]`` timeline
 applies through the same handlers at the start of each boundary, before any request.
 Every applied command is printed to the world log and appended to the events file as one
-JSON line whose ``source`` is ``instructor`` or ``scenario``.
+JSON line whose ``source`` is ``instructor`` or ``scenario``. A command an instructor set for
+later is logged when it fires, with its id under ``queued``.
 """
 
 from __future__ import annotations
@@ -41,6 +42,8 @@ class RunControl:
         self.handlers: dict[str, Handler] = {}
         self.events = events
         self.applied = 0
+        #: Simulated seconds since the start of the run at the newest boundary.
+        self.elapsed_s = 0.0
         self.timeline: Timeline | None = None
         self.measure: Measure = lambda _vehicle, _field: None
         self._sock: zmq.Socket | None = None
@@ -55,6 +58,7 @@ class RunControl:
 
     def run_scheduled(self, tick: int, sim_time_s: float, elapsed_s: float) -> int:
         """Apply every timeline event due at this boundary, in file order; return how many."""
+        self.elapsed_s = elapsed_s
         if self.timeline is None:
             return 0
         due = self.timeline.due(elapsed_s, self.measure)
@@ -63,7 +67,10 @@ class RunControl:
         planned = self.timeline.due_scheduled(elapsed_s)
         for entry in planned:
             self.apply({**entry.command, "plan": entry.tag}, tick, sim_time_s, source="plan")
-        return len(due) + len(planned)
+        queued = self.timeline.due_queued(elapsed_s)
+        for later in queued:
+            self.apply(later.command, tick, sim_time_s, source="instructor", queued=later.id)
+        return len(due) + len(planned) + len(queued)
 
     def serve(self, tick: int, sim_time_s: float, timeout_s: float = 0.0) -> int:
         """Answer every waiting request, waiting up to ``timeout_s`` for the first one.
@@ -100,6 +107,7 @@ class RunControl:
         sim_time_s: float,
         source: str,
         event: int | None = None,
+        queued: str | None = None,
     ) -> dict[str, Any]:
         """Run one command's handler, log it with its tick and source, and return the reply."""
         where = {"tick": tick, "sim_time_s": sim_time_s}
@@ -111,9 +119,9 @@ class RunControl:
             result = handler(command)
         except (ValueError, TypeError, KeyError) as exc:
             print(f"control: tick {tick} {source} refused: {exc}", flush=True)
-            if source == "plan":
-                # Nobody waits on a plan's reply, so its refusal is kept with the applied.
-                self._log(command, source, {"refused": str(exc)}, where, event)
+            if source == "plan" or queued is not None:
+                # Nobody waits on its reply, so its refusal is kept with the applied.
+                self._log(command, source, {"refused": str(exc)}, where, event, queued)
             return {"ok": False, "error": str(exc), **where}
         self.applied += 1
         args = {k: v for k, v in command.items() if k != "kind"}
@@ -122,7 +130,7 @@ class RunControl:
             f"control: tick {tick} t={sim_time_s:.3f} s {source} {kind} {detail}".rstrip(),
             flush=True,
         )
-        self._log(command, source, {"result": result}, where, event)
+        self._log(command, source, {"result": result}, where, event, queued)
         return {"ok": True, "kind": kind, **result, **where}
 
     def _log(
@@ -132,6 +140,7 @@ class RunControl:
         outcome: dict[str, Any],
         where: dict[str, Any],
         event: int | None,
+        queued: str | None,
     ) -> None:
         """Append one command and its result or refusal to the events file."""
         if self.events is None:
@@ -146,6 +155,8 @@ class RunControl:
         }
         if event is not None:
             record["event"] = event
+        if queued is not None:
+            record["queued"] = queued
         with self.events.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, separators=(",", ":")) + "\n")
 

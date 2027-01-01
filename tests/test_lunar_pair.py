@@ -511,3 +511,25 @@ def test_a_lone_spacecraft_drifts_in_the_lunisolar_field(tmp_path: Path) -> None
         f"ten days at GEO moved inclination {drift:+.5f} deg with the third bodies declared: "
         "the expected order is hundredths of a degree per month"
     )
+
+
+@pytest.mark.parametrize("name", ["lunar_pair.toml", "lunar_speed.toml"])
+def test_the_run_begins_in_view_of_its_station_and_then_loses_it(tmp_path: Path, name: str) -> None:
+    """The station is under the pair at the epoch on the ephemeris Earth, for one short pass."""
+    text = world_only((SIM.parent / name).read_text(encoding="utf-8"))
+    path = tmp_path / name
+    path.write_text(
+        text.replace("dynamics = 0.1\nfsw = 1.0", f"dynamics = {FSW_S}\nfsw = {FSW_S}"), "utf-8"
+    )
+    bench = build(path)
+
+    def seen() -> dict[str, bool]:
+        return {
+            vehicle: bool(msg.read().hasAccess)
+            for (_, vehicle), msg in bench.ctx.ground_access_msgs.items()
+        }
+
+    propagate(bench, 2.0)
+    assert seen() == {"chief": True, "deputy": True}, "the run begins out of contact"
+    propagate(bench, 400.0)
+    assert seen() == {"chief": False, "deputy": False}, "the station is in view past the pass"

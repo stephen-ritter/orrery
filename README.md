@@ -77,7 +77,9 @@ software, then downloads the scenario's COSMOS setup as a zip: a plugin with
 `plugin.txt` for OpenC3's CFDP plugin, and a README with the install steps and
 every port COSMOS dials. Install it in your COSMOS, setting the plugin's `link_host`
 variable to the address your COSMOS reaches the link service at and `truth_host` to
-the address it reaches the truth gateway at, then fly. Each target's name is a
+the address it reaches the truth gateway at, then fly. A flying run's page downloads the same zip. To use an installed plugin
+with a run on other ports, edit its `port_uplink_<vehicle>`,
+`port_downlink_<vehicle>` and `port_truth_<vehicle>` variables. Each target's name is a
 plugin variable too (`sat_<vehicle>`, `truth_<vehicle>`, `cfdp_<vehicle>`),
 defaulting to the names above. COSMOS refuses a target name another installed plugin
 holds, so when two runs fly spacecraft of the same name, give the second run's
@@ -235,6 +237,8 @@ the record's `events.jsonl`. The console's run page has the same controls.
 | `pause`, `resume` | Hold the world before its next tick; resume at that tick |
 | `pace <rate\|unpaced>` | Simulated seconds per wall second; never changes the trajectory |
 | `inject <vehicle> <component> <fault> [value]` | Apply a fault; `components` lists what takes which |
+| `send <vehicle> <packet> [FIELD=VALUE …] [--fc N]` | Send a ground command, such as `send chief FCS_CMD --fc 1` |
+| `cancel <id>` | Drop a fault or command set for later; `timeline` lists the ids |
 | `clear <vehicle> <component> [fault]` | Clear one fault, or every fault on the component |
 | `contact <vehicle\|all> <mode>` | Link mode: `enforce`, `force-link`, `outage`, `uplink-loss`, `downlink-loss` |
 | `crosslink <name> <mode>` | Crosslink mode: `enforce`, `force-link`, `outage` |
@@ -242,6 +246,9 @@ the record's `events.jsonl`. The console's run page has the same controls.
 | `resync <vehicle>` | The ground station resyncs the vehicle's command count |
 | `note <text>` | Put a note on the timeline |
 | `timeline` | The active run's commands and events |
+
+`inject`, `clear` and `send` take `--in <s>` or `--at <s>` to apply later on the
+simulation clock: seconds from now, or from the start of the run.
 
 Faults apply to wheels, thrusters, torquers, the IMU, star tracker, sun
 sensors, magnetometer, GNSS receiver, battery, solar array, PDU switches, the

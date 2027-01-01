@@ -162,6 +162,8 @@ def _operator_events(
     # The scenario's own events come before the operators' on a tick, here as in the flight.
     world: dict[float, list[dict[str, Any]]] = {}
     for event in applied:
+        if event.get("refused"):
+            continue
         if event.get("source") in ("scenario", "instructor") and event["kind"] in WORLD_KINDS:
             world.setdefault(when(event["sim_time_s"]), []).append(event)
     ground: dict[float, dict[str, list[dict[str, Any]]]] = {}

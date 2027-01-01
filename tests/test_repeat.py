@@ -106,6 +106,19 @@ def test_operator_commands_become_events_at_their_recorded_times(tmp_path: Path)
     assert tomllib.loads(plan.text)["external_sections"] == ["events"]
 
 
+def test_a_command_set_for_later_repeats_when_it_fired(tmp_path: Path) -> None:
+    """It is sent once, at the time it fired; one refused as it fired is left out."""
+    fail: dict[str, Any] = {"vehicle": "chief", "component": "rw1", "fault": "fail"}
+    fired = {**_event("fault", 6.0), "args": fail, "queued": "c1"}
+    refused = {**_event("fault", 7.0), "args": {**fail, "component": "rw2"}, "queued": "c2"}
+    del refused["result"]
+    later = _event("later", 2.0, at=6.0, action={"kind": "fault", **fail})
+    record = _record(tmp_path, events=[later, fired, {**refused, "refused": "no rw2"}])
+    assert _events(plan_repeat(record).text) == [
+        {"at": 6.0, "action": {"kind": "fault", **fail}},
+    ]
+
+
 def test_a_scenarios_own_commands_are_sent_once(tmp_path: Path) -> None:
     """Its events keep their places and ids; the operator's same command is kept."""
     scenario = (

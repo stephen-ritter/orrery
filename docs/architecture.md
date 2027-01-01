@@ -188,6 +188,15 @@ them with the events not yet fired. bskforge never sees `[[events]]` or
 `[[objectives]]`: a scenario lists them in `external_sections`, and orrery
 removes them before validating the rest.
 
+An instructor may also set a command for later: `{"kind": "later", "at": T, "action": {...}}`
+fires `action` at `T` simulated seconds from the start of the run, and `in_s` counts from the
+tick it is taken. The world checks the action when it is set, refuses a time that has passed,
+and answers with an id; `{"kind": "cancel", "id": ...}` drops it before it fires. It applies
+after the boundary's scenario events, and is logged with source `instructor` and its id under
+`queued`, or with its reason when refused. `GET /api/runs/<id>/timeline` lists these under
+`queued`, and `GET /api/runs/<id>/commands` lists the ground commands each spacecraft takes,
+read from the mission EDS for the apps it runs.
+
 A plan flown on the run ([forward prediction](forward-prediction.md#flying-a-plan-on-the-run))
 adds `burn` commands to the same timeline with `schedule`, after the boundary's events;
 `withdraw` drops those not yet due. They are logged with source `plan`, and a refused one
@@ -832,6 +841,12 @@ variable to the address COSMOS reaches the link service at and `truth_host` to t
 address it reaches the truth gateway at, and puts the link address in the CFDP
 `plugin.txt`'s interfaces, since COSMOS reads variables only from a gem's own
 `plugin.txt`.
+
+`GET /api/runs/<id>/cosmos-plugin` gives the same zip for an active run, on the slots it
+flies in; the run page's ground ports have the button. Each interface's ports are plugin
+variables (`port_uplink_<name>`, `port_downlink_<name>`, `port_truth_<name>`) defaulting to
+the run's slots, so an installed plugin serves the same scenario on other slots once they
+are edited. The CFDP `plugin.txt`'s ports are edited by hand.
 
 Target names are the installer's too. Each target's name is a plugin variable
 (`sat_<name>`, `truth_<name>`, `cfdp_<name>`) defaulting to `SAT_<NAME>`,
