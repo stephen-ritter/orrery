@@ -143,6 +143,11 @@ def _parser() -> argparse.ArgumentParser:
         help="bind the run-control socket here (pause, resume, pace), served between ticks",
     )
     ap.add_argument(
+        "--hold",
+        action="store_true",
+        help="pause after the first tick until --control gets a resume",
+    )
+    ap.add_argument(
         "--events",
         type=Path,
         default=None,
@@ -335,7 +340,7 @@ def _attach_control(
         {name: (args.link_host, port) for name, port in uplinks.items()} if args.link_host else {},
     )
     control = RunControl(args.control or None, args.events)
-    world.driver.attach_control(control)
+    world.driver.attach_control(control, hold=args.hold and bool(args.control))
     instructor.attach(control)
     if args.predictions is not None:
         from sim.predict import register

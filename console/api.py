@@ -114,6 +114,7 @@ class RunBody(BaseModel):
         default_factory=dict, description="user name to spacecraft; [] is every spacecraft"
     )
     reservation: str | None = Field(default=None, description="the flight slots held for it")
+    plan: str | None = Field(default=None, description="a plan made before launch, to fly")
 
 
 def _spacecraft(text: str) -> list[str]:
@@ -380,6 +381,7 @@ def create_app(
                     "firmware": plan.to_json(),
                     "crew": body.crew,
                     "reservation": body.reservation,
+                    "plan": body.plan,
                 },
             )
         except httpx.HTTPError as exc:

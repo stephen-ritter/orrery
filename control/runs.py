@@ -186,6 +186,9 @@ class RunRecord:
     devices: dict[str, list[str]] = field(default_factory=dict)
     #: The flight record this run repeats (``control/repeat.py``).
     repeats: str | None = None
+    #: The plan made before launch that the run flies (``control/launch_plan.py``): ``of`` is its
+    #: id there, ``id`` the run's own, ``state`` waiting, working, flying or failed.
+    plan: dict[str, Any] | None = None
 
     @property
     def block(self) -> Block:
@@ -418,6 +421,7 @@ class RunManager:
         self._channels: dict[str, Channel] = {}
         self._contexts: dict[str, RunContext] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._planners: dict[str, asyncio.Task[None]] = {}
         self._catalogues: dict[str, Catalogue] = {}
         self._lock = asyncio.Lock()
         self._load()
@@ -541,12 +545,21 @@ class RunManager:
         crew: dict[str, list[str]] | None = None,
         reservation: str | None = None,
         repeats: str | None = None,
+        plan: str | None = None,
     ) -> RunRecord:
         """Snapshot ``text`` and fly it in the background; return the new record.
 
         The run flies in ``reservation``'s slots, or in the first free block without one.
-        ``repeats`` names the flight record it is compared with when it ends.
+        ``repeats`` names the flight record it is compared with when it ends. ``plan`` names a
+        prediction of the draft of ``text``, flown from the run's start.
         """
+        # That module imports this one.
+        from control.launch_plan import choose, fly_from_start
+
+        planned = None
+        if plan is not None:
+            directory = self.plan_dir(draft_id(scenario_id, text))
+            planned = choose(read_entries(directory), plan)
         try:
             crew = check_crew(crew or {}, list(summary.get("spacecraft", [])))
         except CrewError as exc:
@@ -583,6 +596,9 @@ class RunManager:
                 crew=crew,
                 slot_base=block.base,
                 repeats=repeats,
+                plan={"of": plan, "id": None, "state": "waiting", "error": None}
+                if planned
+                else None,
             )
             self._records[run_id] = record
             self._save(record)
@@ -600,7 +616,22 @@ class RunManager:
             channel.publish("status", record.to_json())
             self.updates.publish("run", record.to_json())
             self._tasks[run_id] = asyncio.create_task(self._fly(ctx, channel))
+            if planned is not None:
+                self._planners[run_id] = asyncio.create_task(fly_from_start(self, ctx, planned))
             return record
+
+    def note_plan(self, ctx: RunContext, **news: Any) -> None:  # noqa: ANN401 - record fields
+        """Record and log where the plan the run was launched with stands."""
+        record = ctx.record
+        plan = record.plan = {**(record.plan or {}), **news}
+        line = {
+            "working": "held at its start while the burns are worked out",
+            "flying": f"flying as {plan['id']}",
+            "failed": f"not flown: {plan['error']}",
+        }.get(news.get("state", ""))
+        if line is not None:
+            ctx.log("control", f"plan {plan['of']} from before launch: {line}")
+        self._publish(record, self._channels[record.id])
 
     async def stop(self, run_id: str) -> RunRecord:
         """Ask an active run to stop; it keeps its flight record."""
@@ -793,7 +824,8 @@ class RunManager:
         """Return a draft: its scenario, its rules and where its spacecraft start."""
         ctx, record = self._draft(ident)
         opened = await self.backend.draft(ctx)
-        return {**record, "pairs": opened["pairs"], "t": opened["t"]}
+        text = ctx.scenario_path.read_text(encoding="utf-8")
+        return {**record, "text": text, "pairs": opened["pairs"], "t": opened["t"]}
 
     def draft_of(self, run_id: str) -> str | None:
         """Return the id of the draft of the text a run flies, or None without one."""
@@ -982,6 +1014,11 @@ class RunManager:
             watcher.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await watcher
+            planner = self._planners.pop(record.id, None)
+            if planner is not None and not planner.done():
+                planner.cancel()
+                await asyncio.wait([planner])
+                self.note_plan(ctx, state="failed", error="the run ended first")
         self._publish_frames(ctx, channel)
         record.exit_code = outcome.exit_code
         record.flight_dir = outcome.flight_dir

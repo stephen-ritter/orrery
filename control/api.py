@@ -100,6 +100,9 @@ class RunBody(BaseModel):
     reservation: str | None = Field(
         default=None, description="fly in these reserved slots; the first free block if none"
     )
+    plan: str | None = Field(
+        default=None, description="a plan made on this text before launch, to fly from the start"
+    )
 
 
 class DraftBody(BaseModel):
@@ -546,6 +549,7 @@ def create_app(
             firmware=body.firmware,
             crew=body.crew,
             reservation=body.reservation,
+            plan=body.plan,
         )
         return record.to_json()
 

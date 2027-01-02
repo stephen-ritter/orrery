@@ -289,9 +289,11 @@ def test_a_reservation_sends_control_the_scenarios_spacecraft(
     assert client.delete("/api/reservations/h1").status_code == 200
     assert client.get("/api/ports").json()["path"] == "/api/ports"
     client.post(
-        "/api/runs", json={"scenario_id": "examples/pair_cam", "duration": 5, "reservation": "h1"}
+        "/api/runs",
+        json={"scenario_id": "examples/pair_cam", "duration": 5, "reservation": "h1", "plan": "p2"},
     )
     assert control.started[-1]["reservation"] == "h1"
+    assert control.started[-1]["plan"] == "p2"
 
 
 def test_the_cosmos_setup_downloads_as_a_zip(client: TestClient) -> None:

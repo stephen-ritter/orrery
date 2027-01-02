@@ -737,6 +737,8 @@ class ServicesBackend:
                 },
                 "duration": options.duration,
                 "pace": options.pace,
+                # A plan made before launch starts where the run does.
+                "hold": ctx.record.plan is not None,
                 "renderer": renderer,
                 "render_host": self.settings.render_host if plan.cameras else "",
                 "render_port": (renderer or {}).get("port"),

@@ -2,12 +2,13 @@
 // The planner of a run (`docs/forward-prediction.md`): predict it, plan routes and burns, see
 // what they do, and fly one while the live run is drawn over it. Before launch it plans from a
 // scenario's start, and a run of that scenario then finds the routes.
-import { ArrowLeft, CircleAlert, CircleCheck, CircleX, LoaderCircle, Orbit, Pencil, Rocket, Route, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { ArrowLeft, CircleAlert, CircleCheck, CircleX, LoaderCircle, Orbit, Pencil, PlaneTakeoff, Rocket, Route, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
-import type { Draft, Prediction } from '@/api/types'
+import type { Draft, Prediction, RunRecord } from '@/api/types'
 import { session } from '@/auth/session'
+import RunDialog from '@/components/editor/RunDialog.vue'
 import ApproachView from '@/components/planner/ApproachView.vue'
 import ArrivalCosts from '@/components/planner/ArrivalCosts.vue'
 import FlightStatus from '@/components/planner/FlightStatus.vue'
@@ -21,6 +22,7 @@ import StageTabs from '@/components/planner/StageTabs.vue'
 import SpreadView from '@/components/planner/SpreadView.vue'
 import TimeChart from '@/components/planner/TimeChart.vue'
 import ApproachStatus from '@/components/plans/ApproachStatus.vue'
+import LaunchPlan from '@/components/run/LaunchPlan.vue'
 import RunChip from '@/components/run/RunChip.vue'
 import Modal from '@/components/ui/Modal.vue'
 import SelectBox from '@/components/ui/SelectBox.vue'
@@ -31,6 +33,7 @@ import { closingSeries, draftPlaces, goalPlaces, limitSteps, pairsOf, rangeSerie
 import { metres } from '@/globe/prediction'
 import { formatElapsed } from '@/globe/time'
 import { useTrack, type TrackSource } from '@/globe/useTrack'
+import { useEditorStore } from '@/stores/editor'
 import { isActive, useRunsStore } from '@/stores/runs'
 
 const props = defineProps<{
@@ -94,6 +97,12 @@ const approach = useApproach(
   () => flying.value,
   () => plans.flying.value,
   plans.refresh,
+)
+
+// Control makes and flies the plan a run was launched with.
+watch(
+  () => `${activeRun.value?.plan?.id} ${activeRun.value?.plan?.state}`,
+  () => void plans.refresh(),
 )
 
 // The plan shown is kept in the address; with none named, the one flying or the newest opens.
@@ -199,6 +208,29 @@ function fly(): void {
   committing.value = false
   void plans.commit()
 }
+const editor = useEditorStore()
+const launching = ref(false)
+const opening = ref(false)
+/** Open the Fly dialog on the scenario with the plan shown, if the file is the one planned on. */
+async function launch(): Promise<void> {
+  const planned = scenario.value
+  if (!planned) return
+  opening.value = true
+  error.value = null
+  try {
+    await editor.load(planned.scenario_id)
+    if (editor.loadError) error.value = editor.loadError
+    else if (editor.text !== planned.text)
+      error.value = 'The scenario file differs from the one planned on here. Open it, and plan on it as it is now.'
+    else launching.value = true
+  } finally {
+    opening.value = false
+  }
+}
+function onStarted(started: RunRecord): void {
+  launching.value = false
+  void router.push(`/runs/${started.id}`)
+}
 const confirming = ref(false)
 function remove(): void {
   confirming.value = false
@@ -266,12 +298,13 @@ const km = (v: number) => `${v.toFixed(1)} km`
         </button>
       </div>
       <p v-if="beforeLaunch && predictions.length" class="faint small">
-        A run of this scenario offers these routes on its Plan page.
+        Choose a plan to launch a run that flies it. Any run of this scenario also offers the routes on its Plan page.
       </p>
       <PlanList v-if="predictions.length" v-model="choice" :predictions="predictions" class="list" />
     </aside>
 
     <main>
+      <LaunchPlan v-if="activeRun?.plan && activeRun.plan.state !== 'flying'" :run="activeRun" />
       <p v-if="error || trackError || openError" class="problem" role="alert"><CircleAlert />{{ error ?? trackError ?? openError }}</p>
       <div v-if="headlines.length" class="verdicts">
         <div v-for="v in headlines" :key="v.label" class="card verdict" :class="v.tone" :title="`${v.label}: ${v.value}, ${v.note}`">
@@ -370,6 +403,9 @@ const km = (v: number) => `${v.toFixed(1)} km`
           <button v-if="canPredict && canFly && !beforeLaunch" class="btn btn-primary" :disabled="busy" title="Command these burns on the live run through its flight software" @click="committing = true">
             <Rocket />Fly on the live run
           </button>
+          <button v-if="canPredict && canFly && beforeLaunch" class="btn btn-primary" :disabled="opening" title="Launch a run of this scenario that flies these burns" @click="launch">
+            <LoaderCircle v-if="opening" class="spin" /><PlaneTakeoff v-else />Fly with this plan
+          </button>
           <button v-if="canPredict && (summary || (shown.route && shown.state === 'failed'))" class="btn btn-sm" @click="plans.startRoute(now ?? 0)"><Pencil />{{ shown.route ? 'Change this route' : 'Plan a route from here' }}</button>
           <button v-if="canPredict && summary" class="btn btn-sm" @click="editBurns">{{ shown.plan.length ? 'Change its burns' : 'Plan burns by hand' }}</button>
           <button v-if="session.can('instructor') && shown.state !== 'running'" class="btn btn-ghost btn-sm" :title="`Delete ${shown.id}`" @click="confirming = true">
@@ -391,6 +427,7 @@ const km = (v: number) => `${v.toFixed(1)} km`
       <p v-else-if="!editing" class="faint small">Choose a plan to see its goals and burns.</p>
     </aside>
 
+    <RunDialog v-if="beforeLaunch" :open="launching" :plan="shown" @close="launching = false" @started="onStarted" />
     <FlyDialog :open="committing" :plan="shown" :flying="plans.flying.value" @close="committing = false" @fly="fly" />
     <Modal :open="confirming" :title="`Delete ${shown?.id ?? ''}`" @close="confirming = false">
       <p>

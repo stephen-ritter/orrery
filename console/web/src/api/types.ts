@@ -391,6 +391,8 @@ export interface Draft {
   id: string
   scenario_id: string
   stem: string
+  /** The scenario text its plans are made on. */
+  text: string
   title: string | null
   vehicles: string[]
   pairs: (PairRules & { ric_m: [number, number, number] })[]
@@ -680,6 +682,16 @@ export interface SlotRow extends Partial<Omit<VehiclePorts, 'slot' | 'ports'>> {
   expires?: number
 }
 
+/** The plan made before launch that a run flies (`control/launch_plan.py`). */
+export interface LaunchPlan {
+  /** Its id before launch. */
+  of: string
+  /** The run's own prediction, once it is worked out from the run's start. */
+  id: string | null
+  state: 'waiting' | 'working' | 'flying' | 'failed'
+  error: string | null
+}
+
 export interface RunRecord {
   id: string
   scenario_id: string
@@ -698,6 +710,7 @@ export interface RunRecord {
   flight_dir: string | null
   flight: FlightSummary | null
   error: string | null
+  plan?: LaunchPlan | null
   clock?: RunClock
   /** Each spacecraft's instructor link mode, once one was set. */
   links?: Record<string, LinkMode>

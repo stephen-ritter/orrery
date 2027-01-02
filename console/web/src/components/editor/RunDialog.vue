@@ -2,15 +2,22 @@
 import { CircleCheck, Download, Hammer, LoaderCircle, PlaneTakeoff } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api, ApiError, saveBlob } from '@/api/client'
-import type { FirmwareBuild, Reservation, RunRecord } from '@/api/types'
+import type { FirmwareBuild, Prediction, Reservation, RunRecord } from '@/api/types'
+import PlanCautions from '@/components/planner/PlanCautions.vue'
+import { durationFor } from '@/components/run/launchPlan'
 import Modal from '@/components/ui/Modal.vue'
+import { formatElapsed } from '@/globe/time'
 import { useEditorStore } from '@/stores/editor'
 import { useRunsStore } from '@/stores/runs'
 import FirmwarePanel from './FirmwarePanel.vue'
 import { parseCrew } from '@/components/run/crew'
 import PortsTable from '@/components/run/PortsTable.vue'
 
-const props = defineProps<{ open: boolean }>()
+const props = defineProps<{
+  open: boolean
+  /** A plan made on this text before launch, to fly from the run's start. */
+  plan?: Prediction | null
+}>()
 const emit = defineEmits<{ close: []; started: [run: RunRecord] }>()
 
 const editor = useEditorStore()
@@ -66,7 +73,7 @@ watch(
       return
     }
     error.value = null
-    duration.value = declared.value !== null ? String(declared.value) : '600'
+    duration.value = String(durationFor(declared.value, planEnd.value))
     untilStopped.value = false
     crewText.value = ''
     cosmosTruth.value = true
@@ -81,6 +88,9 @@ const durationError = computed(() => {
   const n = Number(duration.value)
   return Number.isFinite(n) && n > 0 ? null : 'Enter a positive number of seconds'
 })
+/** When the plan ends, in run time. */
+const planEnd = computed(() => props.plan?.summary?.until ?? null)
+const cutShort = computed(() => !untilStopped.value && planEnd.value !== null && Number(duration.value) < planEnd.value)
 const blocked = computed(() => editor.errors.length > 0)
 const vehicles = computed(() =>
   ((doc.value.spacecraft as Record<string, unknown>[] | undefined) ?? [])
@@ -216,6 +226,7 @@ async function launch(): Promise<void> {
       pace: pace.value,
       crew: crew.value.crew,
       reservation: reservation.value.id,
+      plan: props.plan?.id,
     })
     reservation.value = null
     runs.upsert(record)
@@ -230,10 +241,18 @@ async function launch(): Promise<void> {
 </script>
 
 <template>
-  <Modal :open="open" title="Fly scenario" width="600px" @close="emit('close')">
+  <Modal :open="open" :title="plan ? `Fly ${editor.stem} with ${plan.id}` : 'Fly scenario'" width="600px" @close="emit('close')">
     <div class="form">
       <div v-if="blocked" class="notice error">
         The scenario has {{ editor.errors.length }} error{{ editor.errors.length > 1 ? 's' : '' }}: fix them first.
+      </div>
+
+      <div v-if="plan" class="cautions">
+        <p>
+          The run is held at its start while {{ plan.id }}'s burns are worked out from where the spacecraft are, then
+          they are sent and the clock runs on. If they turn out worse than planned, nothing is sent and you decide.
+        </p>
+        <PlanCautions :plan="plan" />
       </div>
 
       <div class="row">
@@ -254,6 +273,7 @@ async function launch(): Promise<void> {
           </div>
           <p class="hint faint">
             <template v-if="untilStopped">The run flies until someone stops it.</template>
+            <span v-else-if="cutShort" class="short">{{ plan!.id }} runs to {{ formatElapsed(planEnd!) }}, after this run ends.</span>
             <template v-else>
               {{ declared !== null ? `The scenario declares ${declared} s.` : 'The scenario declares no duration.' }}
             </template>
@@ -406,6 +426,17 @@ async function launch(): Promise<void> {
 </template>
 
 <style scoped>
+.cautions {
+  display: grid;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+.cautions > :deep(p) {
+  margin: 0;
+}
+.short {
+  color: var(--warning);
+}
 .col.off .label,
 .col.off .unit {
   color: var(--text-faint);

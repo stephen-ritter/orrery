@@ -10,6 +10,7 @@ import CameraGrid, { type CameraTile } from '@/components/run/CameraGrid.vue'
 import FrameViewer from '@/components/run/FrameViewer.vue'
 import LogView from '@/components/run/LogView.vue'
 import PhaseStepper from '@/components/run/PhaseStepper.vue'
+import LaunchPlan from '@/components/run/LaunchPlan.vue'
 import LinkModes from '@/components/run/LinkModes.vue'
 import CommandPanel from '@/components/run/CommandPanel.vue'
 import EventTimeline from '@/components/run/EventTimeline.vue'
@@ -366,6 +367,7 @@ async function showSnapshot(): Promise<void> {
         <div v-else-if="pace === null && run.phases.flying" class="faint">
           Unpaced: the world log reports the pace achieved when the flight ends.
         </div>
+        <LaunchPlan :run="run" />
         <LinkModes v-if="run.status === 'flying' && session.can('instructor')" :run="run" />
         <InstructorPanel
           v-if="run.status === 'flying' && session.can('instructor')"

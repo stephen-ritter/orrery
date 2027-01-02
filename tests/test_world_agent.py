@@ -110,3 +110,9 @@ def test_control_is_refused_without_a_flying_world(tmp_path: Path) -> None:
     with pytest.raises(HttpError) as idle:
         world.control("r1", {"kind": "pause"})
     assert idle.value.status == 409
+
+
+def test_a_run_is_held_at_its_start_only_when_asked(tmp_path: Path) -> None:
+    """``hold`` starts the world paused after its first tick."""
+    assert "--hold" in _argv(tmp_path, duration=5, hold=True)
+    assert "--hold" not in _argv(tmp_path, duration=5, hold=False)

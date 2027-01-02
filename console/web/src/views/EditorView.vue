@@ -151,10 +151,11 @@ function blockFor(path: DocPath): DocPath {
 }
 
 const planning = ref(false)
-/** Open the text as it stands, saved or not, for planning before launch. */
+/** Save the scenario and open it for planning before launch. */
 async function plan(): Promise<void> {
   planning.value = true
   try {
+    if (editor.dirty && !(await editor.save())) return
     const draft = await api.openDraft({ scenario_id: scenarioId.value, stem: props.stem, text: editor.text })
     await router.push(`/drafts/${draft.id}`)
   } catch (err) {
@@ -241,7 +242,7 @@ async function onDuplicated(id: string): Promise<void> {
           title="Plan routes and burns from the scenario's start, before anything flies"
           @click="plan"
         >
-          <LoaderCircle v-if="planning" class="spin" /><Route v-else />Plan
+          <LoaderCircle v-if="planning" class="spin" /><Route v-else />{{ editor.dirty ? 'Save and plan' : 'Plan before launch' }}
         </button>
         <button v-if="session.can('instructor')" class="btn btn-primary" :disabled="editor.loading || !!editor.loadError" @click="flying = true">
           <PlaneTakeoff />Fly

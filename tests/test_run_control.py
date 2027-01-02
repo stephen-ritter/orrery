@@ -142,6 +142,26 @@ def test_pause_holds_the_next_tick_until_resume(tmp_path: Path) -> None:
     assert kinds == ["pause", "resume"], kinds
 
 
+def test_a_run_started_on_hold_waits_after_its_first_tick(tmp_path: Path) -> None:
+    """A held start runs one tick, takes commands there, and goes on when resumed."""
+    endpoint = f"ipc://{tmp_path}/control.ipc"
+    driver = _driver()
+    control = RunControl(endpoint, tmp_path / "events.jsonl")
+    driver.attach_control(control, hold=True)
+    thread = _fly(driver, math.inf)
+    try:
+        held = send_command(endpoint, {"kind": "pause"}, 5.0)
+        assert (held["paused"], held["tick"]) == (True, 1), held
+        time.sleep(0.3)
+        assert driver.frame == 1, f"ticks ran while held: {driver.frame}"
+        send_command(endpoint, {"kind": "resume"}, 5.0)
+        _wait_for(lambda: driver.frame > 3)
+    finally:
+        driver.request_stop()
+        thread.join(5.0)
+        control.close()
+
+
 def test_stop_releases_a_hold(tmp_path: Path) -> None:
     """``request_stop`` ends ``run_to`` while the driver holds a paused tick."""
     endpoint = f"ipc://{tmp_path}/control.ipc"

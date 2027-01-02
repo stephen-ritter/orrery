@@ -358,7 +358,10 @@ class World:
             run.env = env
             run.argv = [*self._argv(run, body), *relay]
             pace = body.get("pace", 1.0)
-            run.clock = {"paused": False, "pace": None if pace is None else float(pace)}
+            run.clock = {
+                "paused": bool(body.get("hold")),
+                "pace": None if pace is None else float(pace),
+            }
             for name, instance in vehicles:
                 gateway = Process(
                     f"truth-{name}",
@@ -484,6 +487,8 @@ class World:
         pace = body.get("pace", 1.0)
         if pace is not None:
             argv += ["--pace", f"{float(pace):g}"]
+        if body.get("hold"):
+            argv.append("--hold")
         for key, flag in WORLD_FLAGS.items():
             value = body.get(key)
             if value not in (None, ""):
