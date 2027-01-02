@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Trivy report
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -42,7 +42,7 @@ jobs:
           sarif_file: trivy.sarif
           category: trivy
       - name: Trivy gate
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -64,18 +64,18 @@ jobs:
       - name: Download Grype
         id: grype-download-1
         continue-on-error: true
-        uses: anchore/scan-action/download-grype@v7
+        uses: anchore/scan-action/download-grype@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
       - name: Download Grype, second try
         id: grype-download-2
         if: steps.grype-download-1.outcome == 'failure'
         continue-on-error: true
-        uses: anchore/scan-action/download-grype@v7
+        uses: anchore/scan-action/download-grype@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
       - name: Download Grype, last try
         if: steps.grype-download-2.outcome == 'failure'
-        uses: anchore/scan-action/download-grype@v7
+        uses: anchore/scan-action/download-grype@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
       - name: Grype
         id: grype
-        uses: anchore/scan-action@v7
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
         with:
           path: .
           only-fixed: true
@@ -89,7 +89,7 @@ jobs:
           sarif_file: ${{ steps.grype.outputs.sarif }}
           category: grype
       - name: SBOM
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
         with:
           path: .
           format: spdx-json
@@ -127,7 +127,7 @@ jobs:
           NAME: ${{ matrix.name }}
         run: docker build -f "$DOCKERFILE" ${TARGET:+--target "$TARGET"} -t "orrery-$NAME:scan" .
       - name: Trivy image report
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
           image-ref: orrery-${{ matrix.name }}:scan
@@ -145,18 +145,18 @@ jobs:
       - name: Download Grype
         id: grype-download-1
         continue-on-error: true
-        uses: anchore/scan-action/download-grype@v7
+        uses: anchore/scan-action/download-grype@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
       - name: Download Grype, second try
         id: grype-download-2
         if: steps.grype-download-1.outcome == 'failure'
         continue-on-error: true
-        uses: anchore/scan-action/download-grype@v7
+        uses: anchore/scan-action/download-grype@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
       - name: Download Grype, last try
         if: steps.grype-download-2.outcome == 'failure'
-        uses: anchore/scan-action/download-grype@v7
+        uses: anchore/scan-action/download-grype@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
       - name: Grype image report
         id: grype-image
-        uses: anchore/scan-action@v7
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7.4.0
         with:
           image: orrery-${{ matrix.name }}:scan
           fail-build: false
@@ -168,7 +168,7 @@ jobs:
           sarif_file: ${{ steps.grype-image.outputs.sarif }}
           category: grype-${{ matrix.name }}
       - name: Trivy image gate
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
           image-ref: orrery-${{ matrix.name }}:scan
