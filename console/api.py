@@ -52,6 +52,7 @@ _STATIC_DIRS = ("assets/", "cesium/")
 READER = require("observer", "author")
 AUTHOR = require("author")
 INSTRUCTOR = require("instructor")
+RUN_READER = require("observer")
 ADMIN = require("admin")
 SIGNED_IN = require(*ANY_ROLE)
 
@@ -565,6 +566,29 @@ def create_app(
             media_type="application/zip",
             headers={"Content-Disposition": f'attachment; filename="{stem}-cosmos.zip"'},
         )
+
+    @app.get("/api/runs/{run_id}/cosmos-plugin", dependencies=[RUN_READER])
+    async def run_cosmos_plugin(run_id: str, request: Request, truth: bool = True) -> Response:
+        """Return the COSMOS setup of an active run, on the slots it flies in."""
+        headers = {k: v for k, v in request.headers.items() if k.lower() == "authorization"}
+        found: list[dict[str, Any]] = []
+        for path in (f"/api/runs/{run_id}", f"/api/runs/{run_id}/scenario"):
+            try:
+                answer = await upstream.get(path, headers=headers)
+            except httpx.HTTPError as exc:
+                raise HTTPException(502, f"control does not answer: {exc}") from exc
+            if answer.status_code >= 400:
+                raise HTTPException(answer.status_code, answer.text)
+            found.append(answer.json())
+        record, scenario = found
+        if record["finished"] is not None:
+            raise HTTPException(
+                409, f"run {run_id} has ended and its ports are free for other runs"
+            )
+        body = PluginBody(
+            text=scenario["text"], stem=record["stem"], truth=truth, slot_base=record["slot_base"]
+        )
+        return await cosmos_plugin(body, request)
 
     @app.api_route("/api/runs", methods=["GET"], dependencies=[SIGNED_IN])
     async def list_runs(request: Request) -> Response:

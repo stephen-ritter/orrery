@@ -65,7 +65,7 @@ from sim.predict import (
 )
 from sim.route import parse_route
 from sim.run_control import EVENTS_FILE, send_command
-from sim.samples import SAMPLES_FILE, last_sample, link_delays
+from sim.samples import SAMPLES_FILE, last_sample, link_contact, link_delays
 from sim.scenario_events import load_document
 from sim.spread import (
     INSIDE_SIGMAS,
@@ -239,6 +239,7 @@ class Run:
     def describe(self) -> dict[str, Any]:
         """Return the run's state for an API response."""
         world = self.world.describe() if self.world else None
+        newest = last_sample(self.samples)
         return {
             "stem": self.stem,
             "state": "draft"
@@ -254,7 +255,8 @@ class Run:
             "mujoco": self.mujoco,
             "truth": {name: proc.describe() for name, proc in self.truth.items()},
             "stores": sorted(p.name for p in self.stores.glob("cam_store_*") if p.is_dir()),
-            "link_delays": link_delays(last_sample(self.samples)),
+            "link_delays": link_delays(newest),
+            "contact": link_contact(newest),
         }
 
 

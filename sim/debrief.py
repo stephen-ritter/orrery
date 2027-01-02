@@ -382,8 +382,18 @@ def applied_entries(
                 else "burns stopped, the drift is clear"
             )
             entry = _entry(t, vehicle, "command", "critical", title, "events")
+        elif kind == "later":
+            action = args.get("action") or {}
+            at = (record.get("result") or {}).get("at", args.get("at"))
+            title = f"{action.get('kind')} set for {at:g} s"
+            entry = _entry(t, action.get("vehicle"), "command", "info", title, "events")
+        elif kind == "cancel":
+            title = f"cancelled {args.get('id')}"
+            entry = _entry(t, None, "command", "info", title, "events")
         else:
             entry = _entry(t, vehicle, "command", "info", kind, "events")
+        if record.get("refused") and source != "plan":
+            entry.update(title=f"{entry['title']} refused", severity="warning")
         entry["detail"] = f"{who}: {kind} {_args_text(args)}".rstrip()
         entry["by"] = source
         out.append(entry)

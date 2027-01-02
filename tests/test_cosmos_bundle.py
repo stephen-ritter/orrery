@@ -32,8 +32,12 @@ def test_the_zip_holds_the_gem_the_cfdp_plugin_txt_and_the_readme() -> None:
     plugin = _plugin_txt(z.read(gems[0]))
     assert "VARIABLE link_host host.docker.internal" in plugin
     assert "VARIABLE truth_host host.docker.internal" in plugin
-    assert "tcpip_client_interface.py <%= link_host %> 5051 5050" in plugin
-    assert "tcpip_client_interface.py <%= truth_host %> 5150 5150" in plugin
+    assert (
+        "tcpip_client_interface.py <%= link_host %>"
+        " <%= port_uplink_chief %> <%= port_downlink_chief %> 10.0" in plugin
+    )
+    assert "VARIABLE port_uplink_chief 5051\nVARIABLE port_downlink_chief 5050\n" in plugin
+    assert "VARIABLE port_truth_chief 5150" in plugin
     assert "TARGET TRUTH_CHIEF <%= truth_chief %>" in plugin
     cfdp = z.read("cfdp-plugin.txt").decode()
     assert "tcpip_client_interface.rb host.docker.internal 5060 5060" in cfdp, cfdp
@@ -48,6 +52,7 @@ def test_without_truth_the_plugin_and_readme_carry_flight_targets_only() -> None
     z = zipfile.ZipFile(io.BytesIO(cosmos_bundle.bundle(PAIR, truth=False)))
     gem = next(n for n in z.namelist() if n.endswith(".gem"))
     assert "TRUTH_CHIEF" not in _plugin_txt(z.read(gem))
+    assert "port_truth_" not in _plugin_txt(z.read(gem)), "a truth port with no truth target"
     assert "TRUTH_" not in z.read("README.txt").decode()
 
 
@@ -55,7 +60,8 @@ def test_a_run_at_a_slot_base_gets_that_blocks_ports() -> None:
     """The plugin, the CFDP plugin.txt and the README follow the run's first slot."""
     z = zipfile.ZipFile(io.BytesIO(cosmos_bundle.bundle(PAIR, slot_base=3)))
     gem = next(n for n in z.namelist() if n.endswith(".gem"))
-    assert "<%= link_host %> 5057 5056" in _plugin_txt(z.read(gem))
+    plugin = _plugin_txt(z.read(gem))
+    assert "VARIABLE port_uplink_chief 5057\nVARIABLE port_downlink_chief 5056\n" in plugin
     assert "host.docker.internal 5303 5303" in z.read("cfdp-plugin.txt").decode()
     assert (
         "SAT_CHIEF_INT            5057 (commands), 5056 (telemetry)"

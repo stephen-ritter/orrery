@@ -74,6 +74,12 @@ COSMOS dials these ports (link_host for SAT and CFDP, truth_host for TRUTH);
 each must be reachable from COSMOS:
 {chr(10).join(rows)}
 
+To use this plugin with another run of the same scenario: that run may fly on other
+ports, which its page in the orrery console lists. Edit the installed plugin and set
+its port_uplink_<name>, port_downlink_<name> and port_truth_<name> variables, and
+change the port in the CFDP plugin's INTERFACE lines. A scenario whose flight software
+changed needs its own plugin; the run's page downloads it.
+
 Between flights: COSMOS keeps each item's limits state, and the CFDP engines keep
 transactions open from the last flight while CF numbers its transactions from 1
 at every boot. Restart the CFDP microservices before a flight that moves files.

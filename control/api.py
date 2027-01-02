@@ -63,6 +63,7 @@ from control.track import (
     rows_bytes,
 )
 from packs.manifest import cosmos_target
+from sim import ground_commands
 from sim.debrief import flight_timeline
 from sim.faults import catalogue_json
 from sim.grading import grade_flight
@@ -607,7 +608,10 @@ def create_app(
 
     @app.post("/api/runs/{run_id}/inject", dependencies=[INSTRUCTOR])
     async def inject(run_id: str, body: dict[str, Any]) -> dict[str, Any]:
-        """Apply a fault, clear, link, note or uplink command at the run's next tick."""
+        """Apply a fault, clear, link, note or uplink command at the run's next tick.
+
+        ``later`` sets one for a later time and ``cancel`` drops it before it fires.
+        """
         return await runs.inject(run_id, body)
 
     @app.get("/api/runs/{run_id}/timeline", dependencies=[OBSERVER])
@@ -621,6 +625,19 @@ def create_app(
         return {
             "vehicles": catalogue_json(runs.components(run_id)),
             "apps": runs.apps(run_id),
+        }
+
+    @app.get("/api/runs/{run_id}/commands", dependencies=[INSTRUCTOR])
+    def commands(run_id: str) -> dict[str, Any]:
+        """Return the ground commands each spacecraft takes; none for one that flies a pack."""
+        runs.get(run_id)
+        if not ground_commands.available():
+            return {"vehicles": {}}
+        flown = runs.apps(run_id)
+        return {
+            "vehicles": {
+                name: ground_commands.for_apps(apps) if apps else [] for name, apps in flown.items()
+            }
         }
 
     @app.post("/api/runs/{run_id}/pause", dependencies=[INSTRUCTOR])

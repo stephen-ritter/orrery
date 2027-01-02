@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import http.client
 import json
 import os
@@ -259,6 +260,8 @@ def cmd_status(client: Client, _args: argparse.Namespace) -> int:
         print(f"active run: {run['id']} {run['stem']} {run['status']}")
         if run["status"] == "flying":
             print(f"  clock: {_clock(run)}")
+        for vehicle, seen in sorted((run.get("contact") or {}).items()):
+            print(f"  contact {vehicle}: {_contact_text(seen)}")
         for vehicle, mode in sorted((run.get("links") or {}).items()):
             print(f"  link {vehicle}: {mode}")
         for vehicle, delay in sorted((run.get("link_delays") or {}).items()):
@@ -266,6 +269,16 @@ def cmd_status(client: Client, _args: argparse.Namespace) -> int:
             how = f" ({_delay_text(override)})" if override else ""
             print(f"  one-way delay {vehicle}: {delay:.3f} s{how}")
     return 0
+
+
+def _contact_text(seen: dict[str, bool | None]) -> str:
+    """Say whether commands and telemetry pass, and which way when only one does."""
+    up, down = seen.get("uplink"), seen.get("downlink")
+    if up and down:
+        return "in contact"
+    if up or down:
+        return "commands only" if up else "telemetry only"
+    return "out of contact"
 
 
 def _delay_text(override: dict[str, float]) -> str:
@@ -452,17 +465,29 @@ def _number(text: str) -> float:
         raise CliError(f"a fault value is a number: {text!r}") from None
 
 
+def _timed(args: argparse.Namespace, command: dict[str, Any]) -> dict[str, Any]:
+    """Return ``command``, set for later when ``--at`` or ``--in`` was given."""
+    if args.at is not None:
+        return {"kind": "later", "at": args.at, "action": command}
+    if args.in_s is not None:
+        return {"kind": "later", "in_s": args.in_s, "action": command}
+    return command
+
+
 def _inject(client: Client, verb: str, command: dict[str, Any]) -> int:
     reply = client.call("POST", f"/api/runs/{_active_id(client, verb)}/inject", command)
     detail = " ".join(
         f"{k}={v}" for k, v in reply.items() if k not in ("ok", "kind", "tick", "sim_time_s")
     )
+    if command["kind"] == "later":
+        print(f"{verb} set for t={reply['at']:g} s as {reply['id']}")
+        return 0
     print(f"{verb} applied at tick {reply['tick']} (t={reply['sim_time_s']:.3f} s) {detail}")
     return 0
 
 
 def cmd_inject(client: Client, args: argparse.Namespace) -> int:
-    """Inject a fault into a spacecraft component of the active run, at its next tick."""
+    """Inject a fault into a spacecraft component of the active run, now or later."""
     command: dict[str, Any] = {
         "kind": "fault",
         "vehicle": args.vehicle,
@@ -477,7 +502,40 @@ def cmd_inject(client: Client, args: argparse.Namespace) -> int:
     for field in ("table", "offset", "bit"):
         if getattr(args, field) is not None:
             command[field] = getattr(args, field)
-    return _inject(client, "inject", command)
+    return _inject(client, "inject", _timed(args, command))
+
+
+def cmd_send(client: Client, args: argparse.Namespace) -> int:
+    """Send a ground command to a spacecraft of the active run, now or later."""
+    fields: dict[str, Any] = {}
+    for entry in args.fields:
+        name, sep, text = entry.partition("=")
+        if not sep:
+            raise CliError(f"{entry!r} is not FIELD=VALUE")
+        values = [_field(v) for v in text.split(",")]
+        fields[name] = values[0] if len(values) == 1 else values
+    command: dict[str, Any] = {
+        "kind": "uplink",
+        "vehicle": args.vehicle,
+        "packet": args.packet,
+        "fc": args.fc,
+    }
+    if fields:
+        command["args"] = fields
+    return _inject(client, "send", _timed(args, command))
+
+
+def _field(text: str) -> float | int | str:
+    """Return a command field's value: a number when it reads as one, otherwise its text."""
+    for kind in (int, float):
+        with contextlib.suppress(ValueError):
+            return kind(text)
+    return text
+
+
+def cmd_cancel(client: Client, args: argparse.Namespace) -> int:
+    """Cancel a fault or command set for later; the timeline lists their ids."""
+    return _inject(client, "cancel", {"kind": "cancel", "id": args.id})
 
 
 def cmd_clear(client: Client, args: argparse.Namespace) -> int:
@@ -485,7 +543,7 @@ def cmd_clear(client: Client, args: argparse.Namespace) -> int:
     command = {"kind": "clear", "vehicle": args.vehicle, "component": args.component}
     if args.fault:
         command["fault"] = args.fault
-    return _inject(client, "clear", command)
+    return _inject(client, "clear", _timed(args, command))
 
 
 def cmd_crosslink(client: Client, args: argparse.Namespace) -> int:
@@ -611,6 +669,9 @@ def cmd_timeline(client: Client, args: argparse.Namespace) -> int:
             continue
         when = f"at {entry['at']:g} s" if "at" in entry else f"when {entry.get('when')}"
         print(f"{'pending':>11}  {when:<24} {entry['action']}")
+    for entry in got.get("queued", []):
+        if entry["state"] == "waiting":
+            print(f"{entry['id']:>11}  at {entry['at']:<21g} {entry['action']}")
     return 0
 
 
@@ -717,6 +778,15 @@ def cmd_auth_check(client: Client, _args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
+def _later(p: argparse.ArgumentParser) -> None:
+    """Add the options that set a command for later."""
+    when = p.add_mutually_exclusive_group()
+    when.add_argument("--at", type=float, metavar="S", help="at this many simulated seconds")
+    when.add_argument(
+        "--in", dest="in_s", type=float, metavar="S", help="this many simulated seconds from now"
+    )
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m control", description=__doc__)
     ap.add_argument(
@@ -806,11 +876,23 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--table", help="the table memory_upset flips a bit of, e.g. FCS.Limits")
     p.add_argument("--offset", type=int, help="the byte of the table memory_upset flips")
     p.add_argument("--bit", type=int, help="the bit of that byte, 0 to 7")
+    _later(p)
     p.set_defaults(func=cmd_inject)
+    p = sub.add_parser("send", help=cmd_send.__doc__)
+    p.add_argument("vehicle")
+    p.add_argument("packet", help="the command packet's EDS name, e.g. FCS_CMD")
+    p.add_argument("fields", nargs="*", metavar="FIELD=VALUE", help="a list's values by comma")
+    p.add_argument("--fc", type=int, default=0, help="the function code, e.g. 1 for FCS enable")
+    _later(p)
+    p.set_defaults(func=cmd_send)
+    p = sub.add_parser("cancel", help=cmd_cancel.__doc__)
+    p.add_argument("id")
+    p.set_defaults(func=cmd_cancel)
     p = sub.add_parser("clear", help=cmd_clear.__doc__)
     p.add_argument("vehicle")
     p.add_argument("component")
     p.add_argument("fault", nargs="?", help="one fault; every fault on the component if omitted")
+    _later(p)
     p.set_defaults(func=cmd_clear)
     p = sub.add_parser("note", help=cmd_note.__doc__)
     p.add_argument("text", nargs="+")

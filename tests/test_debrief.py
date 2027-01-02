@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from sim.debrief import (
     SERIES_MAX,
@@ -169,6 +170,25 @@ def test_applied_events_name_their_scenario_event_and_source() -> None:
     ], got
     assert got[0]["detail"].startswith("scenario event 'fcs-enable': uplink"), got[0]
     assert got[3]["severity"] == "warning"
+
+
+def test_a_command_set_for_later_shows_when_it_was_set_and_when_it_fired() -> None:
+    """Setting it, cancelling it and a refusal as it fires are entries of their own."""
+    fault = {"kind": "fault", "vehicle": "chief", "component": "rw1", "fault": "fail"}
+    base: dict[str, Any] = {"source": "instructor"}
+    records = [
+        {**base, "kind": "later", "sim_time_s": 102.0, "args": {"in_s": 8.0, "action": fault}}
+        | {"result": {"id": "c1", "at": 10.0}},
+        {**base, "kind": "cancel", "sim_time_s": 103.0, "args": {"id": "c2"}, "result": {}},
+        {**base, "kind": "fault", "sim_time_s": 110.0, "args": fault, "queued": "c1"}
+        | {"refused": "no rw1"},
+    ]
+    got = applied_entries(records, 100.0, [])
+    assert [(e["t"], e["vehicle"], e["title"]) for e in got] == [
+        (2.0, "chief", "fault set for 10 s"),
+        (3.0, None, "cancelled c2"),
+        (10.0, "chief", "fault: rw1 fail refused"),
+    ], got
 
 
 def test_each_objective_lands_where_it_was_decided() -> None:

@@ -168,6 +168,19 @@ KINDS = (
     "resume",
     "pace",
 )
+#: Command kinds an instructor may set for a later time.
+QUEUEABLE = (
+    "fault",
+    "clear",
+    "link",
+    "crosslink",
+    "delay",
+    "resync",
+    "note",
+    "uplink",
+    "frame",
+    "pointing",
+)
 
 
 @dataclass(frozen=True)
@@ -642,6 +655,33 @@ def check_pointing(command: Mapping[str, Any], found: Catalogue) -> dict[str, An
     return {**out, "params": params} if params else out
 
 
+def check_later(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
+    """Return a ``later`` command in canonical form: an action and when it fires.
+
+    ``at`` is simulated seconds from the start of the run, ``in_s`` from the tick it is taken.
+    """
+    action = command.get("action")
+    if not isinstance(action, Mapping) or action.get("kind") not in QUEUEABLE:
+        raise ValueError(f"later needs an action of kind {', '.join(QUEUEABLE)}")
+    given = [key for key in ("at", "in_s") if command.get(key) is not None]
+    if len(given) != 1:
+        raise ValueError("later needs exactly one of `at` or `in_s`")
+    when = command[given[0]]
+    if isinstance(when, bool) or not isinstance(when, int | float) or not math.isfinite(when):
+        raise ValueError(f"{given[0]} is a number of seconds, not {when!r}")
+    if when <= 0:
+        raise ValueError(f"{given[0]} is more than 0 s, not {when:g}")
+    return {"kind": "later", given[0]: float(when), "action": check_command(action, found)}
+
+
+def check_cancel(command: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a ``cancel`` command, which names a queued command by its id."""
+    ident = command.get("id")
+    if not isinstance(ident, str) or not ident:
+        raise ValueError("cancel needs the id of a command set for later")
+    return {"kind": "cancel", "id": ident}
+
+
 def check_command(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any]:
     """Return any instructor command in canonical form; time commands pass through."""
     kind = command.get("kind")
@@ -665,6 +705,10 @@ def check_command(command: Mapping[str, Any], found: Catalogue) -> dict[str, Any
         return check_frame(command, found)
     if kind == "pointing":
         return check_pointing(command, found)
+    if kind == "later":
+        return check_later(command, found)
+    if kind == "cancel":
+        return check_cancel(command)
     if kind in ("pause", "resume", "pace"):
         return dict(command)
     raise ValueError(f"unknown command kind {kind!r}; known: {', '.join(KINDS)}")

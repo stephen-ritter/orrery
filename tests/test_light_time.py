@@ -94,3 +94,13 @@ def test_the_last_sample_names_each_spacecraft_delay(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert link_delays(last_sample(path)) == {"chief": 1.25}
+
+
+def test_a_tick_line_gives_each_spacecrafts_contact() -> None:
+    """Access and both directions come through; a craft with no link report is left out."""
+    from sim.samples import link_contact
+
+    open_link = {"delay_s": 0.1, "access": None, "uplink": True, "downlink": True}
+    row = {"t": 1.0, "chief": {"link": open_link}, "deputy": {"link": None}}
+    assert link_contact(row) == {"chief": {"access": None, "uplink": True, "downlink": True}}
+    assert link_contact(None) == {}

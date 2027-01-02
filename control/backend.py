@@ -482,6 +482,9 @@ class ServicesBackend:
                 event = json.loads(line)
             except ValueError:
                 continue
+            unasked = event.get("source") == "scenario" or "queued" in event
+            if unasked and event.get("kind") in ("link", "delay"):
+                ctx.link_order(event)
             if (event.get("result") or {}).get("route") != "fsw":
                 continue
             vehicle = by_name.get(str((event.get("args") or {}).get("vehicle")))
@@ -830,6 +833,7 @@ class ServicesBackend:
             if not world.get("running"):
                 return world.get("exit_code"), None
             ctx.link_delays(state.get("link_delays") or {})
+            ctx.contact(state.get("contact") or {})
             if plan.cameras:
                 await self._mirror_frames(ctx)
             await self._mirror_track(ctx)

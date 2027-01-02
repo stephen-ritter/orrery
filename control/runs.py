@@ -176,6 +176,8 @@ class RunRecord:
     delays: dict[str, dict[str, float]] = field(default_factory=dict)
     #: Each spacecraft's one-way link delay in force [s], as the world last reported it.
     link_delays: dict[str, float] = field(default_factory=dict)
+    #: Each spacecraft's ``access`` (None without a ground station) and open link directions.
+    contact: dict[str, dict[str, bool | None]] = field(default_factory=dict)
     #: Each crew member's spacecraft; an empty list is every spacecraft (``control/crew.py``).
     crew: dict[str, list[str]] = field(default_factory=dict)
     #: The first flight slot; spacecraft *n* flies in slot ``slot_base + n``.
@@ -279,6 +281,24 @@ class RunContext:
         if rounded != self.record.link_delays:
             self.record.link_delays = rounded
             self._changed()
+
+    def contact(self, contact: dict[str, dict[str, bool | None]]) -> None:
+        """Record which spacecraft a ground station reaches and which way their links pass."""
+        if contact != self.record.contact:
+            self.record.contact = contact
+            self._changed()
+
+    def link_order(self, event: dict[str, Any]) -> None:
+        """Record the link mode or delay override an applied event set."""
+        args, result = event.get("args") or {}, event.get("result") or {}
+        for name in result.get("vehicles", []):
+            if event.get("kind") == "link":
+                self.record.links[name] = args["mode"]
+            else:
+                self.record.delays[name] = {
+                    k: v for k, v in args.items() if k in ("fixed_s", "scale") and v is not None
+                }
+        self._changed()
 
     def phase(self, status: Status) -> None:
         """Advance the run to ``status`` unless it is already past it."""
@@ -697,10 +717,11 @@ class RunManager:
             checked = check_command(command, self.components(run_id))
         except ValueError as exc:
             raise RunError(str(exc)) from exc
-        app = checked.get("app")
-        apps = self.apps(run_id).get(str(checked.get("vehicle")), [])
+        target = checked.get("action", checked)
+        app = target.get("app")
+        apps = self.apps(run_id).get(str(target.get("vehicle")), [])
         if app is not None and apps and app not in apps:
-            raise RunError(f"{checked['vehicle']} runs no app {app!r}; it runs {', '.join(apps)}")
+            raise RunError(f"{target['vehicle']} runs no app {app!r}; it runs {', '.join(apps)}")
         reply = await self.backend.control(ctx, checked)
         if checked["kind"] == "link":
             for name in reply.get("vehicles", []):
@@ -709,10 +730,13 @@ class RunManager:
             override = {k: v for k, v in checked.items() if k in ("fixed_s", "scale")}
             for name in reply.get("vehicles", []):
                 record.delays[name] = override
-        what = " ".join(str(v) for k, v in checked.items() if k != "kind")
-        ctx.log(
-            "control", f"{checked['kind']} {what} applied at tick {reply.get('tick')}{by_actor()}"
+        what = " ".join(str(v) for k, v in target.items() if k != "kind")
+        when = (
+            f"set for t={reply['at']:g} s as {reply['id']}"
+            if checked["kind"] == "later"
+            else f"applied at tick {reply.get('tick')}"
         )
+        ctx.log("control", f"{target['kind']} {what} {when}{by_actor()}")
         self._publish(record, self._channels[run_id])
         return reply
 
@@ -915,7 +939,7 @@ class RunManager:
         return kept
 
     async def timeline(self, run_id: str) -> dict[str, Any]:
-        """Return a run's applied commands with their ticks, and its scenario's scheduled events."""
+        """Return a run's applied commands, its scenario's events and what was set for later."""
         record = self.get(run_id)
         ctx = self._contexts.get(run_id)
         raw = b""
@@ -935,7 +959,7 @@ class RunManager:
                 {"index": i, "fired": i in fired, **event.model_dump(exclude_none=True)}
                 for i, event in enumerate(events)
             ]
-        return {"events": applied, "scheduled": scheduled}
+        return {"events": applied, "scheduled": scheduled, "queued": _queued(applied)}
 
     async def shutdown(self) -> None:
         """Stop every active run and wait for teardown (server shutdown)."""
@@ -997,6 +1021,25 @@ class RunManager:
                 channel.publish(
                     "frame", {"camera": camera, "count": len(frames), "latest": frames[-1].name}
                 )
+
+
+def _queued(applied: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return every command an instructor set for later, and whether it waits, fired or not."""
+    found: dict[str, dict[str, Any]] = {}
+    for event in applied:
+        args, result = event.get("args") or {}, event.get("result") or {}
+        if event.get("kind") == "later" and "id" in result:
+            found[result["id"]] = {
+                "id": result["id"],
+                "at": result["at"],
+                "action": args.get("action") or {},
+                "state": "waiting",
+            }
+        elif event.get("kind") == "cancel" and args.get("id") in found:
+            found[args["id"]]["state"] = "cancelled"
+        elif event.get("queued") in found:
+            found[event["queued"]]["state"] = "refused" if event.get("refused") else "fired"
+    return sorted(found.values(), key=lambda q: q["at"])
 
 
 def read_flight_summary(flight_dir: str | None) -> dict[str, Any] | None:

@@ -11,6 +11,7 @@ import FrameViewer from '@/components/run/FrameViewer.vue'
 import LogView from '@/components/run/LogView.vue'
 import PhaseStepper from '@/components/run/PhaseStepper.vue'
 import LinkModes from '@/components/run/LinkModes.vue'
+import CommandPanel from '@/components/run/CommandPanel.vue'
 import EventTimeline from '@/components/run/EventTimeline.vue'
 import InstructorPanel from '@/components/run/InstructorPanel.vue'
 import GradePanel from '@/components/run/GradePanel.vue'
@@ -169,6 +170,19 @@ async function download(): Promise<void> {
     downloadError.value = `Download failed: ${err instanceof Error ? err.message : String(err)}`
   } finally {
     downloading.value = false
+  }
+}
+const fetchingPlugin = ref(false)
+const pluginTruth = ref(true)
+async function downloadPlugin(): Promise<void> {
+  if (!run.value) return
+  fetchingPlugin.value = true
+  try {
+    saveBlob(await api.runCosmosPlugin(run.value.id, pluginTruth.value), `${run.value.stem}-cosmos.zip`)
+  } catch (err) {
+    toasts.error(err, 'The COSMOS plugin could not be made')
+  } finally {
+    fetchingPlugin.value = false
   }
 }
 const hasDevices = computed(() => Object.values(run.value?.devices ?? {}).some((names) => names.length > 0))
@@ -360,8 +374,15 @@ async function showSnapshot(): Promise<void> {
           :events="timeline.events"
           @applied="refreshTimeline"
         />
+        <CommandPanel v-if="run.status === 'flying' && session.can('instructor')" :run="run" @applied="refreshTimeline" />
         <CrewPanel v-if="session.can('instructor')" :run="run" @updated="updated" />
-        <EventTimeline v-if="run.phases.flying || timeline.events.length" :timeline="timeline" />
+        <EventTimeline
+          v-if="run.phases.flying || timeline.events.length"
+          :timeline="timeline"
+          :duration="run.options.duration"
+          :cancel-in="run.status === 'flying' && session.can('instructor') ? run.id : undefined"
+          @changed="refreshTimeline"
+        />
         <p v-if="run.error" class="run-error"><CircleAlert />{{ run.error }}</p>
         <div v-if="!active" class="result">
           <span v-if="run.flight?.run_status" class="badge" :class="run.flight.run_status === 'ok' ? 'badge-success' : 'badge-danger'">
@@ -390,6 +411,17 @@ async function showSnapshot(): Promise<void> {
           <div v-if="run.ports?.length" class="fw">
             <div class="panel-title">Ground ports</div>
             <PortsTable :rows="run.ports" truth />
+            <div v-if="active && session.can('observer')" class="plugin">
+              <button
+                class="btn"
+                :disabled="fetchingPlugin"
+                title="The COSMOS plugins for this run, on the ports above"
+                @click="downloadPlugin"
+              >
+                <component :is="fetchingPlugin ? LoaderCircle : Download" :class="{ spin: fetchingPlugin }" />COSMOS plugin
+              </button>
+              <label class="faint"><input v-model="pluginTruth" type="checkbox" /> with truth targets</label>
+            </div>
           </div>
           <div v-if="firmware" class="fw">
             <FirmwarePanel :plan="firmware" :builds="run.builds" compact launched />
@@ -514,6 +546,13 @@ async function showSnapshot(): Promise<void> {
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+.plugin {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  font-size: 12px;
 }
 .fw {
   margin-top: var(--space-3);

@@ -14,7 +14,8 @@
                          "downlink": {"rate_bps": 64000.0, "utilisation": 0.4,
                                       "rate_dropped": 0, "queued_bytes": 0},
                          "link": {"delay_s": 1.282, "uplink_in_flight": 1,
-                                  "downlink_in_flight": 12},
+                                  "downlink_in_flight": 12, "access": true,
+                                  "uplink": true, "downlink": true},
                          "momentum": {"wheels_nms": 0.84, "unloading": true},
                          "modules": {"nav_att": {"omega_BN_B": [0.01, 0.0, -0.02]}}}}
 
@@ -31,8 +32,10 @@ error to its reference, null without ``[[spacecraft.fsw.modes]]``.
 points at that target within ``max_error_deg``, and the storage fill, null without
 ``[payload.<vehicle>]``. ``downlink`` is the link emulator's rate cap in force, the share
 of it used over the last second and the telemetry frames it dropped, null before the
-emulator reports; ``link`` its one-way delay in force [s] and the frames in flight each
-way, null before it reports. ``momentum`` holds the norm of the total wheel momentum in the
+emulator reports; ``link`` its one-way delay in force [s], the frames in flight each way,
+whether a ground station has the spacecraft in contact (``access``, null without a station)
+and whether each direction is open, null before it reports.
+``momentum`` holds the norm of the total wheel momentum in the
 body frame [N m s] and whether the magnetorquers apply an fcs dipole outside DETUMBLE (fcs unloading
 the wheels), null without wheels. ``modules`` holds each ``[[telemetry.<vehicle>]]`` set's
 fields as the module wrote them, a number or a flat list, null without sets.
@@ -206,6 +209,16 @@ def link_delays(row: dict[str, Any] | None) -> dict[str, float]:
         link = sample.get("link") if isinstance(sample, dict) else None
         if isinstance(link, dict) and isinstance(link.get("delay_s"), int | float):
             out[name] = float(link["delay_s"])
+    return out
+
+
+def link_contact(row: dict[str, Any] | None) -> dict[str, dict[str, bool | None]]:
+    """Return each spacecraft's station access and open link directions from a tick line."""
+    out: dict[str, dict[str, bool | None]] = {}
+    for name, sample in (row or {}).items():
+        link = sample.get("link") if isinstance(sample, dict) else None
+        if isinstance(link, dict) and "access" in link:
+            out[name] = {key: link[key] for key in ("access", "uplink", "downlink")}
     return out
 
 

@@ -45,11 +45,11 @@ type = "centered_dipole"
 [[ground_station]]
 
 # --- ground station -----------------------------------------------------------
-# Same hardware as pair_ops's hq, on the equator under chief's start, so the run
+# Same hardware as pair_ops's hq, on the equator under chief at the epoch, so the run
 # begins in view and then loses contact.
 name = "hq"
 lat = 0.0
-long = 0.0
+long = 90.0
 elevation = 0.0
 min_elevation = 5.0
 [ground_station.antenna]

@@ -107,6 +107,13 @@ class FakeBackend:
             self.clock["paused"] = False
         elif command["kind"] == "pace":
             self.clock["pace"] = command["pace"]
+        elif command["kind"] in ("later", "cancel"):
+            waiting = sum(line["kind"] == "later" for line in self.applied) + 1
+            result = {"id": f"c{waiting}", "at": 60.0} if command["kind"] == "later" else {}
+            args = {k: v for k, v in command.items() if k != "kind"}
+            line = {"kind": command["kind"], "source": "instructor", "tick": tick, "args": args}
+            self.applied.append({**line, "result": result, "sim_time_s": tick / 2})
+            return {"ok": True, **result, "tick": tick, "sim_time_s": tick / 2}
         elif command["kind"] in ("fault", "clear", "note", "uplink"):
             line = {"kind": command["kind"], "source": "instructor", "tick": tick}
             self.applied.append({**line, "args": command, "sim_time_s": tick / 2})
@@ -725,6 +732,76 @@ def test_an_injected_fault_reaches_the_world_checked_and_in_canonical_form(
         assert backend.commands[-1]["value"] == [1e-4, 0.0, 0.0]
         client.post(f"/api/runs/{run_id}/stop")
         _wait_status(client, run_id, {"stopped"})
+
+
+def test_a_command_set_for_later_waits_on_the_timeline_until_it_is_cancelled(
+    tmp_path: Path,
+) -> None:
+    """It is checked as a live one is, listed as waiting, and listed as cancelled after."""
+    backend = FakeBackend(hold=True)
+    with _app(tmp_path, backend) as client:
+        run_id = client.post("/api/runs", json=_body()).json()["id"]
+        _wait_status(client, run_id, {"flying"})
+        url = f"/api/runs/{run_id}/inject"
+        fault = {"kind": "fault", "vehicle": "chief", "component": "rw1", "fault": "fail"}
+        later = {"kind": "later", "in_s": 30, "action": fault}
+        set_up = client.post(url, json=later)
+        assert set_up.status_code == 200 and set_up.json()["id"] == "c1", set_up.text
+        kill = {"kind": "fault", "vehicle": "deputy", "component": "fsw", "fault": "app_kill"}
+        missing = client.post(url, json={**later, "action": {**kill, "app": "gs_tcp"}})
+        assert missing.status_code == 400 and "runs no app" in missing.text, missing.text
+        assert len(backend.commands) == 1, "a refused command reached the world"
+        (waiting,) = client.get(f"/api/runs/{run_id}/timeline").json()["queued"]
+        assert waiting == {"id": "c1", "at": 60.0, "action": fault, "state": "waiting"}
+        assert client.post(url, json={"kind": "cancel", "id": "c1"}).status_code == 200
+        (dropped,) = client.get(f"/api/runs/{run_id}/timeline").json()["queued"]
+        assert dropped["state"] == "cancelled", dropped
+        listed = client.get(f"/api/runs/{run_id}/commands").json()["vehicles"]
+        if listed:
+            assert {c["app"] for c in listed["deputy"] if not c["app"].startswith("cfe_")} == {
+                "fcs"
+            }
+        client.post(f"/api/runs/{run_id}/stop")
+        _wait_status(client, run_id, {"stopped"})
+
+
+def test_a_link_change_nobody_was_waiting_on_reaches_the_record() -> None:
+    """A queued or scenario link event sets the mode shown; a refused one changes nothing."""
+    from types import SimpleNamespace
+
+    from control.backend import ServicesBackend
+
+    base = {"kind": "link", "tick": 1, "sim_time_s": 1.0}
+    chief = {"vehicle": "chief", "mode": "outage"}
+    deputy = {"vehicle": "deputy", "mode": "outage"}
+    rows = [
+        {**base, "source": "instructor", "queued": "c1", "args": chief}
+        | {"result": {"vehicles": ["chief"]}},
+        {**base, "source": "instructor", "queued": "c2", "args": deputy, "refused": "no"},
+        {**base, "kind": "delay", "source": "scenario", "args": {"fixed_s": 2.0}}
+        | {"result": {"vehicles": ["deputy"]}},
+    ]
+
+    class World:
+        """A world whose events file holds the rows."""
+
+        def of(self, _run_id: str) -> World:
+            return self
+
+        async def events(self) -> bytes:
+            return b"".join(json.dumps(row).encode() + b"\n" for row in rows)
+
+    record = SimpleNamespace(id="r1", links={}, delays={})
+    ctx: Any = RunContext.__new__(RunContext)
+    ctx.record = record
+    ctx._changed = lambda: None
+    backend: Any = ServicesBackend.__new__(ServicesBackend)
+    backend.world = World()
+    plan: Any = SimpleNamespace(vehicles=[])
+    flight: Any = SimpleNamespace(events_seen=0, computers={})
+    asyncio.run(backend._act_on_events(ctx, plan, flight))
+    assert record.links == {"chief": "outage"}
+    assert record.delays == {"deputy": {"fixed_s": 2.0}}
 
 
 def test_the_timeline_and_components_describe_the_run(tmp_path: Path) -> None:
