@@ -365,13 +365,26 @@ the run's, one row per second by default, and `prediction.json`:
 
 ## Before launch
 
-**Plan** in the scenario editor opens the same page on a scenario nothing flies: a **draft**.
+**Plan before launch**, in the scenario editor or on a scenario's tile, opens the same page on a
+scenario nothing flies: a **draft**. The editor saves the scenario first.
 Its predictions start from the scenario's opening state, after the first tick, so every
 sensor has a reading ([`sim/opening.py`](../sim/opening.py)); run times count from launch.
-Coasts, routes, burns by hand and spreads work as they do on a run. Nothing can be flown from
-a draft, and it uses no flight slot.
+Coasts, routes, burns by hand and spreads work as they do on a run. A draft uses no flight slot.
 
-A draft belongs to the scenario's exact text, saved or not: the same text opens on the plans
+**Fly with this plan** launches a run that flies the plan shown
+([`control/launch_plan.py`](../control/launch_plan.py)). Control:
+
+1. starts the run held after its first tick;
+2. works the route out from where the spacecraft are, or predicts burns written by hand unchanged;
+3. sends the burns as [flying a plan](#flying-a-plan-on-the-run) does, and resumes the run.
+
+The burns keep their times at any pace, as the clock does not run while they are worked out. A
+plan that meets its goals or keeps the approach rules before launch, and does not from the run's
+start, is not sent: the run resumes, its page says why, and the plan is on its Plan page to
+change or fly. A go/no-go still waits for its call. The launch is refused when the scenario file
+differs from the text planned on.
+
+A draft belongs to the scenario's exact text: the same text opens on the plans
 it has, and an edit opens another. A run of that text lists the draft's routes on its Plan
 page under **From before launch**; opening one works its burns out from where the run is. The
 arrival times are kept while the first burn is at least three minutes away.
@@ -432,6 +445,7 @@ Through control's API:
 | `POST` | `/api/runs/{run}/predictions` | instructor | `{"horizon_s": 5400, "sample_s": 1, "start": "truth"}` for a coast (without `start`: the estimate where the scenario gives one, else the truth), `{"horizon_s": 5400, "from": "p1", "maneuvers": [...]}` for a plan; with `"route": {"spacecraft": "chaser", "goals": [...]}` in place of `maneuvers` to have them worked out; 400 for a plan the window cannot fly, 409 while one runs |
 | `POST` | `/api/drafts` | instructor | `{"scenario_id": "examples/approach", "stem": "approach", "text": "..."}`: open a scenario before launch; its `id` stands for the run in the prediction, spread and track routes |
 | `GET` | `/api/drafts/{draft}` | observer | the draft's spacecraft, rules and opening places |
+| `POST` | `/api/runs` | instructor | with `"plan": "p2"`, a finished plan of the draft of the same text, the run flies it from its start; the run's `plan` holds `of`, its own `id`, `state` (`waiting`, `working`, `flying`, `failed`) and `error` |
 | `GET` | `/api/runs/{run}/draft` | observer | the draft of the text a run flies and its predictions; a null `id` without one |
 | `GET` | `/api/runs/{run}/predictions` | observer | every prediction with its state, base, start, plan, flight and summary |
 | `DELETE` | `/api/runs/{run}/predictions/{id}` | instructor | the prediction and the plans from its snapshot; their ids |

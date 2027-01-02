@@ -265,6 +265,8 @@ export const api = {
       run_until_stopped?: boolean
       crew?: Crew
       reservation?: string
+      /** A plan made on the same text before launch, flown from the run's start. */
+      plan?: string
     } & Partial<RunOptions>,
   ) => request<RunRecord>('POST', '/api/runs', body),
   /** Hold consecutive flight slots, and so ground ports, for the scenario text's spacecraft. */

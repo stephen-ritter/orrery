@@ -591,9 +591,13 @@ class LockstepDriver:
                 sensor.disable_monitor()
                 monitor.close()
 
-    def attach_control(self, control: RunControl) -> None:
-        """Serve ``control`` between ticks and register the time commands on it."""
+    def attach_control(self, control: RunControl, hold: bool = False) -> None:
+        """Serve ``control`` between ticks and register the time commands on it.
+
+        With ``hold`` the run pauses after its first tick until it is resumed.
+        """
         self.control = control
+        self.paused = hold
         control.register("pause", self._cmd_pause)
         control.register("resume", self._cmd_resume)
         control.register("pace", self._cmd_pace)

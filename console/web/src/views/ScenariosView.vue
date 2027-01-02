@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Camera, Copy, FileWarning, Lock, Plus, Rocket, Search, Trash2 } from 'lucide-vue-next'
+import { Camera, Copy, FileWarning, LoaderCircle, Lock, Plus, Rocket, Route, Search, Trash2 } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
+import { session } from '@/auth/session'
 import type { Library, ScenarioSummary } from '@/api/types'
 import Modal from '@/components/ui/Modal.vue'
 import NewScenarioDialog from '@/components/ui/NewScenarioDialog.vue'
@@ -47,6 +48,21 @@ const groups = computed(() => {
 
 function open(s: ScenarioSummary): void {
   void router.push(`/scenarios/${s.library}/${s.stem}`)
+}
+
+/** The scenario being opened for planning, by id. */
+const planning = ref<string | null>(null)
+async function plan(s: ScenarioSummary): Promise<void> {
+  planning.value = s.id
+  try {
+    const { text } = await api.scenario(s.id)
+    const draft = await api.openDraft({ scenario_id: s.id, stem: s.stem, text })
+    await router.push(`/drafts/${draft.id}`)
+  } catch (err) {
+    toasts.error(err, 'Could not open the scenario for planning')
+  } finally {
+    planning.value = null
+  }
 }
 
 function duplicate(s: ScenarioSummary): void {
@@ -151,6 +167,17 @@ function modified(ts: number): string {
             <div class="tile-foot faint">
               <span>{{ s.duration ? `${s.duration} s` : 'no duration' }}</span>
               <span>{{ modified(s.modified) }}</span>
+              <button
+                v-if="session.can('instructor') && !s.parse_error"
+                class="btn btn-sm"
+                title="Plan routes and burns from the scenario's start, before anything flies"
+                :aria-label="`Plan ${s.stem} before launch`"
+                :disabled="planning !== null"
+                @click.stop="plan(s)"
+                @keydown.enter.stop
+              >
+                <LoaderCircle v-if="planning === s.id" class="spin" /><Route v-else />Plan
+              </button>
             </div>
           </article>
         </div>
@@ -275,6 +302,7 @@ function modified(ts: number): string {
 }
 .tile-foot {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   font-size: 12px;
 }

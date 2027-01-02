@@ -52,6 +52,16 @@ def _write_track(base: Path) -> None:
     (directory / "access.ndjson").write_text('{"t":0.0,"pairs":[]}\n', encoding="utf-8")
 
 
+#: One maneuver, as the API takes it.
+BURN = {
+    "spacecraft": "deputy",
+    "t": 120.0,
+    "dv_mps": [0.0, 0.1, 0.0],
+    "frame": "ric",
+    "method": "thrusters",
+}
+
+
 class FakeBackend:
     """Flies instantly, or until stopped when ``hold`` is set."""
 
@@ -67,6 +77,8 @@ class FakeBackend:
         self.applied: list[dict[str, Any]] = []
         self.clock: dict[str, Any] = {"paused": False, "pace": 1.0}
         self.predicted: list[dict[str, Any]] = []
+        #: Whether the routes worked out from here on meet their goals.
+        self.met = True
 
     async def preflight(self) -> None:
         """Refuse when ``busy`` stands in for a world that is already flying."""
@@ -149,7 +161,11 @@ class FakeBackend:
             "error": None,
             "base": body.get("from"),
             "plan": body.get("maneuvers", []),
+            "route": body.get("route"),
         }
+        if "route" in body:
+            entry["plan"] = [BURN]
+            entry["summary"]["route"] = {"met": self.met}
         write_entry(ctx.run_dir, entry)
         _write_track(ctx.run_dir / "predictions" / body["id"])
         self.predicted.append(body)
@@ -531,6 +547,124 @@ def test_a_scenario_is_planned_before_launch_and_its_run_finds_the_plans(tmp_pat
         other = client.get(f"/api/runs/{changed.json()['id']}/draft").json()
         assert other == {"id": None, "predictions": []}, other
         assert client.delete(f"{url}/p1").json() == {"deleted": ["p1"]}
+
+
+def _plan_ahead(client: TestClient, **plan: Any) -> tuple[str, dict[str, Any]]:  # noqa: ANN401 - request fields
+    """Plan on ``_body``'s scenario before launch; return the draft's id and the prediction."""
+    asked = {k: _body()[k] for k in ("scenario_id", "stem", "text")}
+    draft = client.post("/api/drafts", json=asked).json()
+    assert draft["text"] == asked["text"], "a draft does not say which text it plans on"
+    made = client.post(f"/api/runs/{draft['id']}/predictions", json={"horizon_s": 900, **plan})
+    assert made.status_code == 200, made.text
+    return draft["id"], made.json()
+
+
+def _wait_plan(client: TestClient, run_id: str, state: str) -> dict[str, Any]:
+    plan: dict[str, Any] = {}
+    for _ in range(100):
+        plan = client.get(f"/api/runs/{run_id}").json()["plan"]
+        if plan["state"] == state:
+            return plan
+        time.sleep(0.05)
+    raise AssertionError(f"the plan never became {state}: {plan}")
+
+
+def _wait_resumed(client: TestClient, run_id: str) -> None:
+    for _ in range(100):
+        if not client.get(f"/api/runs/{run_id}").json()["clock"]["paused"]:
+            return
+        time.sleep(0.05)
+    raise AssertionError("the run is left paused")
+
+
+ROUTE = {
+    "spacecraft": "deputy",
+    "depart_t": 300.0,
+    "goals": [{"kind": "waypoint", "around": "chief", "position_m": [0, -500, 0]}],
+}
+
+
+def test_a_run_launched_with_a_route_works_it_out_from_its_start_and_flies_it(
+    tmp_path: Path,
+) -> None:
+    """The clock is held while the route is worked out again, and the run's own plan is flown."""
+    backend = FakeBackend(hold=True)
+    with _app(tmp_path, backend) as client:
+        _draft, planned = _plan_ahead(client, route=ROUTE)
+        started = client.post("/api/runs", json=_body(plan=planned["id"]))
+        assert started.status_code == 201, started.text
+        run_id = started.json()["id"]
+        assert started.json()["plan"]["of"] == planned["id"], started.json()["plan"]
+        plan = _wait_plan(client, run_id, "flying")
+        _wait_resumed(client, run_id)
+        assert [c["kind"] for c in backend.commands] == ["pause", "resume"], backend.commands
+        again = backend.predicted[-1]
+        assert again["route"]["depart_t"] == 300.0 and again["horizon_s"] == 900, again
+        listed = client.get(f"/api/runs/{run_id}/predictions").json()["predictions"]
+        assert [(p["id"], p["flight"]["state"]) for p in listed] == [(plan["id"], "flying")]
+
+
+def test_burns_by_hand_are_flown_as_they_were_planned(tmp_path: Path) -> None:
+    """A plan of maneuvers is predicted from a coast of the run, with its burns unchanged."""
+    backend = FakeBackend(hold=True)
+    with _app(tmp_path, backend) as client:
+        draft, coast = _plan_ahead(client)
+        plan = {"horizon_s": 900, "from": coast["id"], "maneuvers": [BURN]}
+        planned = client.post(f"/api/runs/{draft}/predictions", json=plan).json()
+        run_id = client.post("/api/runs", json=_body(plan=planned["id"])).json()["id"]
+        _wait_plan(client, run_id, "flying")
+        first, second = backend.predicted[-2:]
+        assert "maneuvers" not in first and second["from"] == first["id"], backend.predicted
+        assert second["maneuvers"] == planned["plan"], second
+
+
+def test_a_plan_that_turns_out_worse_is_left_to_the_instructor(tmp_path: Path) -> None:
+    """A route met before launch but not from the run's start is not flown, and the run goes on."""
+    backend = FakeBackend(hold=True)
+    with _app(tmp_path, backend) as client:
+        _draft, planned = _plan_ahead(client, route=ROUTE)
+        backend.met = False
+        run_id = client.post("/api/runs", json=_body(plan=planned["id"])).json()["id"]
+        plan = _wait_plan(client, run_id, "failed")
+        assert "does not meet every goal" in plan["error"], plan
+        _wait_resumed(client, run_id)
+        record = client.get(f"/api/runs/{run_id}").json()
+        assert record["status"] == "flying", record["status"]
+        kept = client.get(f"/api/runs/{run_id}/predictions").json()["predictions"]
+        assert [p["id"] for p in kept] == [plan["id"]] and "flight" not in kept[0], kept
+
+
+def test_a_run_stopped_before_its_plan_flies_says_so(tmp_path: Path) -> None:
+    """A run that ends while its plan is worked out ends as usual, with the plan not flown."""
+
+    class Slow(FakeBackend):
+        async def predictions(self, ctx: RunContext) -> list[dict[str, Any]]:
+            entries = await super().predictions(ctx)
+            return entries if ctx.draft else [{**e, "state": "running"} for e in entries]
+
+    with _app(tmp_path, Slow(hold=True)) as client:
+        _draft, planned = _plan_ahead(client, route=ROUTE)
+        run_id = client.post("/api/runs", json=_body(plan=planned["id"])).json()["id"]
+        _wait_plan(client, run_id, "working")
+        client.post(f"/api/runs/{run_id}/stop")
+        record = _wait_status(client, run_id, {"stopped"})
+        assert record["plan"]["state"] == "failed", record["plan"]
+        assert record["plan"]["error"] == "the run ended first", record["plan"]
+
+
+def test_a_launch_refuses_a_plan_it_cannot_fly(tmp_path: Path) -> None:
+    """A coast, an unknown id and a plan made on other text start no run."""
+    with _app(tmp_path, FakeBackend()) as client:
+        _draft, coast = _plan_ahead(client)
+        _draft, planned = _plan_ahead(client, route=ROUTE)
+        for body in (
+            _body(plan=coast["id"]),
+            _body(plan="p99"),
+            _body(plan=planned["id"], text=_body()["text"] + "\n# changed\n"),
+        ):
+            refused = client.post("/api/runs", json=body)
+            assert refused.status_code == 400, f"{body['plan']}: {refused.text}"
+        assert client.get("/api/runs").json()["runs"] == []
 
 
 def test_a_scenario_that_does_not_open_leaves_no_draft(tmp_path: Path) -> None:
